@@ -1,0 +1,127 @@
+import { expect, test, type Page } from '@playwright/test'
+import { sceneLuminance } from '../src/scene/agx.ts'
+import { TONE_MAPPING_EXPOSURE } from '../src/scene/lighting.ts'
+import { openApp, openFold, resolveSite, settledCanvas, step } from './fixtures/app.ts'
+import { decodePng, pixelAt } from './fixtures/png.ts'
+
+/**
+ * How bright shaded ground is, in scene radiance, read off the pixels a real GPU produced.
+ *
+ * This is the measurement kept as a test. The renderer lights everything the sky reaches
+ * from one environment map, and an environment map hands every point the whole hemisphere: under
+ * a panel that is not what the point can see, and the picture came out saying deep shade is
+ * brighter than the sky model's own diffuse fraction, which is impossible. `ambientOcclusion.ts`
+ * multiplies the sky term by an estimate of the view factor. What follows is the number that
+ * justifies it, measured through `agx.ts` because a screenshot is display-referred and the claim
+ * is about radiance.
+ *
+ * Three assertions, and the middle one is the point:
+ *
+ * 1. the estimate moves shaded ground at all, which is the self-test: without it, an occlusion
+ *    pass that silently failed to run would leave this file green
+ * 2. shaded ground lands under the unoccluded diffuse-to-global ratio, because a point that
+ *    can't see the whole sky can't be lit as though it could
+ * 3. sunlit ground doesn't move, because occlusion belongs to the sky term and the beam is a
+ *    shadow test the cascades already answer. An AO composited over the finished frame, which
+ *    is the usual wiring, fails this one
+ *
+ * On the shipped build the band reads 0.131 of sunlit with the effect off and 0.069 with it on,
+ * against the 0.126 ceiling
+ */
+
+/**
+ * The Preetham sky's own diffuse share of global irradiance at high sun, from `lighting.ts`:
+ * the ceiling for any point that sees nothing but sky, and therefore a ceiling that ground under
+ * a panel has to be below
+ */
+const DIFFUSE_TO_GLOBAL = 0.126
+
+/**
+ * A strip of open ground crossed by one row's shadow, in canvas pixels at the project's viewport.
+ * Ground only: no panel, no bed, no plant is inside it, so the two clusters in it are the same
+ * surface lit two ways.
+ *
+ * The camera frames the whole plot from high and far off, so the noon shadows are a few dozen
+ * pixels each, and a band has to stay clear of the front row's panels, whose dark tops the sky term
+ * never touches. This one sits under the middle row's low end, east of the first bed, across that
+ * row's shadow and out over the open ground. Measured with a grid search over the two captures
+ * `SKY_DUMP` writes, 91 percent of its shaded cluster moves when the occlusion is switched on,
+ * which is what says it is ground. The canvas is 900 by 676 at this project's Desktop Chrome
+ * viewport, which any re-cut has to measure at: a capture taken at 1920 by 1080 is a different
+ * picture
+ */
+const BAND = { top: 380, bottom: 420, left: 500, right: 660 }
+
+/** The split between them. Any threshold between the clusters works: they differ by 7x */
+const SHADED_BELOW = 0.6
+
+interface GroundLuminance {
+  readonly shaded: number
+  readonly sunlit: number
+  readonly ratio: number
+}
+
+const median = (values: readonly number[]): number =>
+  values.length === 0 ? 0 : (values.slice().sort((a, b) => a - b)[values.length >> 1] ?? 0)
+
+const groundLuminance = async (page: Page, occlusion: boolean): Promise<GroundLuminance> => {
+  await openFold(page, 'details-overlay-display')
+  await page.getByTestId('control-overlay-occlusion').setChecked(occlusion)
+  // the toggle asks for a structural frame, and the shot is read once that frame has landed
+  const shot = await settledCanvas(page)
+  // `SKY_DUMP=<dir>` keeps both captures, which is how the band above gets re-cut
+  if (process.env.SKY_DUMP !== undefined)
+    await import('node:fs').then((fs) =>
+      fs.writeFileSync(`${process.env.SKY_DUMP}/sky-${occlusion ? 'on' : 'off'}.png`, shot),
+    )
+  const image = decodePng(shot)
+  const band: number[] = []
+  for (let y = BAND.top; y <= BAND.bottom; y += 2)
+    for (let x = BAND.left; x <= BAND.right; x += 2)
+      band.push(sceneLuminance(pixelAt(image, x, y), TONE_MAPPING_EXPOSURE))
+  const split = (band.reduce((total, value) => total + value, 0) / band.length) * SHADED_BELOW
+  const shaded = median(band.filter((value) => value < split))
+  const sunlit = median(band.filter((value) => value >= split))
+  expect(shaded, 'no shaded ground in the sample band').toBeGreaterThan(0)
+  expect(sunlit, 'no sunlit ground in the sample band').toBeGreaterThan(1)
+  return { shaded, sunlit, ratio: shaded / sunlit }
+}
+
+test('shaded ground is lit by the sky it can see and not by the whole hemisphere', async ({
+  page,
+}) => {
+  test.setTimeout(240_000)
+  await openApp(page)
+  await resolveSite(page)
+  /*
+   * The band below is stated in canvas pixels, so it's a claim about one camera as well as one
+   * geometry: nothing here touches the camera, and nothing in the column flies it, so the pose
+   * is the one the starting plot is framed at
+   */
+  await step(page, 'light')
+  // a fixed sun, because the ratio is a statement about one geometry. 13:00 on the clock: the
+  // stubbed weather names no zone, so the site's clock is the nearest zone on record,
+  // America/New_York, which keeps summer time. 13:00 EDT is the 12:00 EST this pose was chosen at,
+  // with the sun at 71 degrees
+  await page.getByTestId('control-time-day').fill('172')
+  await page.getByTestId('control-time-minutes').fill('780')
+  await expect(page.getByTestId('readout-sun-elevation')).toContainText('71')
+  // the ground itself, with no model readout over it
+  await page.getByTestId('control-overlay-visible').setChecked(false)
+
+  const unoccluded = await groundLuminance(page, false)
+  const occluded = await groundLuminance(page, true)
+
+  expect(occluded.shaded, "the occlusion pass didn't reach shaded ground").toBeLessThan(
+    unoccluded.shaded * 0.85,
+  )
+  expect(occluded.ratio, 'shaded ground sees more sky than there is').toBeLessThan(
+    DIFFUSE_TO_GLOBAL,
+  )
+  // and it's an estimate of a view factor: a panel doesn't black out the sky
+  expect(occluded.ratio).toBeGreaterThan(0.03)
+  expect(
+    occluded.sunlit / unoccluded.sunlit,
+    'the occlusion reached the direct beam',
+  ).toBeGreaterThan(0.95)
+})
