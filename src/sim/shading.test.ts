@@ -10,6 +10,7 @@ import type {
 } from '../types/pv'
 import type {
   Degrees,
+  DegreesLatitude,
   EpochMillis,
   Fraction,
   KilowattsAc,
@@ -30,6 +31,9 @@ import {
 } from './shading'
 import { profileAngle, sunUnitVector } from './solar'
 import { skyViewFactorRaster, vfGroundSky2dOracle } from './viewfactor'
+
+/** Every array here is fixed, and a fixed pose reads no latitude, so the snapshots pass 0 */
+const NO_SITE_LATITUDE_DEG = 0 as DegreesLatitude
 
 const defaultModule: ModuleSpec = {
   widthM: 1 as Meters,
@@ -104,7 +108,13 @@ describe('projectPanelToGround', () => {
     {},
     { mode: 'fixed', tiltDeg: 20 as Degrees, surfaceAzimuthDeg: 180 as Degrees },
   )
-  const panel = panelSnapshot([array], 0 as EpochMillis, 45 as Degrees, 180 as Degrees).panels[0]
+  const panel = panelSnapshot(
+    [array],
+    0 as EpochMillis,
+    45 as Degrees,
+    180 as Degrees,
+    NO_SITE_LATITUDE_DEG,
+  ).panels[0]
 
   it('returns an empty exterior when the sun is at or below the horizon', () => {
     if (!panel) throw new Error('fixture panel missing')
@@ -125,7 +135,13 @@ describe('beamVisibilityRaster', () => {
       {},
       { mode: 'fixed', tiltDeg: 20 as Degrees, surfaceAzimuthDeg: 180 as Degrees },
     )
-    const { panels } = panelSnapshot([array], 0 as EpochMillis, 45 as Degrees, 180 as Degrees)
+    const { panels } = panelSnapshot(
+      [array],
+      0 as EpochMillis,
+      45 as Degrees,
+      180 as Degrees,
+      NO_SITE_LATITUDE_DEG,
+    )
     const grid: GridSpec = {
       extent: { minXM: -5 as Meters, minYM: -5 as Meters, maxXM: 5 as Meters, maxYM: 5 as Meters },
       cellSizeM: 0.5 as Meters,
@@ -208,6 +224,7 @@ const manyRowPanels = panelSnapshot(
   0 as EpochMillis,
   45 as Degrees,
   180 as Degrees,
+  NO_SITE_LATITUDE_DEG,
 ).panels
 
 // A locally-built dense Reinhart-class hemisphere, built here without importing src/sim/skydome.ts.

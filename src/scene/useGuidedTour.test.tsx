@@ -281,7 +281,8 @@ describe('useGuidedTour', () => {
       seen.camera?.lookAt(...across.target)
     })
     await renderer.advanceFrames(1, 0.1)
-    const { collectors } = arrayLayout(array, 45, 180)
+    // the default row is fixed, so neither the sun nor the latitude moves its collectors
+    const { collectors } = arrayLayout(array, 45, 180, 0)
     const corners = behind.footprint.exterior.map((point): Triple => [point.xM, 0, -point.yM])
     // from there the row hides the bed
     const blocked = framingForBed(plot, bed.id, seen.view, across) as Framing

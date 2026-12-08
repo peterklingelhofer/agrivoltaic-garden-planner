@@ -15,7 +15,7 @@ export type TrackingMode =
   | 'single-axis-horizontal-ns'
   | 'single-axis-tilted'
   | 'dual-axis'
-  | 'agro-optimized'
+  | 'single-axis-crop-favoring'
 
 export interface ModuleSpec {
   readonly widthM: Meters
@@ -58,21 +58,27 @@ export interface DualAxisTracking {
   readonly minElevationDeg: Degrees
 }
 
-export interface AgroOptimizedTracking {
-  readonly mode: 'agro-optimized'
-  readonly maxRotationDeg: Degrees
-  readonly targetGroundDliMolM2Day: number
+/**
+ * A level single-axis tracker that follows the sun between two solar hours and turns edge-on to
+ * it for the rest of the day, as far as its stop allows, so the direct light passes between the
+ * panels to the crop. Solar time puts the sun's highest point at 12. An empty window, the two
+ * hours equal, is edge-on all day (Decision Record 32)
+ */
+export interface CropFavoringTracking extends Omit<SingleAxisTracking, 'mode'> {
+  readonly mode: 'single-axis-crop-favoring'
+  readonly trackFromSolarHour: number
+  readonly trackUntilSolarHour: number
 }
 
-export type TrackerConfig =
-  | FixedTilt
-  | SingleAxisTracking
-  | DualAxisTracking
-  | AgroOptimizedTracking
+export type TrackerConfig = FixedTilt | SingleAxisTracking | DualAxisTracking | CropFavoringTracking
 
-/** The two modes that turn about one axis, the only ones that can backtrack */
-export const isSingleAxisTracker = (tracker: TrackerConfig): tracker is SingleAxisTracking =>
-  tracker.mode === 'single-axis-horizontal-ns' || tracker.mode === 'single-axis-tilted'
+/** The modes that turn about one axis along their rows, the only ones that can backtrack */
+export const isSingleAxisTracker = (
+  tracker: TrackerConfig,
+): tracker is SingleAxisTracking | CropFavoringTracking =>
+  tracker.mode === 'single-axis-horizontal-ns' ||
+  tracker.mode === 'single-axis-tilted' ||
+  tracker.mode === 'single-axis-crop-favoring'
 
 export interface DerivedArrayMetrics {
   readonly groundCoverRatio: Fraction

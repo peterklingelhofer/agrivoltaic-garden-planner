@@ -6,9 +6,14 @@
  *   bun scripts/rarec-2024.mjs --law=st --limit=50
  *   bun scripts/rarec-2024.mjs --law=st,st-nobt --limit=50,55
  *   bun scripts/rarec-2024.mjs --law=fixed --gcr=0.202
+ *   bun scripts/rarec-2024.mjs --law=st,ct --limit=60
  *
  * One run bakes every ground cover ratio given (both of the trial's by default) under every law and
- * limit given, and writes `beds.csv`, `tables.md` and `summary.json` to `<out>/runs/<tag>/`
+ * limit given, and writes `beds.csv`, `tables.md` and `summary.json` to `<out>/runs/<tag>/`. Each
+ * run also reports the year's electricity: the planner's own PV chain, `pvEnergyReport` called as
+ * the editor's `runEnergy` calls it (`src/state/store.ts`), over every hour of the measured year
+ * with the window ignored, on the plot's own ground cover. It's a console line, a table in
+ * `tables.md` and the run's `energy` in `summary.json`
  *
  * The control laws:
  *
@@ -16,9 +21,21 @@
  *   st        sun-following with backtracking, Valle et al. 2017's "solar tracking" (ST), turned
  *             no further than --limit degrees either way. Their trackers stopped at 50 degrees, and
  *             the planner's own default stop is 55
- *   st-nobt   the same without backtracking. At a 55 degree stop it's the pose the planner's
- *             "agro-optimized" placeholder takes today
- *   ct        Valle et al. 2017's "controlled tracking", refused: the planner has no such mode yet
+ *   st-nobt   the same without backtracking
+ *   ct        Valle et al. 2017's "controlled tracking" (CT), which the planner calls "Single axis,
+ *             crop-favoring hours": edge-on to the sun, the panels parallel to its rays, outside
+ *             the hours --hours gives, 11 to 15 by default, and following the sun with backtracking
+ *             between them. The stop binds the edge-on pose too: with the sun within 90 degrees
+ *             minus the stop of overhead, measured across the rows, the panels hold the stop on the
+ *             side away from the sun
+ *
+ * --hours=11-15 gives the ct law's two solar hours, written from-until. The panels follow the sun
+ * from the first until the second and stand edge-on outside them. Solar time puts the sun's highest
+ * point at 12, so the default is Valle et al.'s 11 a.m. to 3 p.m., the planner's "Before 11 and
+ * after 3". `10-24` is the planner's "Mornings until 10" and `12-12` its "All day", an empty
+ * window that leaves the panels edge-on all day. A first hour after the second makes the same empty
+ * window. Each hour runs from 0 to 24 and may be a fraction (`12.2-12.3`). The other laws ignore
+ * --hours
  *
  * The geometry, every default with its source:
  *
@@ -66,12 +83,14 @@
  * `<out>/cache/`, so a rerun asks again only what never answered. `--no-cache` asks everything again
  *
  * --out=local-docs/scratchpad/2026-10-31-rarec is where `runs/` and `cache/` go, --tag names the
- * run's folder (the laws and limits by default), and --label is the place's name in the tables
+ * run's folder (the laws and limits by default, then `hours-<from>-<until>` when --hours is given
+ * with the ct law), and --label is the place's name in the tables
  *
  * --shift-minutes=0 moves every hour of the weather that many minutes before the bake. The default
  * bakes each hour at the moment its values stand for: the planner reads Open-Meteo's values, which
  * are means over the hour before the label, at the middle of that hour, with the four sub-steps
- * spread around it (`irradianceOffsetMs`, Decision Record 2.5a). A shift moves that moment as well
+ * spread around it (`irradianceOffsetMs`, Decision Record 2.5a). A shift moves that moment as well.
+ * The year's electricity reads the weather as measured, with no shift
  *
  * The cores are read from `public/agv-sim.wasm` and `public/agv-agro.wasm`, the files the page
  * fetches, so they have to be built
@@ -88,6 +107,8 @@ import { loadStaticTables } from '../src/data/static-tables.ts'
 import { laubCentralRelativeYield, laubRelativeYield } from '../src/recommend/yield.ts'
 import { installAgroCore, installPhysicsCore } from '../src/sim/core.ts'
 import { FINAL_OPTIONS, runSimulation } from '../src/sim/pipeline.ts'
+import { chainOptionsFor } from '../src/sim/pv/chain.ts'
+import { pvEnergyReport } from '../src/sim/pv/report.ts'
 import { rustInstallStatic } from '../src/sim/rust-agro.ts'
 import { rustAgroCore, rustCore } from '../src/sim/rust-core.ts'
 import { molPerM2FromWhPerM2 } from '../src/sim/units.ts'
@@ -109,12 +130,10 @@ const UPSTREAMS = Object.keys(UPSTREAM_LABEL)
 const DAYS_PER_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-const CT_REFUSAL =
-  "The controlled-tracking law (Valle et al. 2017: panels parallel to the sun's rays except from 11 a.m. to 3 p.m. solar time, when they follow the sun) isn't a tracker mode in the planner yet, so it can't be baked. Run st or st-nobt, or build the mode first"
-
 const DEFAULTS = {
   law: 'st',
   limit: '50',
+  hours: '11-15',
   gcr: '0.202,0.404',
   pitch: '10.36',
   pivot: '2.44',
@@ -143,7 +162,7 @@ const DEFAULTS = {
 const usage = (problem) => {
   console.error(problem)
   console.error(
-    `usage: bun ${SCRIPT} --law=fixed|st|st-nobt[,...] [--limit=50[,55]] [--gcr=0.202,0.404] [--tag=name] [--no-cache]`,
+    `usage: bun ${SCRIPT} --law=fixed|st|st-nobt|ct[,...] [--limit=50[,55]] [--hours=11-15] [--gcr=0.202,0.404] [--tag=name] [--no-cache]`,
   )
   console.error(`the geometry's arguments and their sources are in the header of ${SCRIPT}`)
   process.exit(2)
@@ -180,13 +199,8 @@ const positive = (name) => {
   return value
 }
 
-const LAWS = ['fixed', 'st', 'st-nobt']
+const LAWS = ['fixed', 'st', 'st-nobt', 'ct']
 const laws = list('law')
-// refused before anything is fetched or baked, so the sentence is the whole answer
-if (laws.includes('ct')) {
-  console.error(CT_REFUSAL)
-  process.exit(2)
-}
 if (laws.length === 0) usage('--law names no law')
 for (const law of laws) {
   if (!LAWS.includes(law)) usage(`--law=${law} isn't a law here: the laws are ${LAWS.join(', ')}`)
@@ -196,6 +210,14 @@ for (const limit of limits) {
   if (limit <= 0 || limit > 90)
     usage(`--limit=${limit}: a rotation limit is more than 0 and at most 90 degrees`)
 }
+// the ct law's two solar hours, written from-until. Each part has to be a number, and Number('')
+// would read an empty one as 0
+const trackHours = arg('hours')
+  .split('-')
+  .map((text) => (text.trim() === '' ? Number.NaN : Number(text)))
+if (trackHours.length !== 2 || !trackHours.every((hour) => hour >= 0 && hour <= 24))
+  usage(`--hours=${arg('hours')}: two solar hours from 0 to 24, written from-until, like 11-15`)
+const [TRACK_FROM_HOUR, TRACK_UNTIL_HOUR] = trackHours
 const gcrs = list('gcr').map((text) => number('gcr', text))
 for (const gcr of gcrs)
   if (gcr <= 0 || gcr >= 1) usage(`--gcr=${gcr}: a ground cover ratio is between 0 and 1`)
@@ -241,19 +263,37 @@ const runs = gcrs.flatMap((gcr) =>
   ),
 )
 const trackerLaws = laws.filter((law) => law !== 'fixed')
+// the hours go in the folder's name when they're given, so two runs of the ct law at different
+// hours don't write to one folder
 const TAG =
   arg('tag') ||
-  [...laws, ...(trackerLaws.length > 0 ? [limits.join('+')] : [])].join('-').replaceAll('+', '-')
+  [
+    ...laws,
+    ...(trackerLaws.length > 0 ? [limits.join('+')] : []),
+    ...(laws.includes('ct') && given.has('hours')
+      ? [`hours-${TRACK_FROM_HOUR}-${TRACK_UNTIL_HOUR}`]
+      : []),
+  ]
+    .join('-')
+    .replaceAll('+', '-')
 if (!/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(TAG))
   usage(`--tag=${TAG}: lowercase letters, digits, dots and hyphens`)
 const OUT = resolve(ROOT, arg('out'))
 const RUN_DIR = join(OUT, 'runs', TAG)
 const CACHE_DIR = join(OUT, 'cache')
 
-const lawText = (run) =>
-  run.law === 'fixed'
-    ? 'fixed, held level'
-    : `${run.law}, a ${run.limit} degree stop, backtracking ${run.law === 'st' ? 'on' : 'off'}`
+// st and ct follow the sun with backtracking on, st-nobt with it off
+const backtracks = (law) => law === 'st' || law === 'ct'
+const lawText = (run) => {
+  if (run.law === 'fixed') return 'fixed, held level'
+  const stop = `${run.law}, a ${run.limit} degree stop`
+  const backtracking = `backtracking ${backtracks(run.law) ? 'on' : 'off'}`
+  if (run.law !== 'ct') return `${stop}, ${backtracking}`
+  // a first hour at or past the second leaves no window to track in, so the panels stay edge-on
+  return TRACK_FROM_HOUR >= TRACK_UNTIL_HOUR
+    ? `${stop}, edge-on all day`
+    : `${stop}, edge-on outside ${TRACK_FROM_HOUR} to ${TRACK_UNTIL_HOUR} solar time, ${backtracking}`
+}
 const runKey = (run) => `${run.gcr}-${run.law}${run.limit === null ? '' : `-${run.limit}`}`
 
 /* ------------------------------------- the network ------------------------------------- */
@@ -521,13 +561,16 @@ const trackerFor = (run) =>
   run.law === 'fixed'
     ? { mode: 'fixed', tiltDeg: degrees(0), surfaceAzimuthDeg: degrees(90) }
     : {
-        mode: 'single-axis-horizontal-ns',
+        mode: run.law === 'ct' ? 'single-axis-crop-favoring' : 'single-axis-horizontal-ns',
         axisTiltDeg: degrees(0),
         // the axis pointed south, as pvlib points a north-south axis and as the Rucker
-        // comparison's tracker was built
+        // comparison's tracker was built, for st and ct alike
         axisAzimuthDeg: degrees(180),
         maxRotationDeg: degrees(run.limit),
-        backtracking: run.law === 'st',
+        backtracking: backtracks(run.law),
+        ...(run.law === 'ct'
+          ? { trackFromSolarHour: TRACK_FROM_HOUR, trackUntilSolarHour: TRACK_UNTIL_HOUR }
+          : {}),
       }
 
 const arrayFor = (run) => {
@@ -602,16 +645,36 @@ const total = (monthly) =>
   WINDOW_MONTHS.reduce((sum, month) => sum + monthly[month] * DAYS_PER_MONTH[month], 0)
 const overWindowDays = (monthly, month) =>
   (monthly[month] * DAYS_PER_MONTH[month]) / cut.daysByMonth[month]
+const grouped = (value) => Math.round(value).toLocaleString('en-US')
 
 const baked = []
 for (const run of runs) {
   const array = arrayFor(run)
+  // the one plot the bake and the year's electricity both read
+  const plot = plotFor(array)
   const bakeStarted = performance.now()
-  const result = await runSimulation(site, plotFor(array), cut.weather, options, () => {})
+  const result = await runSimulation(site, plot, cut.weather, options, () => {})
   const bakeSeconds = since(bakeStarted) / 1000
   const { grid, quality } = result.raster
   console.log(
     `${runKey(run)}: ${bakeSeconds.toFixed(1)} s, ${quality.sunDirectionCount} sun directions, ${grid.cols} x ${grid.rows} cells at ${grid.cellSizeM} m`,
+  )
+  // the year's electricity as `runEnergy` in `src/state/store.ts` computes it: every hour of the
+  // measured year, so the window is ignored, and the plot's own ground cover passed explicitly
+  const {
+    annualAcKwh,
+    nameplateDcKw,
+    specificYieldKwhPerKwp,
+    rowShadingLossFraction,
+    bifacialGainFraction,
+  } = pvEnergyReport(
+    site,
+    [array],
+    measured.weather,
+    chainOptionsFor(site, measured.weather, plot.groundCover),
+  )
+  console.log(
+    `${runKey(run)}: ${grouped(annualAcKwh)} kWh AC over ${YEAR}, ${grouped(specificYieldKwhPerKwp)} kWh per kW DC`,
   )
   const bedRows = placements.map((placement, index) => {
     const light = result.bedLight[index]
@@ -646,6 +709,13 @@ for (const run of runs) {
     sunDirections: quality.sunDirectionCount,
     grid: `${grid.cols} x ${grid.rows} at ${grid.cellSizeM} m`,
     physics: result.physics,
+    energy: {
+      annualAcKwh,
+      nameplateDcKw,
+      specificYieldKwhPerKwp,
+      rowShadingLossFraction,
+      bifacialGainFraction,
+    },
     beds: bedRows,
   })
 }
@@ -653,7 +723,6 @@ for (const run of runs) {
 /* -------------------------------------- the write -------------------------------------- */
 
 const fixed = (value, digits) => value.toFixed(digits)
-const grouped = (value) => Math.round(value).toLocaleString('en-US')
 const meanOf = (values) => values.reduce((sum, value) => sum + value, 0) / values.length
 const openSeason = meanOf(baked.flatMap((entry) => entry.beds.map((bed) => bed.openSeasonMol)))
 const openFromWeather = molPerM2FromWhPerM2(cut.ghiWh, options.parFraction)
@@ -696,7 +765,7 @@ const csvRows = baked.flatMap((entry) =>
       fixed(entry.collectorWidthM, 3),
       entry.run.law,
       entry.run.limit ?? '',
-      entry.run.law === 'st' ? 'yes' : entry.run.law === 'st-nobt' ? 'no' : '',
+      entry.run.law === 'fixed' ? '' : backtracks(entry.run.law) ? 'yes' : 'no',
       bed.side,
       bed.feet,
       fixed(bed.xM, 3),
@@ -798,6 +867,28 @@ if (baked.length > 1) {
   }
 }
 md.push('')
+md.push("## The year's electricity")
+md.push('')
+md.push(
+  `The figures come from the planner's PV chain run over every hour of the measured year (${YEAR}), with the window ignored, on the plot's ground cover.`,
+)
+for (const gcr of gcrs) {
+  const entries = baked.filter((entry) => entry.run.gcr === gcr)
+  md.push('')
+  md.push(`Ground cover ratio ${gcr}`)
+  md.push('')
+  md.push(
+    "| Law | Nameplate, kW DC | Year's electricity, kWh AC | kWh per kW DC | % of the first law listed |",
+  )
+  md.push(`|${'---|'.repeat(5)}`)
+  for (const entry of entries) {
+    const { annualAcKwh, nameplateDcKw, specificYieldKwhPerKwp } = entry.energy
+    md.push(
+      `| ${lawText(entry.run)} | ${fixed(nameplateDcKw, 2)} | ${grouped(annualAcKwh)} | ${grouped(specificYieldKwhPerKwp)} | ${fixed((100 * annualAcKwh) / entries[0].energy.annualAcKwh, 1)} |`,
+    )
+  }
+}
+md.push('')
 md.push(
   "## The planner's reading: each bed pair's season shade (RSR, %), then the fruity-vegetables curve's center and its 95% band at that shade, % of the open field's yield, held at 100 at most because the beds were irrigated",
 )
@@ -878,6 +969,7 @@ const summary = {
     sunDirections: entry.sunDirections,
     grid: entry.grid,
     physics: entry.physics,
+    energy: entry.energy,
     beds: entry.beds,
   })),
 }

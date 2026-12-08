@@ -540,6 +540,89 @@ describe('schema version', () => {
     }
   })
 
+  /** A payload as a schema 6 build wrote it, holding the arrays given in the fixture's plot */
+  const savedAtSchema6 = (arrays: readonly unknown[]): string => {
+    const design = realisticDesign()
+    return JSON.stringify({
+      version: 6,
+      savedAtUtcMillis: AT,
+      design: { ...design, plot: { ...design.plot, arrays } },
+    })
+  }
+
+  /**
+   * The agro-optimized mode stored a stop and a ground light target, and nothing read the target.
+   * Its array comes out on the crop-favoring mode at the same stop, on an axis along its rows,
+   * with the 11 to 3 schedule Valle et al. 2017 tracked. The old mode never backtracked, so
+   * backtracking comes out off
+   */
+  it('carries an agro-optimized array onto the crop-favoring mode at its stop, along its rows', () => {
+    const base = makeArray(1)
+    const agro = {
+      ...base,
+      geometry: { ...base.geometry, rowAzimuthDeg: degrees(160) },
+      tracker: { mode: 'agro-optimized', maxRotationDeg: 50, targetGroundDliMolM2Day: 12 },
+    }
+    const other = makeArray(2)
+    const loaded = loadedFrom(savedAtSchema6([agro, other]))
+    expect(loaded.status.outcome).toBe('restored')
+    const [carried, untouched] = loaded.design?.plot?.arrays ?? []
+    expect(carried?.tracker).toEqual({
+      mode: 'single-axis-crop-favoring',
+      axisTiltDeg: 0,
+      axisAzimuthDeg: 160,
+      maxRotationDeg: 50,
+      backtracking: false,
+      trackFromSolarHour: 11,
+      trackUntilSolarHour: 15,
+    })
+    expect('targetGroundDliMolM2Day' in (carried?.tracker ?? {})).toBe(false)
+    expect(carried?.geometry.rowAzimuthDeg).toBe(160)
+    // an array on any other mode is read exactly as it was stored
+    expect(untouched?.tracker).toEqual(other.tracker)
+  })
+
+  /** The rows, the stop and the axis of the RAREC 2024 trial, which no step may move */
+  it('restores a RAREC trial design saved at schema 6 with its geometry and tracker unchanged', () => {
+    const base = makeArray(1)
+    const stored = makeArray(1, {
+      geometry: {
+        ...base.geometry,
+        rowAzimuthDeg: degrees(180),
+        pitchM: meters(10.36),
+        collectorWidthM: meters(2.09),
+        clearanceHeightM: meters(2.44),
+      },
+      tracker: {
+        mode: 'single-axis-horizontal-ns',
+        axisTiltDeg: degrees(0),
+        axisAzimuthDeg: degrees(180),
+        maxRotationDeg: degrees(60),
+        backtracking: true,
+      },
+    })
+    const loaded = loadedFrom(savedAtSchema6([stored]))
+    expect(loaded.status.outcome).toBe('restored')
+    const restored = loaded.design?.plot?.arrays[0]
+    expect(restored?.geometry).toEqual(stored.geometry)
+    expect(restored?.tracker).toEqual(stored.tracker)
+  })
+
+  it('leaves a design with no plot, no arrays or no agro-optimized array as it was', () => {
+    const looseArrays = [null, 'x', {}, { tracker: null }, { tracker: { mode: 'fixed' } }]
+    for (const design of [
+      {},
+      { plot: null },
+      { plot: {} },
+      { plot: { arrays: [] } },
+      { plot: { arrays: looseArrays } },
+      // an array on the old mode with no geometry to take an axis from is left for the decoder
+      { plot: { arrays: [{ tracker: { mode: 'agro-optimized', maxRotationDeg: 50 } }] } },
+    ]) {
+      expect(migrateDesign(6, design)).toEqual({ ok: true, design })
+    }
+  })
+
   it('leaves the seasons a visitor actually ran alone', () => {
     const ran = {
       seed: 9,
@@ -625,6 +708,42 @@ describe('corrupt and partial payloads', () => {
     const loaded = loadedFrom(JSON.stringify(raw))
     expect(loaded.status.outcome).toBe('repaired')
     expect(loaded.design?.plot).toEqual(defaultDesign().plot)
+  })
+
+  /**
+   * The schedule poses from its axis and both hours, and the crop-science core reads the axis tilt
+   * with them, so a tracker missing one of them can't be used
+   */
+  it('drops a plot whose crop-favoring tracker lacks its axis, its tilt or one of its hours', () => {
+    const tracker = {
+      mode: 'single-axis-crop-favoring',
+      axisTiltDeg: 0,
+      axisAzimuthDeg: 180,
+      maxRotationDeg: 55,
+      backtracking: true,
+      trackFromSolarHour: 11,
+      trackUntilSolarHour: 15,
+    }
+    const loadedWith = (stored: Record<string, unknown>): ReturnType<typeof loadDesign> => {
+      const raw = JSON.parse(encodeDesign(realisticDesign(), AT)) as {
+        design: { plot: { arrays: { tracker: unknown }[] } }
+      }
+      for (const array of raw.design.plot.arrays) array.tracker = stored
+      return loadedFrom(JSON.stringify(raw))
+    }
+    expect(loadedWith(tracker).status.outcome).toBe('restored')
+    for (const missing of [
+      'axisTiltDeg',
+      'axisAzimuthDeg',
+      'trackFromSolarHour',
+      'trackUntilSolarHour',
+    ]) {
+      const loaded = loadedWith(
+        Object.fromEntries(Object.entries(tracker).filter(([name]) => name !== missing)),
+      )
+      expect(loaded.status.outcome, missing).toBe('repaired')
+      expect(loaded.design?.plot, missing).toEqual(defaultDesign().plot)
+    }
   })
 
   /** Four corners or it isn't the box the bake would shade with, so the whole plot is unreadable */

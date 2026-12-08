@@ -2,21 +2,28 @@ import { useMemo, type ReactElement } from 'react'
 import { derivedArrayMetrics, minClearanceHeightM } from '../sim/geometry'
 import { makeArray } from '../state/defaults'
 import { useAppStore } from '../state/store'
-import { isSingleAxisTracker, type PvArray, type TrackingMode } from '../types/pv'
+import {
+  isSingleAxisTracker,
+  type CropFavoringTracking,
+  type PvArray,
+  type TrackingMode,
+} from '../types/pv'
 import { degrees, fraction, meters, wattsPeak } from '../types/units'
 import { Action, NumberField, SelectField, SliderField, Toggle } from './controls'
+import { CROP_HOURS, cropHoursOf } from './crop-hours'
 import { formatDegrees, formatLength } from './format'
 import { InfoTip } from './InfoTip'
 import { lengthStep, showLength, showLimit, toMeters, useLengthUnit } from './length-units'
 import { roundTenth } from './onboarding'
 import { Panel, Readout } from './Panel'
+import { SourceLink } from './SourcesPanel'
 
 const TRACKING: readonly (readonly [TrackingMode, string])[] = [
   ['fixed', 'Fixed tilt'],
   ['single-axis-horizontal-ns', 'Single axis, horizontal N-S'],
   ['single-axis-tilted', 'Single axis, tilted'],
   ['dual-axis', 'Dual axis'],
-  ['agro-optimized', 'Agro optimized'],
+  ['single-axis-crop-favoring', 'Single axis, crop-favoring hours'],
 ]
 
 const withTracking = (array: PvArray, mode: TrackingMode): PvArray => {
@@ -32,22 +39,89 @@ const withTracking = (array: PvArray, mode: TrackingMode): PvArray => {
       tracker: { mode, maxRotationDeg: degrees(60), minElevationDeg: degrees(5) },
     }
   }
-  if (mode === 'agro-optimized') {
+  // the horizontal tracker and the crop-favoring one differ by the schedule alone, so a change
+  // between the two keeps the axis, the stop and the backtracking as they stand. Every other
+  // change starts them over
+  const was = array.tracker
+  const kept =
+    (was.mode === 'single-axis-horizontal-ns' && mode === 'single-axis-crop-favoring') ||
+    (was.mode === 'single-axis-crop-favoring' && mode === 'single-axis-horizontal-ns')
+      ? was
+      : null
+  const axis = {
+    axisAzimuthDeg: kept?.axisAzimuthDeg ?? array.geometry.rowAzimuthDeg,
+    maxRotationDeg: kept?.maxRotationDeg ?? degrees(55),
+    backtracking: kept?.backtracking ?? true,
+  }
+  if (mode === 'single-axis-crop-favoring') {
+    const { trackFromSolarHour, trackUntilSolarHour } = CROP_HOURS[0]
     return {
       ...array,
-      tracker: { mode, maxRotationDeg: degrees(55), targetGroundDliMolM2Day: 12 },
+      tracker: { mode, axisTiltDeg: degrees(0), ...axis, trackFromSolarHour, trackUntilSolarHour },
     }
   }
   return {
     ...array,
-    tracker: {
-      mode,
-      axisTiltDeg: degrees(mode === 'single-axis-tilted' ? 20 : 0),
-      axisAzimuthDeg: array.geometry.rowAzimuthDeg,
-      maxRotationDeg: degrees(55),
-      backtracking: true,
-    },
+    tracker: { mode, axisTiltDeg: degrees(mode === 'single-axis-tilted' ? 20 : 0), ...axis },
   }
+}
+
+/** The crop-favoring setting's one choice and what it does. A pick writes the preset's two hours */
+const CropHoursFields = ({
+  array,
+  tracker,
+  onChange,
+}: {
+  readonly array: PvArray
+  readonly tracker: CropFavoringTracking
+  onChange(next: PvArray): void
+}): ReactElement => {
+  const { trackFromSolarHour, trackUntilSolarHour } = tracker
+  const shown = cropHoursOf(trackFromSolarHour, trackUntilSolarHour)
+  // hours no preset holds show as a choice of their own, so the menu never names hours the panels
+  // don't keep, and a pick of a preset replaces them
+  const choices = CROP_HOURS.some((hours) => hours.label === shown.label)
+    ? CROP_HOURS
+    : [...CROP_HOURS, { ...shown, trackFromSolarHour, trackUntilSolarHour }]
+  return (
+    <>
+      <SelectField
+        testId="control-array-crop-hours"
+        label="Hours the panels stand edge-on to the sun"
+        value={shown.label}
+        options={choices.map((hours) => [hours.label, hours.label] as const)}
+        onChange={(label) => {
+          const picked = choices.find((hours) => hours.label === label)
+          if (picked === undefined) return
+          onChange({
+            ...array,
+            tracker: {
+              ...tracker,
+              trackFromSolarHour: picked.trackFromSolarHour,
+              trackUntilSolarHour: picked.trackUntilSolarHour,
+            },
+          })
+        }}
+      />
+      <p className="panel-sub" data-testid="readout-array-crop-hours-help">
+        In these hours the panels turn edge-on to the sun, as far as their stop lets them, so its
+        direct light passes between them to the beds, and they follow the sun for the rest of the
+        day. Standing edge-on adds light to the crop and costs electricity. The hours are solar
+        time, which puts the sun's highest point at 12, and the first choice follows{' '}
+        <SourceLink id="valle2017-controlled-tracking" short />, who tracked from 11 to 3.
+      </p>
+      <p className="panel-sub" data-testid="readout-array-crop-hours-sky">
+        Light from the rest of the sky is computed with the panels held in one pose all year, as
+        they stand at the year's highest sun. Two effects of that were measured on north-south rows
+        2.1 m wide and 10.4 m apart, on an axis 2.4 m up with a 60° stop. On the first choice,
+        computing that light with the panels at their stop moved a bed's season light by up to about
+        5%, or 11% on rows twice as wide. On "All day" those panels face west all morning and east
+        all afternoon, while that light is computed with them facing one way. A bed 2 m from a row
+        on that side then read about 5% more light than its twin on the other side, or 7% on the
+        wider rows.
+      </p>
+    </>
+  )
 }
 
 /**
@@ -94,6 +168,9 @@ const TrackerFields = ({
   }
   return (
     <>
+      {tracker.mode === 'single-axis-crop-favoring' ? (
+        <CropHoursFields array={array} tracker={tracker} onChange={onChange} />
+      ) : null}
       <NumberField
         testId="control-array-max-rotation"
         label="How far the panels turn"

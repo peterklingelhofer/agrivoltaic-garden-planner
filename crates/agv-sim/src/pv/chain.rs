@@ -110,10 +110,13 @@ fn fraction_of(part: f64, whole: f64) -> f64 {
     }
 }
 
+/// One array's year at a site at `latitude_deg`, which the crop-favoring schedule reads its solar
+/// time with
 pub fn run_annual_chain(
     array: &PvArray,
     hours: &[ChainHour],
     options: &PvChainOptions,
+    latitude_deg: f64,
 ) -> ArrayEnergy {
     let gcr = ground_cover_ratio(array.geometry.collector_width_m, array.geometry.pitch_m);
     let aperture_m2 = aperture_area_m2(array);
@@ -139,7 +142,12 @@ pub fn run_annual_chain(
 
         let geometric_elevation_deg = hour.sample.geometric_elevation_deg;
         let solar_azimuth_deg = hour.azimuth_deg;
-        let orientation = surface_orientation(array, geometric_elevation_deg, solar_azimuth_deg);
+        let orientation = surface_orientation(
+            array,
+            geometric_elevation_deg,
+            solar_azimuth_deg,
+            latitude_deg,
+        );
         // snow is the brightest surface the ground ever has and the rear side sees little else,
         // so this is read fresh every hour
         let ground_albedo = match options.snow_cover.get(i) {

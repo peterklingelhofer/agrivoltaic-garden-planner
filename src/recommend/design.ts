@@ -911,12 +911,13 @@ const sharedFor = (deps: DesignDependencies): Shared => {
   }
 }
 
-const annualAcKwhOf = (candidate: ArrayCandidate, shared: Shared): number =>
+const annualAcKwhOf = (candidate: ArrayCandidate, shared: Shared, site: Site): number =>
   runAnnualChain(
     arrayWithDerived(candidate.label, candidate.geometry, candidate.tracker),
     shared.weather,
     shared.position,
     shared.chainOptions,
+    site.location.latitudeDeg,
   ).annualAcKwh
 
 /**
@@ -971,7 +972,7 @@ export const measuredEnergyPlan = (
   let best = plans[0] as EnergyPlan
   let bestKwh = -1
   for (const plan of plans) {
-    const kwh = annualAcKwhOf(tiltedCandidate('energy-first', answers, site, plan), shared)
+    const kwh = annualAcKwhOf(tiltedCandidate('energy-first', answers, site, plan), shared, site)
     if (kwh > bestKwh) {
       best = plan
       bestKwh = kwh
@@ -1142,7 +1143,13 @@ const evaluate = (
   const basket = basketOf(ranked)
 
   const energies = plot.arrays.map((array) =>
-    runAnnualChain(array, shared.weather, shared.position, shared.chainOptions),
+    runAnnualChain(
+      array,
+      shared.weather,
+      shared.position,
+      shared.chainOptions,
+      deps.site.location.latitudeDeg,
+    ),
   )
   const ratio = energyRatio(
     plot.arrays,

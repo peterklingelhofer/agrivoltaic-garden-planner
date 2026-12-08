@@ -6,7 +6,7 @@ import { cosDeg, sinDeg } from '../sim/math'
 import type { Extent2D, GridSpec, Vec3M } from '../types/geo'
 import type { Bed, GardenPlot } from '../types/garden'
 import type { ArrayId } from '../types/ids'
-import type { Degrees, EpochMillis, Fraction, Meters } from '../types/units'
+import type { Degrees, DegreesLatitude, EpochMillis, Fraction, Meters } from '../types/units'
 import type { PanelSnapshot, PvArray } from '../types/pv'
 import type { BedRain, DripCrossing, RainField, RainWind, RainWindBin } from '../types/water'
 import type { TmySeries } from '../types/weather'
@@ -618,7 +618,15 @@ export interface RainGround {
  * `rainOnBed` reads for one bed at a time, plus the panel snapshot it reads them against
  */
 export const rainGround = (plot: GardenPlot, wind: RainWind): RainGround => {
-  const snapshot = panelSnapshot(plot.arrays, 0 as EpochMillis, -90 as Degrees, 0 as Degrees)
+  // the sun below the horizon lays every tracker level, and no pose with the sun down reads the
+  // latitude, so it's 0
+  const snapshot = panelSnapshot(
+    plot.arrays,
+    0 as EpochMillis,
+    -90 as Degrees,
+    0 as Degrees,
+    0 as DegreesLatitude,
+  )
 
   // every edge of a row shares a height, and a rose has only twelve speeds, so the same
   // (height, wind) pair recurs across a plot's whole panel count: cache the integration on it

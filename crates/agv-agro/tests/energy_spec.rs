@@ -344,7 +344,7 @@ fn measured_ratio(
                 } else {
                     array.clone()
                 };
-                run_annual_chain_for(&array, weather, positions, &options)
+                run_annual_chain_for(&array, weather, positions, &options, latitude)
             })
             .collect()
     };
@@ -554,10 +554,13 @@ fn the_report_reads_the_year_the_light_bake_reads() {
     }
 
     let by_report = pv_energy_report(&site, &plot.arrays, &pvgis, &options);
+    let latitude = site.location.latitude_deg;
     let chain_on = |year: &WeatherYear| -> f64 {
         plot.arrays
             .iter()
-            .map(|array| run_annual_chain_for(array, year, &positions, &options).annual_ac_kwh)
+            .map(|array| {
+                run_annual_chain_for(array, year, &positions, &options, latitude).annual_ac_kwh
+            })
             .sum()
     };
     assert_eq!(by_report.annual_ac_kwh, chain_on(&closed));
@@ -982,7 +985,13 @@ fn chain_positions() -> &'static [SolarPosition] {
 }
 
 fn chain_run(array: &PvArray, options: &PvChainOptions) -> ArrayEnergy {
-    run_annual_chain_for(array, chain_year(), chain_positions(), options)
+    run_annual_chain_for(
+        array,
+        chain_year(),
+        chain_positions(),
+        options,
+        chain_site().location.latitude_deg,
+    )
 }
 
 fn default_energy() -> &'static ArrayEnergy {
@@ -1036,6 +1045,7 @@ fn the_annual_chain_ignores_the_pressure_corrected_air_mass() {
         chain_year(),
         &thin_air,
         &default_pv_chain_options(),
+        chain_site().location.latitude_deg,
     );
     assert_eq!(thin.annual_ac_kwh, default_energy().annual_ac_kwh);
 }
@@ -1054,6 +1064,44 @@ fn the_annual_chain_responds_to_tilt_pitch_and_tracking() {
     assert!((chain_run(&flat, &options).annual_ac_kwh - energy.annual_ac_kwh).abs() >= 0.5);
     assert!(
         chain_run(&tight, &options).row_shading_loss_fraction > energy.row_shading_loss_fraction
+    );
+}
+
+/// A crop-favoring tracker whose window runs from 0 until 24 tracks through every daylit hour, as
+/// the horizontal single-axis mode does, through the same code, so its year is that mode's to the
+/// bit. The default window stands it edge-on before 11 and after 3, solar time, and its year makes
+/// less
+#[test]
+fn a_crop_favoring_year_matches_single_axis_over_a_whole_day_and_makes_less_by_default() {
+    let options = default_pv_chain_options();
+    let on_rows_along_the_axis = |tracker: TrackerConfig| {
+        let mut array = default_array();
+        array.geometry.row_azimuth_deg = 180.0;
+        array.tracker = tracker;
+        chain_run(&array, &options)
+    };
+    let crop_favoring = |track_from_solar_hour: f64, track_until_solar_hour: f64| {
+        on_rows_along_the_axis(TrackerConfig::SingleAxisCropFavoring {
+            axis_tilt_deg: 0.0,
+            axis_azimuth_deg: 180.0,
+            max_rotation_deg: 60.0,
+            backtracking: true,
+            track_from_solar_hour,
+            track_until_solar_hour,
+        })
+    };
+    let single_axis = on_rows_along_the_axis(TrackerConfig::SingleAxisHorizontalNs {
+        axis_tilt_deg: 0.0,
+        axis_azimuth_deg: 180.0,
+        max_rotation_deg: 60.0,
+        backtracking: true,
+    });
+    assert_eq!(crop_favoring(0.0, 24.0), single_axis);
+    let by_default = crop_favoring(11.0, 15.0).annual_ac_kwh;
+    assert!(
+        by_default < single_axis.annual_ac_kwh,
+        "{by_default} kWh against {}",
+        single_axis.annual_ac_kwh
     );
 }
 
@@ -1212,6 +1260,7 @@ fn the_energy_report_rolls_the_plot_up_with_an_ac_nameplate_and_a_loss_stack() {
         chain_closed(),
         chain_positions(),
         &default_pv_chain_options(),
+        chain_site().location.latitude_deg,
     );
     assert_eq!(report.arrays[0], read_by_the_report);
 }
@@ -1285,7 +1334,13 @@ fn albedo_run(array: &PvArray, albedo: f64, snow_cover: Option<Vec<f32>>) -> Arr
         snow_cover,
         ..default_pv_chain_options()
     };
-    run_annual_chain_for(array, chain_year(), albedo_positions(), &options)
+    run_annual_chain_for(
+        array,
+        chain_year(),
+        albedo_positions(),
+        &options,
+        albedo_site().location.latitude_deg,
+    )
 }
 
 fn year_at(albedo: f64) -> ArrayEnergy {

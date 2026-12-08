@@ -65,7 +65,7 @@ let pendingTables: Promise<void> | null = null
  * bake's worker on its first simulation). A core from another build is refused here, with a
  * sentence the page can show, where the call would otherwise answer from the wrong layout
  */
-export const WASM_ABI_VERSION = 1
+export const WASM_ABI_VERSION = 2
 
 /** Throws where `instance` reports another version than this bundle's, or none: a core older than the check */
 export const requireMatchingBuild = (instance: WebAssembly.Instance, url: string): void => {

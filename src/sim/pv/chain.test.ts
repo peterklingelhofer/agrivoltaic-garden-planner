@@ -189,7 +189,13 @@ describe('inverter', () => {
 })
 
 describe('annual chain', () => {
-  const energy = runAnnualChain(array, tmy, position, DEFAULT_PV_CHAIN_OPTIONS)
+  const energy = runAnnualChain(
+    array,
+    tmy,
+    position,
+    DEFAULT_PV_CHAIN_OPTIONS,
+    site.location.latitudeDeg,
+  )
 
   it('produces a plausible specific yield and a self-consistent energy balance', () => {
     expect(energy.annualAcKwh).toBeGreaterThan(0)
@@ -216,7 +222,13 @@ describe('annual chain', () => {
       ...position,
       absoluteAirMass: Float32Array.from(position.absoluteAirMass, (m) => m / 2),
     }
-    const thin = runAnnualChain(array, tmy, thinAir, DEFAULT_PV_CHAIN_OPTIONS)
+    const thin = runAnnualChain(
+      array,
+      tmy,
+      thinAir,
+      DEFAULT_PV_CHAIN_OPTIONS,
+      site.location.latitudeDeg,
+    )
     expect(thin.annualAcKwh).toBe(energy.annualAcKwh)
   })
 
@@ -229,32 +241,43 @@ describe('annual chain', () => {
       tmy,
       position,
       DEFAULT_PV_CHAIN_OPTIONS,
+      site.location.latitudeDeg,
     )
     const tight = runAnnualChain(
       { ...array, geometry: { ...array.geometry, pitchM: 4.5 as Meters } },
       tmy,
       position,
       DEFAULT_PV_CHAIN_OPTIONS,
+      site.location.latitudeDeg,
     )
     expect(flat.annualAcKwh).not.toBeCloseTo(energy.annualAcKwh, 0)
     expect(tight.rowShadingLossFraction).toBeGreaterThan(energy.rowShadingLossFraction)
   })
 
   it('clips only once the array is oversized against the inverter', () => {
-    const oversized = runAnnualChain(array, tmy, position, {
-      ...DEFAULT_PV_CHAIN_OPTIONS,
-      dcAcRatio: 2 as typeof DEFAULT_PV_CHAIN_OPTIONS.dcAcRatio,
-    })
+    const oversized = runAnnualChain(
+      array,
+      tmy,
+      position,
+      {
+        ...DEFAULT_PV_CHAIN_OPTIONS,
+        dcAcRatio: 2 as typeof DEFAULT_PV_CHAIN_OPTIONS.dcAcRatio,
+      },
+      site.location.latitudeDeg,
+    )
     expect(energy.clippingLossFraction).toBe(0)
     expect(oversized.clippingLossFraction).toBeGreaterThan(0)
     expect(oversized.annualAcKwh).toBeLessThan(energy.annualAcKwh)
   })
 
   it('gains from the rear side only when bifacial is on', () => {
-    const mono = runAnnualChain(array, tmy, position, {
-      ...DEFAULT_PV_CHAIN_OPTIONS,
-      bifacial: false,
-    })
+    const mono = runAnnualChain(
+      array,
+      tmy,
+      position,
+      { ...DEFAULT_PV_CHAIN_OPTIONS, bifacial: false },
+      site.location.latitudeDeg,
+    )
     expect(energy.bifacialGainFraction).toBeGreaterThan(0)
     expect(mono.bifacialGainFraction).toBe(0)
   })
@@ -271,6 +294,7 @@ describe('annual chain', () => {
         tmy,
         position,
         DEFAULT_PV_CHAIN_OPTIONS,
+        site.location.latitudeDeg,
       ).bifacialGainFraction
     expect(withFactor(0)).toBe(0)
     expect(withFactor(0.9)).toBeGreaterThan(withFactor(0.5))
@@ -279,7 +303,9 @@ describe('annual chain', () => {
 })
 
 describe('land equivalent ratio, electricity term', () => {
-  const energies = [runAnnualChain(array, tmy, position, DEFAULT_PV_CHAIN_OPTIONS)]
+  const energies = [
+    runAnnualChain(array, tmy, position, DEFAULT_PV_CHAIN_OPTIONS, site.location.latitudeDeg),
+  ]
   const result = energyRatio(
     [array],
     energies,
@@ -313,7 +339,7 @@ describe('land equivalent ratio, electricity term', () => {
     const wide = { ...array, geometry: { ...array.geometry, pitchM: 18 as Meters } }
     const sparse = energyRatio(
       [wide],
-      [runAnnualChain(wide, tmy, position, DEFAULT_PV_CHAIN_OPTIONS)],
+      [runAnnualChain(wide, tmy, position, DEFAULT_PV_CHAIN_OPTIONS, site.location.latitudeDeg)],
       site.location.latitudeDeg,
       tmy,
       position,
@@ -358,7 +384,8 @@ describe('energy report', () => {
     const sun = solarPositionSeries(irradianceInstants(pvgis), observerFor(site), 'nrel-spa')
     const closed = resolveWeather(pvgis, sun)
     const annualAc = (series: TmySeries): number =>
-      runAnnualChain(array, series, sun, DEFAULT_PV_CHAIN_OPTIONS).annualAcKwh
+      runAnnualChain(array, series, sun, DEFAULT_PV_CHAIN_OPTIONS, site.location.latitudeDeg)
+        .annualAcKwh
 
     const calls = await recordCoreCalls(() => pvEnergyReport(site, [array], pvgis))
     // the split is read at the instants, once, and the chain reads what it returned

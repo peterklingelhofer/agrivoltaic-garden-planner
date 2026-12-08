@@ -1,12 +1,15 @@
 import { act } from 'react'
 import { beforeEach, describe, expect, it } from 'bun:test'
+import { loadCitations } from '../data/citations'
 import type { OverlayChannel } from '../state/slices'
 import { getAppState, resetAppStore, useAppStore } from '../state/store'
+import type { CropFavoringTracking } from '../types/pv'
+import { degrees } from '../types/units'
 import { ArrayPanel } from './ArrayPanel'
 import { GroundPanel } from './BedPanel'
 import { OverlayPanel } from './OverlayPanel'
 import { SimPanel } from './SimPanel'
-import { mount } from './testkit'
+import { mount, type Harness } from './testkit'
 
 /**
  * Why this file exists.
@@ -17,8 +20,11 @@ import { mount } from './testkit'
  * term appears
  */
 
-beforeEach(() => {
+beforeEach(async () => {
   resetAppStore()
+  // loaded before any mount, so the registry reaches the crop-favoring help's SourceLink inside
+  // the mount's act and its label is there by the time a test reads it
+  await loadCitations()
 })
 
 const GLOSSED: readonly (readonly [OverlayChannel, readonly string[]])[] = [
@@ -119,16 +125,20 @@ describe('the editor speaks the same language as the questions that led into it'
     await harness.unmount()
   })
 
+  /** Picks an option as a person does: the select takes the value, then a change event follows */
+  const setSelect = async (harness: Harness, testId: string, value: string): Promise<void> => {
+    const select = harness.get(testId) as HTMLSelectElement
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set
+    setter?.call(select, value)
+    await act(async () => {
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+  }
+
   it('asks for backtracking in words, on the single-axis trackers only', async () => {
     const harness = await mount(<ArrayPanel />)
-    const choose = async (mode: string): Promise<void> => {
-      const select = harness.get('control-array-tracking') as HTMLSelectElement
-      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set
-      setter?.call(select, mode)
-      await act(async () => {
-        select.dispatchEvent(new Event('change', { bubbles: true }))
-      })
-    }
+    const choose = (mode: string): Promise<void> =>
+      setSelect(harness, 'control-array-tracking', mode)
     const isOn = (): boolean =>
       (harness.get('control-array-backtracking') as HTMLInputElement).checked
 
@@ -142,17 +152,188 @@ describe('the editor speaks the same language as the questions that led into it'
     if (tracker?.mode !== 'single-axis-horizontal-ns') throw new Error('single-axis-horizontal-ns')
     expect(tracker.backtracking).toBe(false)
 
-    // the tilted axis has the switch too, and the other two trackers have nothing to turn back
-    await choose('single-axis-tilted')
-    expect(isOn()).toBe(true)
-    for (const mode of ['dual-axis', 'agro-optimized']) {
+    // the tilted axis and the crop-favoring one have the switch too, and dual axis has nothing to
+    // turn back
+    for (const mode of ['single-axis-tilted', 'single-axis-crop-favoring']) {
       await choose(mode)
-      expect(harness.find('control-array-backtracking'), mode).toBeNull()
+      expect(isOn(), mode).toBe(true)
     }
+    await choose('dual-axis')
+    expect(harness.find('control-array-backtracking')).toBeNull()
 
     // the trade term stays in the tip, for whoever came with a datasheet
     await harness.click('info-array-gcr')
     expect(harness.get('info-array-gcr-bubble').textContent).toContain('backtracking')
+    await harness.unmount()
+  })
+
+  /**
+   * The crop-favoring setting has one choice of its own, the hours the panels stand edge-on to
+   * the sun, and it's asked in words with three answers. A pick writes its two stored hours and
+   * leaves every other field as it was. Only that setting shows the choice
+   */
+  it('asks for the crop-favoring hours in words, and a pick writes its two stored hours', async () => {
+    const harness = await mount(<ArrayPanel />)
+    const choose = (mode: string): Promise<void> =>
+      setSelect(harness, 'control-array-tracking', mode)
+    const hoursSelect = (): HTMLSelectElement =>
+      harness.get('control-array-crop-hours') as HTMLSelectElement
+    const choices = (): readonly string[] =>
+      [...hoursSelect().options].map((option) => option.textContent ?? '')
+    const shown = (): string | null => hoursSelect().selectedOptions[0]?.textContent ?? null
+    const chooseHours = async (label: string): Promise<void> => {
+      const option = [...hoursSelect().options].find((candidate) => candidate.textContent === label)
+      if (option === undefined) throw new Error(`no hours choice named ${label}`)
+      await setSelect(harness, 'control-array-crop-hours', option.value)
+    }
+    const tracker = (): CropFavoringTracking => {
+      const stored = getAppState().plot?.arrays[0]?.tracker
+      if (stored?.mode !== 'single-axis-crop-favoring') throw new Error('single-axis-crop-favoring')
+      return stored
+    }
+
+    // no other tracker has the choice, and the starting array is a fixed tilt
+    expect(harness.find('control-array-crop-hours')).toBeNull()
+    expect(harness.find('readout-array-crop-hours-help')).toBeNull()
+    await choose('single-axis-horizontal-ns')
+    expect(harness.find('control-array-crop-hours')).toBeNull()
+
+    await choose('fixed')
+    await choose('single-axis-crop-favoring')
+    expect(labelsOf(harness)).toContain('Hours the panels stand edge-on to the sun')
+    expect(choices()).toEqual(['Before 11 and after 3', 'Mornings until 10', 'All day'])
+    expect(harness.find('control-array-backtracking')).not.toBeNull()
+    expect(harness.find('control-array-max-rotation')).not.toBeNull()
+    const rowsDeg = getAppState().plot?.arrays[0]?.geometry.rowAzimuthDeg
+    const first = {
+      mode: 'single-axis-crop-favoring',
+      axisTiltDeg: 0,
+      axisAzimuthDeg: rowsDeg,
+      maxRotationDeg: 55,
+      backtracking: true,
+      trackFromSolarHour: 11,
+      trackUntilSolarHour: 15,
+    }
+    expect(tracker()).toEqual(first)
+    expect(shown()).toBe('Before 11 and after 3')
+
+    const help = harness.get('readout-array-crop-hours-help').textContent ?? ''
+    expect(help).toContain('edge-on')
+    expect(help).toContain('solar time')
+    expect(harness.get('action-source-jump-valle2017-controlled-tracking').textContent).toBe(
+      'Valle et al. 2017',
+    )
+    // the one pose the sky's light is computed at is a limit of the model, so it stays on the face
+    const sky = harness.get('readout-array-crop-hours-sky').textContent ?? ''
+    expect(sky).toContain('one pose all year')
+    expect(sky).toContain('north-south rows')
+    expect(sky).toContain('that light is computed with them facing one way')
+    expect(sky).toContain('2 m from a row')
+
+    await chooseHours('Mornings until 10')
+    expect(tracker()).toEqual({ ...first, trackFromSolarHour: 10, trackUntilSolarHour: 24 })
+    expect(shown()).toBe('Mornings until 10')
+    await chooseHours('All day')
+    expect(tracker()).toEqual({ ...first, trackFromSolarHour: 12, trackUntilSolarHour: 12 })
+    expect(shown()).toBe('All day')
+
+    // the menu writes presets only, so hours no preset holds reach a design another way. They
+    // show as a fourth choice, so the menu never names hours the panels don't keep, and a pick of
+    // a preset replaces them
+    const array = getAppState().plot?.arrays[0]
+    if (array === undefined) throw new Error('no array')
+    await act(async () => {
+      getAppState().upsertArray({
+        ...array,
+        tracker: { ...tracker(), trackFromSolarHour: 9, trackUntilSolarHour: 17 },
+      })
+    })
+    expect(shown()).toBe('Other hours')
+    expect(choices()).toHaveLength(4)
+    await chooseHours('Mornings until 10')
+    expect(tracker()).toEqual({ ...first, trackFromSolarHour: 10, trackUntilSolarHour: 24 })
+    expect(choices()).toHaveLength(3)
+
+    // a first hour at or past the second leaves no hours to follow the sun in, so the pair is
+    // "All day" whatever its two numbers are
+    await act(async () => {
+      getAppState().upsertArray({
+        ...array,
+        tracker: { ...tracker(), trackFromSolarHour: 11, trackUntilSolarHour: 3 },
+      })
+    })
+    expect(shown()).toBe('All day')
+    expect(choices()).toHaveLength(3)
+    await harness.unmount()
+  })
+
+  /**
+   * The horizontal tracker and the crop-favoring one are the same tracker with and without the
+   * hours, so a grower who tuned one doesn't tune it again. The axis is set to 160 degrees here,
+   * which differs from the rows, so a switch that read it from the rows again would change it
+   */
+  it('keeps the stop, the backtracking and the axis between the horizontal and crop-favoring trackers', async () => {
+    const harness = await mount(<ArrayPanel />)
+    const choose = (mode: string): Promise<void> =>
+      setSelect(harness, 'control-array-tracking', mode)
+    const stored = (): unknown => getAppState().plot?.arrays[0]?.tracker
+    const rowsDeg = getAppState().plot?.arrays[0]?.geometry.rowAzimuthDeg
+
+    await choose('single-axis-horizontal-ns')
+    await harness.type('control-array-max-rotation', '60')
+    await harness.click('control-array-backtracking')
+    const array = getAppState().plot?.arrays[0]
+    const tuned = array?.tracker
+    if (array === undefined || tuned?.mode !== 'single-axis-horizontal-ns') {
+      throw new Error('single-axis-horizontal-ns')
+    }
+    await act(async () => {
+      getAppState().upsertArray({ ...array, tracker: { ...tuned, axisAzimuthDeg: degrees(160) } })
+    })
+    const horizontal = {
+      mode: 'single-axis-horizontal-ns',
+      axisTiltDeg: 0,
+      axisAzimuthDeg: 160,
+      maxRotationDeg: 60,
+      backtracking: false,
+    }
+    expect(stored()).toEqual(horizontal)
+
+    // toward the crop-favoring tracker it adds the default hours
+    await choose('single-axis-crop-favoring')
+    expect(stored()).toEqual({
+      ...horizontal,
+      mode: 'single-axis-crop-favoring',
+      trackFromSolarHour: 11,
+      trackUntilSolarHour: 15,
+    })
+    expect(harness.find('control-array-crop-hours')).not.toBeNull()
+
+    // and back, which drops them
+    await choose('single-axis-horizontal-ns')
+    expect(stored()).toStrictEqual(horizontal)
+    expect(harness.find('control-array-crop-hours')).toBeNull()
+
+    // every other change starts over, going to the tilted tracker and coming from it
+    await choose('single-axis-crop-favoring')
+    await choose('single-axis-tilted')
+    const afresh = {
+      mode: 'single-axis-tilted',
+      axisTiltDeg: 20,
+      axisAzimuthDeg: rowsDeg,
+      maxRotationDeg: 55,
+      backtracking: true,
+    }
+    expect(stored()).toEqual(afresh)
+    await harness.type('control-array-max-rotation', '40')
+    await choose('single-axis-crop-favoring')
+    expect(stored()).toEqual({
+      ...afresh,
+      mode: 'single-axis-crop-favoring',
+      axisTiltDeg: 0,
+      trackFromSolarHour: 11,
+      trackUntilSolarHour: 15,
+    })
     await harness.unmount()
   })
 

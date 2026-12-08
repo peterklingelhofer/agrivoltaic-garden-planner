@@ -151,7 +151,7 @@ test('row azimuth and tracking mode reach the panel', async ({ page }) => {
     'single-axis-horizontal-ns',
     'single-axis-tilted',
     'dual-axis',
-    'agro-optimized',
+    'single-axis-crop-favoring',
   ] as const) {
     await page.getByTestId('control-array-tracking').selectOption(mode)
     await expect(page.getByTestId('control-array-max-rotation'), mode).toBeVisible()
@@ -167,6 +167,39 @@ test('row azimuth and tracking mode reach the panel', async ({ page }) => {
   await page.getByTestId('action-array-remove').click()
   await expect(page.getByTestId('status-array')).toContainText(/no array/i)
   await expect(page.getByTestId('readout-array-gcr')).toHaveCount(0)
+})
+
+test('the crop-favoring setting shows its three sets of hours, the stop and a help paragraph', async ({
+  page,
+}) => {
+  test.setTimeout(180_000)
+  const app = await openApp(page)
+  await panels(page)
+
+  // no other tracker has the hours
+  const tracking = page.getByTestId('control-array-tracking')
+  await tracking.selectOption('single-axis-horizontal-ns')
+  await expect(page.getByTestId('control-array-crop-hours')).toHaveCount(0)
+  await expect(page.getByTestId('readout-array-crop-hours-help')).toHaveCount(0)
+
+  await tracking.selectOption('single-axis-crop-favoring')
+  const hours = page.getByTestId('control-array-crop-hours')
+  await expect(hours).toBeVisible()
+  await expect(hours.locator('option')).toHaveText([
+    'Before 11 and after 3',
+    'Mornings until 10',
+    'All day',
+  ])
+  await expect(hours.locator('option:checked')).toHaveText('Before 11 and after 3')
+
+  // the pick is kept: the select reads its answer back from the stored hours
+  await hours.selectOption({ label: 'All day' })
+  await expect(hours.locator('option:checked')).toHaveText('All day')
+
+  await expect(page.getByTestId('control-array-max-rotation')).toBeVisible()
+  await expect(page.getByTestId('control-array-backtracking')).toBeVisible()
+  await expect(page.getByTestId('readout-array-crop-hours-help')).toContainText(/edge-on/i)
+  expect(app.errors).toEqual([])
 })
 
 /* -------------------------------------------------------------------------------- */
@@ -334,6 +367,37 @@ test('turning the array away from the equator costs annual output', async ({ pag
   await page.getByTestId('control-array-module-power').fill('900')
   await runEnergy(page)
   expect(await annualKwh(page)).toBeGreaterThan(back)
+})
+
+/**
+ * The electricity side of the trade the crop-favoring setting makes: an hour the panels stand
+ * edge-on to the sun is an hour of direct light they don't collect. So the same tracker following
+ * the sun all day outproduces the default hours, and the default hours outproduce standing edge-on
+ * all day
+ */
+test('standing edge-on to the sun costs annual output', async ({ page }) => {
+  test.setTimeout(SITE_TIMEOUT_MS + 300_000)
+  const app = await openApp(page)
+  await resolveSite(page)
+  await panels(page)
+  const tracking = page.getByTestId('control-array-tracking')
+  await tracking.selectOption('single-axis-horizontal-ns')
+  await runEnergy(page)
+  const following = await annualKwh(page)
+
+  await panels(page)
+  await tracking.selectOption('single-axis-crop-favoring')
+  await runEnergy(page)
+  const favoring = await annualKwh(page)
+  expect(favoring, 'the edge-on hours cost no electricity').toBeLessThan(following)
+
+  await panels(page)
+  await page.getByTestId('control-array-crop-hours').selectOption({ label: 'All day' })
+  await runEnergy(page)
+  const allDay = await annualKwh(page)
+  expect(allDay).toBeGreaterThan(0)
+  expect(allDay, 'edge-on all day outproduced the default hours').toBeLessThan(favoring)
+  expect(app.errors).toEqual([])
 })
 
 /**

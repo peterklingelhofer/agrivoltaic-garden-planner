@@ -174,8 +174,9 @@ pub unsafe extern "C" fn agv_decompose_series_with_closure(
     );
 }
 
-/// Twenty-one f64s describing one array: its row geometry, its tracker and its module
-pub const ARRAY_FIELDS: usize = 21;
+/// Twenty-three f64s describing one array: its row geometry, its tracker and its module, then the
+/// crop-favoring mode's two solar hours, which every other mode leaves at 0
+pub const ARRAY_FIELDS: usize = 23;
 /// Twelve f64s per hour: the eight of `DecompositionSample`, then azimuth, air temperature, wind
 /// and the ground's snow fraction
 pub const CHAIN_HOUR_FIELDS: usize = 12;
@@ -198,8 +199,13 @@ fn read_array(f: &[f64]) -> PvArray {
             max_rotation_deg: f[12],
             min_elevation_deg: f[13],
         },
-        4 => Tracker::AgroOptimized {
+        // slot 10 carries the level axis's tilt, always 0, which the physics doesn't read
+        4 => Tracker::CropFavoring {
+            axis_azimuth_deg: f[11],
             max_rotation_deg: f[12],
+            backtracking: f[14] != 0.0,
+            track_from_solar_hour: f[21],
+            track_until_solar_hour: f[22],
         },
         _ => Tracker::Fixed {
             tilt_deg: f[10],
@@ -239,8 +245,10 @@ fn read_array(f: &[f64]) -> PvArray {
 /// model, the loss stack and the inverter, for every hour of the year, and crossing the boundary
 /// once an hour would cost more than that arithmetic.
 ///
+/// `latitude_deg` is the site's, which the crop-favoring schedule reads its solar time with.
+///
 /// # Safety
-/// `array` must point at 21 readable f64s, `hours` at `count * 12`, `options` at 24, and `out` at
+/// `array` must point at 23 readable f64s, `hours` at `count * 12`, `options` at 24, and `out` at
 /// 17 writable ones
 #[no_mangle]
 pub unsafe extern "C" fn agv_annual_chain(
@@ -248,6 +256,7 @@ pub unsafe extern "C" fn agv_annual_chain(
     hours: *const f64,
     count: usize,
     options: *const f64,
+    latitude_deg: f64,
     out: *mut f64,
 ) {
     if array.is_null() || hours.is_null() || options.is_null() || out.is_null() {
@@ -312,7 +321,7 @@ pub unsafe extern "C" fn agv_annual_chain(
             .collect(),
     };
 
-    let energy = run_annual_chain(&array, &chain_hours, &options);
+    let energy = run_annual_chain(&array, &chain_hours, &options, latitude_deg);
     out[0] = energy.module_count;
     out[1] = energy.aperture_area_m2;
     out[2] = energy.land_area_m2;
@@ -335,23 +344,29 @@ pub unsafe extern "C" fn agv_annual_chain(
 /// Twelve f64s per panel: four corners of three coordinates each
 pub const PANEL_CORNER_FIELDS: usize = 12;
 
-/// Every panel of one array, posed for one instant.
+/// Every panel of one array, posed for one instant at a site at `latitude_deg`.
 ///
 /// # Safety
-/// `array` must point at 21 readable f64s and `out` at `panels * 12` writable ones, where
+/// `array` must point at 23 readable f64s and `out` at `panels * 12` writable ones, where
 /// `panels` is `row_count * modules_per_row`
 #[no_mangle]
 pub unsafe extern "C" fn agv_panel_snapshot(
     array: *const f64,
     solar_elevation_deg: f64,
     solar_azimuth_deg: f64,
+    latitude_deg: f64,
     out: *mut f64,
 ) {
     if array.is_null() || out.is_null() {
         return;
     }
     let array = read_array(std::slice::from_raw_parts(array, ARRAY_FIELDS));
-    let panels = panel_snapshot(&[array], solar_elevation_deg, solar_azimuth_deg);
+    let panels = panel_snapshot(
+        &[array],
+        solar_elevation_deg,
+        solar_azimuth_deg,
+        latitude_deg,
+    );
     let out = std::slice::from_raw_parts_mut(out, panels.len() * PANEL_CORNER_FIELDS);
     for (index, panel) in panels.iter().enumerate() {
         let at = index * PANEL_CORNER_FIELDS;

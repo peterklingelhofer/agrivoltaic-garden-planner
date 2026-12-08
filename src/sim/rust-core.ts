@@ -72,8 +72,11 @@ export interface RustIrradianceSeries {
   readonly dhiWM2: Float32Array
 }
 
-/** Twenty-one f64s describing one array. `agv-web`'s `read_array` is the other half of this */
-export const ARRAY_FIELDS = 21
+/**
+ * Twenty-three f64s describing one array: its row geometry, its tracker and its module, then the
+ * crop-favoring mode's two solar hours. `agv-web`'s `read_array` is the other half of this
+ */
+export const ARRAY_FIELDS = 23
 /** Twelve per hour: the eight of a decomposition sample, then azimuth, air, wind and snow */
 export const CHAIN_HOUR_FIELDS = 12
 /** Twenty-four, the last ten being the loss fractions in `PVWATTS_DEFAULT_LOSSES` order */
@@ -91,7 +94,7 @@ export const TRACKER_MODE_CODES = {
   'single-axis-horizontal-ns': 1,
   'single-axis-tilted': 2,
   'dual-axis': 3,
-  'agro-optimized': 4,
+  'single-axis-crop-favoring': 4,
 } as const satisfies Record<TrackingMode, number>
 
 export interface RustArrayEnergy {
@@ -174,12 +177,14 @@ interface PhysicsExports {
     hours: number,
     count: number,
     options: number,
+    latitudeDeg: number,
     out: number,
   ) => void
   readonly agv_panel_snapshot: (
     array: number,
     solarElevationDeg: number,
     solarAzimuthDeg: number,
+    latitudeDeg: number,
     out: number,
   ) => void
   readonly agv_beam_visibility: (
@@ -231,15 +236,18 @@ export interface RustCore {
     utcOffsetHours: number,
     closure: ClosureComponent,
   ) => RustIrradianceSeries
+  /** `latitudeDeg` is the site's, which the crop-favoring schedule reads its solar time with */
   readonly annualChain: (
     array: PvArray,
     hours: readonly RustChainHour[],
     options: PvChainOptions,
+    latitudeDeg: number,
   ) => RustArrayEnergy
   readonly panelSnapshot: (
     array: PvArray,
     solarElevationDeg: number,
     solarAzimuthDeg: number,
+    latitudeDeg: number,
   ) => Float64Array
   readonly beamVisibility: (
     grid: RustGrid,
@@ -267,7 +275,8 @@ export interface AgroCore {
  * The tracker's mode-dependent fields overlap on purpose: slot 10 is the fixed tilt or the axis
  * tilt, slot 11 the surface azimuth or the axis azimuth. That mirrors the TypeScript union, where
  * the same two properties are also the ones that differ, and the Rust decodes them straight into
- * enum variants where the overlap disappears
+ * enum variants where the overlap disappears. Slots 21 and 22 are the crop-favoring mode's solar
+ * hours, after the module's six so every earlier slot keeps its place, and 0 for every other mode
  */
 const flattenArray = (array: PvArray): Float64Array => {
   const { geometry: g, tracker, module } = array
@@ -292,8 +301,14 @@ const flattenArray = (array: PvArray): Float64Array => {
   } else if (tracker.mode === 'dual-axis') {
     flat[12] = tracker.maxRotationDeg
     flat[13] = tracker.minElevationDeg
-  } else if (tracker.mode === 'agro-optimized') {
+  } else if (tracker.mode === 'single-axis-crop-favoring') {
+    // the axis is level, so its tilt crosses as 0 whatever the tracker stores
+    flat[10] = 0
+    flat[11] = tracker.axisAzimuthDeg
     flat[12] = tracker.maxRotationDeg
+    flat[14] = tracker.backtracking ? 1 : 0
+    flat[21] = tracker.trackFromSolarHour
+    flat[22] = tracker.trackUntilSolarHour
   }
   flat[15] = module.widthM
   flat[16] = module.heightM
@@ -513,6 +528,7 @@ export const rustCore = (instance: WebAssembly.Instance): RustCore => {
     array: PvArray,
     hours: readonly RustChainHour[],
     options: PvChainOptions,
+    latitudeDeg: number,
   ): RustArrayEnergy => {
     const count = hours.length
     const hoursCount = Math.max(1, count * CHAIN_HOUR_FIELDS)
@@ -539,7 +555,14 @@ export const rustCore = (instance: WebAssembly.Instance): RustCore => {
         memory.set(flattenArray(array), arrayPointer / BYTES_PER_F64)
         memory.set(flattenChainOptions(options), optionsPointer / BYTES_PER_F64)
         memory.set(flatHours, hoursPointer / BYTES_PER_F64)
-        exports.agv_annual_chain(arrayPointer, hoursPointer, count, optionsPointer, outPointer)
+        exports.agv_annual_chain(
+          arrayPointer,
+          hoursPointer,
+          count,
+          optionsPointer,
+          latitudeDeg,
+          outPointer,
+        )
         const flat = view(exports).subarray(
           outPointer / BYTES_PER_F64,
           outPointer / BYTES_PER_F64 + ARRAY_ENERGY_FIELDS,
@@ -572,12 +595,19 @@ export const rustCore = (instance: WebAssembly.Instance): RustCore => {
     array: PvArray,
     solarElevationDeg: number,
     solarAzimuthDeg: number,
+    latitudeDeg: number,
   ): Float64Array => {
     const panels = array.geometry.rowCount * array.geometry.modulesPerRow
     const outCount = Math.max(1, panels * PANEL_CORNER_FIELDS)
     return scratch([ARRAY_FIELDS, outCount], (arrayPointer, outPointer) => {
       view(exports).set(flattenArray(array), arrayPointer / BYTES_PER_F64)
-      exports.agv_panel_snapshot(arrayPointer, solarElevationDeg, solarAzimuthDeg, outPointer)
+      exports.agv_panel_snapshot(
+        arrayPointer,
+        solarElevationDeg,
+        solarAzimuthDeg,
+        latitudeDeg,
+        outPointer,
+      )
       return view(exports).slice(
         outPointer / BYTES_PER_F64,
         outPointer / BYTES_PER_F64 + panels * PANEL_CORNER_FIELDS,

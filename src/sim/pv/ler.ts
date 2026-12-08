@@ -114,7 +114,7 @@ export const energyRatio = (
 ): EnergyRatioResult => {
   const refOptions = referenceOptions(options)
   const references = arrays.map((array) =>
-    runAnnualChain(referenceArray(array, latitudeDeg), weather, position, refOptions),
+    runAnnualChain(referenceArray(array, latitudeDeg), weather, position, refOptions, latitudeDeg),
   )
   const midpoint = energyRatioMidpoint(agrivoltaic, references)
 
@@ -123,12 +123,15 @@ export const energyRatio = (
     cellTemperatureModel: options.cellTemperatureModel === 'faiman' ? 'sapm' : 'faiman',
   }
   const alternateRatio = energyRatioMidpoint(
-    arrays.map((array) => runAnnualChain(array, weather, position, alternate)),
+    arrays.map((array) => runAnnualChain(array, weather, position, alternate, latitudeDeg)),
     arrays.map((array) =>
-      runAnnualChain(referenceArray(array, latitudeDeg), weather, position, {
-        ...alternate,
-        dcAcRatio: REFERENCE_DC_AC_RATIO,
-      }),
+      runAnnualChain(
+        referenceArray(array, latitudeDeg),
+        weather,
+        position,
+        { ...alternate, dcAcRatio: REFERENCE_DC_AC_RATIO },
+        latitudeDeg,
+      ),
     ),
   )
   const modelSpread = midpoint > 0 ? Math.abs(alternateRatio - midpoint) / (2 * midpoint) : 0

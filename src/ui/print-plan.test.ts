@@ -97,6 +97,29 @@ describe('the printed plan', () => {
       },
     })
     expect(panelLine(tracker)).toContain('2.5 m to the axis, on a tracker that follows the sun')
+    // the crop-favoring tracker follows the sun for part of the day only, so its line names the
+    // hours, in the menu's own words
+    const favoring = (trackFromSolarHour: number, trackUntilSolarHour: number): string =>
+      panelLine({
+        ...tracker,
+        tracker: {
+          mode: 'single-axis-crop-favoring',
+          axisTiltDeg: degrees(0),
+          axisAzimuthDeg: degrees(180),
+          maxRotationDeg: degrees(55),
+          backtracking: true,
+          trackFromSolarHour,
+          trackUntilSolarHour,
+        },
+      })
+    const edgeOn = 'on a tracker that turns edge-on to the sun, up to its stop,'
+    expect(favoring(11, 15)).toContain(`${edgeOn} before 11 and after 3, solar time`)
+    expect(favoring(10, 24)).toContain(`${edgeOn} in the mornings until 10, solar time`)
+    expect(favoring(12, 12)).toContain(`${edgeOn} all day`)
+    // any first hour at or past the second leaves no hours to follow the sun in
+    expect(favoring(11, 3)).toContain(`${edgeOn} all day`)
+    // the menu writes presets only, and hours no preset holds print as other hours
+    expect(favoring(9, 17)).toContain(`${edgeOn} at other hours`)
     expect(compassLabel(0)).toBe('north')
     expect(compassLabel(135)).toBe('south-east')
     expect(compassLabel(359)).toBe('north')

@@ -193,6 +193,7 @@ export const runSimulation = async (
     peakMillis,
     at(hourlyPosition.geometricElevationDeg, peak) as Degrees,
     at(hourlyPosition.azimuthDeg, peak) as Degrees,
+    site.location.latitudeDeg,
   )
   // a drawn house or tree doesn't move with the sun, so its quads join every pose the panels take
   const drawn = plot.obstructions.flatMap(obstructionQuads)
@@ -216,6 +217,7 @@ export const runSimulation = async (
           peakMillis,
           (Math.asin(Math.max(-1, Math.min(1, bin.z))) * RAD_TO_DEG) as Degrees,
           (Math.atan2(bin.x, bin.y) * RAD_TO_DEG) as Degrees,
+          site.location.latitudeDeg,
         ).panels
         const withDrawn = [...panels, ...drawn]
         posed.set(index, withDrawn)

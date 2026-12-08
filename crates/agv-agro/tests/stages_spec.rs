@@ -601,14 +601,23 @@ fn every_tracker_mode_converts_as_the_browser_packs_it() {
                 min_elevation_deg: 5.0,
             },
         ),
+        // the JSON the page sends for the default schedule
         (
             json!({
-                "mode": "agro-optimized",
+                "mode": "single-axis-crop-favoring",
+                "axisTiltDeg": 0,
+                "axisAzimuthDeg": 180,
                 "maxRotationDeg": 60,
-                "targetGroundDliMolM2Day": 17,
+                "backtracking": true,
+                "trackFromSolarHour": 11,
+                "trackUntilSolarHour": 15,
             }),
-            sim::Tracker::AgroOptimized {
+            sim::Tracker::CropFavoring {
+                axis_azimuth_deg: 180.0,
                 max_rotation_deg: 60.0,
+                backtracking: true,
+                track_from_solar_hour: 11.0,
+                track_until_solar_hour: 15.0,
             },
         ),
     ];

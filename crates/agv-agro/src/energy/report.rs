@@ -135,17 +135,20 @@ pub fn resolved_year(weather: &WeatherYear, positions: &[SolarPosition]) -> Weat
     }
 }
 
-/// `runAnnualChain`: one array's year through the physics, with the array's id on the answer
+/// `runAnnualChain`: one array's year through the physics, with the array's id on the answer.
+/// `latitude_deg` is the site's, the one `positions` were computed for
 pub fn run_annual_chain_for(
     array: &PvArray,
     weather: &WeatherYear,
     positions: &[SolarPosition],
     options: &PvChainOptions,
+    latitude_deg: f64,
 ) -> ArrayEnergy {
     let energy = run_annual_chain(
         &agv_sim::geometry::PvArray::from(array),
         &chain_hours(weather, positions),
         &chain::PvChainOptions::from(options),
+        latitude_deg,
     );
     ArrayEnergy {
         array_id: array.id.clone(),
@@ -203,7 +206,15 @@ pub fn pv_energy_report(
     let weather = &resolved_year(weather, &positions);
     let energies: Vec<ArrayEnergy> = arrays
         .iter()
-        .map(|array| run_annual_chain_for(array, weather, &positions, options))
+        .map(|array| {
+            run_annual_chain_for(
+                array,
+                weather,
+                &positions,
+                options,
+                site.location.latitude_deg,
+            )
+        })
         .collect();
 
     let dc_kw = sum(&energies, |entry| entry.nameplate_dc_kw);

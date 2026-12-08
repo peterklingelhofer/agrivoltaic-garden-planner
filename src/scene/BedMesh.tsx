@@ -65,8 +65,10 @@ export const BedMesh = ({ bedId, selected }: BedMeshProps): ReactElement | null 
   // in Move mode a press on the bed picks it up. Every other mode leaves the press to the camera
   const drag = useBedDrag(bedId)
 
+  // a post runs from the ground up to the torque tube, which no pose moves, so any sun and any
+  // latitude give the same posts
   const posts = useMemo(
-    () => arrays.flatMap((array) => arrayLayout(array, 45, 180).posts),
+    () => arrays.flatMap((array) => arrayLayout(array, 45, 180, 0).posts),
     [arrays],
   )
 

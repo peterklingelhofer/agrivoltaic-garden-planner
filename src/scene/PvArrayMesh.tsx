@@ -68,9 +68,10 @@ export const PvArrayMesh = ({
             array,
             showTrackerRotation ? sun.elevationDeg : 45,
             showTrackerRotation ? sun.azimuthDeg : 180,
+            location.latitudeDeg,
           )
         : null,
-    [array, showTrackerRotation, sun.elevationDeg, sun.azimuthDeg],
+    [array, showTrackerRotation, sun.elevationDeg, sun.azimuthDeg, location.latitudeDeg],
   )
 
   const onClick = useCallback(

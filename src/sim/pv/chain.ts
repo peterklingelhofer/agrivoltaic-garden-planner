@@ -7,6 +7,7 @@ import type { RustChainHour } from '../rust-core'
 import { irradianceInstants } from '../solar'
 import { DEFAULT_GROUND_COVER, groundAlbedoOf, type GroundCover } from '../../types/ground'
 import type {
+  DegreesLatitude,
   Fraction,
   KilowattHours,
   KilowattsAc,
@@ -72,13 +73,17 @@ export const chainOptionsFor = (
  *
  * The whole year crosses the boundary in one call, and that is the reason the chain moved as one
  * unit: it evaluates transposition 8,760 times, and a wasm crossing per hour would have cost far
- * more than the arithmetic it was crossing for
+ * more than the arithmetic it was crossing for.
+ *
+ * `latitudeDeg` is the site's, the one `position` was computed for. The crop-favoring schedule
+ * reads its solar time with it
  */
 export const runAnnualChain = (
   array: PvArray,
   weather: TmySeries,
   position: SolarPositionSeries,
   options: PvChainOptions,
+  latitudeDeg: DegreesLatitude,
 ): ArrayEnergy => {
   const hours = Math.min(weather.ghiWM2.length, position.count)
   // each hour carries the instant `position` was read at, the moment its irradiance stands for
@@ -100,7 +105,7 @@ export const runAnnualChain = (
     snowCover: options.snowCover === null ? 0 : at(options.snowCover, i),
   }))
 
-  const energy = requirePhysicsCore().annualChain(array, chainHours, options)
+  const energy = requirePhysicsCore().annualChain(array, chainHours, options, latitudeDeg)
   return {
     arrayId: array.id,
     moduleCount: energy.moduleCount,

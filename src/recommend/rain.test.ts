@@ -6,7 +6,13 @@ import { makeArray, makePlot } from '../state/defaults'
 import { polygonAreaM2, polygonOf, rectangleRing, ringAreaM2, vec2 } from '../state/geom'
 import type { Bed, GardenPlot } from '../types/garden'
 import type { PvArray, RowGeometry, TrackerConfig } from '../types/pv'
-import { degrees, type Degrees, type EpochMillis, type Meters } from '../types/units'
+import {
+  degrees,
+  type Degrees,
+  type DegreesLatitude,
+  type EpochMillis,
+  type Meters,
+} from '../types/units'
 import type { RainField, RainWind } from '../types/water'
 import type { TmySeries } from '../types/weather'
 import {
@@ -140,7 +146,14 @@ const weatherWith = (
 
 /** The panels' own plan catchment, the same snapshot `rainField` itself takes */
 const planAreaM2 = (arrays: readonly PvArray[]): number => {
-  const snapshot = panelSnapshot(arrays, 0 as EpochMillis, -90 as Degrees, 0 as Degrees)
+  // the sun below the horizon reads no latitude, as in `rainGround`
+  const snapshot = panelSnapshot(
+    arrays,
+    0 as EpochMillis,
+    -90 as Degrees,
+    0 as Degrees,
+    0 as DegreesLatitude,
+  )
   return snapshot.panels.reduce((sum, panel) => sum + ringAreaM2(panel.corners.vertices), 0)
 }
 

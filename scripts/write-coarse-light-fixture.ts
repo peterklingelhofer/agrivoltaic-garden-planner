@@ -276,6 +276,7 @@ const snapshotFor = (array: ReturnType<typeof buildArray>) => {
     at(weather.utcMillis, peak) as EpochMillis,
     at(position.geometricElevationDeg, peak) as Degrees,
     at(position.azimuthDeg, peak) as Degrees,
+    OBSERVER.location.latitudeDeg,
   )
 }
 

@@ -171,6 +171,7 @@ pub fn energy_ratio(
                 weather,
                 positions,
                 &reference_run,
+                latitude_deg,
             )
         })
         .collect();
@@ -186,7 +187,7 @@ pub fn energy_ratio(
     let alternate_reference = reference_options(&alternate);
     let alternate_arrays: Vec<ArrayEnergy> = arrays
         .iter()
-        .map(|array| run_annual_chain_for(array, weather, positions, &alternate))
+        .map(|array| run_annual_chain_for(array, weather, positions, &alternate, latitude_deg))
         .collect();
     let alternate_references: Vec<ArrayEnergy> = arrays
         .iter()
@@ -196,6 +197,7 @@ pub fn energy_ratio(
                 weather,
                 positions,
                 &alternate_reference,
+                latitude_deg,
             )
         })
         .collect();

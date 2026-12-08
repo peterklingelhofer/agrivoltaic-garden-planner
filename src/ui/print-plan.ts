@@ -7,11 +7,12 @@ import type { BedCalendar } from '../types/calendar'
 import type { Crop } from '../types/crop'
 import type { Bed, GardenPlot } from '../types/garden'
 import type { IrrigationMethod } from '../types/garden'
-import type { PvArray } from '../types/pv'
+import type { FixedTilt, PvArray, TrackerConfig } from '../types/pv'
 import type { SeasonReport } from '../types/simulation'
 import type { ExceedancePercentile, Site } from '../types/site'
 import { actionLabel, groupLabel, recurrenceLabel } from './agenda'
 import { dayLabel, methodLabel, noFrostSentence } from './calendar'
+import { cropHoursOf } from './crop-hours'
 import { approxPlural, bedName, cropName, plural, SOURCE_NAME } from './format'
 
 /**
@@ -92,12 +93,21 @@ const rowsRun = (rowAzimuthDeg: number): string =>
     ? 'east to west'
     : 'north to south'
 
+/**
+ * How a tracker moves, in words. The crop-favoring one names its hours as the menu does, and its
+ * stop, which keeps the panels short of edge-on while the sun stands high across the rows
+ */
+const trackerWords = (tracker: Exclude<TrackerConfig, FixedTilt>): string =>
+  tracker.mode === 'single-axis-crop-favoring'
+    ? `on a tracker that turns edge-on to the sun, up to its stop, ${cropHoursOf(tracker.trackFromSolarHour, tracker.trackUntilSolarHour).printed}`
+    : 'on a tracker that follows the sun'
+
 export const panelLine = (array: PvArray): string => {
   const { geometry, tracker } = array
   const mounting =
     tracker.mode === 'fixed'
       ? `fixed at ${String(Math.round(tracker.tiltDeg))} degrees facing ${compassLabel(tracker.surfaceAzimuthDeg)}`
-      : 'on a tracker that follows the sun'
+      : trackerWords(tracker)
   const clearance = tracker.mode === 'fixed' ? 'of headroom' : 'to the axis'
   return `${plural(geometry.rowCount, 'row', 'rows')} of ${plural(geometry.modulesPerRow, 'panel', 'panels')} running ${rowsRun(geometry.rowAzimuthDeg)}, ${geometry.pitchM.toFixed(1)} m apart, ${geometry.clearanceHeightM.toFixed(1)} m ${clearance}, ${mounting}`
 }

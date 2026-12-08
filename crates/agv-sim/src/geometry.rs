@@ -32,8 +32,17 @@ pub enum Tracker {
         max_rotation_deg: f64,
         min_elevation_deg: f64,
     },
-    AgroOptimized {
+    /// `single-axis-crop-favoring`: a tracker on a level axis that follows the sun from
+    /// `track_from_solar_hour` until `track_until_solar_hour`, in solar time, and stands edge-on
+    /// to it the rest of the day, so the direct light passes between the panels to the crop. Two
+    /// equal hours make an empty window, edge-on all day. The axis is level, so the variant
+    /// carries no axis tilt
+    CropFavoring {
+        axis_azimuth_deg: f64,
         max_rotation_deg: f64,
+        backtracking: bool,
+        track_from_solar_hour: f64,
+        track_until_solar_hour: f64,
     },
 }
 
@@ -119,7 +128,9 @@ fn steepest_tilt_deg(tracker: &Tracker) -> f64 {
         | Tracker::DualAxis {
             max_rotation_deg, ..
         }
-        | Tracker::AgroOptimized { max_rotation_deg } => *max_rotation_deg,
+        | Tracker::CropFavoring {
+            max_rotation_deg, ..
+        } => *max_rotation_deg,
     }
 }
 
@@ -194,13 +205,18 @@ pub struct SurfaceOrientation {
     pub rotation_deg: f64,
 }
 
-/// The single source of the tracker pose, read by both the panel snapshot and the PV chain
+/// The single source of the tracker pose, read by both the panel snapshot and the PV chain.
+///
+/// `latitude_deg` is the site's. The crop-favoring schedule reads its solar time with it, and
+/// every other mode ignores it
 pub fn surface_orientation(
     array: &PvArray,
     solar_elevation_deg: f64,
     solar_azimuth_deg: f64,
+    latitude_deg: f64,
 ) -> SurfaceOrientation {
-    let rotation_deg = tracker_rotation_deg(array, solar_elevation_deg, solar_azimuth_deg);
+    let rotation_deg =
+        tracker_rotation_deg(array, solar_elevation_deg, solar_azimuth_deg, latitude_deg);
     let surface_azimuth_deg = match &array.tracker {
         Tracker::Fixed {
             surface_azimuth_deg,
@@ -208,11 +224,14 @@ pub fn surface_orientation(
         } => *surface_azimuth_deg,
         Tracker::SingleAxis {
             axis_azimuth_deg, ..
+        }
+        | Tracker::CropFavoring {
+            axis_azimuth_deg, ..
         } => normalize_degrees(axis_azimuth_deg + if rotation_deg >= 0.0 { 90.0 } else { -90.0 }),
-        // every remaining mode turns about an axis running ALONG the rows, so the face it presents
-        // is perpendicular to that axis. Returning `row_azimuth_deg` itself would aim the panel
+        // a dual-axis row turns about an axis running ALONG the rows, so the face it presents is
+        // perpendicular to that axis. Returning `row_azimuth_deg` itself would aim the panel
         // straight down its own torque tube
-        _ => normalize_degrees(
+        Tracker::DualAxis { .. } => normalize_degrees(
             array.geometry.row_azimuth_deg + if rotation_deg >= 0.0 { 90.0 } else { -90.0 },
         ),
     };
@@ -223,10 +242,69 @@ pub fn surface_orientation(
     }
 }
 
+/// The hour of the day in solar time, read off the sun's direction at a site: 12 where the sun
+/// crosses the meridian, and 15 degrees of hour angle to the hour.
+///
+/// The light bake poses trackers once per sun-direction bin, so the hour has to come from the
+/// direction alone. With the sun at `s` in east, north and up, the hour angle is
+/// `atan2(-s_E, s_U cos(lat) - s_N sin(lat))`, the one the elevation and azimuth were made from.
+/// The answer runs from 0 to 24, solar midnight at both ends. `solarTimeHours` is the
+/// TypeScript's half
+pub fn solar_time_hours(elevation_deg: f64, azimuth_deg: f64, latitude_deg: f64) -> f64 {
+    let east = cos_deg(elevation_deg) * sin_deg(azimuth_deg);
+    let north = cos_deg(elevation_deg) * cos_deg(azimuth_deg);
+    let up = sin_deg(elevation_deg);
+    let hour_angle_deg =
+        (-east).atan2(up * cos_deg(latitude_deg) - north * sin_deg(latitude_deg)) * RAD_TO_DEG;
+    12.0 + hour_angle_deg / 15.0
+}
+
+/// The rotation about a single axis that faces the sun squarely, before backtracking and the stop
+fn ideal_rotation_deg(
+    axis_tilt_deg: f64,
+    axis_azimuth_deg: f64,
+    solar_elevation_deg: f64,
+    solar_azimuth_deg: f64,
+) -> f64 {
+    let zenith_deg = 90.0 - solar_elevation_deg;
+    let delta_az_deg = solar_azimuth_deg - axis_azimuth_deg;
+    let xp = sin_deg(zenith_deg) * sin_deg(delta_az_deg);
+    let zp = sin_deg(zenith_deg) * cos_deg(delta_az_deg) * sin_deg(axis_tilt_deg)
+        + cos_deg(zenith_deg) * cos_deg(axis_tilt_deg);
+    xp.atan2(zp) * RAD_TO_DEG
+}
+
+/// The single-axis pose from its ideal rotation: backtracking if it's on, then the stop. Both the
+/// single-axis modes and the crop-favoring mode's tracking hours come through here
+fn tracking_rotation_deg(
+    geometry: &RowGeometry,
+    ideal_deg: f64,
+    max_rotation_deg: f64,
+    backtracking: bool,
+) -> f64 {
+    // backtracking turns the row back from the ideal until its shadow just clears the next row,
+    // and the stop applies after it, the order pvlib's `tracking.singleaxis` uses. The profile
+    // angle is folded above the horizon for a sun behind a tilted axis, as pvlib folds it
+    let rotation = if backtracking {
+        backtrack_rotation_deg(
+            ideal_deg,
+            geometry.pitch_m,
+            geometry.collector_width_m,
+            (90.0 - ideal_deg.abs()).abs() * DEG_TO_RAD,
+        )
+    } else {
+        ideal_deg
+    };
+    clamp(rotation, -max_rotation_deg, max_rotation_deg)
+}
+
+/// How far a row turns from level for a sun at this elevation and azimuth, at a site at
+/// `latitude_deg`, which only the crop-favoring schedule reads
 pub fn tracker_rotation_deg(
     array: &PvArray,
     solar_elevation_deg: f64,
     solar_azimuth_deg: f64,
+    latitude_deg: f64,
 ) -> f64 {
     match &array.tracker {
         Tracker::Fixed { tilt_deg, .. } => *tilt_deg,
@@ -240,27 +318,13 @@ pub fn tracker_rotation_deg(
             if solar_elevation_deg <= 0.0 {
                 return 0.0;
             }
-            let zenith_deg = 90.0 - solar_elevation_deg;
-            let delta_az_deg = solar_azimuth_deg - axis_azimuth_deg;
-            let xp = sin_deg(zenith_deg) * sin_deg(delta_az_deg);
-            let zp = sin_deg(zenith_deg) * cos_deg(delta_az_deg) * sin_deg(*axis_tilt_deg)
-                + cos_deg(zenith_deg) * cos_deg(*axis_tilt_deg);
-            let ideal = xp.atan2(zp) * RAD_TO_DEG;
-            // backtracking turns the row back from the ideal until its shadow just clears the next
-            // row, and the stop applies after it, the order pvlib's `tracking.singleaxis` uses. The
-            // profile angle is folded above the horizon for a sun behind a tilted axis, as pvlib
-            // folds it
-            let rotation = if *backtracking {
-                backtrack_rotation_deg(
-                    ideal,
-                    array.geometry.pitch_m,
-                    array.geometry.collector_width_m,
-                    (90.0 - ideal.abs()).abs() * DEG_TO_RAD,
-                )
-            } else {
-                ideal
-            };
-            clamp(rotation, -max_rotation_deg, *max_rotation_deg)
+            let ideal = ideal_rotation_deg(
+                *axis_tilt_deg,
+                *axis_azimuth_deg,
+                solar_elevation_deg,
+                solar_azimuth_deg,
+            );
+            tracking_rotation_deg(&array.geometry, ideal, *max_rotation_deg, *backtracking)
         }
         Tracker::DualAxis {
             max_rotation_deg,
@@ -271,16 +335,37 @@ pub fn tracker_rotation_deg(
             }
             (90.0 - solar_elevation_deg).min(*max_rotation_deg)
         }
-        Tracker::AgroOptimized { max_rotation_deg } => {
-            // the ground-DLI target is applied by the layout optimizer, which owns pitch
+        Tracker::CropFavoring {
+            axis_azimuth_deg,
+            max_rotation_deg,
+            backtracking,
+            track_from_solar_hour,
+            track_until_solar_hour,
+        } => {
             if solar_elevation_deg <= 0.0 {
                 return 0.0;
             }
-            let zenith_deg = 90.0 - solar_elevation_deg;
-            let rotation = (sin_deg(zenith_deg) * sin_deg(solar_azimuth_deg))
-                .atan2(cos_deg(zenith_deg))
-                * RAD_TO_DEG;
-            clamp(rotation, -max_rotation_deg, *max_rotation_deg)
+            let ideal = ideal_rotation_deg(
+                0.0,
+                *axis_azimuth_deg,
+                solar_elevation_deg,
+                solar_azimuth_deg,
+            );
+            let hour = solar_time_hours(solar_elevation_deg, solar_azimuth_deg, latitude_deg);
+            if *track_from_solar_hour <= hour && hour < *track_until_solar_hour {
+                return tracking_rotation_deg(
+                    &array.geometry,
+                    ideal,
+                    *max_rotation_deg,
+                    *backtracking,
+                );
+            }
+            // edge-on: a quarter turn from the ideal, to whichever edge-on pose lies nearer level,
+            // with no backtracking. Where the stop cuts it short the row holds the stop on the
+            // side away from the sun. Zero counts on the positive side, through a comparison,
+            // because `signum` gives -1 at -0 and JavaScript's `Math.sign` gives 0 at 0
+            let side = if ideal >= 0.0 { 1.0 } else { -1.0 };
+            clamp(ideal - 90.0 * side, -max_rotation_deg, *max_rotation_deg)
         }
     }
 }
@@ -318,16 +403,17 @@ pub fn minimum_pitch_m(collector_width_m: f64, tilt_deg: f64, min_profile_angle_
     collector_width_m * (cos_deg(tilt_deg) + sin_deg(tilt_deg) / min_profile_angle_rad.tan())
 }
 
-/// Every panel of every array, posed for one instant
+/// Every panel of every array, posed for one instant at a site at `latitude_deg`
 pub fn panel_snapshot(
     arrays: &[PvArray],
     solar_elevation_deg: f64,
     solar_azimuth_deg: f64,
+    latitude_deg: f64,
 ) -> Vec<PanelPolygon> {
     let mut panels = Vec::new();
     for array in arrays {
         let g = &array.geometry;
-        let pose = surface_orientation(array, solar_elevation_deg, solar_azimuth_deg);
+        let pose = surface_orientation(array, solar_elevation_deg, solar_azimuth_deg, latitude_deg);
         let (tilt_deg, surface_azimuth_deg) = (pose.tilt_deg, pose.surface_azimuth_deg);
 
         // `row_azimuth_deg` is the direction the rows RUN. `a` is therefore the along-row
@@ -405,9 +491,10 @@ pub fn panel_snapshot(
 
 /// The bounding box of everything in the scene, plus a margin.
 ///
-/// Posed at the sun overhead, because the extent must not move when the sun does: a tracker turns
-/// through the day and an extent derived from a real sun position would resize the raster every
-/// timestep
+/// Posed with the sun straight below, where every tracker lies level, because the extent must not
+/// move when the sun does: a tracker turns through the day and an extent derived from a real sun
+/// position would resize the raster every timestep. Level is a row's widest footprint. The scene
+/// has no site, so the latitude is 0, which no pose with the sun down reads
 pub fn scene_extent(arrays: &[PvArray], beds: &[Vec<Vec2M>], margin_m: f64) -> Extent2D {
     let mut min_x = f64::INFINITY;
     let mut min_y = f64::INFINITY;
@@ -419,7 +506,7 @@ pub fn scene_extent(arrays: &[PvArray], beds: &[Vec<Vec2M>], margin_m: f64) -> E
         max_x = max_x.max(x);
         max_y = max_y.max(y);
     };
-    for panel in panel_snapshot(arrays, 90.0, 0.0) {
+    for panel in panel_snapshot(arrays, -90.0, 0.0, 0.0) {
         for vertex in panel.corners {
             extend(vertex.x_m, vertex.y_m);
         }

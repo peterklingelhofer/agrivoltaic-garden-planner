@@ -332,9 +332,13 @@ fn a_tracker_reads_each_mode_and_refuses_an_unknown_one() {
             }),
             json!({ "mode": "dual-axis", "maxRotationDeg": 80, "minElevationDeg": 5 }),
             json!({
-                "mode": "agro-optimized",
+                "mode": "single-axis-crop-favoring",
+                "axisTiltDeg": 0,
+                "axisAzimuthDeg": 180,
                 "maxRotationDeg": 60,
-                "targetGroundDliMolM2Day": 17,
+                "backtracking": true,
+                "trackFromSolarHour": 11,
+                "trackUntilSolarHour": 15,
             }),
         ],
         &json!({ "mode": "two-axis", "maxRotationDeg": 80, "minElevationDeg": 5 }),
@@ -343,7 +347,7 @@ fn a_tracker_reads_each_mode_and_refuses_an_unknown_one() {
         .iter()
         .map(TrackerConfig::is_single_axis_tracker)
         .collect();
-    assert_eq!(single_axis, [false, true, true, false, false]);
+    assert_eq!(single_axis, [false, true, true, false, true]);
 }
 
 #[test]

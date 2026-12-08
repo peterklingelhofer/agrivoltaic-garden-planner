@@ -42,7 +42,8 @@ pub struct RowGeometry {
 }
 
 /// How the rows face the sun, tagged by `mode`. The two single-axis modes are the TypeScript's
-/// one `SingleAxisTracking` interface, so they carry the same fields
+/// one `SingleAxisTracking` interface, so they carry the same fields, and the crop-favoring mode
+/// carries those and its two solar hours
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "mode",
@@ -70,19 +71,27 @@ pub enum TrackerConfig {
         max_rotation_deg: f64,
         min_elevation_deg: f64,
     },
-    AgroOptimized {
+    /// `CropFavoringTracking`: a level single-axis tracker that follows the sun from one solar
+    /// hour until another and stands edge-on to it the rest of the day. Its axis tilt is always 0
+    SingleAxisCropFavoring {
+        axis_tilt_deg: f64,
+        axis_azimuth_deg: f64,
         max_rotation_deg: f64,
-        target_ground_dli_mol_m2_day: f64,
+        backtracking: bool,
+        track_from_solar_hour: f64,
+        track_until_solar_hour: f64,
     },
 }
 
 impl TrackerConfig {
-    /// `isSingleAxisTracker`: the two modes that turn about one axis, the only ones that can
-    /// backtrack
+    /// `isSingleAxisTracker`: the modes that turn about one axis along their rows, the only ones
+    /// that can backtrack
     pub fn is_single_axis_tracker(&self) -> bool {
         matches!(
             self,
-            Self::SingleAxisHorizontalNs { .. } | Self::SingleAxisTilted { .. }
+            Self::SingleAxisHorizontalNs { .. }
+                | Self::SingleAxisTilted { .. }
+                | Self::SingleAxisCropFavoring { .. }
         )
     }
 }
@@ -127,8 +136,8 @@ pub struct Occluder {
 /// The fields map as `flattenArray` in `src/sim/rust-core.ts` packs them and `agv-web` unpacks
 /// them, so a figure read here is the one the browser gets. The two single-axis modes become one
 /// `SingleAxis`, told apart by `horizontal_ns`. The physics has no use for the id, the label, the
-/// backsheet, the agro-optimized ground DLI target, which the layout search applies, or the
-/// derived metrics, which it computes
+/// backsheet, the crop-favoring mode's axis tilt, which is always 0, or the derived metrics, which
+/// it computes
 impl From<&PvArray> for sim::PvArray {
     fn from(array: &PvArray) -> Self {
         let g = &array.geometry;
@@ -171,9 +180,20 @@ impl From<&PvArray> for sim::PvArray {
                 max_rotation_deg,
                 min_elevation_deg,
             },
-            TrackerConfig::AgroOptimized {
-                max_rotation_deg, ..
-            } => sim::Tracker::AgroOptimized { max_rotation_deg },
+            TrackerConfig::SingleAxisCropFavoring {
+                axis_azimuth_deg,
+                max_rotation_deg,
+                backtracking,
+                track_from_solar_hour,
+                track_until_solar_hour,
+                ..
+            } => sim::Tracker::CropFavoring {
+                axis_azimuth_deg,
+                max_rotation_deg,
+                backtracking,
+                track_from_solar_hour,
+                track_until_solar_hour,
+            },
         };
         Self {
             geometry: sim::RowGeometry {

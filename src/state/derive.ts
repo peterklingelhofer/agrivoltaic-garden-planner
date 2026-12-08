@@ -6,7 +6,7 @@ import {
 } from '../sim/geometry'
 import { normalizeDegrees } from '../sim/math'
 import { isSingleAxisTracker, type PvArray } from '../types/pv'
-import { degrees, meters } from '../types/units'
+import { degrees, degreesLatitude, meters } from '../types/units'
 
 const DEG = Math.PI / 180
 
@@ -72,16 +72,19 @@ export interface PanelOrientation {
   readonly rotationDeg: number
 }
 
+/** The pose the scene draws, for a sun at this elevation and azimuth at a site at `latitudeDeg` */
 export const panelOrientation = (
   array: PvArray,
   elevationDeg: number,
   azimuthDeg: number,
+  latitudeDeg: number,
 ): PanelOrientation => {
   const tracker = array.tracker
   const rotationDeg = trackerRotationDeg(
     array,
     degrees(elevationDeg),
     degrees(azimuthDeg),
+    degreesLatitude(latitudeDeg),
   ) as number
   if (tracker.mode === 'fixed') {
     return {
@@ -93,11 +96,9 @@ export const panelOrientation = (
   if (tracker.mode === 'dual-axis') {
     return { tiltDeg: rotationDeg, surfaceAzimuthDeg: azimuthDeg, rotationDeg }
   }
-  const axisAzimuthDeg =
-    tracker.mode === 'agro-optimized' ? array.geometry.rowAzimuthDeg : tracker.axisAzimuthDeg
   return {
     tiltDeg: Math.abs(rotationDeg),
-    surfaceAzimuthDeg: axisAzimuthDeg + (rotationDeg >= 0 ? 90 : -90),
+    surfaceAzimuthDeg: tracker.axisAzimuthDeg + (rotationDeg >= 0 ? 90 : -90),
     rotationDeg,
   }
 }
@@ -135,8 +136,9 @@ export const arrayLayout = (
   array: PvArray,
   elevationDeg: number,
   azimuthDeg: number,
+  latitudeDeg: number,
 ): ArrayLayout => {
-  const orientation = panelOrientation(array, elevationDeg, azimuthDeg)
+  const orientation = panelOrientation(array, elevationDeg, azimuthDeg, latitudeDeg)
   const g = array.geometry
   const tilt = orientation.tiltDeg * DEG
   const axis = g.rowAzimuthDeg * DEG

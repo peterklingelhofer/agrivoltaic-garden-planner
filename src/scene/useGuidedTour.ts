@@ -105,7 +105,8 @@ const collectorsOf = (plot: GardenPlot | null): readonly Quad[] => {
   const { location, timeUtcMillis } = useAppStore.getState()
   const sun = sunAt(location, timeUtcMillis)
   return plot.arrays.flatMap(
-    (array) => arrayLayout(array, sun.elevationDeg, sun.azimuthDeg).collectors,
+    (array) =>
+      arrayLayout(array, sun.elevationDeg, sun.azimuthDeg, location.latitudeDeg).collectors,
   )
 }
 

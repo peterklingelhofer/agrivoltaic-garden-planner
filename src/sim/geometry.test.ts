@@ -9,12 +9,16 @@ import type {
   TrackerConfig,
 } from '../types/pv'
 import type {
+  Celsius,
   Degrees,
+  DegreesLatitude,
+  DegreesLongitude,
   EpochMillis,
   Fraction,
   KilowattsAc,
   KilowattsDc,
   Meters,
+  Millibars,
   Radians,
   WattsPeak,
 } from '../types/units'
@@ -29,10 +33,16 @@ import {
   panelSnapshot,
   projectedGroundCoverRatio,
   sceneExtent,
+  solarTimeHours,
+  surfaceOrientation,
   trackerRotationDeg,
 } from './geometry'
+import { spaPosition } from './solar'
 
 const DEG_TO_RAD = Math.PI / 180
+
+/** Every pose but the crop-favoring one reads no latitude, so the tests of the others pass 0 */
+const NO_SITE_LATITUDE_DEG = 0 as DegreesLatitude
 
 const defaultModule: ModuleSpec = {
   widthM: 1 as Meters,
@@ -184,7 +194,12 @@ describe('trackerRotationDeg against pvlib', () => {
         },
       )
       PVLIB_SUNS.forEach(([zenith, azimuth], index) => {
-        const rotation = trackerRotationDeg(array, (90 - zenith) as Degrees, azimuth as Degrees)
+        const rotation = trackerRotationDeg(
+          array,
+          (90 - zenith) as Degrees,
+          azimuth as Degrees,
+          NO_SITE_LATITUDE_DEG,
+        )
         expect(rotation).toBeCloseTo(row.thetas[index] ?? Number.NaN, 6)
       })
     }
@@ -197,14 +212,23 @@ describe('panelSnapshot', () => {
     { mode: 'fixed', tiltDeg: 0 as Degrees, surfaceAzimuthDeg: 180 as Degrees },
   )
 
+  const snapshotOf = (array: PvArray, elevationDeg: number, azimuthDeg: number) =>
+    panelSnapshot(
+      [array],
+      0 as EpochMillis,
+      elevationDeg as Degrees,
+      azimuthDeg as Degrees,
+      NO_SITE_LATITUDE_DEG,
+    )
+
   it('produces rowCount x modulesPerRow panels, each with 4 corners', () => {
-    const snapshot = panelSnapshot([fixed], 0 as EpochMillis, 45 as Degrees, 180 as Degrees)
+    const snapshot = snapshotOf(fixed, 45, 180)
     expect(snapshot.panels).toHaveLength(3 * 2)
     for (const panel of snapshot.panels) expect(panel.corners.vertices).toHaveLength(4)
   })
 
   it('points normals straight up at tilt 0', () => {
-    const snapshot = panelSnapshot([fixed], 0 as EpochMillis, 45 as Degrees, 180 as Degrees)
+    const snapshot = snapshotOf(fixed, 45, 180)
     for (const panel of snapshot.panels) {
       expect(panel.normal.x).toBeCloseTo(0, 9)
       expect(panel.normal.y).toBeCloseTo(0, 9)
@@ -213,7 +237,7 @@ describe('panelSnapshot', () => {
   })
 
   it('places the lower edge of every panel exactly at clearanceHeightM', () => {
-    const snapshot = panelSnapshot([fixed], 0 as EpochMillis, 45 as Degrees, 180 as Degrees)
+    const snapshot = snapshotOf(fixed, 45, 180)
     for (const panel of snapshot.panels) {
       const [lowerA, lowerB] = panel.corners.vertices
       expect(lowerA?.zM).toBeCloseTo(3, 12)
@@ -231,7 +255,7 @@ describe('panelSnapshot', () => {
     // 10 degrees of elevation wants 80 of tilt, and the stop holds it at 60: half the 2 m
     // collector times sin 60 either side of the 3 m axis
     const halfRise = Math.sin(60 * DEG_TO_RAD)
-    const snapshot = panelSnapshot([tracker], 0 as EpochMillis, 10 as Degrees, 180 as Degrees)
+    const snapshot = snapshotOf(tracker, 10, 180)
     for (const panel of snapshot.panels) {
       const heights = panel.corners.vertices.map((vertex) => vertex.zM)
       expect(Math.min(...heights)).toBeCloseTo(3 - halfRise, 12)
@@ -260,7 +284,7 @@ describe('panelSnapshot', () => {
       { rowAzimuthDeg: 90 as Degrees },
       { mode: 'fixed', tiltDeg: 30 as Degrees, surfaceAzimuthDeg: 180 as Degrees },
     )
-    const panels = panelSnapshot([tilted], 0 as EpochMillis, 45 as Degrees, 180 as Degrees).panels
+    const panels = snapshotOf(tilted, 45, 180).panels
     const spread = (values: readonly number[]): number => Math.max(...values) - Math.min(...values)
     const xs = (index: number) => panels[index]?.corners.vertices.map((v) => v.xM) ?? []
     const ys = (index: number) => panels[index]?.corners.vertices.map((v) => v.yM) ?? []
@@ -299,6 +323,244 @@ describe('panelSnapshot', () => {
         (p?.corners.vertices.length ?? 1)
       expect(Math.abs(center(b) - center(a))).toBeCloseTo(5, 12)
     })
+  })
+})
+
+/**
+ * The crop-favoring schedule, swept as `crates/agv-sim/tests/geometry_spec.rs` sweeps the Rust's:
+ * suns built from an hour angle, a declination and a latitude at a northern and a southern site,
+ * on rows along an axis pointing north or south, on each schedule, with backtracking off and on
+ */
+describe('the crop-favoring schedule', () => {
+  /** The (latitude, longitude) of the Rutgers trial's township, and of Canberra, a southern site */
+  const SITES = [
+    [39.495, -75.217],
+    [-35.281, 149.13],
+  ] as const
+  /** The Rutgers trial's stop */
+  const STOP_DEG = 60
+  /** As (track from, track until): Valle et al. 2017's default, mornings until 10, and all day */
+  const SCHEDULES = [
+    [11, 15],
+    [10, 24],
+    [12, 12],
+  ] as const
+
+  interface Vector {
+    readonly x: number
+    readonly y: number
+    readonly z: number
+  }
+
+  /** The unit vector toward a sun in east, north and up, from its hour angle and declination */
+  const sunAt = (hourAngleDeg: number, declinationDeg: number, latitudeDeg: number): Vector => {
+    const h = hourAngleDeg * DEG_TO_RAD
+    const d = declinationDeg * DEG_TO_RAD
+    const lat = latitudeDeg * DEG_TO_RAD
+    return {
+      x: -Math.cos(d) * Math.sin(h),
+      y: Math.cos(lat) * Math.sin(d) - Math.sin(lat) * Math.cos(d) * Math.cos(h),
+      z: Math.sin(lat) * Math.sin(d) + Math.cos(lat) * Math.cos(d) * Math.cos(h),
+    }
+  }
+
+  interface Case {
+    readonly latitudeDeg: DegreesLatitude
+    readonly axisAzimuthDeg: number
+    /** Whether the hour the sun was built from lies in the schedule's tracking window */
+    readonly tracks: boolean
+    readonly sun: Vector
+    readonly elevationDeg: Degrees
+    readonly azimuthDeg: Degrees
+    readonly cropFavoring: PvArray
+    /** "Single axis, horizontal N-S" on the same axis, stop and backtracking flag */
+    readonly horizontal: PvArray
+  }
+
+  // each site's suns through a year: seven declinations from solstice to solstice and hour angles
+  // 2.5 degrees apart, set half a step off the meridian, so no sun stands straight along a
+  // north-south axis or on a schedule's edge
+  const cases: Case[] = []
+  for (const [latitudeDeg] of SITES) {
+    for (const axisAzimuthDeg of [0, 180]) {
+      for (const [from, until] of SCHEDULES) {
+        for (const backtracking of [false, true]) {
+          const axis = {
+            axisTiltDeg: 0 as Degrees,
+            axisAzimuthDeg: axisAzimuthDeg as Degrees,
+            maxRotationDeg: STOP_DEG as Degrees,
+            backtracking,
+          }
+          // on rows that run along the axis, as the planner keeps them
+          const rows = { rowAzimuthDeg: axisAzimuthDeg as Degrees }
+          const cropFavoring = makeArray(rows, {
+            ...axis,
+            mode: 'single-axis-crop-favoring',
+            trackFromSolarHour: from,
+            trackUntilSolarHour: until,
+          })
+          const horizontal = makeArray(rows, { ...axis, mode: 'single-axis-horizontal-ns' })
+          for (const declinationDeg of [-23.44, -16, -8, 0, 8, 16, 23.44]) {
+            for (let step = 0; step < 144; step += 1) {
+              const hourAngleDeg = -178.75 + 2.5 * step
+              const sun = sunAt(hourAngleDeg, declinationDeg, latitudeDeg)
+              if (sun.z <= 0) continue
+              const hour = 12 + hourAngleDeg / 15
+              cases.push({
+                latitudeDeg: latitudeDeg as DegreesLatitude,
+                axisAzimuthDeg,
+                tracks: from <= hour && hour < until,
+                sun,
+                elevationDeg: (Math.atan2(sun.z, Math.hypot(sun.x, sun.y)) / DEG_TO_RAD) as Degrees,
+                azimuthDeg: ((Math.atan2(sun.x, sun.y) / DEG_TO_RAD + 360) % 360) as Degrees,
+                cropFavoring,
+                horizontal,
+              })
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * A vector's reach across the rows, toward the side the axis azimuth plus 90 degrees points to
+   */
+  const across = (c: Case, v: Vector): number =>
+    v.x * Math.sin((c.axisAzimuthDeg + 90) * DEG_TO_RAD) +
+    v.y * Math.cos((c.axisAzimuthDeg + 90) * DEG_TO_RAD)
+
+  /**
+   * How far the sun stands from straight up seen along the axis, the turn that faces it squarely
+   */
+  const offVerticalDeg = (c: Case): number =>
+    Math.atan2(Math.abs(across(c, c.sun)), c.sun.z) / DEG_TO_RAD
+
+  const firstPanel = (c: Case) => {
+    const [panel] = panelSnapshot(
+      [c.cropFavoring],
+      0 as EpochMillis,
+      c.elevationDeg,
+      c.azimuthDeg,
+      c.latitudeDeg,
+    ).panels
+    if (panel === undefined) throw new Error('the fixture array has no panels')
+    return panel
+  }
+
+  it("lays the panels along the sun's rays in the edge-on hours, wherever the stop allows", () => {
+    // edge-on poses turned each way, so mornings and afternoons both count
+    let turnedNegative = 0
+    let turnedPositive = 0
+    for (const c of cases) {
+      if (c.tracks || 90 - offVerticalDeg(c) > STOP_DEG - 1e-6) continue
+      // the plane through the corners the shadows are cast from
+      const [a, b, , d] = firstPanel(c).corners.vertices
+      if (a === undefined || b === undefined || d === undefined)
+        throw new Error('a corner is missing')
+      const u = { x: b.xM - a.xM, y: b.yM - a.yM, z: b.zM - a.zM }
+      const w = { x: d.xM - a.xM, y: d.yM - a.yM, z: d.zM - a.zM }
+      const normal = {
+        x: u.y * w.z - u.z * w.y,
+        y: u.z * w.x - u.x * w.z,
+        z: u.x * w.y - u.y * w.x,
+      }
+      const along =
+        (normal.x * c.sun.x + normal.y * c.sun.y + normal.z * c.sun.z) /
+        Math.hypot(normal.x, normal.y, normal.z)
+      expect(Math.abs(along)).toBeLessThan(1e-9)
+      if (trackerRotationDeg(c.cropFavoring, c.elevationDeg, c.azimuthDeg, c.latitudeDeg) > 0) {
+        turnedPositive += 1
+      } else {
+        turnedNegative += 1
+      }
+    }
+    expect(turnedNegative).toBeGreaterThan(1000)
+    expect(turnedPositive).toBeGreaterThan(1000)
+  })
+
+  it('holds the stop on the side away from the sun where the edge-on pose lies past it', () => {
+    let held = 0
+    for (const c of cases) {
+      if (c.tracks || 90 - offVerticalDeg(c) <= STOP_DEG + 1e-6) continue
+      const panel = firstPanel(c)
+      expect(panel.tiltDeg).toBeCloseTo(STOP_DEG, 9)
+      expect(across(c, panel.normal) * across(c, c.sun)).toBeLessThan(0)
+      held += 1
+    }
+    expect(held).toBeGreaterThan(1000)
+    // a sun straight along the axis, at an azimuth of 0 or -0, counts on the positive side, so the
+    // row holds the negative stop
+    const alongTheAxis = makeArray(
+      { rowAzimuthDeg: 0 as Degrees },
+      {
+        mode: 'single-axis-crop-favoring',
+        axisTiltDeg: 0 as Degrees,
+        axisAzimuthDeg: 0 as Degrees,
+        maxRotationDeg: STOP_DEG as Degrees,
+        backtracking: false,
+        trackFromSolarHour: 12,
+        trackUntilSolarHour: 12,
+      },
+    )
+    for (const azimuth of [0, -0]) {
+      const rotation = trackerRotationDeg(
+        alongTheAxis,
+        45 as Degrees,
+        azimuth as Degrees,
+        SITES[1][0] as DegreesLatitude,
+      )
+      expect(rotation).toBeCloseTo(-STOP_DEG, 12)
+    }
+  })
+
+  // the horizontal mode on the same axis, with the same stop and backtracking flag
+  it('poses in the tracking hours as "Single axis, horizontal N-S" does', () => {
+    let tracking = 0
+    for (const c of cases) {
+      if (!c.tracks) continue
+      const pose = (array: PvArray) =>
+        surfaceOrientation(array, c.elevationDeg, c.azimuthDeg, c.latitudeDeg)
+      // one code path for both, so the two poses are held equal to the bit
+      expect(pose(c.cropFavoring)).toEqual(pose(c.horizontal))
+      tracking += 1
+    }
+    expect(tracking).toBeGreaterThan(1000)
+  })
+
+  /**
+   * Solar time read off the sun's direction is the hour angle the sun-position code made that
+   * direction from, at 15 degrees to the hour: every hour of 2021 at its half past, night
+   * included. The SPA reports the topocentric hour angle, the one its elevation and azimuth come
+   * from
+   */
+  it("reads solar time off the sun's direction as the hour angle of the planner's sun", () => {
+    let worstHours = 0
+    for (const [latitudeDeg, longitudeDeg] of SITES) {
+      const observer = {
+        location: {
+          latitudeDeg: latitudeDeg as DegreesLatitude,
+          longitudeDeg: longitudeDeg as DegreesLongitude,
+        },
+        elevationM: 0 as Meters,
+        pressureMb: 1013.25 as Millibars,
+        temperatureC: 12 as Celsius,
+      }
+      for (let hour = 0; hour < 8760; hour += 1) {
+        const utcMillis = (Date.UTC(2021, 0, 1) + (hour + 0.5) * 3_600_000) as EpochMillis
+        const sample = spaPosition(utcMillis, observer)
+        const read = solarTimeHours(
+          sample.geometricElevationDeg,
+          sample.azimuthDeg,
+          observer.location.latitudeDeg,
+        )
+        // the SPA's hour angle runs from 0 to 360, so the two meet on a 24-hour circle
+        const gap = ((((read - (12 + sample.hourAngleDeg / 15) + 12) % 24) + 24) % 24) - 12
+        worstHours = Math.max(worstHours, Math.abs(gap))
+      }
+    }
+    // this and the Rust's twin both measured 7.1e-15 hours, and 1e-12 leaves room for another libm
+    expect(worstHours).toBeLessThan(1e-12)
   })
 })
 

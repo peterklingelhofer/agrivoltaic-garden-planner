@@ -190,6 +190,29 @@ export const IDLE_STATUS = status('idle', STORAGE_IDLE)
 type Migration = (design: unknown) => unknown
 
 /**
+ * One array of a schema 6 payload. The agro-optimized mode comes out as the crop-favoring one
+ * and every other array is returned as stored
+ */
+const toCropFavoring = (array: unknown): unknown =>
+  isRecord(array) &&
+  isRecord(array.geometry) &&
+  isRecord(array.tracker) &&
+  array.tracker.mode === 'agro-optimized'
+    ? {
+        ...array,
+        tracker: {
+          mode: 'single-axis-crop-favoring',
+          axisTiltDeg: 0,
+          axisAzimuthDeg: array.geometry.rowAzimuthDeg,
+          maxRotationDeg: array.tracker.maxRotationDeg,
+          backtracking: false,
+          trackFromSolarHour: 11,
+          trackUntilSolarHour: 15,
+        },
+      }
+    : array
+
+/**
  * One entry per version step: `MIGRATIONS[n]` carries a schema `n` payload to `n + 1`. A
  * persist.test.ts test walks every version below SCHEMA_VERSION and fails the moment one of
  * them has no entry here, so bumping SCHEMA_VERSION without adding the matching step can't
@@ -248,6 +271,19 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
     isRecord(design.answers) &&
     design.answers.surroundingsShadePercent === undefined
       ? { ...design, answers: { ...design.answers, surroundingsShadePercent: null } }
+      : design,
+  /**
+   * 6 to 7: the agro-optimized tracker became the crop-favoring one, which follows the sun
+   * between two solar hours and turns edge-on to it the rest of the day. An array saved on the
+   * old mode has no hours, so it takes the 11 to 3 that Valle et al. 2017 tracked. It keeps its
+   * old stop and takes its axis from its rows. The old mode never backtracked, so backtracking
+   * stays off. The ground light target it carried is dropped, since nothing ever read it. A
+   * payload with no plot, or a plot with no arrays, is left alone: there's no array to carry onto
+   * the new mode
+   */
+  6: (design) =>
+    isRecord(design) && isRecord(design.plot) && list(design.plot.arrays)
+      ? { ...design, plot: { ...design.plot, arrays: design.plot.arrays.map(toCropFavoring) } }
       : design,
 }
 
@@ -330,12 +366,24 @@ const TRACKING_MODES = [
   'single-axis-horizontal-ns',
   'single-axis-tilted',
   'dual-axis',
-  'agro-optimized',
+  'single-axis-crop-favoring',
 ] as const
 
 const isTracker = (value: unknown): boolean => {
   if (!isRecord(value) || !oneOf(TRACKING_MODES, value.mode)) return false
   if (value.mode === 'fixed') return num(value.tiltDeg) && num(value.surfaceAzimuthDeg)
+  // the schedule poses from its axis and both hours, and the crop-science core reads the axis
+  // tilt with them, so a payload missing one of them can't be used. A missing backtracking flag
+  // is filled in by `normalizePlot`
+  if (value.mode === 'single-axis-crop-favoring') {
+    return (
+      num(value.maxRotationDeg) &&
+      num(value.axisTiltDeg) &&
+      num(value.axisAzimuthDeg) &&
+      num(value.trackFromSolarHour) &&
+      num(value.trackUntilSolarHour)
+    )
+  }
   return num(value.maxRotationDeg)
 }
 

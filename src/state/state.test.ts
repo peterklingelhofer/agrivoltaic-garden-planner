@@ -21,7 +21,10 @@ import {
   type SingleAxisTracking,
   type TrackerConfig,
 } from '../types/pv'
-import { degrees, meters } from '../types/units'
+import { degrees, degreesLatitude, meters } from '../types/units'
+
+/** Every array here is fixed or on a horizontal single axis, and neither pose reads the latitude */
+const NO_SITE_LATITUDE_DEG = degreesLatitude(0)
 
 beforeEach(() => resetAppStore())
 
@@ -104,7 +107,7 @@ describe('array metrics', () => {
       clearanceHeightM + (collectorWidthM / 2) * Math.sin((55 * Math.PI) / 180),
       9,
     )
-    const { torqueTubes } = arrayLayout(array, 20, 90)
+    const { torqueTubes } = arrayLayout(array, 20, 90, NO_SITE_LATITUDE_DEG)
     for (const tube of torqueTubes) expect(tube[1]).toBeCloseTo(clearanceHeightM, 9)
   })
 
@@ -133,7 +136,7 @@ describe('array metrics', () => {
 
   it('lays out one module per row, column and stack level', () => {
     const array = makeArray(1)
-    const layout = arrayLayout(array, 45, 180)
+    const layout = arrayLayout(array, 45, 180, NO_SITE_LATITUDE_DEG)
     expect(layout.modules.length).toBe(
       array.geometry.rowCount * array.geometry.modulesPerRow * layout.stackCount,
     )
@@ -147,6 +150,7 @@ describe('array metrics', () => {
       { ...array, geometry: { ...array.geometry, rowAzimuthDeg: degrees(90) } },
       45,
       180,
+      NO_SITE_LATITUDE_DEG,
     )
     const first = layout.torqueTubes[0]
     const second = layout.torqueTubes[1]
@@ -161,7 +165,7 @@ describe('array metrics', () => {
     const array = makeArray(1, {
       tracker: { mode: 'fixed', tiltDeg: degrees(25), surfaceAzimuthDeg: degrees(180) },
     })
-    const { posts, postHeightM, torqueTubes } = arrayLayout(array, 45, 180)
+    const { posts, postHeightM, torqueTubes } = arrayLayout(array, 45, 180, NO_SITE_LATITUDE_DEG)
     const tubeHeight = torqueTubes[0]?.[1] ?? Number.NaN
     expect(posts.length).toBeGreaterThan(0)
     // a post is centered halfway up, so it only reaches the tube at the tube's full height
@@ -355,7 +359,9 @@ describe('a single-axis tracker follows its rows', () => {
     expect(array.tracker).toEqual(singleAxis(160))
     // sun at elevation 30 and azimuth 100: the panels face a quarter turn from rows running 160,
     // where an axis left at 180 gave 90, which is 20 off square
-    expect(surfaceOrientation(array, degrees(30), degrees(100)).surfaceAzimuthDeg).toBe(70)
+    expect(
+      surfaceOrientation(array, degrees(30), degrees(100), NO_SITE_LATITUDE_DEG).surfaceAzimuthDeg,
+    ).toBe(70)
   })
 
   it('lands on each direction as it is typed, one keystroke at a time', () => {

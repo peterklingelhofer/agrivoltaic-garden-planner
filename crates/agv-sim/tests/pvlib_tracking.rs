@@ -13,6 +13,9 @@ use agv_sim::geometry::{tracker_rotation_deg, ModuleSpec, PvArray, RowGeometry, 
 /// (axis tilt, axis azimuth, stop, ground cover ratio, pvlib's rotation at each of `SUNS`)
 type Case = (f64, f64, f64, f64, [f64; 10]);
 
+/// The suns below stand at no site, and a single-axis pose reads no latitude
+const LATITUDE_DEG: f64 = 0.0;
+
 /// (apparent zenith, apparent azimuth), sunrise to sunset
 const SUNS: [(f64, f64); 10] = [
     (88.0, 62.0),
@@ -138,7 +141,7 @@ fn backtracking_turns_the_rows_where_pvlib_does() {
     for (axis_tilt_deg, axis_azimuth_deg, stop_deg, gcr, thetas) in CASES {
         let array = tracker_array(axis_tilt_deg, axis_azimuth_deg, stop_deg, gcr);
         for ((zenith, azimuth), expected) in SUNS.iter().zip(thetas) {
-            let rotation = tracker_rotation_deg(&array, 90.0 - zenith, *azimuth);
+            let rotation = tracker_rotation_deg(&array, 90.0 - zenith, *azimuth, LATITUDE_DEG);
             assert!(
                 (rotation - expected).abs() < 1e-6,
                 "axis {axis_tilt_deg}/{axis_azimuth_deg}, GCR {gcr}, sun {zenith}/{azimuth}: \
@@ -155,7 +158,7 @@ fn backtracking_turns_the_rows_where_pvlib_does() {
 fn backtracking_peaks_at_acos_of_the_ground_cover_ratio() {
     let array = tracker_array(0.0, 180.0, 90.0, 0.25);
     let peak = (1..=5400)
-        .map(|step| tracker_rotation_deg(&array, step as f64 / 60.0, 90.0).abs())
+        .map(|step| tracker_rotation_deg(&array, step as f64 / 60.0, 90.0, LATITUDE_DEG).abs())
         .fold(0.0, f64::max);
     let expected = 0.25f64.acos().to_degrees();
     assert!(peak <= expected + 1e-9, "peak {peak} past {expected}");

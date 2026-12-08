@@ -16,7 +16,7 @@
 /// built after it, and an export that gained a parameter then answers stale memory with no error.
 /// Raise this with any change to an export or to a field a core requires, and raise the page's
 /// `WASM_ABI_VERSION` in `src/sim/rust-core-load.ts` to match in the same change
-pub const WASM_ABI_VERSION: u32 = 1;
+pub const WASM_ABI_VERSION: u32 = 2;
 
 pub mod coarse;
 pub mod decomposition;

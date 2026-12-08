@@ -257,9 +257,9 @@ export const recordCoreCalls = async (work: () => unknown): Promise<CoreCalls> =
       calls.decomposedAt.push(Float64Array.from(series.utcMillis))
       return real.decomposeSeries(series, ...rest)
     },
-    annualChain: (array, hours, options) => {
+    annualChain: (array, hours, options, latitudeDeg) => {
       calls.chainHoursAt.push(Float64Array.from(hours, (hour) => hour.utcMillis))
-      return real.annualChain(array, hours, options)
+      return real.annualChain(array, hours, options, latitudeDeg)
     },
   })
   try {

@@ -117,8 +117,11 @@ const array: PvArray = {
 const AMHERST_TEMP_C = [-3.9, -2.8, 1.5, 8, 14.2, 19.4, 22.5, 21.5, 17.5, 10.9, 4.9, -0.5]
 const AMHERST_PRECIP_MM = [86.3, 76.5, 100, 94.5, 81.7, 90.3, 82.1, 88.3, 98.5, 110.9, 83.7, 105.5]
 
+/** Amherst's latitude, which the site and every chain below read */
+const LATITUDE_DEG = 42.37 as DegreesLatitude
+
 const site = {
-  location: { latitudeDeg: 42.37 as DegreesLatitude, longitudeDeg: -72.52 as DegreesLongitude },
+  location: { latitudeDeg: LATITUDE_DEG, longitudeDeg: -72.52 as DegreesLongitude },
   elevationM: 90 as Meters,
   normals: {
     monthlyMeanTempC: AMHERST_TEMP_C.map((value) => value as Celsius),
@@ -130,10 +133,13 @@ const tmy = weather()
 const position = solarPositionSeries(tmy.utcMillis, observerFor(site), 'nrel-spa')
 
 const yearAt = (albedo: number) =>
-  runAnnualChain(array, tmy, position, {
-    ...DEFAULT_PV_CHAIN_OPTIONS,
-    groundAlbedo: albedo as Fraction,
-  })
+  runAnnualChain(
+    array,
+    tmy,
+    position,
+    { ...DEFAULT_PV_CHAIN_OPTIONS, groundAlbedo: albedo as Fraction },
+    LATITUDE_DEG,
+  )
 
 describe('the ground cover reaching the chain', () => {
   it('moves the year by about a tenth between the darkest and the brightest cover', () => {
@@ -166,10 +172,13 @@ describe('the ground cover reaching the chain', () => {
   it('changes nothing at all when the modules have no rear cells to catch it', () => {
     const mono = { ...array, module: { ...array.module, bifacialityFactor: 0 as Fraction } }
     const at = (albedo: number) =>
-      runAnnualChain(mono, tmy, position, {
-        ...DEFAULT_PV_CHAIN_OPTIONS,
-        groundAlbedo: albedo as Fraction,
-      }).bifacialGainFraction
+      runAnnualChain(
+        mono,
+        tmy,
+        position,
+        { ...DEFAULT_PV_CHAIN_OPTIONS, groundAlbedo: albedo as Fraction },
+        LATITUDE_DEG,
+      ).bifacialGainFraction
     expect(at(GROUND_COVER_ALBEDO['light-gravel'])).toBe(0)
     expect(at(GROUND_COVER_ALBEDO['bare-soil'])).toBe(0)
   })
@@ -198,11 +207,13 @@ describe('the winter the chain reads', () => {
     tmy.utcMillis,
   )
   const withWinter = (albedo: number) =>
-    runAnnualChain(array, tmy, position, {
-      ...DEFAULT_PV_CHAIN_OPTIONS,
-      groundAlbedo: albedo as Fraction,
-      snowCover: snow,
-    })
+    runAnnualChain(
+      array,
+      tmy,
+      position,
+      { ...DEFAULT_PV_CHAIN_OPTIONS, groundAlbedo: albedo as Fraction, snowCover: snow },
+      LATITUDE_DEG,
+    )
 
   it('raises the year at a site whose winters lie, over the same ground held bare', () => {
     const bare = yearAt(groundAlbedoOf('grass')).annualAcKwh
@@ -213,11 +224,13 @@ describe('the winter the chain reads', () => {
 
   it('changes nothing where nothing is known about the winter', () => {
     expect(DEFAULT_PV_CHAIN_OPTIONS.snowCover).toBeNull()
-    const asked = runAnnualChain(array, tmy, position, {
-      ...DEFAULT_PV_CHAIN_OPTIONS,
-      groundAlbedo: groundAlbedoOf('grass'),
-      snowCover: null,
-    }).annualAcKwh
+    const asked = runAnnualChain(
+      array,
+      tmy,
+      position,
+      { ...DEFAULT_PV_CHAIN_OPTIONS, groundAlbedo: groundAlbedoOf('grass'), snowCover: null },
+      LATITUDE_DEG,
+    ).annualAcKwh
     expect(asked).toBe(yearAt(groundAlbedoOf('grass')).annualAcKwh)
   })
 

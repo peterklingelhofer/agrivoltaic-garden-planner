@@ -41,7 +41,9 @@ export const pvEnergyReport = (
   const position = solarPositionSeries(irradianceInstants(weather), observer, 'nrel-spa')
   // the series the light bake reads (Decision Record 2.5a), so the report and the bake share one sky
   const resolved = resolveWeather(weather, position)
-  const energies = arrays.map((array) => runAnnualChain(array, resolved, position, options))
+  const energies = arrays.map((array) =>
+    runAnnualChain(array, resolved, position, options, site.location.latitudeDeg),
+  )
 
   const dcKw = sum(energies, (entry) => entry.nameplateDcKw)
   const acKw = sum(energies, (entry) => entry.nameplateAcKw)

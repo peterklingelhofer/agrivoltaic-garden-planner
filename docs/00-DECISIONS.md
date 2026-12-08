@@ -1624,3 +1624,118 @@ relative band's confidence, is labeled a range, adds the full-sun spread as a te
 names the widest term. A crop with no figure shows no kilograms.
 `docs/crop-yields.json` records each figure, its source and its locator, and
 `scripts/generate-yields.mjs` writes the table the catalog reads from it.
+
+## 32. A tracker can stand edge-on to the sun for part of the day
+
+"Single axis, crop-favoring hours" is a level single-axis tracker, its axis along its rows, that
+follows the sun between two solar hours and turns edge-on to it for the rest of the day, as far as
+its stop allows. Edge-on, the panels lie parallel to the sun's rays, and its direct light passes
+between them to the beds. The setting takes the place of "Agro optimized", which followed the sun
+to its stop with no backtracking and read its rotation off a north-south axis whichever way the
+rows ran. It also stored a ground light target that nothing read.
+
+**The hours.** The default is the controlled tracking of Valle et al. 2017
+(`valle2017-controlled-tracking`, p. 1496, section 2.2): "The CT mode was achieved by moving PVPs
+parallel to sunrays (90° away from the position of PVPs in ST mode), excepting from 11 a.m. to
+3 p.m. (solar time) when control of PVPs shifted to solar tracking for 4 h". The menu holds two
+more schedules, which rest on no source: "Mornings until 10" turns edge-on until 10 and follows
+the sun from then on, and "All day" turns edge-on from sunrise to sunset. A design stores the two
+solar hours the panels track between (11 and 15, 10 and 24, or 12 and 12), and they track while the
+solar time is at or past the first and before the second.
+
+**The pose.** θ is the rotation about the axis that faces the sun squarely, as "Single axis,
+horizontal N-S" computes it.
+
+- In tracking hours the pose is that mode's own: θ, turned back by backtracking where it's on, then
+  held at the stop. Both modes run the same code (`trackerRotationDeg` in `src/sim/geometry.ts`,
+  `tracker_rotation_deg` in `crates/agv-sim/src/geometry.rs`).
+- In edge-on hours the pose is θ - 90° sign(θ), the edge-on pose nearer level, then held at the
+  stop, with no backtracking. The stop binds while the sun stands within 90 degrees less the stop
+  of overhead, measured across the rows. The panel then holds the stop on the side away from the
+  sun, and the sun grazes its face. On north-south rows at RAREC's latitude at midsummer, a 60
+  degree stop binds from 9:51 to 14:09 solar time. On "All day" that's 4.3 of the day's 14.8
+  hours, and at noon the panel catches 48 percent of the direct beam a panel facing the sun would.
+  On the default hours the panels follow the sun from 11, so the stop binds from 9:51 to 11:00
+  only, and the panel catches up to 26 percent.
+
+**Solar time comes from the sun's direction.** The beam bake poses trackers once per sun-direction
+bin, so the pose is a function of where the sun stands at the site and of nothing else. With the
+sun at s = (cos el sin az, cos el cos az, sin el) in east, north and up, at latitude φ, the hour
+angle is h = atan2(-s_E, s_U cos φ - s_N sin φ) and the solar time is 12 + h/15 hours.
+`solarTimeHours` and `solar_time_hours` are that one function in each language, and the bake, the
+PV chain and the 3D view all pose through it. Read back off the sun's position at every hour of a
+year, at a northern and a southern site, it meets the hour angle the sun-position code reports
+within 1e-12 hours. A switch between the two poses is as sharp as the model's steps. The bake gives
+every sun in a bin, 2 degrees of elevation by 2 of azimuth, the pose of the bin's mean direction,
+and the sun crosses a bin in under 13 minutes. The PV chain poses once for each weather hour, at
+the sun of the moment that hour's irradiance stands for.
+
+**The trade at RAREC 2024.** `bun scripts/rarec-2024.mjs --law=st,ct --limit=60` bakes the Rutgers
+trial's plot (three north-south rows 10.36 m apart on an axis 2.44 m up, a 60 degree stop,
+backtracking on, Open-Meteo's ERA5 reanalysis for 2024) under plain tracking and under the default
+hours, on its 2.09 m rows and its 4.19 m rows. A bed's light is its season's, June 10 to October
+18, as a percent of the open field's 5,347 mol/m2, with the west and east beds averaged. The
+electricity is the PV chain's over the whole year, as a percent of what the same rows make under
+plain tracking.
+
+| Bed, ft from the central row | 2.09 m rows, tracking | 2.09 m rows, default hours | 4.19 m rows, tracking | 4.19 m rows, default hours |
+|---|---|---|---|---|
+| 6.75 | 72.9 | 87.5 | 48.9 | 70.1 |
+| 12.25 | 83.8 | 96.1 | 68.1 | 88.5 |
+| 17.25 | 86.5 | 97.4 | 73.6 | 93.1 |
+| 22.25 | 83.6 | 96.0 | 67.6 | 87.8 |
+| 27.25 | 73.5 | 87.8 | 49.4 | 69.7 |
+| All ten beds | 80.1 | 92.9 | 61.5 | 81.8 |
+| The year's electricity, percent of tracking's | 100.0 | 52.7 | 100.0 | 54.3 |
+
+Every bed gains light, and the electricity falls by 47 and 46 percent. The ten beds' light rises
+by 16 percent on the narrow rows and 33 percent on the wide ones. Valle et al., whose light at the
+crop is ray-traced and checked against sensors, report that controlled tracking "resulted in a
+substantially higher fraction of transmitted radiation by about 30% compared to ST" (p. 1498,
+section 3.2.1), on strips 1.98 m wide and 6.4 m apart with a 50 degree stop, a ground cover ratio
+between the two here.
+
+A row's two sides differ under the default hours, which the averages don't show. The panels follow
+the sun from one hour before solar noon to three after it, so a tracking panel's shadow falls east
+of its row for three of the four hours. On the 2.09 m rows the beds 2 m west of a row read 93.8
+percent, and the beds 2 m east of one read 81.2 and 81.8.
+
+The menu's two other schedules, run with `--law=ct --limit=60 --hours=10-24` and with
+`--hours=12-12`, fall to either side of the default. Each row gives the ten beds' light as a
+percent of the open field's, and the year's electricity as a percent of what tracking made in the
+first run.
+
+| Hours | 2.09 m rows, light | 2.09 m rows, electricity | 4.19 m rows, light | 4.19 m rows, electricity |
+|---|---|---|---|---|
+| Tracking | 80.1 | 100.0 | 61.5 | 100.0 |
+| "Mornings until 10" | 86.8 | 75.6 | 72.3 | 76.4 |
+| "Before 11 and after 3" | 92.9 | 52.7 | 81.8 | 54.3 |
+| "All day" | 95.1 | 28.8 | 91.0 | 28.9 |
+
+**The sky half is baked at one pose.** The sky's diffuse light is baked once, at the pose of the
+year's highest sun (Record 5b). A sky baked per angle isn't built, and two limits follow, both
+measured on the RAREC plot. The setting's help text carries their figures.
+
+On the default hours that sun stands in the tracking window, so the sky is baked past panels lying
+close to level, while in the edge-on hours the panels stand anywhere from level to the stop. The
+bake was repeated with the sky half posed at the stop, the far end of those poses, to either side,
+and the beam half left alone. On the 2.09 m rows a bed's season light moved by between -2.8 and
++5.0 percent, and the ten beds' mean by -0.6 percent. On the 4.19 m rows a bed moved by between
+-2.8 and +11.3 percent, and the mean by +0.6 percent. The gain goes to the beds 2 m from a row on
+the side its panels face, and every other bed moves by less than 3 percent.
+
+On "All day" the year's highest sun stands in the edge-on hours, so the sky half is baked with the
+panels at the stop, facing the way they face at that hour of the weather file: east at RAREC, whose
+highest hourly sun falls 27 minutes after solar noon, and west at a site where it falls before
+noon. Through a real day the panels face west until noon and east after it. The bake therefore
+favors the beds on one side of every row. Beds 2 m east of a row read 5 percent more light than
+their twins 2 m west of one on the 2.09 m rows, and 7 percent more on the 4.19 m rows. With the sky
+half posed as a plain tracker lies at that sun, the twins read within 1 percent of each other, and
+the ten beds' mean moves by 0.6 percent or less. The sky half keeps the highest sun's pose even so.
+On east-west rows that pose is where the panels stand through the middle of a summer day: at
+RAREC's latitude at midsummer they hold the stop facing north from 8:07 to 15:53 solar time, hours
+in which a plain tracker faces south.
+
+**Saved designs.** The schema is 7. A design saved on "Agro optimized" loads on the new setting
+with the default hours, its old stop and its axis along its rows. Backtracking stays off, as the
+old setting ran. Every other design loads as it was saved.
