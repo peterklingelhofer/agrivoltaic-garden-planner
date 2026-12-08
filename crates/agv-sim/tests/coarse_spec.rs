@@ -734,16 +734,13 @@ fn the_daily_open_light_adds_up_to_the_drivers_open_totals() {
     let gap = relative_gap(total, tile.open_sky_dli_mol_m2_day * 365.0);
     assert!(gap < 1e-9, "the year's days are {gap:e} off");
 
-    for month in 0..12 {
+    for (month, &open_dli) in tile.monthly_open_dli_mol_m2_day.iter().enumerate() {
         let days: Vec<f64> = (0..open.len())
             .filter(|&day| months[day] == month)
             .map(|day| open[day])
             .collect();
         let sum: f64 = days.iter().sum();
-        let gap = relative_gap(
-            sum,
-            tile.monthly_open_dli_mol_m2_day[month] * days.len() as f64,
-        );
+        let gap = relative_gap(sum, open_dli * days.len() as f64);
         assert!(gap < 1e-12, "month {month} is {gap:e} off");
     }
 }
@@ -764,16 +761,13 @@ fn a_series_from_a_local_midnight_bins_as_the_driver_counts_its_months() {
     let hours = utc_millis.len() as f64;
     let gap = relative_gap(total, tile.open_sky_dli_mol_m2_day * hours / 24.0);
     assert!(gap < 1e-9, "the series' days are {gap:e} off");
-    for month in 0..12 {
+    for (month, &open_dli) in tile.monthly_open_dli_mol_m2_day.iter().enumerate() {
         let days: Vec<f64> = (0..open.len())
             .filter(|&day| months[day] == month)
             .map(|day| open[day])
             .collect();
         let sum: f64 = days.iter().sum();
-        let gap = relative_gap(
-            sum,
-            tile.monthly_open_dli_mol_m2_day[month] * days.len() as f64,
-        );
+        let gap = relative_gap(sum, open_dli * days.len() as f64);
         assert!(gap < 1e-12, "month {month} is {gap:e} off");
     }
 }
@@ -801,13 +795,13 @@ fn a_month_of_daily_light_under_the_array_is_the_drivers_month() {
         for tile in &f.tiles {
             let rust = light.for_tile(tile.array.as_ref(), tile.run);
             let under = daily_dli_under(&open, &months, &rust.monthly_shade_fraction);
-            for month in 0..12 {
+            for (month, &dli) in rust.monthly_dli_mol_m2_day.iter().enumerate() {
                 let days: Vec<f64> = (0..under.len())
                     .filter(|&day| months[day] == month)
                     .map(|day| under[day])
                     .collect();
                 let sum: f64 = days.iter().sum();
-                let gap = relative_gap(sum, rust.monthly_dli_mol_m2_day[month] * days.len() as f64);
+                let gap = relative_gap(sum, dli * days.len() as f64);
                 assert!(gap < 1e-12, "{:?} month {month} is {gap:e} off", tile.run);
             }
         }
