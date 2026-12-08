@@ -14,7 +14,13 @@ import {
 import { overlayField } from './overlay'
 import { resetAppStore, useAppStore } from './store'
 import { sunVector } from './sun'
-import { derivedArrayMetrics } from '../sim/geometry'
+import { derivedArrayMetrics, surfaceOrientation } from '../sim/geometry'
+import {
+  isSingleAxisTracker,
+  type PvArray,
+  type SingleAxisTracking,
+  type TrackerConfig,
+} from '../types/pv'
 import { degrees, meters } from '../types/units'
 
 beforeEach(() => resetAppStore())
@@ -285,5 +291,148 @@ describe('store', () => {
     const plot = useAppStore.getState().plot
     expect(plot).toBeDefined()
     if (plot) expect(polygonAreaM2(plot.boundary)).toBeCloseTo(24, 6)
+  })
+})
+
+describe('a single-axis tracker follows its rows', () => {
+  const id = makeArray(2).id
+
+  const singleAxis = (
+    axisAzimuthDeg: number,
+    patch: Partial<SingleAxisTracking> = {},
+  ): SingleAxisTracking => ({
+    mode: 'single-axis-horizontal-ns',
+    axisTiltDeg: degrees(0),
+    axisAzimuthDeg: degrees(axisAzimuthDeg),
+    maxRotationDeg: degrees(60),
+    backtracking: false,
+    ...patch,
+  })
+
+  const stored = (): PvArray => {
+    const array = useAppStore.getState().plot?.arrays.find((a) => a.id === id)
+    if (array === undefined) throw new Error('the plot has no array 2')
+    return array
+  }
+
+  const axisOf = (array: PvArray): number => {
+    if (!isSingleAxisTracker(array.tracker)) throw new Error(`${array.tracker.mode} has no axis`)
+    return array.tracker.axisAzimuthDeg
+  }
+
+  // a fresh store for each scenario, since a test can run several. The plot has no array 2 yet,
+  // so this first write has none to follow and is stored as given
+  const seed = (rowAzimuthDeg: number, tracker: TrackerConfig): void => {
+    resetAppStore()
+    useAppStore.getState().upsertArray(
+      makeArray(2, {
+        geometry: { ...DEFAULT_ROW_GEOMETRY, rowAzimuthDeg: degrees(rowAzimuthDeg) },
+        tracker,
+      }),
+    )
+  }
+
+  // what the "Direction the rows run" field writes: the stored array with only its rows changed
+  const turnRows = (rowAzimuthDeg: number): PvArray => {
+    const array = stored()
+    useAppStore.getState().upsertArray({
+      ...array,
+      geometry: { ...array.geometry, rowAzimuthDeg: degrees(rowAzimuthDeg) },
+    })
+    return stored()
+  }
+
+  const axisAfter = (rows: number, tracker: TrackerConfig, ...typed: readonly number[]): number => {
+    seed(rows, tracker)
+    for (const direction of typed) turnRows(direction)
+    return axisOf(stored())
+  }
+
+  it('turns the axis with the rows, so the panels stay square to them', () => {
+    seed(180, singleAxis(180))
+    const array = turnRows(160)
+    // the stop and the backtracking flag stay as they were
+    expect(array.tracker).toEqual(singleAxis(160))
+    // sun at elevation 30 and azimuth 100: the panels face a quarter turn from rows running 160,
+    // where an axis left at 180 gave 90, which is 20 off square
+    expect(surfaceOrientation(array, degrees(30), degrees(100)).surfaceAzimuthDeg).toBe(70)
+  })
+
+  it('lands on each direction as it is typed, one keystroke at a time', () => {
+    // typing 160 passes through 1 and 16. The axis is set from the new rows, so a decimal like
+    // 33.3 comes out exact
+    for (const keystrokes of [
+      [1, 16, 160],
+      [3, 33, 33.3],
+    ]) {
+      seed(180, singleAxis(180))
+      for (const typed of keystrokes) expect(axisOf(turnRows(typed))).toBe(typed)
+    }
+  })
+
+  it('keeps the sense the axis had along the rows', () => {
+    // the layout search writes rows at 0 with the axis at the equator-facing 180
+    expect(axisAfter(0, singleAxis(180), 20)).toBe(200)
+    expect(axisAfter(0, singleAxis(180), 350)).toBe(170)
+    // a tilted axis keeps its tilt, and its sense says which end is low
+    const tilted = singleAxis(180, { mode: 'single-axis-tilted', axisTiltDeg: degrees(20) })
+    seed(0, tilted)
+    expect(turnRows(350).tracker).toEqual({ ...tilted, axisAzimuthDeg: degrees(170) })
+  })
+
+  it('lands an axis that stood off its rows onto them at the next row edit', () => {
+    // a design saved before the axis followed its rows: rows at 160 and the axis at 180
+    seed(160, singleAxis(180))
+    const array = stored()
+    useAppStore.getState().upsertArray({
+      ...array,
+      geometry: { ...array.geometry, pitchM: meters(10) },
+    })
+    // an edit that leaves the rows alone leaves the axis alone
+    expect(stored().geometry.pitchM).toBe(10)
+    expect(axisOf(stored())).toBe(180)
+    expect(axisOf(turnRows(170))).toBe(170)
+    // the axis that ran the other way along the rows lands on them the other way
+    expect(axisAfter(160, singleAxis(0), 170)).toBe(350)
+    // the sense is read against the rows the axis stood off, so it holds through a far turn
+    expect(axisAfter(160, singleAxis(180), 0)).toBe(0)
+    // a direction that isn't a number leaves the axis where it was, and the next one lands it
+    expect(axisAfter(180, singleAxis(180), Number.NaN, 160)).toBe(160)
+    // a quarter turn off counts as the same way, and a degree past it as the opposite way
+    expect(axisAfter(0, singleAxis(90), 20)).toBe(20)
+    expect(axisAfter(0, singleAxis(270), 20)).toBe(20)
+    expect(axisAfter(0, singleAxis(91), 20)).toBe(200)
+    expect(axisAfter(0, singleAxis(269), 20)).toBe(200)
+  })
+
+  it('leaves a fixed-tilt or dual-axis tracker as it was passed', () => {
+    const fixed: TrackerConfig = {
+      mode: 'fixed',
+      tiltDeg: degrees(25),
+      surfaceAzimuthDeg: degrees(180),
+    }
+    const dual: TrackerConfig = {
+      mode: 'dual-axis',
+      maxRotationDeg: degrees(60),
+      minElevationDeg: degrees(5),
+    }
+    for (const passed of [fixed, dual]) {
+      seed(90, passed)
+      const array = turnRows(160)
+      expect(array.geometry.rowAzimuthDeg).toBe(160)
+      expect(array.tracker).toEqual(passed)
+    }
+  })
+
+  it('keeps an axis the caller wrote together with new rows', () => {
+    seed(180, singleAxis(180))
+    const array = stored()
+    useAppStore.getState().upsertArray({
+      ...array,
+      geometry: { ...array.geometry, rowAzimuthDeg: degrees(160) },
+      tracker: singleAxis(200),
+    })
+    expect(stored().geometry.rowAzimuthDeg).toBe(160)
+    expect(axisOf(stored())).toBe(200)
   })
 })

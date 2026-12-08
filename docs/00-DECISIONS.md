@@ -1069,6 +1069,12 @@ to west (90). A north-south tracker axis and a vertical east-west-facing wall bo
 south (0). The beds are laid across (cos, -sin) of it. Every candidate's rows sit inside the plot
 (`design.test.ts`).
 
+A single-axis tracker's torque tube lies along its rows, so its axis follows them. When the row
+direction is edited, the axis lands on the new direction in the sense it already ran along the rows
+(`withAxisAlongRows` in `src/state/derive.ts`). Both senses occur: the layout search writes rows at
+0 with the axis at the equator-facing 180, and a tilted axis depends on which end is low. A design
+saved with its axis off its rows keeps that axis until its rows are next edited.
+
 Measured on the CPU reference backend at 42.4 N with ground rows, season RSR falls as tilt rises at
 a fixed row count: 0.256, 0.243 and 0.218 on 16 by 12 m at 10, 20 and 35 degrees. On 30 by 60 m, the
 flattest tilt fits four rows at 0.221, and 20 degrees fits five at 0.264. Each row's overhead

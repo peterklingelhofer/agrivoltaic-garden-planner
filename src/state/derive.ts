@@ -4,7 +4,8 @@ import {
   minClearanceHeightM,
   trackerRotationDeg,
 } from '../sim/geometry'
-import type { PvArray } from '../types/pv'
+import { normalizeDegrees } from '../sim/math'
+import { isSingleAxisTracker, type PvArray } from '../types/pv'
 import { degrees, meters } from '../types/units'
 
 const DEG = Math.PI / 180
@@ -31,6 +32,38 @@ const settled = (array: PvArray): PvArray => {
 export const withDerived = (array: PvArray): PvArray => {
   const next = settled(array)
   return { ...next, derived: derivedArrayMetrics(next) }
+}
+
+/**
+ * A single-axis tracker's torque tube lies along its rows, so when the rows turn its axis turns
+ * with them and keeps its sense, the one of the two ways along the row it already ran. Both
+ * senses occur: the layout search writes rows at 0 with the axis at the equator-facing 180, and
+ * a tilted axis depends on which end is low. An axis that stood off its rows lands on them in
+ * the nearer sense. The number field writes every keystroke (typing 160 passes through 1 and
+ * 16), which is why the rule reads the previous array and can't be derived from the new one alone
+ */
+export const withAxisAlongRows = (array: PvArray, previous: PvArray | undefined): PvArray => {
+  if (previous === undefined) return array
+  const { tracker } = array
+  const was = previous.tracker
+  if (!isSingleAxisTracker(tracker) || !isSingleAxisTracker(was)) return array
+  const rowAzimuthDeg = array.geometry.rowAzimuthDeg
+  const wasRowAzimuthDeg = previous.geometry.rowAzimuthDeg
+  // a row direction that isn't a number leaves the axis alone: an axis of NaN never equals
+  // itself, so it would read as the caller's own at every later edit
+  if (rowAzimuthDeg === wasRowAzimuthDeg || !Number.isFinite(rowAzimuthDeg)) return array
+  // a caller that turned the axis itself keeps what it wrote
+  if (tracker.axisAzimuthDeg !== was.axisAzimuthDeg) return array
+  const offsetDeg = normalizeDegrees(was.axisAzimuthDeg - wasRowAzimuthDeg)
+  // an axis exactly square to its rows counts as the same way
+  const opposite = offsetDeg > 90 && offsetDeg < 270
+  return {
+    ...array,
+    tracker: {
+      ...tracker,
+      axisAzimuthDeg: degrees(normalizeDegrees(rowAzimuthDeg + (opposite ? 180 : 0))),
+    },
+  }
 }
 
 export interface PanelOrientation {

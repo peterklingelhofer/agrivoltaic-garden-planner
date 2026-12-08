@@ -79,7 +79,7 @@ import { chooseYear, measuredSeasonYear, type SeasonYear, typicalYear } from '..
 import { seasonBlocker, withSeason } from './simulation'
 import { runDesignSuggestions } from './design-bridge'
 import { loadExampleGarden } from './example'
-import { withDerived } from './derive'
+import { withAxisAlongRows, withDerived } from './derive'
 import { movedCorner, polygonAreaM2, polygonOf, untangledRing } from './geom'
 import { lightGeometryKey, lightIsMissing, lightIsStale } from './light-freshness'
 import {
@@ -1440,7 +1440,8 @@ export const useAppStore = create<AppState>()(
 
       upsertArray: (array) =>
         set((s) => {
-          const next = withDerived(array)
+          const previous = s.plot?.arrays.find((a) => a.id === array.id)
+          const next = withDerived(withAxisAlongRows(array, previous))
           patchPlot(s, (plot) => ({
             ...plot,
             arrays: plot.arrays.some((a) => a.id === array.id)
