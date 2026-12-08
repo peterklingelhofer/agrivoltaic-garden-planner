@@ -31,7 +31,7 @@ import { decompose, selectDecompositionModel } from './decomposition'
 import { gridForExtent, panelSnapshot, sceneExtent } from './geometry'
 import { at, sinDeg } from './math'
 import { beamVisibilityRaster } from './shading'
-import { solarPositionSeries, sunUnitVector } from './solar'
+import { irradianceInstants, solarPositionSeries, sunUnitVector } from './solar'
 import {
   annualFromMonthly,
   cumulativeSkySet,
@@ -52,9 +52,10 @@ const DAYS_PER_YEAR = 365
 const CELL_SIZE_M = 2 as Meters
 
 const rawWeather = buildYear()
-const position = solarPositionSeries(rawWeather.utcMillis, OBSERVER, 'nrel-spa')
+// one sun an hour, so it is the hour's sky and its beam alike, where the bake has one sub-step
+const position = solarPositionSeries(irradianceInstants(rawWeather), OBSERVER, 'nrel-spa')
 const weather = decompose(rawWeather, position, selectDecompositionModel(false, 60))
-const coarse = createCoarseLight(weather, position)
+const coarse = createCoarseLight(weather, OBSERVER)
 
 const toDli = (whPerM2: number): number =>
   molPerM2FromWhPerM2(whPerM2, PAR_FRACTION) / DAYS_PER_YEAR
@@ -119,7 +120,12 @@ const bake = async (
 ): Promise<Baked> => {
   const array = buildArray(rowCount, modulesPerRow, rowAzimuthDeg)
   const binning = { substepsPerHour: 1, binningDeg: DEFAULT_SUN_BINNING_DEG as Degrees }
-  const skies = cumulativeSkySet(weather, position, 'tregenza-mf1', binning)
+  const skies = cumulativeSkySet(
+    weather,
+    { hourly: position, substeps: position },
+    'tregenza-mf1',
+    binning,
+  )
   const sky = annualFromMonthly(skies.monthly)
 
   const extent = sceneExtent([array], [], 5 as Meters)
@@ -401,7 +407,8 @@ describe('one row, then three, against the bake', () => {
   const bakeStrips = async (rowCount: number) => {
     const binning = { substepsPerHour: 1, binningDeg: DEFAULT_SUN_BINNING_DEG as Degrees }
     const sky = annualFromMonthly(
-      cumulativeSkySet(weather, position, 'tregenza-mf1', binning).monthly,
+      cumulativeSkySet(weather, { hourly: position, substeps: position }, 'tregenza-mf1', binning)
+        .monthly,
     )
     const cols = WINDOW_M / STRIP_CELL_M
     const rows = (2 * PITCH_M) / STRIP_CELL_M

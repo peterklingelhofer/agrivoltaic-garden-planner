@@ -10,7 +10,7 @@ import {
   MA_FIXED_CLEARANCE_M,
   MA_TRACKING_CLEARANCE_M,
 } from '../sim/compliance'
-import { decompose, selectDecompositionModel } from '../sim/decomposition'
+import { resolveWeather } from '../sim/decomposition'
 import { derivedArrayMetrics, edgeReachM, equatorFacingAzimuth } from '../sim/geometry'
 import { cosDeg, radiansToDegrees, sinDeg } from '../sim/math'
 import type { SimulationOptions } from '../sim/pipeline'
@@ -19,7 +19,7 @@ import type { PvChainOptions } from '../types/energy'
 import { chainOptionsFor, runAnnualChain } from '../sim/pv/chain'
 import { DEFAULT_GROUND_COVER, type GroundCover } from '../types/ground'
 import { energyRatio, REFERENCE_MAX_TILT_DEG, REFERENCE_MIN_TILT_DEG } from '../sim/pv/ler'
-import { observerFor, solarPositionSeries } from '../sim/solar'
+import { irradianceInstants, observerFor, solarPositionSeries } from '../sim/solar'
 import { polygonAreaM2 } from '../state/geom'
 import type { Banded } from '../types/band'
 import type { ComplianceCheck } from '../types/compliance'
@@ -898,20 +898,16 @@ interface Shared {
 
 /** Decision Record 2.3: the PV chain and the ground map must read the same sky */
 const sharedFor = (deps: DesignDependencies): Shared => {
-  const position = solarPositionSeries(deps.weather.utcMillis, observerFor(deps.site), 'nrel-spa')
+  const position = solarPositionSeries(
+    irradianceInstants(deps.weather),
+    observerFor(deps.site),
+    'nrel-spa',
+  )
   return {
     position,
     chainOptions: chainOptionsFor(deps.site, deps.weather, deps.groundCover),
     rain: rainWind(deps.weather),
-    weather: decompose(
-      deps.weather,
-      position,
-      selectDecompositionModel(
-        deps.weather.decomposition !== 'passthrough' ||
-          deps.weather.dniWM2.some((value) => value > 0),
-        60,
-      ),
-    ),
+    weather: resolveWeather(deps.weather, position),
   }
 }
 

@@ -79,8 +79,8 @@
           "role": "target-crop",
           "tier": "shrub",
           "sowDay": 88,
-          "harvestStartDay": 249,
-          "harvestEndDay": 305,
+          "harvestStartDay": 247,
+          "harvestEndDay": 303,
           "plantCount": 10
         },
         {
@@ -91,8 +91,8 @@
           "role": "target-crop",
           "tier": "overstory",
           "sowDay": 130,
-          "harvestStartDay": 263,
-          "harvestEndDay": 305,
+          "harvestStartDay": 262,
+          "harvestEndDay": 303,
           "plantCount": 12
         },
         {
@@ -295,8 +295,8 @@
           "role": "target-crop",
           "tier": "shrub",
           "sowDay": 88,
-          "harvestStartDay": 249,
-          "harvestEndDay": 305,
+          "harvestStartDay": 247,
+          "harvestEndDay": 303,
           "plantCount": 3
         },
         {
@@ -319,8 +319,8 @@
           "role": "target-crop",
           "tier": "mid-canopy",
           "sowDay": 91,
-          "harvestStartDay": 245,
-          "harvestEndDay": 266,
+          "harvestStartDay": 244,
+          "harvestEndDay": 265,
           "plantCount": 1
         }
       ]

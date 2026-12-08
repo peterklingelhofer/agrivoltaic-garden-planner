@@ -165,6 +165,8 @@ fn year_of(dry_bulb_c: Vec<f32>) -> WeatherYear {
     WeatherYear {
         source: WeatherSourceId::OpenMeteo,
         utc_offset_hours: 0.0,
+        irradiance_offset_ms: 0.0,
+        closure_component: Default::default(),
         utc_millis: (0..hours).map(|hour| hour as f64 * 3_600_000.0).collect(),
         ghi_w_m2: vec![0.0; hours],
         dni_w_m2: vec![0.0; hours],

@@ -10,7 +10,7 @@ import type { TimeBasis, TimeWindowSampling, TimeWindowSpec } from '../types/lig
 import type { Degrees, EpochMillis, Fraction } from '../types/units'
 import { at, clamp, cosDeg, DEG_TO_RAD, normalizeDegrees, sinDeg } from './math'
 import { PEREZ_1993_LUMINANCE, perezClearnessBin, PEREZ_KAPPA_RADIANS } from './perez-tables'
-import { sunUnitVector } from './solar'
+import { irradianceInstants, sunUnitVector } from './solar'
 import { equationOfTime, fractionalYearAngle } from './time'
 import { seriesOffsetMinutesAt } from './timezone'
 
@@ -230,14 +230,14 @@ export const sampleTimeWindows = (
   const substeps = substepsOf(weather, position)
   const hourCount = weather.utcMillis.length
   const substepCount = position.count
+  const instants = irradianceInstants(weather, substeps)
   const substepMember = new Uint8Array(specs.length * substepCount)
   const hourCoverage = new Float32Array(specs.length * hourCount)
   const sampling = specs.map((spec, w) => {
     const days = new Set<number>()
     for (let i = 0; i < substepCount; i += 1) {
       const hour = Math.min(Math.floor(i / substeps), hourCount - 1)
-      const utc = at(weather.utcMillis, hour) + ((i % substeps) * MS_PER_HOUR) / substeps
-      const local = shiftedMillis(utc, spec.basis, weather, longitudeDeg)
+      const local = shiftedMillis(at(instants, i), spec.basis, weather, longitudeDeg)
       const dayIndex = Math.floor(local / MS_PER_DAY)
       const hourOfDay = (local - dayIndex * MS_PER_DAY) / MS_PER_HOUR
       if (!inWindow(spec, new Date(local).getUTCMonth(), hourOfDay)) continue
@@ -326,9 +326,12 @@ interface PatchAccumulation {
   readonly windows: readonly Float64Array[]
 }
 
+// each hour's sky is one Perez evaluation, built on the sun at the moment that row's irradiance
+// stands for (Decision Record 2.5a): `hourlyPosition[hour]`, one sun an hour where the sub-stepped
+// `position` carries the beam's several
 const accumulatePatches = (
   weather: TmySeries,
-  position: SolarPositionSeries,
+  hourlyPosition: SolarPositionSeries,
   subdivision: SkySubdivision,
   windowSampling: WindowSampling,
 ): PatchAccumulation => {
@@ -336,19 +339,17 @@ const accumulatePatches = (
   const annual = new Float64Array(patches.length)
   const monthly = Array.from({ length: 12 }, () => new Float64Array(patches.length))
   const windows = windowSampling.sampling.map(() => new Float64Array(patches.length))
-  const substeps = substepsOf(weather, position)
   for (let hour = 0; hour < weather.utcMillis.length; hour += 1) {
     const dhi = at(weather.dhiWM2, hour)
     if (dhi <= 0) continue
-    const sampleIndex = Math.min(hour * substeps, Math.max(0, position.count - 1))
-    const elevation = at(position.apparentElevationDeg, sampleIndex)
+    const elevation = at(hourlyPosition.apparentElevationDeg, hour)
     if (elevation <= 0) continue
     const radiance = perezSkyRadianceDistribution1993(
       patches,
       dhi,
       at(weather.dniWM2, hour),
       (90 - elevation) as Degrees,
-      at(position.azimuthDeg, sampleIndex) as Degrees,
+      at(hourlyPosition.azimuthDeg, hour) as Degrees,
     )
     const month = monthIndexOf(at(weather.utcMillis, hour))
     const monthTarget = monthly[month] ?? annual
@@ -374,22 +375,32 @@ const accumulatePatches = (
 const withWeights = (patches: readonly SkyPatch[], weights: Float64Array): readonly SkyPatch[] =>
   patches.map((patch, i) => ({ ...patch, cumulativeRadianceWhPerM2: at(weights, i) }))
 
+/**
+ * The sun a cumulative sky is built on, both read at the instants `irradianceInstants` gives
+ * (Decision Record 2.5a): `hourly` is one sun an hour, which each hour's Perez sky is built on,
+ * and `substeps` the beam's sub-stepped sun, `substepsPerHour` of them to the hour
+ */
+export interface SkySun {
+  readonly hourly: SolarPositionSeries
+  readonly substeps: SolarPositionSeries
+}
+
 export const cumulativeSky = (
   weather: TmySeries,
-  position: SolarPositionSeries,
+  sun: SkySun,
   subdivision: SkySubdivision,
   options: SunBinningOptions,
 ): CumulativeSky => {
   const { patches, annual } = accumulatePatches(
     weather,
-    position,
+    sun.hourly,
     subdivision,
     EMPTY_WINDOW_SAMPLING,
   )
   return {
     subdivision,
     patches: withWeights(patches, annual),
-    sunDirections: binSunDirections(weather, position, options),
+    sunDirections: binSunDirections(weather, sun.substeps, options),
     substepsPerHour: options.substepsPerHour,
     binningDeg: options.binningDeg,
   }
@@ -406,18 +417,18 @@ export interface CumulativeSkySet {
 
 export const cumulativeSkySet = (
   weather: TmySeries,
-  position: SolarPositionSeries,
+  sun: SkySun,
   subdivision: SkySubdivision,
   options: SunBinningOptions,
   windowSampling: WindowSampling = EMPTY_WINDOW_SAMPLING,
 ): CumulativeSkySet => {
   const { patches, monthly, windows } = accumulatePatches(
     weather,
-    position,
+    sun.hourly,
     subdivision,
     windowSampling,
   )
-  const bins = accumulateSunBins(weather, position, options, windowSampling)
+  const bins = accumulateSunBins(weather, sun.substeps, options, windowSampling)
   const build = (
     weights: Float64Array,
     beamWeight: (bin: SunBinAccumulator) => number,
@@ -437,10 +448,10 @@ export const cumulativeSkySet = (
 
 export const monthlyCumulativeSky = (
   weather: TmySeries,
-  position: SolarPositionSeries,
+  sun: SkySun,
   subdivision: SkySubdivision,
   options: SunBinningOptions,
-): readonly CumulativeSky[] => cumulativeSkySet(weather, position, subdivision, options).monthly
+): readonly CumulativeSky[] => cumulativeSkySet(weather, sun, subdivision, options).monthly
 
 // the monthly skies partition the year, so the annual sky is their elementwise sum.
 // Building it this way halves the Perez evaluation cost of a bake

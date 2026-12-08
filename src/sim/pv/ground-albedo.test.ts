@@ -61,6 +61,7 @@ const weather = (): TmySeries => {
     utcOffsetHours: UTC_OFFSET_HOURS,
     startUtcMillis: start as EpochMillis,
     utcMillis,
+    irradianceOffsetMs: 0,
     ghiWM2,
     dniWM2,
     dhiWM2,

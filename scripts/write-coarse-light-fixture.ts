@@ -33,7 +33,7 @@ import { panelSnapshot } from '../src/sim/geometry'
 import { at } from '../src/sim/math'
 import { rustCore } from '../src/sim/rust-core'
 import { annualFromMonthly, cumulativeSkySet, DEFAULT_SUN_BINNING_DEG } from '../src/sim/skydome'
-import { solarPositionSeries } from '../src/sim/solar'
+import { irradianceInstants, solarPositionSeries } from '../src/sim/solar'
 import {
   ARRAY,
   buildArray,
@@ -68,9 +68,9 @@ installPhysicsCore(
 
 // gap.test.ts, line for line
 const rawWeather = buildYear()
-const position = solarPositionSeries(rawWeather.utcMillis, OBSERVER, 'nrel-spa')
+const position = solarPositionSeries(irradianceInstants(rawWeather), OBSERVER, 'nrel-spa')
 const weather = decompose(rawWeather, position, selectDecompositionModel(false, 60))
-const coarse = createCoarseLight(weather, position)
+const coarse = createCoarseLight(weather, OBSERVER)
 
 // shallower and tighter with a translucent module, then steeper, wider and turned off south, then
 // flat, the one shape whose far rows leave gaps of sky, so the oracle's ten-row reach shows
@@ -142,6 +142,27 @@ const repeats = REPEATS.map(([array, run, sameAs]) => {
   return { array, run, sameAs }
 })
 
+/*
+  The same year with its irradiance standing half an hour into each hour, as NSRDB's does. The driver
+  reads the sun at that moment, so three tiles come out other than the main fixture's, and the Rust
+  driver is held to these when it is given the offset (Decision Record 2.5a)
+*/
+const SHIFT_MS = 1_800_000
+const SHIFTED_TILES: readonly Call[] = [
+  [null, null],
+  [ARRAY, null],
+  [ARRAY, { length: 3, index: 1 }],
+]
+const shiftedCoarse = createCoarseLight({ ...weather, irradianceOffsetMs: SHIFT_MS }, OBSERVER)
+const shifted = {
+  irradianceOffsetMs: SHIFT_MS,
+  tiles: SHIFTED_TILES.map(([array, run]) => ({
+    array,
+    run,
+    light: lightOf(shiftedCoarse.forTile(array, run)),
+  })),
+}
+
 const SVF_RUNS: readonly (readonly [TileArray, number, number, number])[] = [
   [ARRAY, 0, 0, 24],
   [ARRAY, 1, 0, 24],
@@ -205,6 +226,7 @@ const fixture = {
   apparentElevationDeg: Array.from(position.apparentElevationDeg),
   azimuthDeg: Array.from(position.azimuthDeg),
   tiles,
+  shifted,
   repeats,
   distinctConfigurations: coarse.distinctConfigurations(),
   svfForRun,
@@ -266,7 +288,8 @@ const PITCH_M = ARRAY.pitchM
 const bakeStrips = async (rowCount: number) => {
   const binning = { substepsPerHour: 1, binningDeg: DEFAULT_SUN_BINNING_DEG as Degrees }
   const sky = annualFromMonthly(
-    cumulativeSkySet(weather, position, 'tregenza-mf1', binning).monthly,
+    cumulativeSkySet(weather, { hourly: position, substeps: position }, 'tregenza-mf1', binning)
+      .monthly,
   )
   const cols = WINDOW_M / STRIP_CELL_M
   const rows = (2 * PITCH_M) / STRIP_CELL_M
@@ -382,7 +405,7 @@ const EXAMPLE_ROW: TileArray = {
 const EXAMPLE_READINGS: readonly OneRow[] = [{ behind: true }, { behind: false }]
 // a driver of its own, so this half can't change the configuration count coarse-light.json
 // records
-const rowsDriver = createCoarseLight(weather, position)
+const rowsDriver = createCoarseLight(weather, OBSERVER)
 
 write(
   'coarse-light-rows.json',

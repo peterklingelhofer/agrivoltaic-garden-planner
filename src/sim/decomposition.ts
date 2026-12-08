@@ -1,5 +1,6 @@
 import type { DecompositionModel, SolarPositionSeries, TmySeries } from '../types/weather'
 import { requirePhysicsCore } from './core'
+import { irradianceInstants } from './solar'
 
 /**
  * Splitting a global horizontal measurement into its beam and diffuse parts, computed by
@@ -47,7 +48,9 @@ export const decompose = (
 ): TmySeries => {
   const split = requirePhysicsCore().decomposeSeries(
     {
-      utcMillis: series.utcMillis,
+      // the moment each row's irradiance stands for, where `position` is the sun, so Engerer 2's
+      // clock time is read there too
+      utcMillis: irradianceInstants(series),
       ghiWM2: series.ghiWM2,
       dniWM2: series.dniWM2,
       dhiWM2: series.dhiWM2,
@@ -58,6 +61,7 @@ export const decompose = (
     },
     model,
     series.utcOffsetHours,
+    series.closureComponent ?? 'diffuse',
   )
   // the split arrays are fresh `Float32Array`s of the right length and nothing else holds them,
   // so this copies once and no buffer is shared with wasm linear memory
@@ -68,3 +72,25 @@ export const decompose = (
     dhiWM2: split.dhiWM2,
   })
 }
+
+/**
+ * The series every reader of the sun reads (Decision Record 2.5a): the components the series
+ * carries, or the model the hour permits where it carries none, closed against the sun at the
+ * moment each row stands for.
+ *
+ * The data decides which, as `resolved_year` in `crates/agv-agro` decides it: a beam above zero
+ * somewhere marks a series that carries one. `series.decomposition` is a label, and `pack` gives a
+ * year with no components the label `'erbs'` while that year waits for its split
+ *
+ * The light bake, the layout search and the PV report each take their irradiance from this call,
+ * so one rule decides which series they read and which component the closure rewrites
+ */
+export const resolveWeather = (series: TmySeries, position: SolarPositionSeries): TmySeries =>
+  decompose(
+    series,
+    position,
+    selectDecompositionModel(
+      series.dniWM2.some((value) => value > 0),
+      60,
+    ),
+  )

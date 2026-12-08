@@ -1,20 +1,20 @@
 {
-  "version": 5,
-  "savedAtUtcMillis": 1792935007040,
+  "version": 6,
+  "savedAtUtcMillis": 1795728458213,
   "sceneTimeUtcMillis": 1723491000000,
   "example": {
     "label": "Example agrivoltaic garden, Amherst, Massachusetts",
-    "generatedAtUtc": "2026-10-25T13:30:07.040Z",
+    "generatedAtUtc": "2026-11-26T21:27:38.213Z",
     "generator": "scripts/bake-example-garden.mjs",
     "siteLabel": "Amherst, Massachusetts",
     "weather": "open-meteo typical meteorological year, 8760 hours",
     "backend": "tregenza-mf1",
     "targetCellSizeM": 0.4,
-    "bakeElapsedMs": 2060,
-    "quantizationErrorMolM2Day": 0.004428863525390625,
+    "bakeElapsedMs": 2156,
+    "quantizationErrorMolM2Day": 0.0044384002685546875,
     "notes": [
       "70 x 90 cells at 0.4 m, baked on the CPU reference backend",
-      "1255 binned sun directions, tregenza-mf1 sky, 2 sub-steps per hour",
+      "1302 binned sun directions, tregenza-mf1 sky, 2 sub-steps per hour",
       "10 plantings, each ranked against this bake and derived through derivePlanting"
     ]
   },
@@ -106,8 +106,8 @@
               "role": "target-crop",
               "tier": "shrub",
               "sowDay": 88,
-              "harvestStartDay": 249,
-              "harvestEndDay": 305,
+              "harvestStartDay": 247,
+              "harvestEndDay": 303,
               "plantCount": 10
             },
             {
@@ -118,8 +118,8 @@
               "role": "target-crop",
               "tier": "overstory",
               "sowDay": 130,
-              "harvestStartDay": 263,
-              "harvestEndDay": 305,
+              "harvestStartDay": 262,
+              "harvestEndDay": 303,
               "plantCount": 12
             },
             {
@@ -322,8 +322,8 @@
               "role": "target-crop",
               "tier": "shrub",
               "sowDay": 88,
-              "harvestStartDay": 249,
-              "harvestEndDay": 305,
+              "harvestStartDay": 247,
+              "harvestEndDay": 303,
               "plantCount": 3
             },
             {
@@ -346,8 +346,8 @@
               "role": "target-crop",
               "tier": "mid-canopy",
               "sowDay": 91,
-              "harvestStartDay": 245,
-              "harvestEndDay": 266,
+              "harvestStartDay": 244,
+              "harvestEndDay": 265,
               "plantCount": 1
             }
           ]
@@ -447,6 +447,7 @@
       },
       "ambition": "mixed-vegetables",
       "exposure": "open",
+      "surroundingsShadePercent": null,
       "mounting": "any",
       "maxHeightM": null,
       "irrigationAvailable": true,

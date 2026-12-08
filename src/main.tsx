@@ -5,7 +5,7 @@ import App from './App.tsx'
 import { loadStaticTables } from './data/static-tables'
 import { ensureAgroCore, ensurePhysicsCore, RUST_AGRO_URL } from './sim/rust-core-load'
 import { useAppStore } from './state/store'
-import { ErrorBoundary } from './ui/ErrorBoundary'
+import { ErrorBoundary, Failed } from './ui/ErrorBoundary'
 
 /*
   The physics is awaited, because nothing can compute physics while the fetch is in flight, so a
@@ -32,17 +32,27 @@ if (import.meta.env.DEV || location.hostname === 'localhost') {
 }
 const host = document.getElementById('root')
 if (host) {
-  void ensurePhysicsCore(import.meta.env).then(() => {
-    // the boundaries inside `App` cover the canvas and each panel. This one covers the toolbar, the
-    // plan strip, the print sheet and the app's own hooks, which would otherwise fail to a blank
-    // page
-    createRoot(host).render(
-      <StrictMode>
+  void ensurePhysicsCore(import.meta.env).then(
+    () => {
+      // the boundaries inside `App` cover the canvas and each panel. This one covers the toolbar, the
+      // plan strip, the print sheet and the app's own hooks, which would otherwise fail to a blank
+      // page
+      createRoot(host).render(
+        <StrictMode>
+          <ErrorBoundary label="Agrivoltaic garden planner" testId="panel-app-failed">
+            <App />
+          </ErrorBoundary>
+        </StrictMode>,
+      )
+      void ensureAgroCore(import.meta.env, RUST_AGRO_URL, loadStaticTables)
+    },
+    // a core from another build than this page: the boundary says to reload, and why behind its fold
+    (error: unknown) => {
+      createRoot(host).render(
         <ErrorBoundary label="Agrivoltaic garden planner" testId="panel-app-failed">
-          <App />
-        </ErrorBoundary>
-      </StrictMode>,
-    )
-    void ensureAgroCore(import.meta.env, RUST_AGRO_URL, loadStaticTables)
-  })
+          <Failed error={error} />
+        </ErrorBoundary>,
+      )
+    },
+  )
 }

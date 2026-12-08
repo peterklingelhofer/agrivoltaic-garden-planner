@@ -23,6 +23,20 @@ export interface Route {
   readonly dataset: string
   readonly host: (env: ProxyEnv) => string
   readonly apiKey?: (env: ProxyEnv) => string | undefined
+  /** the query parameter the key travels in, for an upstream that doesn't spell it `api_key` */
+  readonly apiKeyParam?: string
+  /**
+   * Lets a route go on without its key, where every other route answers 503. Only open-meteo has
+   * it: the free host answers the same questions as the paid one, so no key means the free host,
+   * which `host` picks from the same secret. Its `apiKey` answers undefined when there's no key
+   */
+  readonly apiKeyOptional?: boolean
+  /**
+   * Where a route with an optional key asks again, with no key, when the host it asked refuses the
+   * key. A lapsed plan refuses every request, and asked here the cache holds the free host's
+   * answer in place of the refusal
+   */
+  readonly freeHost?: string
   /**
    * An address the upstream wants on every request, attached the way the key is. Only NSRDB
    * asks for one, and the client never sends it, so a route without this couldn't answer at all
@@ -124,11 +138,27 @@ export const PROXY_PREFIX = '/api/proxy'
 export const UPSTREAM_TIMEOUT_MS = 15_000
 export const CACHE_SCHEMA_VERSION = 1
 
+/** the free Open-Meteo host, which the paid one names by a `customer-` prefix */
+const OPEN_METEO_HOST = 'archive-api.open-meteo.com'
+
+/**
+ * The paid Open-Meteo key, or undefined while there's none to use.
+ *
+ * A secret that is unset, empty or only whitespace is no key, and a real one is trimmed, because a
+ * pasted newline would otherwise ride into the query. The host and the key are both chosen from
+ * this one reading, so neither can be switched on without the other
+ */
+const openMeteoKey = (env: ProxyEnv): string | undefined => {
+  const key = env.OPEN_METEO_API_KEY?.trim()
+  return key === '' ? undefined : key
+}
+
 /**
  * An allowlist: only these exact upstream paths are reachable, so the proxy can never be turned
  * into an open relay for the hosts behind it. Each is here for something this deployment holds
- * and a stranger must not spend: a key (NSRDB, EIA), a policy exemption (PVGIS), a name the
- * upstream can ban (the two geocoders) or an allowance every visitor shares (Open-Meteo, SoilGrids)
+ * and a stranger must not spend: a key (NSRDB, EIA, and Open-Meteo's paid one when it's set), a
+ * policy exemption (PVGIS), a name the upstream can ban (the two geocoders) or an allowance every
+ * visitor shares (Open-Meteo, SoilGrids)
  */
 export const ROUTES: readonly Route[] = [
   {
@@ -172,15 +202,28 @@ export const ROUTES: readonly Route[] = [
    *
    * Two datasets on one path: `daily=` is the 1991-2020 climate normals and `hourly=` is the
    * 2015-2024 record the typical year is built from. Both windows are closed and in the past, so
-   * an answer is good for as long as the cache will hold it. No credential, and no host binding:
-   * unlike NSRDB this one hasn't moved, and a var that nothing can be checked against is a var
-   * that goes stale silently
+   * an answer is good for as long as the cache will hold it.
+   *
+   * The key is optional. With the `OPEN_METEO_API_KEY` secret set, the route asks the paid host,
+   * `customer-archive-api.open-meteo.com`, and sends the key as `apikey`, where NSRDB and EIA take
+   * `api_key`. Unset, empty or whitespace only, it asks the free host with no key and never answers
+   * 503, because the free service answers the same questions. `openMeteoKey` reads the secret for
+   * the host and the key alike, so they can't disagree, and neither reaches the cache key, so one
+   * entry serves both hosts. A key the paid host refuses (400, 401, 402, 403 or 429) is asked again
+   * on the free host with no key, inside the cached call, so a lapsed plan leaves the cache holding
+   * the free answer and never the refusal. There's still no host binding: unlike NSRDB this one
+   * hasn't moved, and a var that nothing can be checked against is a var that goes stale silently
    */
   {
     upstream: 'open-meteo',
     path: '/v1/archive',
     dataset: 'era5-archive',
-    host: () => 'archive-api.open-meteo.com',
+    host: (env) =>
+      openMeteoKey(env) === undefined ? OPEN_METEO_HOST : `customer-${OPEN_METEO_HOST}`,
+    apiKey: openMeteoKey,
+    apiKeyParam: 'apikey',
+    apiKeyOptional: true,
+    freeHost: OPEN_METEO_HOST,
     variant: queryVariant,
   },
   /**
@@ -196,8 +239,8 @@ export const ROUTES: readonly Route[] = [
    * Keyed to three decimals, about 110 m, where everything else here is keyed to two. The map's
    * pixels are 250 m across and a miss forwards the caller's exact point, so a key 1.1 km wide
    * would give one garden's reading to every garden in the square. The properties, the depth and
-   * the statistic ride in the variant, and the point stays out of it. No credential and no host
-   * binding, as for open-meteo
+   * the statistic ride in the variant, and the point stays out of it. No credential, and no host
+   * binding for open-meteo's reason
    */
   {
     upstream: 'soilgrids',
@@ -394,15 +437,57 @@ const upstreamUrl = (
   env: ProxyEnv,
   key?: string,
   email?: string,
+  host = route.host(env),
 ): string => {
-  const url = new URL(`https://${route.host(env)}${route.path}`)
+  const url = new URL(`https://${host}${route.path}`)
   url.search = params.toString()
   // the key only ever exists on the edge: strip any client-supplied variant first
   for (const name of ['api_key', 'api-key', 'apikey']) url.searchParams.delete(name)
-  if (key !== undefined) url.searchParams.set('api_key', key)
+  if (key !== undefined) url.searchParams.set(route.apiKeyParam ?? 'api_key', key)
   // the same for the address: `set` replaces every value a caller sent under that name
   if (email !== undefined) url.searchParams.set('email', email)
   return url.toString()
+}
+
+/**
+ * What a paid host answers when it won't serve a key: bad request, unauthorized, payment required,
+ * forbidden and too many requests.
+ *
+ * Open-Meteo's paid host answers an invalid key with a 400 (checked 2026-12-06), so a 400 is asked
+ * again on the free host too. A request that's bad in itself then gets the free host's own 400
+ * back, at the cost of one more call
+ */
+const KEY_REFUSED_STATUSES: readonly number[] = [400, 401, 402, 403, 429]
+
+/**
+ * One upstream answer for a route, with the way out a refused key has.
+ *
+ * A plan that has lapsed refuses every request. Held under the key the free path reads, that
+ * refusal would stand in for the weather until somebody deleted the secret. So a route with a
+ * `freeHost` asks it again with no key, inside the call the cache wraps, and what comes back is
+ * what the caller gets and what the cache holds
+ */
+const fetchRoute = async (
+  route: Route,
+  params: URLSearchParams,
+  env: ProxyEnv,
+  key?: string,
+  email?: string,
+): Promise<Response> => {
+  const headers = route.headers?.(env)
+  const response = await fetchUpstream(upstreamUrl(route, params, env, key, email), key, headers)
+  if (
+    key === undefined ||
+    route.freeHost === undefined ||
+    !KEY_REFUSED_STATUSES.includes(response.status)
+  ) {
+    return response
+  }
+  return fetchUpstream(
+    upstreamUrl(route, params, env, undefined, email, route.freeHost),
+    undefined,
+    headers,
+  )
 }
 
 /**
@@ -474,11 +559,10 @@ const subjectKeyFor = (route: Route, params: URLSearchParams): string | Response
   })
 }
 
-const unconfigured = (route: Route, binding: 'API_KEY' | 'EMAIL'): Response =>
-  jsonError(
-    503,
-    `${route.upstream} isn't configured: ${route.upstream.toUpperCase()}_${binding} secret is unset`,
-  )
+const unconfigured = (route: Route, binding: 'API_KEY' | 'EMAIL'): Response => {
+  const secret = `${route.upstream.toUpperCase().replaceAll('-', '_')}_${binding}`
+  return jsonError(503, `${route.upstream} isn't configured: ${secret} secret is unset`)
+}
 
 /**
  * The per-caller limit, keyed on the connecting address the way the helper's is.
@@ -509,7 +593,11 @@ export const handleRoute = async (route: Route, context: RouteContext): Promise<
   // The secret is named after the upstream it belongs to, so the cause names itself: there's no
   // second literal that could drift from the binding it is describing
   const key = route.apiKey?.(context.env)
-  if (route.apiKey !== undefined && (key === undefined || key === '')) {
+  if (
+    route.apiKey !== undefined &&
+    (key === undefined || key === '') &&
+    route.apiKeyOptional !== true
+  ) {
     return unconfigured(route, 'API_KEY')
   }
   const email = route.email?.(context.env)
@@ -521,12 +609,7 @@ export const handleRoute = async (route: Route, context: RouteContext): Promise<
     cacheKey,
     route.ttlSeconds ?? TTL_TMY_SECONDS,
     context.ctx,
-    () =>
-      fetchUpstream(
-        upstreamUrl(route, searchParams, context.env, key, email),
-        key,
-        route.headers?.(context.env),
-      ),
+    () => fetchRoute(route, searchParams, context.env, key, email),
     { store: context.env.WEATHER_CACHE, admit: () => admitCaller(context) },
   )
 }

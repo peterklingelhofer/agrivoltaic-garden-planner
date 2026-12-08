@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import type { LatLon } from '../types/geo'
 import type { DegreesLatitude, DegreesLongitude } from '../types/units'
-import { HOURS_PER_TMY } from '../types/weather'
+import { HOURS_PER_TMY, type WeatherSourceId } from '../types/weather'
 import {
   elevationOfPayload,
   mergedPowerBody,
@@ -481,5 +481,119 @@ describe('the elevation the weather body carries', () => {
       powerBody(2024, null) as PowerBody,
     ])
     expect(elevationOfPayload({ source: 'nasa-power', body: merged })).toBe(153)
+  })
+})
+
+/**
+ * Where each source's irradiance stands in the hour its row is laid on (Decision Record 2.5a, which
+ * cites every figure). The series carries one number, and `irradianceInstants` reads the sun there
+ */
+describe("a series carries where its source's irradiance stands in the row's hour", () => {
+  const MINUTE = 60_000
+  const offsetOf = (source: WeatherSourceId, body: unknown): number =>
+    normalizeWeather({ source, body }, AMHERST).typical.irradianceOffsetMs
+
+  it('puts NSRDB, an upload of its file and NASA POWER half an hour into the hour', () => {
+    expect(offsetOf('nsrdb-psm3', nsrdbCsv(false))).toBe(30 * MINUTE)
+    expect(offsetOf('user-upload', nsrdbCsv(false))).toBe(30 * MINUTE)
+    expect(offsetOf('nasa-power', powerBody(2023, null))).toBe(30 * MINUTE)
+  })
+
+  it('puts Open-Meteo, a mean over the hour before its stamp, half an hour before the row', () => {
+    const record = normalizeWeather(
+      { source: 'open-meteo', body: openMeteoBody([2022, 2023], null) },
+      AMHERST,
+    )
+    expect(record.typical.irradianceOffsetMs).toBe(-30 * MINUTE)
+    expect(record.years).toHaveLength(2)
+    for (const { weather } of record.years) expect(weather.irradianceOffsetMs).toBe(-30 * MINUTE)
+  })
+
+  it("rewrites PVGIS's beam in the closure and every other source's diffuse", () => {
+    const closure = (source: WeatherSourceId, body: unknown) =>
+      normalizeWeather({ source, body }, AMHERST).typical.closureComponent
+    expect(closure('pvgis-sarah3', pvgisBody(null))).toBe('beam')
+    expect(closure('nsrdb-psm3', nsrdbCsv(false))).toBeUndefined()
+    expect(closure('user-upload', nsrdbCsv(false))).toBeUndefined()
+    expect(closure('nasa-power', powerBody(2023, null))).toBeUndefined()
+    const openMeteo = normalizeWeather(
+      { source: 'open-meteo', body: openMeteoBody([2022, 2023], null) },
+      AMHERST,
+    )
+    for (const series of [openMeteo.typical, ...openMeteo.years.map((year) => year.weather)]) {
+      expect(series.closureComponent).toBeUndefined()
+    }
+  })
+
+  it("reads an upload's offset off the irradiance column it names", () => {
+    const upload = (irradianceColumn: string): string =>
+      [
+        `time,${irradianceColumn},temperature_2m (°C)`,
+        ...Array.from(
+          { length: HOURS_PER_TMY },
+          (_, hour) => `2023-01-01T00:00,${String(500 + hour)},${String(18 + hour)}`,
+        ),
+      ].join('\n')
+    // Open-Meteo's own column is a mean over the hour before its stamp
+    expect(offsetOf('user-upload', upload('shortwave_radiation (W/m²)'))).toBe(-30 * MINUTE)
+    // its `_instant` twin is a sample at the stamp, so the row's moment is the stamp itself
+    expect(offsetOf('user-upload', upload('shortwave_radiation_instant (W/m²)'))).toBe(0)
+    // and an NSRDB-style column is mid-hour
+    expect(offsetOf('user-upload', upload('GHI'))).toBe(30 * MINUTE)
+    expect(offsetOf('user-upload', nsrdbCsv(false))).toBe(30 * MINUTE)
+  })
+
+  /**
+   * PVGIS's TMY as a CSV download names the same columns its API answer does, so an upload of it is
+   * the same year and takes the same closure, which rewrites the beam
+   */
+  it("closes an upload of PVGIS's CSV as the API's answer closes", () => {
+    const answer = {
+      inputs: { location: { elevation: 62 } },
+      outputs: {
+        tmy_hourly: Array.from({ length: HOURS_PER_TMY }, (_, hour) => {
+          const daylight = Math.max(0, Math.sin((Math.PI * ((hour % 24) - 6)) / 12))
+          return {
+            'G(h)': 800 * daylight,
+            'Gb(n)': 640 * daylight,
+            'Gd(h)': 160 * daylight,
+            T2m: 10 + 8 * daylight,
+            WS10m: 2,
+            SP: 101_000,
+            RH: 60,
+          }
+        }),
+      },
+    }
+    const csv = [
+      'time(UTC),T2m,RH,G(h),Gb(n),Gd(h),IR(h),WS10m,WD10m,SP',
+      ...answer.outputs.tmy_hourly.map(
+        (row) =>
+          `20050101:0010,${row.T2m},${row.RH},${row['G(h)']},${row['Gb(n)']},${row['Gd(h)']},0,${row.WS10m},0,${row.SP}`,
+      ),
+    ].join('\n')
+    const api = normalizeWeather({ source: 'pvgis-sarah3', body: answer }, AMHERST).typical
+    const upload = normalizeWeather({ source: 'user-upload', body: csv }, AMHERST).typical
+    expect(api.closureComponent).toBe('beam')
+    expect(upload.closureComponent).toBe('beam')
+    expect(upload.irradianceOffsetMs).toBe(api.irradianceOffsetMs)
+    for (const column of ['ghiWM2', 'dniWM2', 'dhiWM2'] as const) {
+      expect(Array.from(upload[column])).toEqual(Array.from(api[column]))
+    }
+  })
+
+  it("takes PVGIS's own offset where the answer states one, and half an hour where it doesn't", () => {
+    const stated = (hours: unknown): unknown => ({
+      ...(pvgisBody(null) as object),
+      inputs: { location: { elevation: 62, irradiance_time_offset: hours } },
+    })
+    expect(offsetOf('pvgis-sarah3', pvgisBody(null))).toBe(30 * MINUTE)
+    expect(offsetOf('pvgis-sarah3', stated(0.5))).toBe(30 * MINUTE)
+    // a SARAH answer names the minute of its satellite image
+    expect(offsetOf('pvgis-sarah3', stated(0.25))).toBe(15 * MINUTE)
+    // a figure that isn't a part of an hour is no figure of the answer's
+    expect(offsetOf('pvgis-sarah3', stated(7))).toBe(30 * MINUTE)
+    expect(offsetOf('pvgis-sarah3', stated(-0.5))).toBe(30 * MINUTE)
+    expect(offsetOf('pvgis-sarah3', stated('soon'))).toBe(30 * MINUTE)
   })
 })

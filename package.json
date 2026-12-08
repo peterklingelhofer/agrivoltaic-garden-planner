@@ -49,6 +49,8 @@
     "secret:nsrdb": "wrangler secret put NSRDB_API_KEY --env production",
     "secret:nsrdb-email": "wrangler secret put NSRDB_EMAIL --env production",
     "secret:eia": "wrangler secret put EIA_API_KEY --env production",
+    "secret:open-meteo": "wrangler secret put OPEN_METEO_API_KEY --env production",
+    "secret:open-meteo-delete": "wrangler secret delete OPEN_METEO_API_KEY --env production",
     "tail": "wrangler tail --env production",
     "rollback": "wrangler rollback --env production",
     "fetch-layers": "node --max-old-space-size=12288 scripts/fetch-static-layers.mjs",

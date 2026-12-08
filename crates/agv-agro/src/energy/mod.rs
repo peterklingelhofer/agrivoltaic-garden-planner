@@ -23,4 +23,6 @@ pub use ler::{
 };
 pub use options::{chain_options_for, default_pv_chain_options};
 pub use provenance::pv_chain_provenance;
-pub use report::{chain_hours, observer_for, pv_energy_report, run_annual_chain_for, SEA_LEVEL_M};
+pub use report::{
+    chain_hours, observer_for, pv_energy_report, resolved_year, run_annual_chain_for, SEA_LEVEL_M,
+};

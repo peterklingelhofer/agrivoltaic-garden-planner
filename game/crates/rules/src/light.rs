@@ -213,6 +213,7 @@ impl Tiles {
         let weather = &year.weather;
         let mut light = CoarseLight::new(
             &weather.utc_millis,
+            weather.irradiance_offset_ms,
             &weather.ghi_w_m2,
             &weather.dhi_w_m2,
             &observer_for(&year.site),
@@ -399,6 +400,40 @@ mod tests {
         };
         example.geometry.row_azimuth_deg = row_azimuth_deg;
         PanelRow::from_example(&example, 6, 2.0, 4.0).expect("a fixed array")
+    }
+
+    /// The year's tiles come from a driver that reads each hour's sun at the moment the hour stands
+    /// for (Decision Record 2.5a). Amherst's Open-Meteo hours stand half an hour before their
+    /// stamps, so the tiles equal the ones a driver built on the instants gives, and a driver built
+    /// on the stamps gives other light
+    #[test]
+    fn a_years_tiles_read_the_sun_at_the_moment_its_hours_stand_for() {
+        let place = crate::garden::amherst_place().expect("Amherst loads");
+        let year = agv_agro::simulation::typical_year(&place.site, &place.typical);
+        let weather = &year.weather;
+        assert_eq!(weather.irradiance_offset_ms, -1_800_000.0);
+        let tile = row(180.0, 90.0).tile;
+        let observer = observer_for(&year.site);
+        let driver = |offset_ms: f64| {
+            CoarseLight::new(
+                &weather.utc_millis,
+                offset_ms,
+                &weather.ghi_w_m2,
+                &weather.dhi_w_m2,
+                &observer,
+            )
+        };
+
+        let read = Tiles::of(&year, &tile);
+        let on_instants = driver(weather.irradiance_offset_ms).for_tile(Some(&tile), FRONT_STRIP);
+        let on_stamps = driver(0.0).for_tile(Some(&tile), FRONT_STRIP);
+        assert_eq!(read.front, on_instants);
+        assert!(
+            (read.front.beam_dli_mol_m2_day - on_stamps.beam_dli_mol_m2_day).abs() > 0.01,
+            "{} against {}",
+            read.front.beam_dli_mol_m2_day,
+            on_stamps.beam_dli_mol_m2_day
+        );
     }
 
     #[test]

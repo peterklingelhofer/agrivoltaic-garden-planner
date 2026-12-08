@@ -52,10 +52,10 @@ export const TTL_SOIL_SECONDS = 31_536_000
  *
  * `pvgis`, `nsrdb` and `eia` are here because they need a credential or a policy exemption the
  * browser can't be given. `open-meteo` below is here for a different reason: it's free,
- * unauthenticated, per-IP rate limited, and every visit calls it. A classroom opening this at
- * once is thirty browsers asking the same question about the same town in the same minute, and a
- * measured session earned a 429 from open-meteo on a handful of reloads by one person. Cached at
- * the edge it is one upstream request per town per year.
+ * unauthenticated and per-IP rate limited unless its optional paid key is set, and every visit
+ * calls it. A classroom opening this at once is thirty browsers asking the same question about the
+ * same town in the same minute, and a measured session earned a 429 from open-meteo on a handful of
+ * reloads by one person. Cached at the edge it is one upstream request per town per year.
  *
  * The two geocoders are here for a third reason again, and it's the one that can't be worked
  * around in a browser at all: the OSM Nominatim usage policy asks for a User-Agent that

@@ -130,6 +130,17 @@ pub fn pressure_from_elevation(elevation_m: f64) -> f64 {
     1013.25 * (-elevation_m / 8434.5).exp()
 }
 
+/// The instants an hourly series' sun is read at: each hour's start plus `irradiance_offset_ms`,
+/// the moment that hour's irradiance stands for (Decision Record 2.5a). `irradianceInstants` in
+/// `src/sim/solar.ts` is the other half. `WeatherYear::irradiance_instants` and `CoarseLight::new`
+/// take theirs from here
+pub fn irradiance_instants(utc_millis: &[f64], irradiance_offset_ms: f64) -> Vec<f64> {
+    utc_millis
+        .iter()
+        .map(|&millis| millis + irradiance_offset_ms)
+        .collect()
+}
+
 pub fn spa_position(utc_millis: f64, observer: &Observer) -> SolarPosition {
     let jt = julian_time(utc_millis, delta_t_seconds(utc_millis));
     let jme = jt.julian_ephemeris_millennium;

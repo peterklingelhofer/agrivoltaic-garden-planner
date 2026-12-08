@@ -665,6 +665,8 @@ fn chosen_year(request: ChooseYearRequest) -> Option<usize> {
     let empty = WeatherYear {
         source: WeatherSourceId::OpenMeteo,
         utc_offset_hours: 0.0,
+        irradiance_offset_ms: 0.0,
+        closure_component: Default::default(),
         utc_millis: Vec::new(),
         ghi_w_m2: Vec::new(),
         dni_w_m2: Vec::new(),

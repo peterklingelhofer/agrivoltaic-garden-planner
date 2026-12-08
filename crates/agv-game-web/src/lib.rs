@@ -44,6 +44,12 @@ static LIBRARY: OnceLock<Library> = OnceLock::new();
 
 const NO_GARDEN: &str = "there's no garden yet: call `new` with a place first";
 
+/// `agv_sim::WASM_ABI_VERSION`, which the page checks before it uses this core
+#[no_mangle]
+pub extern "C" fn agv_abi_version() -> u32 {
+    agv_agro::WASM_ABI_VERSION
+}
+
 /// Byte scratch for the JSON boundary, as `agv-agro-web` has it.
 ///
 /// A `Vec` is leaked deliberately: JavaScript owns the buffer between calls, writes a call's name

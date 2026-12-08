@@ -14,13 +14,13 @@ use std::sync::OnceLock;
 use agv_agro::energy::{
     chain_hours, chain_options_for, default_pv_chain_options, energy_ratio, energy_ratio_midpoint,
     no_array_energy_ratio, observer_for, pv_chain_provenance, pv_energy_report, reference_array,
-    reference_azimuth_deg, reference_definition_contribution, reference_tilt_deg,
+    reference_azimuth_deg, reference_definition_contribution, reference_tilt_deg, resolved_year,
     row_shading_contribution, run_annual_chain_for, REFERENCE_DC_AC_RATIO, REFERENCE_DEFINITION,
     REFERENCE_GROUND_COVER_RATIO, SEA_LEVEL_M,
 };
 use agv_agro::types::{
-    ArrayEnergy, CellTemperatureModel, GardenPlot, GroundCover, PvArray, PvChainOptions,
-    PvEnergyReport, Site, TrackerConfig, WeatherSourceId, WeatherYear,
+    ArrayEnergy, CellTemperatureModel, ClosureComponent, GardenPlot, GroundCover, PvArray,
+    PvChainOptions, PvEnergyReport, Site, TrackerConfig, WeatherSourceId, WeatherYear,
 };
 use agv_agro::water::{et0_method_for, Et0Method, HourlySeries};
 use agv_agro::{Cited, IntervalKind, UncertaintySource};
@@ -95,6 +95,9 @@ fn clear_year(dry_bulb_c: f32) -> WeatherYear {
     WeatherYear {
         source: WeatherSourceId::OpenMeteo,
         utc_offset_hours: UTC_OFFSET_HOURS,
+        // the TypeScript fixture's daylight is a function of the hour's own start
+        irradiance_offset_ms: 0.0,
+        closure_component: Default::default(),
         utc_millis: (0..HOURS)
             .map(|i| START_2021 + i as f64 * 3_600_000.0)
             .collect(),
@@ -111,11 +114,11 @@ fn clear_year(dry_bulb_c: f32) -> WeatherYear {
 }
 
 /// The SPA at each of the weather's instants for the site's observer, as `pv_energy_report`
-/// computes it
+/// computes it: each hour's irradiance stands at its own moment, and the sun is read there
 fn positions_for(site: &Site, weather: &WeatherYear) -> Vec<SolarPosition> {
     let observer = observer_for(site);
     weather
-        .utc_millis
+        .irradiance_instants()
         .iter()
         .map(|&millis| spa_position(millis, &observer))
         .collect()
@@ -125,6 +128,14 @@ fn positions_for(site: &Site, weather: &WeatherYear) -> Vec<SolarPosition> {
 fn mild_year() -> &'static WeatherYear {
     static YEAR: OnceLock<WeatherYear> = OnceLock::new();
     YEAR.get_or_init(|| clear_year(15.0))
+}
+
+/// The year the report reads: `mild_year` with its components closed against the sun at the
+/// moment each hour stands for (Decision Record 2.5a). The synthetic components don't close, so
+/// a figure the report is held to comes from the chain on this year
+fn mild_closed() -> &'static WeatherYear {
+    static YEAR: OnceLock<WeatherYear> = OnceLock::new();
+    YEAR.get_or_init(|| resolved_year(mild_year(), fixture_positions()))
 }
 
 fn fixture_positions() -> &'static [SolarPosition] {
@@ -364,7 +375,8 @@ fn the_energy_ratio_measures_the_spread_between_faiman_and_sandia() {
     assert_eq!(contributions[0], reference_definition_contribution());
     assert_eq!(contributions[1], row_shading_contribution());
 
-    let (faiman, spread) = measured_ratio(&plot.arrays, &options, latitude, mild_year(), positions);
+    let (faiman, spread) =
+        measured_ratio(&plot.arrays, &options, latitude, mild_closed(), positions);
     assert!(spread > 0.0 && spread < 0.01, "a spread of {spread}");
     assert_eq!(contributions[2].source, UncertaintySource::OpticalGeometry);
     assert_eq!(contributions[2].half_width_fraction, spread);
@@ -486,6 +498,96 @@ fn a_plot_with_no_arrays_reports_zeros_and_the_no_array_band() {
     assert_eq!(none.dominant_source, UncertaintySource::OpticalGeometry);
 }
 
+/// A year whose irradiance stands half an hour into each hour, as NSRDB's does, has its sun read at
+/// :30 (Decision Record 2.5a). Its report equals the report of the same hours with their instants
+/// written into `utc_millis` and no offset left, and differs from the report of the year read at
+/// its starts
+#[test]
+fn the_report_reads_each_hours_sun_at_the_moment_its_irradiance_stands_for() {
+    let site = fixture_site();
+    let plot = fixture_plot();
+    let options = chain_options_for(&site, mild_year(), plot.ground_cover);
+    let mut offset = mild_year().clone();
+    offset.irradiance_offset_ms = 1_800_000.0;
+    let mut moved = mild_year().clone();
+    moved.utc_millis = offset.irradiance_instants();
+    assert_eq!(moved.utc_millis[0], START_2021 + 1_800_000.0);
+
+    let by_offset = pv_energy_report(&site, &plot.arrays, &offset, &options);
+    let by_instants = pv_energy_report(&site, &plot.arrays, &moved, &options);
+    assert_eq!(by_offset, by_instants);
+    // and each hour of its chain carries the instant its sun was read at
+    let hours = chain_hours(&offset, &positions_for(&site, &offset));
+    assert_eq!(hours[17].sample.utc_millis, moved.utc_millis[17]);
+    assert_ne!(
+        by_offset.annual_ac_kwh,
+        pv_energy_report(&site, &plot.arrays, mild_year(), &options).annual_ac_kwh
+    );
+}
+
+/// The report reads the year the light bake reads, its components closed against the sun at the
+/// moment each hour stands for (Decision Record 2.5a). A PVGIS year's beam was derived at another
+/// sun than its irradiance stands at, so its closure keeps the global and the diffuse and derives
+/// the beam again. The report's figure is the chain's on that closed year, and the chain's on the
+/// year as given is another
+#[test]
+fn the_report_reads_the_year_the_light_bake_reads() {
+    let site = fixture_site();
+    let plot = fixture_plot();
+    let options = chain_options_for(&site, mild_year(), plot.ground_cover);
+    let mut pvgis = mild_year().clone();
+    pvgis.source = WeatherSourceId::PvgisSarah3;
+    pvgis.irradiance_offset_ms = 1_800_000.0;
+    pvgis.closure_component = ClosureComponent::Beam;
+    let positions = positions_for(&site, &pvgis);
+    let closed = resolved_year(&pvgis, &positions);
+    // the global and the diffuse stand wherever the beam can be derived, high enough that
+    // the quotient is a beam, and the beam moves
+    let lit = |hour: usize| positions[hour].apparent_elevation_deg > 20.0;
+    let beam_moved = (0..HOURS)
+        .filter(|&hour| lit(hour) && closed.dni_w_m2[hour] != pvgis.dni_w_m2[hour])
+        .count();
+    assert!(beam_moved > HOURS / 10, "{beam_moved} hours moved");
+    for hour in (0..HOURS).filter(|&hour| lit(hour)) {
+        assert_eq!(closed.ghi_w_m2[hour], pvgis.ghi_w_m2[hour], "hour {hour}");
+        assert_eq!(closed.dhi_w_m2[hour], pvgis.dhi_w_m2[hour], "hour {hour}");
+    }
+
+    let by_report = pv_energy_report(&site, &plot.arrays, &pvgis, &options);
+    let chain_on = |year: &WeatherYear| -> f64 {
+        plot.arrays
+            .iter()
+            .map(|array| run_annual_chain_for(array, year, &positions, &options).annual_ac_kwh)
+            .sum()
+    };
+    assert_eq!(by_report.annual_ac_kwh, chain_on(&closed));
+    assert_ne!(by_report.annual_ac_kwh, chain_on(&pvgis));
+    // the same hours under every other source's closure, which rewrites the diffuse
+    let mut diffuse = pvgis.clone();
+    diffuse.closure_component = ClosureComponent::Diffuse;
+    assert_ne!(
+        pv_energy_report(&site, &plot.arrays, &diffuse, &options).annual_ac_kwh,
+        by_report.annual_ac_kwh
+    );
+}
+
+/// A year writes PVGIS's beam closure into its JSON, as the TypeScript series carries it, and
+/// leaves the diffuse out, which a year without the field reads as
+#[test]
+fn a_year_writes_the_beam_closure_and_leaves_the_diffuse_out() {
+    let diffuse = serde_json::to_value(mild_year()).expect("a year writes");
+    assert!(diffuse.get("closureComponent").is_none());
+    let read: WeatherYear = serde_json::from_value(diffuse).expect("a year without it reads");
+    assert_eq!(read.closure_component, ClosureComponent::Diffuse);
+
+    let mut pvgis = mild_year().clone();
+    pvgis.closure_component = ClosureComponent::Beam;
+    let written = serde_json::to_value(&pvgis).expect("a year writes");
+    assert_eq!(written["closureComponent"], "beam");
+    let read: WeatherYear = serde_json::from_value(written).expect("a year with it reads");
+    assert_eq!(read.closure_component, ClosureComponent::Beam);
+}
+
 /// The hour `rustCore.annualChain` writes: the weather's `f32` columns widened, five figures of
 /// the SPA narrowed through `f32` as `solarPositionSeries` stores them, and 0 past the end of a
 /// short column
@@ -502,7 +604,7 @@ fn each_hour_is_filled_as_the_browser_fills_it() {
     let position = positions[noon];
     let narrowed = |value: f64| f64::from(value as f32);
     assert!(position.apparent_elevation_deg > 60.0);
-    assert_eq!(hour.sample.utc_millis, weather.utc_millis[noon]);
+    assert_eq!(hour.sample.utc_millis, weather.irradiance_instants()[noon]);
     assert_eq!(hour.sample.ghi_wm2, f64::from(weather.ghi_w_m2[noon]));
     assert_eq!(hour.sample.dni_wm2, f64::from(weather.dni_w_m2[noon]));
     assert_eq!(hour.sample.dhi_wm2, f64::from(weather.dhi_w_m2[noon]));
@@ -762,6 +864,7 @@ fn a_weather_year_round_trips_with_and_without_rain() {
     let dry = json!({
         "source": "open-meteo",
         "utcOffsetHours": -5,
+        "irradianceOffsetMs": -1_800_000,
         "utcMillis": [1_609_459_200_000_u64, 1_609_462_800_000_u64, 1_609_466_400_000_u64],
         "ghiWM2": [0, 412.5, 0.10000000149011612],
         "dniWM2": [0, 300.25, 0],
@@ -774,6 +877,18 @@ fn a_weather_year_round_trips_with_and_without_rain() {
     });
     let mut wet = dry.clone();
     wet["precipMm"] = json!([0, 0.20000000298023224, 1.5]);
+
+    // a year written before the offset existed fails to read, so every year carries the moment its
+    // source documents (Decision Record 2.5a)
+    let mut old = dry.clone();
+    old.as_object_mut()
+        .expect("an object")
+        .remove("irradianceOffsetMs");
+    let refused = serde_json::from_value::<WeatherYear>(old).expect_err("a year without it");
+    assert!(
+        refused.to_string().contains("irradianceOffsetMs"),
+        "{refused}"
+    );
 
     // the TypeScript's whole series reads too, the keys no model here reads dropped
     let mut series = dry.clone();
@@ -853,6 +968,12 @@ fn default_array() -> PvArray {
 fn chain_year() -> &'static WeatherYear {
     static YEAR: OnceLock<WeatherYear> = OnceLock::new();
     YEAR.get_or_init(|| clear_year(12.0))
+}
+
+/// The year the report reads, as `mild_closed` is for the example plot's
+fn chain_closed() -> &'static WeatherYear {
+    static YEAR: OnceLock<WeatherYear> = OnceLock::new();
+    YEAR.get_or_init(|| resolved_year(chain_year(), chain_positions()))
 }
 
 fn chain_positions() -> &'static [SolarPosition] {
@@ -1086,7 +1207,13 @@ fn the_energy_report_rolls_the_plot_up_with_an_ac_nameplate_and_a_loss_stack() {
     assert_eq!(report.losses, default_pv_chain_options().losses);
     assert!(report.system_loss_fraction > 0.0);
     assert!(report.annual_ac_kwh_per_m2_land > 0.0);
-    assert_eq!(&report.arrays[0], default_energy());
+    let read_by_the_report = run_annual_chain_for(
+        &default_array(),
+        chain_closed(),
+        chain_positions(),
+        &default_pv_chain_options(),
+    );
+    assert_eq!(report.arrays[0], read_by_the_report);
 }
 
 #[test]

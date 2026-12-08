@@ -8,6 +8,7 @@ import type {
   Millibars,
 } from '../types/units'
 import type { Celsius } from '../types/units'
+import type { TimeWindowSpec } from '../types/light'
 import type { TmySeries } from '../types/weather'
 import { at, sinDeg } from './math'
 import {
@@ -17,10 +18,11 @@ import {
   parWeightedSky,
   perezSkyRadianceDistribution1993,
   REINHART_MF2_PATCH_COUNT,
+  sampleTimeWindows,
   skyPatchGrid,
   TREGENZA_PATCH_COUNT,
 } from './skydome'
-import { pressureFromElevation, solarPositionSeries } from './solar'
+import { irradianceInstants, pressureFromElevation, solarPositionSeries } from './solar'
 import type { Fraction } from '../types/units'
 
 const HOURS = 24 * 14
@@ -45,6 +47,8 @@ const buildWeather = (): TmySeries => {
     utcOffsetHours: 0,
     startUtcMillis: start as EpochMillis,
     utcMillis,
+    // an NSRDB-style series, stamped at :30
+    irradianceOffsetMs: 1_800_000,
     ghiWM2,
     dniWM2,
     dhiWM2,
@@ -68,15 +72,6 @@ const observer = {
   elevationM: 20 as Meters,
   pressureMb: pressureFromElevation(20 as Meters) as Millibars,
   temperatureC: 18 as Celsius,
-}
-
-const substepped = (utcMillis: Float64Array, steps: number): Float64Array => {
-  const out = new Float64Array(utcMillis.length * steps)
-  for (let h = 0; h < utcMillis.length; h += 1) {
-    for (let k = 0; k < steps; k += 1)
-      out[h * steps + k] = at(utcMillis, h) + (k * 3_600_000) / steps
-  }
-  return out
 }
 
 describe('sky patch grids', () => {
@@ -154,7 +149,7 @@ describe('Perez 1993 sky radiance', () => {
 describe('sun direction binning', () => {
   const weather = buildWeather()
   const options = { substepsPerHour: 4, binningDeg: 2 as Degrees }
-  const position = solarPositionSeries(substepped(weather.utcMillis, 4), observer, 'nrel-spa')
+  const position = solarPositionSeries(irradianceInstants(weather, 4), observer, 'nrel-spa')
 
   it('dedupes sub-hourly samples onto a 2 deg grid and keeps unit directions', () => {
     const bins = binSunDirections(weather, position, options)
@@ -182,22 +177,66 @@ describe('sun direction binning', () => {
 describe('cumulative sky', () => {
   const weather = buildWeather()
   const options = { substepsPerHour: 4, binningDeg: 2 as Degrees }
-  const position = solarPositionSeries(substepped(weather.utcMillis, 4), observer, 'nrel-spa')
+  const sun = {
+    hourly: solarPositionSeries(irradianceInstants(weather), observer, 'nrel-spa'),
+    substeps: solarPositionSeries(irradianceInstants(weather, 4), observer, 'nrel-spa'),
+  }
 
   it('accumulates patch radiance in Wh/m2 per unit visibility', () => {
-    const sky = cumulativeSky(weather, position, 'reinhart-mf2', options)
+    const sky = cumulativeSky(weather, sun, 'reinhart-mf2', options)
     expect(sky.patches).toHaveLength(REINHART_MF2_PATCH_COUNT)
     const total = sky.patches.reduce((sum, patch) => sum + patch.cumulativeRadianceWhPerM2, 0)
     let expectedDhi = 0
     for (let h = 0; h < weather.utcMillis.length; h += 1) {
-      if (at(position.apparentElevationDeg, h * 4) > 0) expectedDhi += at(weather.dhiWM2, h)
+      if (at(sun.hourly.apparentElevationDeg, h) > 0) expectedDhi += at(weather.dhiWM2, h)
     }
     expect(total).toBeCloseTo(expectedDhi, 1)
   })
 
+  it("builds each hour's Perez sky on the sun at the moment its irradiance stands for", () => {
+    // 10:00 to 11:00 UTC in June at the observer, over which the sun climbs about 10 degrees, so the
+    // sky of the :30 sun and the sky of the hour's start differ
+    const hour = {
+      ...weather,
+      utcMillis: Float64Array.of(Date.UTC(2021, 5, 1, 10)),
+      ghiWM2: Float32Array.of(500),
+      dniWM2: Float32Array.of(600),
+      dhiWM2: Float32Array.of(150),
+    }
+    const patches = skyPatchGrid('tregenza-mf1')
+    // the hour's sky on the sun at one instant, in Wh/m2 a patch
+    const skyAt = (instant: number): number[] => {
+      const sun = solarPositionSeries(Float64Array.of(instant), observer, 'nrel-spa')
+      const radiance = perezSkyRadianceDistribution1993(
+        patches,
+        150,
+        600,
+        (90 - at(sun.apparentElevationDeg, 0)) as Degrees,
+        at(sun.azimuthDeg, 0) as Degrees,
+      )
+      return patches.map(
+        (patch, i) => at(radiance, i) * sinDeg(patch.altitudeDeg) * patch.solidAngleSr,
+      )
+    }
+    const built = cumulativeSky(
+      hour,
+      {
+        hourly: solarPositionSeries(irradianceInstants(hour), observer, 'nrel-spa'),
+        substeps: solarPositionSeries(irradianceInstants(hour, 4), observer, 'nrel-spa'),
+      },
+      'tregenza-mf1',
+      options,
+    ).patches.map((patch) => patch.cumulativeRadianceWhPerM2)
+    const gapTo = (sky: number[]): number =>
+      Math.max(...built.map((value, i) => Math.abs(value - at(sky, i))))
+    const start = at(hour.utcMillis, 0)
+    expect(gapTo(skyAt(start + 1_800_000))).toBeLessThan(1e-3)
+    expect(gapTo(skyAt(start))).toBeGreaterThan(0.5)
+  })
+
   it('keeps the monthly skies index-aligned with the annual sky and summing to it', () => {
-    const sky = cumulativeSky(weather, position, 'tregenza-mf1', options)
-    const monthly = monthlyCumulativeSky(weather, position, 'tregenza-mf1', options)
+    const sky = cumulativeSky(weather, sun, 'tregenza-mf1', options)
+    const monthly = monthlyCumulativeSky(weather, sun, 'tregenza-mf1', options)
     expect(monthly).toHaveLength(12)
     for (const month of monthly) {
       expect(month.patches).toHaveLength(sky.patches.length)
@@ -220,7 +259,7 @@ describe('cumulative sky', () => {
   })
 
   it('scales linearly under the PAR fraction', () => {
-    const sky = cumulativeSky(weather, position, 'tregenza-mf1', options)
+    const sky = cumulativeSky(weather, sun, 'tregenza-mf1', options)
     const par = parWeightedSky(sky, 0.45 as Fraction)
     expect(par.patches[10]?.cumulativeRadianceWhPerM2).toBeCloseTo(
       (sky.patches[10]?.cumulativeRadianceWhPerM2 ?? 0) * 0.45,
@@ -230,5 +269,32 @@ describe('cumulative sky', () => {
       (sky.sunDirections[0]?.beamWeightWhPerM2 ?? 0) * 0.45,
       9,
     )
+  })
+})
+
+describe('time windows', () => {
+  // the series keeps UTC as its clock, so a window of 09:00 to 10:00 is the UTC hour 9
+  const nineToTen: TimeWindowSpec = {
+    key: 'nine-to-ten',
+    label: 'Nine to ten',
+    basis: 'local-clock',
+    clauses: [{ months: [5], startHour: 9, endHour: 10 }],
+  }
+  const coverageAt = (irradianceOffsetMs: number): Float32Array => {
+    const weather = { ...buildWeather(), irradianceOffsetMs }
+    const position = solarPositionSeries(irradianceInstants(weather, 4), observer, 'nrel-spa')
+    return sampleTimeWindows(weather, position, [nineToTen], 0 as Degrees).hourCoverage
+  }
+
+  it('counts the sub-steps inside a window at the moment each row stands for', () => {
+    // a row stamped 10:00 that stands half an hour before it holds 09:07.5 to 09:52.5, all inside
+    // the window, and the row stamped 09:00 holds 08:07.5 to 08:52.5, none of it
+    const before = coverageAt(-1_800_000)
+    expect(at(before, 10)).toBe(1)
+    expect(at(before, 9)).toBe(0)
+    // standing half an hour after the stamp, the row stamped 09:00 is the one inside
+    const after = coverageAt(1_800_000)
+    expect(at(after, 9)).toBe(1)
+    expect(at(after, 10)).toBe(0)
   })
 })

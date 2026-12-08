@@ -631,6 +631,8 @@ mod tests {
         WeatherYear {
             source: WeatherSourceId::OpenMeteo,
             utc_offset_hours: -5.0,
+            irradiance_offset_ms: 0.0,
+            closure_component: Default::default(),
             utc_millis: (0..hours)
                 .map(|hour| 1_609_459_200_000.0 + hour as f64 * 3_600_000.0)
                 .collect(),

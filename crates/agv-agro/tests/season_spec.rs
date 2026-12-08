@@ -121,6 +121,8 @@ fn tmy_fixture() -> WeatherYear {
     WeatherYear {
         source: WeatherSourceId::OpenMeteo,
         utc_offset_hours: -5.0,
+        irradiance_offset_ms: 0.0,
+        closure_component: Default::default(),
         utc_millis: (0..HOURS)
             .map(|hour| START_2021 + hour as f64 * 3_600_000.0)
             .collect(),
@@ -162,6 +164,8 @@ fn synthetic_year(year: u32, mean_c: f64, rain_mm_per_hour: f32) -> WeatherYear 
     let mut weather = WeatherYear {
         source: WeatherSourceId::OpenMeteo,
         utc_offset_hours: -5.0,
+        irradiance_offset_ms: 0.0,
+        closure_component: Default::default(),
         utc_millis: Vec::with_capacity(HOURS),
         ghi_w_m2: Vec::with_capacity(HOURS),
         dni_w_m2: Vec::with_capacity(HOURS),
@@ -1644,51 +1648,51 @@ fn gives_the_same_season_for_the_same_seed_and_garden_and_moves_a_draw_for_anoth
 const REPLAY: [(f64, &str); 12] = [
     (
         0.6724276527653408,
-        "about 65% of full yield, about 2,900 kWh, below the crop's light minimum (2 of 10)",
+        "about 65% of full yield, about 33,000 kWh, below the crop's light minimum (2 of 10)",
     ),
     (
         0.3244368145790925,
-        "about 30% of full yield, about 2,900 kWh, not planted, rotation rule (4 of 10)",
+        "about 30% of full yield, about 33,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.3206096459501457,
-        "about 30% of full yield, about 2,900 kWh, not planted, rotation rule (4 of 10)",
+        "about 30% of full yield, about 33,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.7085114799082642,
-        "about 70% of full yield, about 2,900 kWh, below the crop's light minimum (2 of 10)",
+        "about 70% of full yield, about 33,000 kWh, below the crop's light minimum (2 of 10)",
     ),
     (
         0.33764621418438573,
-        "about 35% of full yield, about 2,900 kWh, not planted, rotation rule (4 of 10)",
+        "about 35% of full yield, about 33,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.3327609765011852,
-        "about 35% of full yield, about 2,900 kWh, not planted, rotation rule (4 of 10)",
+        "about 35% of full yield, about 33,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.6773975207132837,
-        "about 70% of full yield, about 2,900 kWh, below the crop's light minimum (2 of 10)",
+        "about 70% of full yield, about 33,000 kWh, below the crop's light minimum (2 of 10)",
     ),
     (
         0.3350808790004586,
-        "about 35% of full yield, about 2,900 kWh, not planted, rotation rule (4 of 10)",
+        "about 35% of full yield, about 33,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.3260237446408964,
-        "about 35% of full yield, about 2,900 kWh, not planted, rotation rule (4 of 10)",
+        "about 35% of full yield, about 33,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.6600820070831585,
-        "about 65% of full yield, about 2,900 kWh, below the crop's light minimum (2 of 10)",
+        "about 65% of full yield, about 33,000 kWh, below the crop's light minimum (2 of 10)",
     ),
     (
         0.3427853566922053,
-        "about 35% of full yield, about 2,900 kWh, not planted, rotation rule (4 of 10)",
+        "about 35% of full yield, about 33,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.33018757399045784,
-        "about 35% of full yield, about 2,900 kWh, not planted, rotation rule (4 of 10)",
+        "about 35% of full yield, about 33,000 kWh, not planted, rotation rule (4 of 10)",
     ),
 ];
 
@@ -1734,7 +1738,7 @@ const OPEN_SEASON_TASKS: [&str; 4] = [
 const SOLANACEAE_REFUSED: &str = "This crop family grew here too recently and the soil still carries Verticillium and Fusarium wilts, early blight, bacterial canker. The family needs 3 years off this bed (Verticillium and Fusarium wilts, early blight, bacterial canker)";
 const BRASSICA_REFUSED: &str = "This crop family grew here too recently and the soil still carries clubroot. The family needs 3 years off this bed (Plasmodiophora brassicae (clubroot))";
 const TOO_DARK: &str = "Panels and anything drawn take 10 percent of this bed's light over the season, above the 10 percent limit set for this kind of crop";
-const FROST_CUT_AT_305: &str = "The harvest runs to day 305 and the first fall frost came on day 295, which cut it short. The yield drawn still counts the whole harvest window, with nothing taken off for the days lost";
+const FROST_CUT_AT_303: &str = "The harvest runs to day 303 and the first fall frost came on day 295, which cut it short. The yield drawn still counts the whole harvest window, with nothing taken off for the days lost";
 const STOOD: &str =
     "This perennial stood in the bed from last season, so the rotation rule doesn't apply to it";
 
@@ -1812,8 +1816,8 @@ fn replays_twelve_seasons_of_the_example_plot_on_its_saved_seed_as_the_typescrip
         }
         assert_eq!(report.harvest_index, Some(harvest_index), "season {season}");
         assert_eq!(season_line(report), line, "season {season}");
-        assert_eq!(report.energy_kwh, Some(2893.191030807202));
-        assert_eq!(report.energy_share, Some(0.9328209163776576));
+        assert_eq!(report.energy_kwh, Some(32654.74436795429));
+        assert_eq!(report.energy_share, Some(1.0005122923889447));
         assert_eq!(
             result.tried.len(),
             if open { 18 } else { 9 },
@@ -1851,7 +1855,7 @@ fn replays_twelve_seasons_of_the_example_plot_on_its_saved_seed_as_the_typescrip
                 [
                     drawn(
                         "80%",
-                        &[FROST_CUT_AT_305, "Pests took 5%", &suppressed("70%")]
+                        &[FROST_CUT_AT_303, "Pests took 5%", &suppressed("70%")]
                     ),
                     TOO_DARK.to_owned(),
                     drawn("90%", &["Pests took 4%", &suppressed("50%")]),
@@ -1859,7 +1863,7 @@ fn replays_twelve_seasons_of_the_example_plot_on_its_saved_seed_as_the_typescrip
                     TOO_DARK.to_owned(),
                     drawn("80%", &["Pests took 5%"]),
                     drawn("90%", &["Pests took 5%"]),
-                    drawn("85%", &[FROST_CUT_AT_305, "Pests took 7%"]),
+                    drawn("85%", &[FROST_CUT_AT_303, "Pests took 7%"]),
                     drawn("65%", &["Pests took 3%"]),
                     drawn("90%", &["Pests took 3%"]),
                 ]
@@ -2120,7 +2124,7 @@ fn says_what_the_typescripts_season_said_on_these_fixtures_word_for_word() {
         ]))),
         (
             "status".to_owned(),
-            "3 of 3 plantings harvested in a typical year, averaging about 60% of full yield across all 3. The panels made about 110 kWh.".to_owned(),
+            "3 of 3 plantings harvested in a typical year, averaging about 60% of full yield across all 3. The panels made about 1,200 kWh.".to_owned(),
             None,
         )
     );

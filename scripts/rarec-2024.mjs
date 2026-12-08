@@ -69,9 +69,9 @@
  * run's folder (the laws and limits by default), and --label is the place's name in the tables
  *
  * --shift-minutes=0 moves every hour of the weather that many minutes before the bake. The default
- * bakes the hours where the planner puts them: each hour's sub-steps start at its label and run
- * forward, where Open-Meteo's values are means over the hour before the label. -52.5 puts the four
- * sub-steps inside the hour each value averages over, which measures what that costs
+ * bakes each hour at the moment its values stand for: the planner reads Open-Meteo's values, which
+ * are means over the hour before the label, at the middle of that hour, with the four sub-steps
+ * spread around it (`irradianceOffsetMs`, Decision Record 2.5a). A shift moves that moment as well
  *
  * The cores are read from `public/agv-sim.wasm` and `public/agv-agro.wasm`, the files the page
  * fetches, so they have to be built

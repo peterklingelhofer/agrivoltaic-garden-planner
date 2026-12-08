@@ -13,7 +13,8 @@
 //! `src/sim/rust-core.ts` does the whole of the JavaScript side
 
 use agv_sim::decomposition::{
-    decompose, DecompositionModel, DecompositionSample, IrradianceComponents,
+    decompose_with_closure, ClosureComponent, DecompositionModel, DecompositionSample,
+    IrradianceComponents,
 };
 use agv_sim::geom::{Extent2D, GridSpec, UnitVec3, Vec2M, Vec3M};
 use agv_sim::geometry::{panel_snapshot, ModuleSpec, PvArray, RowGeometry, Tracker};
@@ -23,6 +24,12 @@ use agv_sim::pv::losses::PVWATTS_DEFAULT_LOSSES;
 use agv_sim::pv::temperature::{CellTemperatureModel, FaimanCoefficients, SapmThermalCoefficients};
 use agv_sim::shading::beam_visibility_raster;
 use agv_sim::solar::{spa_position, Observer};
+
+/// `agv_sim::WASM_ABI_VERSION`, which the page checks before it uses this core
+#[no_mangle]
+pub extern "C" fn agv_abi_version() -> u32 {
+    agv_sim::WASM_ABI_VERSION
+}
 
 /// Nine f64s per sample, in the field order of `SolarPosition`. `src/sim/rust-core.ts` reads them
 /// back in the same order and nothing else may reorder them
@@ -133,15 +140,16 @@ fn write_components(out: &mut [f64], components: &[IrradianceComponents]) {
 /// Whole-series for a reason stronger than the batching one above: DIRINT reads a neighbor on
 /// each side, so a sample has no answer outside the series it belongs to.
 ///
-/// `model` is the wire code in `DecompositionModel::from_code`. An unrecognized one fills `out`
-/// with NaN: returning quietly would leave a garden lit by whatever the caller's buffer happened
-/// to contain.
+/// `model` is the wire code in `DecompositionModel::from_code` and `closure` the one in
+/// `ClosureComponent::from_code`. An unrecognized one fills `out` with NaN: returning quietly would
+/// leave a garden lit by whatever the caller's buffer happened to contain.
 ///
 /// # Safety
 /// `inputs` must point at `count * 8` readable f64s and `out` at `count * 3` writable ones
 #[no_mangle]
-pub unsafe extern "C" fn agv_decompose_series(
+pub unsafe extern "C" fn agv_decompose_series_with_closure(
     model: u32,
+    closure: u32,
     count: usize,
     utc_offset_hours: f64,
     inputs: *const f64,
@@ -152,12 +160,18 @@ pub unsafe extern "C" fn agv_decompose_series(
     }
     let inputs = std::slice::from_raw_parts(inputs, count * DECOMPOSITION_INPUTS);
     let out = std::slice::from_raw_parts_mut(out, count * DECOMPOSITION_OUTPUTS);
-    let Some(model) = DecompositionModel::from_code(model) else {
+    let (Some(model), Some(closure)) = (
+        DecompositionModel::from_code(model),
+        ClosureComponent::from_code(closure),
+    ) else {
         out.fill(f64::NAN);
         return;
     };
     let samples = decomposition_samples(inputs, count);
-    write_components(out, &decompose(&samples, model, utc_offset_hours));
+    write_components(
+        out,
+        &decompose_with_closure(&samples, model, utc_offset_hours, closure),
+    );
 }
 
 /// Twenty-one f64s describing one array: its row geometry, its tracker and its module

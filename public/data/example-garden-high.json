@@ -1,20 +1,20 @@
 {
-  "version": 5,
-  "savedAtUtcMillis": 1792935010352,
+  "version": 6,
+  "savedAtUtcMillis": 1795728486070,
   "sceneTimeUtcMillis": 1723491000000,
   "example": {
     "label": "Example agrivoltaic garden, Bergen, Norway",
-    "generatedAtUtc": "2026-10-25T13:30:10.352Z",
+    "generatedAtUtc": "2026-11-26T21:28:06.070Z",
     "generator": "scripts/bake-example-garden.mjs",
     "siteLabel": "Bergen, Norway",
     "weather": "open-meteo typical meteorological year, 8760 hours",
     "backend": "tregenza-mf1",
     "targetCellSizeM": 0.4,
-    "bakeElapsedMs": 1760,
-    "quantizationErrorMolM2Day": 0.0034637451171875,
+    "bakeElapsedMs": 1957,
+    "quantizationErrorMolM2Day": 0.003528594970703125,
     "notes": [
       "70 x 90 cells at 0.4 m, baked on the CPU reference backend",
-      "1118 binned sun directions, tregenza-mf1 sky, 2 sub-steps per hour",
+      "1160 binned sun directions, tregenza-mf1 sky, 2 sub-steps per hour",
       "9 plantings, each ranked against this bake and derived through derivePlanting"
     ]
   },
@@ -106,7 +106,7 @@
               "role": "target-crop",
               "tier": "herb-ground",
               "sowDay": 91,
-              "harvestStartDay": 112,
+              "harvestStartDay": 115,
               "harvestEndDay": 307,
               "plantCount": 24
             },
@@ -118,8 +118,8 @@
               "role": "target-crop",
               "tier": "mid-canopy",
               "sowDay": 91,
-              "harvestStartDay": 248,
-              "harvestEndDay": 269,
+              "harvestStartDay": 249,
+              "harvestEndDay": 270,
               "plantCount": 1
             },
             {
@@ -130,7 +130,7 @@
               "role": "target-crop",
               "tier": "shrub",
               "sowDay": 91,
-              "harvestStartDay": 112,
+              "harvestStartDay": 115,
               "harvestEndDay": 307,
               "plantCount": 3
             }
@@ -186,8 +186,8 @@
               "role": "target-crop",
               "tier": "shrub",
               "sowDay": 91,
-              "harvestStartDay": 188,
-              "harvestEndDay": 249,
+              "harvestStartDay": 189,
+              "harvestEndDay": 250,
               "plantCount": 4
             },
             {
@@ -198,7 +198,7 @@
               "role": "target-crop",
               "tier": "herb-ground",
               "sowDay": 91,
-              "harvestStartDay": 112,
+              "harvestStartDay": 115,
               "harvestEndDay": 307,
               "plantCount": 50
             }
@@ -259,16 +259,16 @@
               "plantCount": 32
             },
             {
-              "id": "bed-3:lemon-balm:91",
+              "id": "bed-3:lovage:91",
               "bedId": "bed-3",
-              "cropId": "lemon-balm",
+              "cropId": "lovage",
               "cultivarId": null,
               "role": "target-crop",
               "tier": "shrub",
               "sowDay": 91,
-              "harvestStartDay": 112,
+              "harvestStartDay": 115,
               "harvestEndDay": 307,
-              "plantCount": 32
+              "plantCount": 14
             }
           ]
         },
@@ -322,8 +322,8 @@
               "role": "target-crop",
               "tier": "shrub",
               "sowDay": 91,
-              "harvestStartDay": 188,
-              "harvestEndDay": 249,
+              "harvestStartDay": 189,
+              "harvestEndDay": 250,
               "plantCount": 4
             },
             {
@@ -334,7 +334,7 @@
               "role": "target-crop",
               "tier": "herb-ground",
               "sowDay": 91,
-              "harvestStartDay": 112,
+              "harvestStartDay": 115,
               "harvestEndDay": 307,
               "plantCount": 50
             }
@@ -435,6 +435,7 @@
       },
       "ambition": "mixed-vegetables",
       "exposure": "open",
+      "surroundingsShadePercent": null,
       "mounting": "any",
       "maxHeightM": null,
       "irrigationAvailable": true,

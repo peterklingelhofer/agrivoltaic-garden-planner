@@ -34,6 +34,10 @@ const ENV: ProxyEnv = {
   ALLOWED_ORIGINS: 'https://garden.example.org,http://localhost:5173',
 }
 
+/** the env while the paid Open-Meteo key is set, where `ENV` has none: the free path */
+const PAID_KEY = 'paid-plan-key'
+const PAID_ENV: ProxyEnv = { ...ENV, OPEN_METEO_API_KEY: PAID_KEY }
+
 const ctx: ExecutionContextLike = { waitUntil: () => undefined }
 
 const passthroughCaches = (): void => {
@@ -136,11 +140,12 @@ describe('coordinatesOf', () => {
 })
 
 /**
- * The upstream that sits behind this proxy for load and holds no credential.
+ * The upstream that sits behind this proxy for load, and holds a credential only while the paid
+ * key is set.
  *
- * It's free, unauthenticated and rate limited per IP, and it's called on every site resolve. A
- * measured session earned a 429 from open-meteo after a handful of reloads by one person. A
- * lecture hall opening this at once is the case that matters
+ * Without the key it's free, unauthenticated and rate limited per IP, and it's called on every
+ * site resolve. A measured session earned a 429 from open-meteo after a handful of reloads by one
+ * person. A lecture hall opening this at once is the case that matters
  */
 describe('the weather, cached at the edge', () => {
   it('routes the path src/data actually builds', () => {
@@ -156,6 +161,148 @@ describe('the weather, cached at the edge', () => {
     expect(url.pathname).toBe('/v1/archive')
     expect(url.searchParams.get('hourly')).toBe('shortwave_radiation')
     expect(url.searchParams.get('latitude')).toBe('42.3736')
+  })
+
+  it('drops a client-supplied key on the free host too', async () => {
+    passthroughCaches()
+    const fetched = captureFetch()
+    await call(`${METEO_PATH}?${HOURLY_QUERY}&api_key=attacker&api-key=attacker&apikey=attacker`)
+    const url = new URL(fetched.url())
+    expect(url.host).toBe('archive-api.open-meteo.com')
+    for (const name of ['api_key', 'api-key', 'apikey']) {
+      expect(url.searchParams.has(name)).toBe(false)
+    }
+  })
+
+  /**
+   * The paid plan wants its key as `apikey` on a host prefixed `customer-`, where NSRDB and EIA
+   * take `api_key`. A caller's own copy under any of the three spellings is dropped first
+   */
+  it('injects the paid key as apikey on the customer host and never trusts a client-supplied one', async () => {
+    passthroughCaches()
+    const fetched = captureFetch()
+    await call(
+      `${METEO_PATH}?${HOURLY_QUERY}&apikey=attacker&api_key=attacker&api-key=attacker`,
+      PAID_ENV,
+    )
+    const url = new URL(fetched.url())
+    expect(url.host).toBe('customer-archive-api.open-meteo.com')
+    expect(url.pathname).toBe('/v1/archive')
+    expect(url.searchParams.getAll('apikey')).toEqual([PAID_KEY])
+    expect(url.searchParams.has('api_key')).toBe(false)
+    expect(url.searchParams.has('api-key')).toBe(false)
+    // and the query the client built arrives as the client built it
+    expect(url.searchParams.get('hourly')).toBe('shortwave_radiation')
+    expect(url.searchParams.get('latitude')).toBe('42.3736')
+  })
+
+  it('trims the paid key, so a pasted newline never rides into the query', async () => {
+    passthroughCaches()
+    const fetched = captureFetch()
+    await call(`${METEO_PATH}?${HOURLY_QUERY}`, { ...ENV, OPEN_METEO_API_KEY: `  ${PAID_KEY}\n` })
+    expect(new URL(fetched.url()).searchParams.getAll('apikey')).toEqual([PAID_KEY])
+  })
+
+  /**
+   * The paid plan ends when the secret is deleted, and an empty or blank value is what a
+   * half-edited secret leaves behind. Neither may 503 the one upstream nothing in this app can do
+   * without, and neither may go upstream as `apikey=`
+   */
+  it('treats an empty or blank secret as no key: the free host, no key parameter, no 503', async () => {
+    passthroughCaches()
+    for (const blank of ['', ' ', ' \t\n ']) {
+      const fetched = captureFetch()
+      const response = await call(`${METEO_PATH}?${HOURLY_QUERY}`, {
+        ...ENV,
+        OPEN_METEO_API_KEY: blank,
+      })
+      expect(response.status).toBe(200)
+      const url = new URL(fetched.url())
+      expect(url.host).toBe('archive-api.open-meteo.com')
+      expect(url.searchParams.has('apikey')).toBe(false)
+      expect(url.searchParams.has('api_key')).toBe(false)
+    }
+  })
+
+  /**
+   * Nothing about the credential may reach the key an answer is held under. The two hosts give
+   * the same answer, so one entry serves both and switching the secret on or off strands nothing
+   */
+  it('keeps the paid key and host out of the cache key, so both paths share one entry', async () => {
+    const held: string[] = []
+    const cache = {
+      match: () => Promise.resolve(undefined),
+      put: (request: Request) => {
+        held.push(request.url)
+        return Promise.resolve()
+      },
+    }
+    vi.stubGlobal('caches', { default: cache, open: () => Promise.resolve(cache) })
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('upstream body')))
+    await call(`${METEO_PATH}?${HOURLY_QUERY}`)
+    await call(`${METEO_PATH}?${HOURLY_QUERY}`, PAID_ENV)
+    expect(held).toHaveLength(2)
+    expect(held[1]).toBe(held[0])
+    expect(held.join()).not.toContain(PAID_KEY)
+  })
+
+  /**
+   * A paid plan ends and its secret can outlive it. The paid host then refuses every request, and
+   * a refusal held under the key the free path reads would stand in for the weather. Asked again
+   * on the free host with no key, inside the cached call, the client and the cache both get its
+   * answer
+   */
+  it('asks the free host again, with no key, when the paid host refuses the key', async () => {
+    for (const refusal of [400, 401, 402, 403, 429]) {
+      const asked: URL[] = []
+      const held: Response[] = []
+      const cache = {
+        match: () => Promise.resolve(undefined),
+        put: (_request: Request, response: Response) => {
+          held.push(response)
+          return Promise.resolve()
+        },
+      }
+      vi.stubGlobal('caches', { default: cache, open: () => Promise.resolve(cache) })
+      vi.stubGlobal('fetch', (url: string) => {
+        asked.push(new URL(url))
+        return Promise.resolve(
+          asked.length === 1
+            ? new Response(`invalid apikey=${PAID_KEY}`, { status: refusal })
+            : new Response('free answer'),
+        )
+      })
+      const response = await call(`${METEO_PATH}?${HOURLY_QUERY}`, PAID_ENV)
+      expect(response.status).toBe(200)
+      expect(await response.text()).toBe('free answer')
+      expect(asked.map((url) => url.host)).toEqual([
+        'customer-archive-api.open-meteo.com',
+        'archive-api.open-meteo.com',
+      ])
+      expect(asked[0]?.searchParams.get('apikey')).toBe(PAID_KEY)
+      // the second ask is the same question with no key under any spelling
+      expect(asked[1]?.searchParams.has('apikey')).toBe(false)
+      expect(asked[1]?.searchParams.has('api_key')).toBe(false)
+      expect(asked[1]?.searchParams.get('hourly')).toBe('shortwave_radiation')
+      // and what the cache holds is the free answer, so the next visitor reads it
+      expect(held).toHaveLength(1)
+      expect(held[0]?.status).toBe(200)
+      expect(await held[0]?.text()).toBe('free answer')
+    }
+  })
+
+  /**
+   * With no key sent, the first ask already went to the free host. Its refusal is forwarded after
+   * that one ask, since a second would double the load on an upstream that is already turning this
+   * one away
+   */
+  it("doesn't ask twice when no key was sent", async () => {
+    passthroughCaches()
+    const upstream = vi.fn(() => Promise.resolve(new Response('slow down', { status: 429 })))
+    vi.stubGlobal('fetch', upstream)
+    const response = await call(`${METEO_PATH}?${HOURLY_QUERY}`)
+    expect(response.status).toBe(429)
+    expect(upstream).toHaveBeenCalledTimes(1)
   })
 
   it('reads a location however the upstream spells it', () => {
@@ -457,6 +604,26 @@ describe('handleRoute error paths', () => {
     const body = String((await response.json()).error)
     expect(body).not.toContain(ENV.NSRDB_API_KEY)
     expect(body).toContain('[redacted]')
+  })
+
+  /**
+   * The same guard for the paid Open-Meteo key, whose parameter has no underscore. The bare key
+   * is the half only the literal match can catch, so the body carries it both ways. A 404 is
+   * answered as it stands: only a refused key is asked again on the free host
+   */
+  it('never lets the paid key ride back out on an upstream error body either', async () => {
+    passthroughCaches()
+    const fetched = captureFetch(
+      new Response(`not found for apikey=${PAID_KEY} and ${PAID_KEY} was echoed`, {
+        status: 404,
+      }),
+    )
+    const response = await call(`${METEO_PATH}?${HOURLY_QUERY}`, PAID_ENV)
+    expect(response.status).toBe(404)
+    expect(new URL(fetched.url()).host).toBe('customer-archive-api.open-meteo.com')
+    const body = String((await response.json()).error)
+    expect(body).not.toContain(PAID_KEY)
+    expect(body).toContain('apikey=[redacted] and [redacted] was echoed')
   })
 
   it('504s an upstream timeout', async () => {

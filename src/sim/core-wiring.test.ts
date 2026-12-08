@@ -29,17 +29,21 @@ import {
   requirePhysicsCore,
 } from './core'
 import { decompose } from './decomposition'
-import { rustLaubCurve, rustPlanBed } from './rust-agro'
+import { rustLaubCurve, rustPlanBed, weatherYearOf } from './rust-agro'
 import { type AgroCore, rustCore, type RustCore } from './rust-core'
 import {
   awaitAgroCore,
   ensureAgroCore,
   ensurePhysicsCore,
   forgetAgroCore,
+  forgetGameCore,
   forgetRustCore,
   loadAgroCore,
+  loadGameCore,
   loadRustCore,
+  requireMatchingBuild,
   rustCoreEnabled,
+  WASM_ABI_VERSION,
 } from './rust-core-load'
 import { solarPositionSeries, type SpaObserver } from './solar'
 
@@ -59,8 +63,10 @@ import { solarPositionSeries, type SpaObserver } from './solar'
  */
 const WASM = 'target/wasm32-unknown-unknown/release/agv_web.wasm'
 const AGRO_WASM = 'target/wasm32-unknown-unknown/release/agv_agro_web.wasm'
+const GAME_WASM = 'target/wasm32-unknown-unknown/release/agv_game_web.wasm'
 const HAVE_WASM = existsSync(WASM)
 const HAVE_AGRO_WASM = existsSync(AGRO_WASM)
+const HAVE_GAME_WASM = existsSync(GAME_WASM)
 const WASM_REQUIRED = process.env.REQUIRE_RUST_CORE === '1'
 
 const load = async (): Promise<RustCore> => {
@@ -98,6 +104,7 @@ const weatherFor = (position: SolarPositionSeries): TmySeries => {
     utcOffsetHours: -5,
     startUtcMillis: 0 as EpochMillis,
     utcMillis: UTC_MILLIS,
+    irradianceOffsetMs: 0,
     ghiWM2,
     dniWM2: new Float32Array(HOURS),
     dhiWM2: new Float32Array(HOURS),
@@ -317,6 +324,7 @@ describe('the physics core seam', () => {
     expect(physics).toContain('agv_beam_visibility')
     expect(physics.filter((name) => /_u8$|^agv_call$/.test(name))).toEqual([])
     expect(agro.filter((name) => name.startsWith('agv_')).sort()).toEqual([
+      'agv_abi_version',
       'agv_alloc_u8',
       'agv_call',
       'agv_free_u8',
@@ -446,6 +454,12 @@ const cropOrder = (ranked: readonly { readonly recommendation: { readonly cropId
  * would fail
  */
 describe('the plan, the season and the standing seams', () => {
+  it('sends the Rust a year with the closure its series names', () => {
+    const series = fixtures.tmyFixture()
+    expect('closureComponent' in weatherYearOf(series)).toBe(false)
+    expect(weatherYearOf({ ...series, closureComponent: 'beam' }).closureComponent).toBe('beam')
+  })
+
   it("routes the finder's bed, the garden and the design search's ranking through the installed core", () => {
     const input = { site: PLAN_SITE, plot: PLAN_PLOT, frostPercentile: 20 as const }
     const real = planBed(input, PLAN_LIGHT)
@@ -622,6 +636,89 @@ describe('loading the compiled core', () => {
       },
     )
   })
+})
+
+/**
+ * A page loaded before a deploy can fetch a core built after it, since the files keep their names
+ * and the bundle does not. Each core reports a version, and the loader refuses one that isn't the
+ * page's with a sentence that says to reload
+ */
+describe("refusing a core from another build than the page's", () => {
+  /** A module with one export, `agv_abi_version`, answering `version`, or with no export where it is null */
+  const moduleReporting = (version: number | null): Uint8Array<ArrayBuffer> => {
+    const header = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]
+    if (version === null) return new Uint8Array(header)
+    const name = [...'agv_abi_version'].map((letter) => letter.charCodeAt(0))
+    return new Uint8Array([
+      ...header,
+      // the type: no parameters, one i32
+      ...[0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7f],
+      // one function of that type
+      ...[0x03, 0x02, 0x01, 0x00],
+      // exported under its name
+      ...[0x07, name.length + 4, 0x01, name.length, ...name, 0x00, 0x00],
+      // and returning the constant
+      ...[0x0a, 0x06, 0x01, 0x04, 0x00, 0x41, version, 0x0b],
+    ])
+  }
+
+  const served = (bytes: Uint8Array<ArrayBuffer>): typeof globalThis.fetch =>
+    (async () => new Response(bytes)) as unknown as typeof globalThis.fetch
+
+  const cores = [
+    ['physics', loadRustCore, forgetRustCore],
+    ['crop science', loadAgroCore, forgetAgroCore],
+    ['game', loadGameCore, forgetGameCore],
+  ] as const
+
+  for (const [name, load, forget] of cores) {
+    it(`rejects the ${name} core of another version, and says to reload`, async () => {
+      const original = globalThis.fetch
+      globalThis.fetch = served(moduleReporting(WASM_ABI_VERSION + 1))
+      try {
+        const failure = await load({ VITE_RUST_CORE: 'on' }).then(
+          () => null,
+          (error: unknown) => error,
+        )
+        expect(failure).toBeInstanceOf(Error)
+        expect(String((failure as Error).message)).toContain('Reload the page')
+        expect(String((failure as Error).message)).toContain(`version ${WASM_ABI_VERSION + 1}`)
+      } finally {
+        globalThis.fetch = original
+        forget()
+      }
+    })
+
+    it(`rejects a ${name} core from before the check, which reports no version`, async () => {
+      const original = globalThis.fetch
+      globalThis.fetch = served(moduleReporting(null))
+      try {
+        await expect(load({ VITE_RUST_CORE: 'on' })).rejects.toThrow('reports no version')
+      } finally {
+        globalThis.fetch = original
+        forget()
+      }
+    })
+  }
+
+  it("accepts a core that reports the page's version", () => {
+    const instance = new WebAssembly.Instance(
+      new WebAssembly.Module(moduleReporting(WASM_ABI_VERSION)),
+      {},
+    )
+    expect(() => requireMatchingBuild(instance, '/agv-sim.wasm')).not.toThrow()
+  })
+
+  /** The two constants are written apart, so a bump on one side only fails here */
+  it.skipIf(!HAVE_WASM || !HAVE_AGRO_WASM || !HAVE_GAME_WASM)(
+    "finds the version of every shipped core to be the page's",
+    () => {
+      for (const path of [WASM, AGRO_WASM, GAME_WASM]) {
+        const instance = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(path)), {})
+        expect(() => requireMatchingBuild(instance, path)).not.toThrow()
+      }
+    },
+  )
 })
 
 /**

@@ -16,7 +16,7 @@ import { createBackendAsync, openSkyAccumulation } from './backend'
 import { MA_GROWING_SEASON_HOURS } from './compliance'
 import type { PhysicsImplementation } from './core'
 import { physicsImplementation } from './core'
-import { decompose, selectDecompositionModel } from './decomposition'
+import { resolveWeather } from './decomposition'
 import { ensurePhysicsCore } from './rust-core-load'
 import { gridForExtent, panelSnapshot, sceneExtent } from './geometry'
 import { at, RAD_TO_DEG } from './math'
@@ -30,7 +30,7 @@ import {
   DEFAULT_SUN_BINNING_DEG,
   sampleTimeWindows,
 } from './skydome'
-import { observerFor, solarPositionSeries } from './solar'
+import { irradianceInstants, observerFor, solarPositionSeries } from './solar'
 import { PHOTON_CONVERSION_UMOL_PER_J } from './units'
 
 export interface SimulationOptions {
@@ -80,21 +80,6 @@ export interface SimulationResult {
 export const SEASONAL_PAR_HALF_WIDTH = 0.1
 
 const SCENE_MARGIN_M = 5 as Meters
-const MS_PER_HOUR = 3_600_000
-
-// sub-step the sun geometry inside each hour while holding the hour's irradiance constant.
-// This removes the pitch-scale banding that hourly sampling produces
-const substeppedTimestamps = (utcMillis: Float64Array, substeps: number): Float64Array => {
-  const steps = Math.max(1, Math.trunc(substeps))
-  if (steps === 1) return utcMillis
-  const out = new Float64Array(utcMillis.length * steps)
-  for (let hour = 0; hour < utcMillis.length; hour += 1) {
-    for (let k = 0; k < steps; k += 1) {
-      out[hour * steps + k] = at(utcMillis, hour) + (k * MS_PER_HOUR) / steps
-    }
-  }
-  return out
-}
 
 /**
  * The site's own half of a bake, kept between bakes.
@@ -107,6 +92,7 @@ const substeppedTimestamps = (utcMillis: Float64Array, substeps: number): Float6
  */
 interface SiteSky {
   readonly key: string
+  readonly hourlyInstants: Float64Array
   readonly hourlyPosition: SolarPositionSeries
   readonly skies: CumulativeSkySet
   readonly sky: CumulativeSky
@@ -125,6 +111,7 @@ const siteSkyFor = (site: Site, weather: TmySeries, options: SimulationOptions):
     weather.provenance.retrievedUtcMillis,
     weather.startUtcMillis,
     weather.utcOffsetHours,
+    weather.irradianceOffsetMs,
     weather.utcMillis.length,
     options.subdivision,
     options.substepsPerHour,
@@ -132,12 +119,14 @@ const siteSkyFor = (site: Site, weather: TmySeries, options: SimulationOptions):
   ])
   if (lastSiteSky?.key === key) return lastSiteSky
 
-  const hourlyPosition = solarPositionSeries(weather.utcMillis, observer, 'nrel-spa')
-  const hasComponents = weather.decomposition !== 'passthrough' || weather.dniWM2.some((v) => v > 0)
-  const resolved = decompose(weather, hourlyPosition, selectDecompositionModel(hasComponents, 60))
+  // one sun an hour at the moment the row's irradiance stands for, which closes the components and
+  // builds the hour's sky, and the beam's sub-steps spread around that same moment (Record 2.5a)
+  const hourlyInstants = irradianceInstants(weather)
+  const hourlyPosition = solarPositionSeries(hourlyInstants, observer, 'nrel-spa')
+  const resolved = resolveWeather(weather, hourlyPosition)
 
   const geometryPosition = solarPositionSeries(
-    substeppedTimestamps(weather.utcMillis, options.substepsPerHour),
+    irradianceInstants(weather, options.substepsPerHour),
     observer,
     'nrel-spa',
   )
@@ -153,13 +142,13 @@ const siteSkyFor = (site: Site, weather: TmySeries, options: SimulationOptions):
   )
   const skies = cumulativeSkySet(
     resolved,
-    geometryPosition,
+    { hourly: hourlyPosition, substeps: geometryPosition },
     options.subdivision,
     binning,
     windowSampling,
   )
   const sky = annualFromMonthly(skies.monthly)
-  lastSiteSky = { key, hourlyPosition, skies, sky }
+  lastSiteSky = { key, hourlyInstants, hourlyPosition, skies, sky }
   return lastSiteSky
 }
 
@@ -178,7 +167,7 @@ export const runSimulation = async (
     `requirePhysicsCore` would refuse the solar geometry below
   */
   await ensurePhysicsCore(import.meta.env)
-  const { hourlyPosition, skies, sky } = siteSkyFor(site, weather, options)
+  const { hourlyInstants, hourlyPosition, skies, sky } = siteSkyFor(site, weather, options)
   const monthlySkies = skies.monthly
 
   const extent = sceneExtent(
@@ -198,7 +187,7 @@ export const runSimulation = async (
       peak = i
     }
   }
-  const peakMillis = (at(weather.utcMillis, peak) || Date.now()) as EpochMillis
+  const peakMillis = (at(hourlyInstants, peak) || Date.now()) as EpochMillis
   const snapshot = panelSnapshot(
     plot.arrays,
     peakMillis,

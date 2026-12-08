@@ -65,4 +65,4 @@ pub use site::{
     HardinessBasis, HardinessIndexTerm, HardinessIndexVariable, HardinessRating, SeasonGdd, Site,
     SoilDrainage, SoilProfile, SoilSource, SoilTexture, TimezoneBasis,
 };
-pub use weather::{ClimateNormals, SkySubdivision, WeatherSourceId, WeatherYear};
+pub use weather::{ClimateNormals, ClosureComponent, SkySubdivision, WeatherSourceId, WeatherYear};

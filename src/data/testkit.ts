@@ -68,6 +68,8 @@ export const syntheticYear = (options: SyntheticYearOptions = {}): TmySeries => 
     utcOffsetHours: -5,
     startUtcMillis: start as EpochMillis,
     utcMillis,
+    // every hour's value is a function of the hour's own start, so each row stands there
+    irradianceOffsetMs: 0,
     ghiWM2,
     dniWM2,
     dhiWM2,

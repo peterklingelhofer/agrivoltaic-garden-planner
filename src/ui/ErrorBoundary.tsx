@@ -54,3 +54,12 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     )
   }
 }
+
+/**
+ * A child that throws what it is handed, for a failure that comes before anything renders. The
+ * boundary around it then says what a render that threw would say, and keeps the message behind
+ * its fold
+ */
+export const Failed = ({ error }: { readonly error: unknown }): never => {
+  throw error
+}

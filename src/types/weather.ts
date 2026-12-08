@@ -11,6 +11,14 @@ export type WeatherSourceId =
 
 export type DecompositionModel = 'passthrough' | 'dirint' | 'engerer2' | 'erbs'
 
+/**
+ * The component the closure of GHI = DNI cos z + DHI rewrites. The diffuse, the loosest of the
+ * three, takes a miss of 5 W/m2 or more. The beam, for a source whose own beam stands at another
+ * moment than its global and diffuse (PVGIS, Decision Record 2.5a), is derived again in every hour
+ * that has one, whether the row misses or not
+ */
+export type ClosureComponent = 'diffuse' | 'beam'
+
 export interface TmySeries {
   readonly source: WeatherSourceId
   readonly decomposition: DecompositionModel
@@ -22,6 +30,18 @@ export interface TmySeries {
   readonly timezone?: string
   readonly startUtcMillis: EpochMillis
   readonly utcMillis: Float64Array
+  /**
+   * Milliseconds from the start of row i's hour (`utcMillis[i]`) to the moment its irradiance
+   * stands for: the middle of the hour a source averages over, or the instant it samples.
+   * Negative where a source stamps a row at the end of the hour it averages.
+   *
+   * Set where the series is built (`src/data/tmy.ts` names each source's figure and cites where it
+   * comes from) and read through `irradianceInstants` in `src/sim/solar.ts`, the one place that
+   * turns a row into the instant its sun is read at (Decision Record 2.5a)
+   */
+  readonly irradianceOffsetMs: number
+  /** Set where the series is built, as the offset is. Absent means the diffuse */
+  readonly closureComponent?: ClosureComponent
   readonly ghiWM2: Float32Array
   readonly dniWM2: Float32Array
   readonly dhiWM2: Float32Array

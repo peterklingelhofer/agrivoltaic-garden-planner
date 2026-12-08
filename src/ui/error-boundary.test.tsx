@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { ErrorBoundary } from './ErrorBoundary'
+import { ErrorBoundary, Failed } from './ErrorBoundary'
 import { mount } from './testkit'
 
 const Broken = (): never => {
@@ -34,6 +34,17 @@ describe('what a part of the app that threw is replaced with', () => {
     // the sentence on show says nothing a grower can't act on
     const shown = harness.get('panel-overlay-failed').querySelector('.notice-error')
     expect(shown?.textContent).not.toContain('raster index')
+  })
+
+  it('shows a failure that came before anything rendered, with its message behind the fold', async () => {
+    const harness = await mount(
+      <ErrorBoundary label="Light overlay" testId="panel-overlay-failed">
+        <Failed error={new Error('/agv-sim.wasm is from another build. Reload the page.')} />
+      </ErrorBoundary>,
+    )
+    expect(harness.get('panel-overlay-failed').dataset.state).toBe('error')
+    expect(harness.get('action-app-reload').textContent).toBe('Reload')
+    expect(harness.get('details-app-error').textContent).toContain('is from another build')
   })
 
   it('renders its children when nothing throws', async () => {

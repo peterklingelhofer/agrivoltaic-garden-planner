@@ -87,9 +87,13 @@
     }
   }
 
-  // NSRDB_API_KEY, NSRDB_EMAIL and EIA_API_KEY are secrets: `bun run secret:nsrdb`,
-  // `bun run secret:nsrdb-email` and `bun run secret:eia` (wrangler secret put). None may appear
-  // in this file, in .dev.vars committed to git, or in the client bundle. EIA_API_KEY is the only
-  // optional one: without it the retail electricity price is null, which is the answer every
-  // garden outside the United States gets anyway, and nothing else degrades
+  // NSRDB_API_KEY, NSRDB_EMAIL, EIA_API_KEY and OPEN_METEO_API_KEY are secrets:
+  // `bun run secret:nsrdb`, `bun run secret:nsrdb-email`, `bun run secret:eia` and
+  // `bun run secret:open-meteo` (wrangler secret put). None may appear in this file, in .dev.vars
+  // committed to git, or in the client bundle. Two are optional. Without EIA_API_KEY the retail
+  // electricity price is null, which is the answer every garden outside the United States gets
+  // anyway, and nothing else degrades. Without OPEN_METEO_API_KEY the weather comes from
+  // Open-Meteo's free host, and with it from the paid `customer-` host (routes.ts). A key the paid
+  // host refuses falls back to the free host on its own, so `bun run secret:open-meteo-delete`
+  // (wrangler secret delete) once the plan ends is cleanup
 }

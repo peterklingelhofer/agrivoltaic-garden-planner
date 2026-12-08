@@ -9,7 +9,8 @@ use agv_sim::math::through_f32;
 use agv_sim::pv::chain::{self, run_annual_chain, ChainHour};
 use agv_sim::units::SOLAR_CONSTANT_W_M2;
 use agv_sim::{
-    pressure_from_elevation, spa_position, DecompositionSample, Observer, SolarPosition,
+    decompose_with_closure, pressure_from_elevation, select_decomposition_model, spa_position,
+    DecompositionSample, IrradianceComponents, Observer, SolarPosition,
 };
 
 use super::ler::{energy_ratio, EnergyRatioResult};
@@ -52,11 +53,12 @@ fn extraterrestrial_normal_w_m2(earth_radius_vector_au: f64) -> f64 {
     }
 }
 
-/// `solarPositionSeries(weather.utcMillis, observer, 'nrel-spa')`: the SPA at every instant
-/// (Decision Records 2.4 and 5b), the call the browser makes through `agv_spa_series`. The five
+/// `solarPositionSeries(irradianceInstants(weather), observer, 'nrel-spa')`: the SPA at every
+/// instant (Decision Records 2.4 and 5b), the call the browser makes through `agv_spa_series`. The
+/// instants are the moments each hour's irradiance stands for (Decision Record 2.5a). The five
 /// figures the TypeScript keeps go through `f32` where `chain_hours` reads them
-fn solar_position_series(utc_millis: &[f64], observer: &Observer) -> Vec<SolarPosition> {
-    utc_millis
+fn solar_position_series(instants: &[f64], observer: &Observer) -> Vec<SolarPosition> {
+    instants
         .iter()
         .map(|&millis| spa_position(millis, observer))
         .collect()
@@ -76,12 +78,13 @@ fn solar_position_series(utc_millis: &[f64], observer: &Observer) -> Vec<SolarPo
 /// itself needs none
 pub fn chain_hours(weather: &WeatherYear, positions: &[SolarPosition]) -> Vec<ChainHour> {
     let count = weather.ghi_w_m2.len().min(positions.len());
+    let instants = weather.irradiance_instants();
     positions[..count]
         .iter()
         .enumerate()
         .map(|(i, position)| ChainHour {
             sample: DecompositionSample {
-                utc_millis: at(&weather.utc_millis, i),
+                utc_millis: at(&instants, i),
                 ghi_wm2: at(&weather.ghi_w_m2, i),
                 dni_wm2: at(&weather.dni_w_m2, i),
                 dhi_wm2: at(&weather.dhi_w_m2, i),
@@ -97,6 +100,39 @@ pub fn chain_hours(weather: &WeatherYear, positions: &[SolarPosition]) -> Vec<Ch
             wind_speed_ms: at(&weather.wind_speed_m_s, i),
         })
         .collect()
+}
+
+/// `resolveWeather` in `src/sim/decomposition.ts`: the year as the light bake reads it, its
+/// components closed against the sun at the moment each hour stands for (Decision Record 2.5a).
+///
+/// The model is the one the hour permits, `Passthrough` for a year that carries a beam, and the
+/// closure rewrites the component the year names. The columns come back narrowed to `f32`, as the
+/// browser's `Float32Array`s hold what `decomposeSeries` returns
+pub fn resolved_year(weather: &WeatherYear, positions: &[SolarPosition]) -> WeatherYear {
+    let samples: Vec<DecompositionSample> = chain_hours(weather, positions)
+        .into_iter()
+        .map(|hour| hour.sample)
+        .collect();
+    let model = select_decomposition_model(weather.dni_w_m2.iter().any(|&dni| dni > 0.0), 60.0);
+    let closed = decompose_with_closure(
+        &samples,
+        model,
+        weather.utc_offset_hours,
+        weather.closure_component.into(),
+    );
+    let narrowed = |pick: fn(&IrradianceComponents) -> f64, column: &[f32]| -> Vec<f32> {
+        let mut out = column.to_vec();
+        for (slot, hour) in out.iter_mut().zip(&closed) {
+            *slot = pick(hour) as f32;
+        }
+        out
+    };
+    WeatherYear {
+        ghi_w_m2: narrowed(|hour| hour.ghi_wm2, &weather.ghi_w_m2),
+        dni_w_m2: narrowed(|hour| hour.dni_wm2, &weather.dni_w_m2),
+        dhi_w_m2: narrowed(|hour| hour.dhi_wm2, &weather.dhi_w_m2),
+        ..weather.clone()
+    }
 }
 
 /// `runAnnualChain`: one array's year through the physics, with the array's id on the answer
@@ -162,7 +198,9 @@ pub fn pv_energy_report(
     options: &PvChainOptions,
 ) -> PvEnergyReport {
     let observer = observer_for(site);
-    let positions = solar_position_series(&weather.utc_millis, &observer);
+    let positions = solar_position_series(&weather.irradiance_instants(), &observer);
+    // the year the light bake reads, so the report and the bake share one sky
+    let weather = &resolved_year(weather, &positions);
     let energies: Vec<ArrayEnergy> = arrays
         .iter()
         .map(|array| run_annual_chain_for(array, weather, &positions, options))

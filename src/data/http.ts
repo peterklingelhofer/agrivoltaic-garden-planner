@@ -17,11 +17,11 @@ export const BROWSER_DIRECT: readonly UpstreamId[] = ['nasa-power', 'overpass']
  * Through the Worker, and cached at its edge.
  *
  * `pvgis`, `nsrdb` and `eia` are here because they need a credential or a policy exemption a
- * browser can't hold. `open-meteo` is here for load: it's free, unauthenticated and rate
- * limited per IP, it's called on every single site resolve, and a measured session earned a 429
- * from it after a handful of reloads by one person. Thirty browsers in a lecture hall asking about
- * one town is the case that matters, and behind the edge cache that is one upstream request for
- * all thirty. See `workers/proxy/cache.ts`.
+ * browser can't hold. `open-meteo` is here for load: it's free, unauthenticated and rate limited
+ * per IP unless the Worker holds its optional paid key, it's called on every single site resolve,
+ * and a measured session earned a 429 from it after a handful of reloads by one person. Thirty
+ * browsers in a lecture hall asking about one town is the case that matters, and behind the edge
+ * cache that is one upstream request for all thirty. See `workers/proxy/cache.ts`.
  *
  * The two geocoders are here for a reason a browser can't work around at all. The OSM Nominatim
  * usage policy asks for a User-Agent that identifies the application and `fetch` in a browser is

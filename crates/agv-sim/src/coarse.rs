@@ -18,7 +18,7 @@ use std::f64::consts::PI;
 
 use crate::math::{cos_deg, sin_deg};
 use crate::shading::shaded_ground_fraction_infinite_rows;
-use crate::solar::{profile_angle, spa_position, Observer};
+use crate::solar::{irradiance_instants, profile_angle, spa_position, Observer};
 use crate::time::utc_year_month;
 use crate::units::{mol_per_m2_from_wh_per_m2, relative_shade_ratio, PAR_FRACTION_DEFAULT};
 use crate::viewfactor::vf_ground_sky_2d_oracle;
@@ -230,24 +230,29 @@ pub struct CoarseLight {
 }
 
 impl CoarseLight {
-    /// The sun's apparent elevation and azimuth for each hour come from `spa_position`, as the
-    /// TypeScript's `'nrel-spa'` series computes them.
+    /// The sun's apparent elevation and azimuth for each hour come from `spa_position` at the moment
+    /// that hour's irradiance stands for, `irradiance_instants` of the hour's start and
+    /// `irradiance_offset_ms` (Decision Record 2.5a), as the TypeScript's `'nrel-spa'` series
+    /// computes them. The month and the day stay keyed on the hour's own start.
     ///
-    /// Both are stored as `f32`, because the TypeScript's series is a `Float32Array` and the driver
-    /// reads the narrowed angle. An hour counts while `utc_millis` and `ghi_w_m2` both have one,
-    /// and a missing diffuse reads 0, as the TypeScript's `at` reads it
+    /// Both angles are stored as `f32`, because the TypeScript's series is a `Float32Array` and the
+    /// driver reads the narrowed angle. An hour counts while `utc_millis` and `ghi_w_m2` both have
+    /// one, and a missing diffuse reads 0, as the TypeScript's `at` reads it
     pub fn new(
         utc_millis: &[f64],
+        irradiance_offset_ms: f64,
         ghi_w_m2: &[f32],
         dhi_w_m2: &[f32],
         observer: &Observer,
     ) -> Self {
+        let instants = irradiance_instants(utc_millis, irradiance_offset_ms);
         let hours = utc_millis
             .iter()
+            .zip(&instants)
             .zip(ghi_w_m2)
             .enumerate()
-            .map(|(hour, (&millis, &ghi))| {
-                let sun = spa_position(millis, observer);
+            .map(|(hour, ((&millis, &instant), &ghi))| {
+                let sun = spa_position(instant, observer);
                 Hour {
                     month: month_of(millis),
                     day: day_of(millis),

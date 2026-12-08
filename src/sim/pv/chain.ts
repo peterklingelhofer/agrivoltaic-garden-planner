@@ -4,6 +4,7 @@ import type { PvArray } from '../../types/pv'
 import { requirePhysicsCore } from '../core'
 import { at } from '../math'
 import type { RustChainHour } from '../rust-core'
+import { irradianceInstants } from '../solar'
 import { DEFAULT_GROUND_COVER, groundAlbedoOf, type GroundCover } from '../../types/ground'
 import type {
   Fraction,
@@ -80,8 +81,10 @@ export const runAnnualChain = (
   options: PvChainOptions,
 ): ArrayEnergy => {
   const hours = Math.min(weather.ghiWM2.length, position.count)
+  // each hour carries the instant `position` was read at, the moment its irradiance stands for
+  const instants = irradianceInstants(weather)
   const chainHours: RustChainHour[] = Array.from({ length: hours }, (_unused, i) => ({
-    utcMillis: at(weather.utcMillis, i),
+    utcMillis: at(instants, i),
     ghiWM2: at(weather.ghiWM2, i),
     dniWM2: at(weather.dniWM2, i),
     dhiWM2: at(weather.dhiWM2, i),

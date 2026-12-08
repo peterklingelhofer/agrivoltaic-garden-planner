@@ -80,6 +80,7 @@ export const simCacheKey = (
       obstructions,
       weather.source,
       weather.decomposition,
+      weather.irradianceOffsetMs,
       weather.provenance.datasetLabel,
       weather.provenance.retrievedUtcMillis,
       options,

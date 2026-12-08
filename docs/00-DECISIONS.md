@@ -67,9 +67,144 @@ separate values, and azimuth uses the `atan2` form, which keeps afternoon shadow
 ### 2.5 Decomposition as an optional adapter
 
 Open-Meteo, PVGIS, NSRDB and CAMS all ship GHI, DNI and DHI (global horizontal, direct normal and
-diffuse horizontal irradiance). DIRINT (Perez et al. 1992) covers hourly input, Engerer2 with Bright
-& Engerer 2019 coefficients covers sub-hourly, and Erbs et al. 1982 is the fallback. The adapter is
-inert when the source provides all three components.
+diffuse horizontal irradiance). A year that carries none of the beam is split by DIRINT (Perez et
+al. 1992) at an hourly step and by Engerer2 with Bright & Engerer 2019 coefficients below it. Erbs
+et al. 1982 stays in the engine for a caller that names it, and `selectDecompositionModel` never
+picks it. A year that carries all three components keeps them and is closed (2.5a): the diffuse is
+rewritten where GHI = DNI cos z + DHI misses by 5 W/m2 or more, and PVGIS's beam is rewritten in
+3,551 hours of the Amherst answer.
+
+### 2.5a An hourly row is read at the moment it stands for
+
+An hourly row's irradiance stands for one moment, and the engine reads the sun there. A series
+carries the figure as `irradianceOffsetMs`, the milliseconds from the start of the row's UTC hour to
+that moment, set in `pack` (`src/data/tmy.ts`) where the series is built. `irradianceInstants`
+(`src/sim/solar.ts`) turns a series into the instants its sun is read at, and everything that pairs
+a row's irradiance with a sun position takes them from it: the decomposition and its closure of GHI
+= DNI cos z + DHI, the Perez sky of each hour (one evaluation an hour, on the sun at that moment),
+the peak-hour search, the PV report, the layout search and the coarse tile driver
+(`createCoarseLight` in `src/sim/testkit.ts`, `CoarseLight` in `crates/agv-sim`, which the game
+reads). The coarse driver keeps each hour's month and day on the hour's own start. The Rust side
+adds the same offset through `irradiance_instants` in `crates/agv-sim`, which `WeatherYear` in
+`crates/agv-agro` and `CoarseLight` both call, and a year that lacks the field fails to read, so
+every year carries the moment its source documents.
+
+The beam's sub-steps are the centers of equal parts of the hour, around that same moment. With four
+sub-steps and a moment at :30 they read :07.5, :22.5, :37.5 and :52.5. With one sub-step they read
+the moment, and their mean is the moment in every case. Sub-steps that started at the top of the hour
+put their mean 7.5 minutes before the hour's middle, and the hourly sun sat half an hour before it.
+
+NSRDB stamps its hourly rows at :30. On a 2022 NSRDB typical-year file for New Brunswick, NJ,
+converted to UTC, the file's own GHI = DNI cos z + DHI holds to 5 W/m2 in all 4,369 sunlit hours at
+the :30 sun and fails in 2,699 of 4,400 at the start of the hour, where the engine read it. The
+closure moved that miss into the diffuse, so June diffuse came out 2,805.5 Wh/m2 a day against the
+file's 2,769.0. At the :30 sun it comes out 2,769.0 and no hour misses.
+
+Each source's figure, where its rows sit and where the figure comes from. The numbers in the last
+column are the sources listed under the table.
+
+| Source | Row layout | The values stand for | Offset | Sources and flags |
+|---|---|---|---|---|
+| `nsrdb-psm3` | file order on UTC hours 0 to 8,759, stamps ignored. The request asks for UTC | the middle of the hour, stamped :30 | +30 min | 1, 2, 3. NSRDB's own data pages that could be read don't define the hourly stamp, so the figure rests on NREL's SAM team and on the file: its Minute column holds 30 and its components close at the :30 sun. Flagged |
+| `user-upload` | as NSRDB | as NSRDB | +30 min, -30 min where the irradiance column is Open-Meteo's `shortwave_radiation`, 0 where it is its `shortwave_radiation_instant` | The upload goes through the NSRDB parser, and the parser's header reading picks the figures. Open-Meteo's column is a mean over the hour before its stamp (7, 8, 9), so it takes Open-Meteo's offset and its late-row flag. Its `_instant` twin is a sample at the stamp, so the row's moment is the stamp. PVGIS's `G(h)` column takes PVGIS's beam closure, below. Any other layout stamped at the top of the hour reads half an hour late. Flagged |
+| `nasa-power` | key `YYYYMMDDHH`, UTC, on that hour | the mean over the hour from the key to the next | +30 min | 4, 5. POWER's own pages don't say what hour 00 marks, so the figure rests on the CERES hour box under its solar fluxes. Flagged. On 21 June 2023 at 51.5 N, 0 E its key HH follows Open-Meteo's stamp HH+1 hour for hour (46, 155, 285 and 442 W/m2 against 34, 153, 276 and 391 for the first four), and its components close best 30 minutes into the hour (mean miss 8.6 W/m2, against 25.5 at the key's start) |
+| `pvgis-sarah3` | file order on UTC hours, stamps ignored | irradiance of HH:30 for ERA5 or HH:MM for SARAH, stamped HH:00 | the answer's `irradiance_time_offset` (0.5 h for ERA5), +30 min where it has none | 6. The header gained the offset in December 2024, so an older answer has none. Flagged: its `Gb(n)` closes GHI at the HH:00 sun, so its closure rewrites the beam, below |
+| `open-meteo` | stamp T on UTC hour T | the mean over the hour before T | -30 min | 7, 8, 9. Flagged: the row is laid an hour late, below |
+
+1. [NREL SAM forum, "CSP models and NSRDB data time convention"](https://sam.nlr.gov/forum/forum-general/4391-csp-models-and-nsrdb-data-time-convention.html): "The hourly irradiance data in the NSRDB represents the solar irradiance in W/m2 available at the midpoint of the hour."
+2. [NREL SAM forum, "Time conventions in SAM"](https://sam.nlr.gov/forum/forum-general/4015-time-conventions-in-sam.html): the weather file's minute column is 30 for NSRDB hourly data.
+3. [SAM help, "Time and Sun Position"](https://samrepo.nlr.gov/help/weather_time_convention.html): "For hourly data with no Minute column, the sun position is for the midpoint of the hour", and SAM's concentrating solar power models take each DNI value as the average over the time step and its sun angles at the midpoint.
+4. [NASA POWER hourly API](https://power.larc.nasa.gov/docs/services/api/temporal/hourly/): "Provides parameters by hour with average values", with `time-standard=UTC`.
+5. [CERES SYN1deg Ed4A data quality summary](https://ceres.larc.nasa.gov/documents/DQ_summaries/CERES_SYN1deg_Ed4A_DQS.pdf): the hour index is in GMT and "0 to 1 GMT is defined as the first hourbox", and for shortwave fluxes the midpoint of an hour box is where "the integrated cosine of the solar zenith angle" falls.
+6. [PVGIS TMY generator](https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis/using-pvgis-5/pvgis-5-tools/pvgis-typical-meteorological-year-tmy-generator_en): the timestamp is HH:00 and the values correspond to the PVGIS-SARAH (HH:MM) or ERA5 (HH:30) timestamps, "For ERA5 it is fixed at 0.500 h (30 minutes)", and the offset "should be applied if calculating the corresponding sun height".
+7. [Open-Meteo historical weather API](https://open-meteo.com/en/docs/historical-weather-api): "Shortwave solar radiation as average of the preceding hour", and the same for the direct normal and diffuse variables.
+8. [Open-Meteo, "Improved solar radiation forecast"](https://openmeteo.substack.com/p/improved-solar-radiation-forecast): "The value at 6:00 UTC is therefore the average radiation between 5:00 and 6:00."
+9. [ECMWF, ERA5 data documentation](https://confluence.ecmwf.int/display/CKB/ERA5%3A+data+documentation): for the reanalysis, "accumulations are over the hour ... ending at the validity date/time".
+
+These are web pages and forum replies, so they sit here as links and have no entry in the citation
+corpus.
+
+**Open-Meteo's rows are laid an hour late.** `normalizeWeather` lays row i on UTC hour i, so the row
+stamped T sits on the hour from T to T+1 and its values are the mean over the hour from T-1 to T.
+The offset puts the sun where the data is. The rows stay where they are, so a row's month, day and
+local clock hour run an hour late until they move. Four measurements agree on the hour:
+
+- The live archive answer for 51.5 N, 0 E on 21 June 2023 (sunrise 03:50 UTC, sunset 20:14 UTC) has
+  `shortwave_radiation` 0.0 at 04:00 and 34.0 at 05:00, then 1.0 at 21:00 and 0.0 at 22:00. A stamp
+  that opened its hour can't read 1.0 at 21:00, with the sun below the horizon from 20:14.
+- GHI = DNI cos z + DHI misses in 86 to 137 of about 4,394 sunlit hours at the sun 30 minutes before
+  the stamp, and in 2,767 to 3,135 at the stamp and at 30 minutes after it (Amherst years 2015, 2019
+  and 2023, from `game/assets/places/amherst`).
+- The correlation of a row's GHI with clear-sky GHI over a year peaks for the hour before the stamp.
+  The row stands at -25.9 minutes, spread 1.1 minutes over ten Amherst years, where NSRDB stands at
+  +28.7 and +31.9 minutes and PVGIS-ERA5 at +35 to +41.
+- NASA POWER's key HH follows this series' stamp HH+1, as the table says.
+
+**PVGIS's irradiance and its `Gb(n)` stand at different moments.** The irradiance stands at HH:30,
+which the correlation measure confirms (+35 to +41 minutes). PVGIS computed `Gb(n)` at the HH:00
+sun. On three saved PVGIS-ERA5 answers, for Amherst, Denver and Chicago, GHI = DNI cos z + DHI
+misses in 79 to 229 of about 4,400 sunlit hours at HH:00 and in 2,347 to 3,609 at HH:30. Closed at
+HH:30 into the diffuse, as every other source is, the saved Amherst answer loses 5.0% of its annual
+diffuse (468.9 kWh/m2 against the file's 493.7) and gains 2.6% on its horizontal beam (954.6 against
+the file's 930.8).
+
+So the closure of a PVGIS series rewrites the beam. `ClosureComponent::Beam` in
+`crates/agv-sim/src/decomposition.rs` keeps the file's GHI and DHI and derives DNI = (GHI - DHI) /
+cos z at the sun of the moment the irradiance stands for. `pack` sets it for this source alone
+(`TmySeries.closureComponent`), and `decompose` reads it, so the rule sits where the sun is known
+and no other source's closure changes. An hour falls back to the closure every source uses, the miss
+going into the diffuse, where the sun is lower than a zenith cosine of 0.065 (about 86 degrees, the
+floor the clearness index keeps), where the diffuse is above the global, or where the quotient is
+above the extraterrestrial normal irradiance. On the Amherst answer 4,128 of the 4,393 sunlit hours
+derive a beam and 265 fall back, 42 of which rewrite the diffuse. The diffuse is rewritten in 42
+hours where it was in 2,889. The annual diffuse is 493.6 kWh/m2, 0.03% under the file's, and the
+annual horizontal beam is 930.2, 0.07% under the file's.
+
+The closure holds the file's global and diffuse in every sunlit hour but two kinds: the 42 guarded
+hours, where the diffuse is rewritten, and the hours where the sun is below the horizon at the
+documented moment. The closure zeroes those hours, 220 in the Amherst answer (173 of them holding
+more than 0.5 W/m2), which takes 0.05% from the annual global, 1,424.5 to 1,423.8 kWh/m2.
+
+Measured on the engine before and after, in Wh/m2 a day, on the open sky of a plot with no arrays
+(`runSimulation`, Reinhart MF:2, four sub-steps):
+
+| Case | Hours the file misses GHI = DNI cos z + DHI | June diffuse | Annual open sky |
+|---|---|---|---|
+| NSRDB 2022, New Brunswick NJ | 2,699 of 4,400 to 0 of 4,369 | 2,805.5 to 2,769.0 (file 2,769.0) | 4,084.6 to 4,075.2 (file's GHI 4,084.5) |
+| Open-Meteo, Amherst 2023 (`game/assets/places/amherst`) | 2,797 of 4,405 to 86 of 4,394 | 2,374.6 to 2,403.5 (file 2,406.6) | 3,846.6 to 3,887.4 (file's GHI 3,889.8) |
+| Open-Meteo, Amherst typical year (the same place) | 2,968 of 4,402 to 148 of 4,393 | 2,239.3 to 2,252.3 (file 2,255.3) | 3,892.5 to 3,929.5 (file's GHI 3,932.4) |
+| PVGIS-ERA5, Amherst, beam closure | 97 of 4,402 to 2,890 of 4,393 | 2,006.9 to 2,004.1 (file 2,006.9) | 3,956.7 to 3,892.3 (file's GHI 3,902.7) |
+
+The PV report reads the series the light bake reads. `pvEnergyReport` (`src/sim/pv/report.ts`)
+takes its irradiance from `resolveWeather` (`src/sim/decomposition.ts`), the call the bake and the
+layout search make, and `pv_energy_report` in `crates/agv-agro` does the same through
+`resolved_year`, so one rule decides which series the three read and which component the closure
+rewrites. A year that carries no beam or diffuse is split by the model its timestep permits, where
+the report read zeros before. The bake and the layout search read such a year the same way now,
+where they closed all of it into the diffuse: on Amherst 2023 with its DNI and DHI removed the
+horizontal beam is 56% of the annual global, where it was 0% (the file's own components give 64%).
+Annual AC of one fixed array in kWh, as the planner printed it before the timing fix and as it
+prints now: PVGIS-ERA5 Amherst 45,806.4 and 45,844.7 (+0.08%), NSRDB 2022 New Brunswick 46,100.2 and
+46,391.7 (+0.63%), and the Open-Meteo Amherst typical year 46,451.1 and 46,563.1 (+0.24%).
+
+The coarse tile driver is held to a year with a nonzero offset: `coarse-light.json` carries three
+tiles the TypeScript driver answers for the fixture year standing half an hour into each hour, and
+`coarse_spec.rs` checks the Rust driver against them. The game's own year, Amherst's Open-Meteo
+hours at -30 minutes, reaches the driver through the same offset (`Tiles::of` in
+`game/crates/rules/src/light.rs`).
+
+**A core is checked against its page.** The decomposition export gained the closure's code, and the
+cores keep their file names while the bundle is content-hashed, so a page loaded before a deploy
+can fetch a core built after it and call an export that has another shape. Each core now exports
+`agv_abi_version`, which answers `WASM_ABI_VERSION` in `crates/agv-sim`, and the loader
+(`src/sim/rust-core-load.ts`) compares it with the page's own before it uses the core. A core from
+another build, or one built before the check, makes the load reject with a sentence that says to
+reload, and the entry shows it behind the boundary's reload press. A page from before the check
+doesn't compare versions, so the export was renamed with the change, from `agv_decompose_series`
+to `agv_decompose_series_with_closure`, and such a page fails on a missing export instead of
+reading a buffer nothing wrote. Raise both numbers with any change to an export or to a field a
+core requires. `public/_headers` has the browser check each core against the server on every load,
+so the HTTP cache is never the way an old core arrives.
 
 ### 2.6 DLI as the primary plant filter
 

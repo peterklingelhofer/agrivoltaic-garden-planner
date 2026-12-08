@@ -1,6 +1,7 @@
 import type { LatLon } from '../types/geo'
 import type { EpochMillis } from '../types/units'
 import type {
+  ClosureComponent,
   DecompositionModel,
   MeasuredYear,
   TmySeries,
@@ -410,9 +411,10 @@ const numberOf = (raw: unknown): number | null => {
 
 /**
  * Irradiance and dry-bulb temperature are the two series with no honest substitute: absent
- * components fall back to Erbs decomposition, absent humidity and wind to Hargreaves-Samani, absent
- * pressure to the standard atmosphere. So only these two are counted, and a response that doesn't
- * carry them is refused. It's never read as a real 0 W/m2, 0 C year
+ * components are split from the global by the model the timestep permits (`resolveWeather`), absent
+ * humidity and wind fall back to Hargreaves-Samani, absent pressure to the standard atmosphere. So
+ * only these two are counted, and a response that doesn't carry them is refused. It's never read
+ * as a real 0 W/m2, 0 C year
  */
 const TMY_SUBJECT = 'a typical meteorological year needs'
 
@@ -520,7 +522,10 @@ const fromNasaPower = (body: PowerBody): Stacked => {
 
 interface PvgisBody {
   readonly inputs?: {
-    readonly location?: { readonly elevation?: unknown }
+    readonly location?: {
+      readonly elevation?: unknown
+      readonly irradiance_time_offset?: unknown
+    }
     readonly meteo_data?: { readonly radiation_db?: unknown }
   }
   readonly outputs?: {
@@ -578,6 +583,20 @@ const CSV_ALIASES: Readonly<Record<keyof Columns, readonly string[]>> = {
   windDirection: ['wind direction', 'wind_direction_10m', 'wd10m', 'winddirection'],
 }
 
+/**
+ * Whose convention an uploaded CSV's global irradiance column follows, read off its name. Open-Meteo's
+ * `shortwave_radiation` is a mean over the hour before its stamp, its `_instant` twin a sample at
+ * the stamp, and PVGIS's `G(h)` stands where PVGIS's does, beside a beam it computed at another
+ * sun. Any other name is NSRDB's mid-hour (Decision Record 2.5a)
+ */
+type IrradianceColumn = 'preceding-hour-mean' | 'instant' | 'pvgis' | 'mid-hour'
+
+const irradianceColumnOf = (name: string): IrradianceColumn => {
+  if (name.startsWith('shortwave_radiation_instant')) return 'instant'
+  if (name.startsWith('shortwave_radiation')) return 'preceding-hour-mean'
+  return name.startsWith('g(h)') ? 'pvgis' : 'mid-hour'
+}
+
 export const csvHasNoIrradiance = (upstream: string): Error =>
   new Error(
     `${upstream} carries no recognizable global horizontal irradiance column, so there's no typical meteorological year to read from it`,
@@ -590,6 +609,8 @@ export const parseCsvColumns = (
   readonly columns: Columns
   readonly windDirectionPresent: boolean
   readonly hours: number
+  /** Whose convention the irradiance column's name is, where it names one */
+  readonly irradianceColumn: IrradianceColumn
 } => {
   const lines = csv.split(/\r?\n/).filter((line) => line.trim().length > 0)
   // NSRDB writes its metadata's field names above the column header, "GHI Units" among them, so
@@ -636,7 +657,12 @@ export const parseCsvColumns = (
     expected: rows * 2,
   })
   // unlike rain, a typical year's wind directions are usable, so the header alone is enough
-  return { columns, windDirectionPresent: positions.windDirection >= 0, hours: rows }
+  return {
+    columns,
+    windDirectionPresent: positions.windDirection >= 0,
+    hours: rows,
+    irradianceColumn: irradianceColumnOf(header[positions.ghi] ?? ''),
+  }
 }
 
 /**
@@ -743,6 +769,77 @@ interface PackOptions {
   readonly typical: boolean
   readonly precipPresent: boolean
   readonly windDirectionPresent: boolean
+  /** The figure an answer states for itself, which stands in for its source's entry in the table */
+  readonly irradianceOffsetMs?: number
+  /** The closure an upload's column names, which stands in for its source's entry in the table */
+  readonly closureComponent?: ClosureComponent
+}
+
+const MS_PER_MINUTE = 60_000
+const MS_PER_HOUR = 60 * MS_PER_MINUTE
+
+/**
+ * Where each source's irradiance stands in the hour `pack` lays its row on, in milliseconds from
+ * that hour's start (`TmySeries.irradianceOffsetMs`). `normalizeWeather` lays a source's rows on UTC
+ * hours 0 to 8759 in the order they arrive and ignores their stamps, so each figure is read against
+ * that layout. Decision Record 2.5a cites every figure.
+ *
+ * - NSRDB: stamped :30 (the Minute column holds 30), and its hourly irradiance stands for the
+ *   middle of the hour, so +30 minutes. The NSRDB's own data pages don't define the stamp, NREL's
+ *   SAM team does, and the file's GHI = DNI cos z + DHI closes at the :30 sun in every sunlit hour
+ * - An uploaded CSV goes through the NSRDB parser and takes NSRDB's figure, except where its
+ *   irradiance column is Open-Meteo's `shortwave_radiation`, a mean over the hour before its
+ *   stamp, which takes Open-Meteo's, or its `shortwave_radiation_instant`, a sample at the stamp,
+ *   which stands at the stamp itself
+ * - NASA POWER: a mean over the UTC hour its key names, so +30 minutes. POWER's own pages don't say
+ *   what hour 00 marks. The figure rests on the CERES SYN1deg hour boxes under its solar fluxes
+ * - PVGIS: stamped HH:00 for irradiance that belongs to HH:30 (ERA5) or HH:MM (SARAH), which the
+ *   answer states as `irradiance_time_offset`, so +30 minutes only where the answer says nothing
+ * - Open-Meteo: a mean over the hour before its stamp, so -30 minutes. Its row is laid an hour late,
+ *   because the stamp is where the mean ends, and that placement is left as it is
+ */
+const IRRADIANCE_OFFSET_MS: Readonly<Record<WeatherSourceId, number>> = {
+  'open-meteo': -30 * MS_PER_MINUTE,
+  'nasa-power': 30 * MS_PER_MINUTE,
+  'pvgis-sarah3': 30 * MS_PER_MINUTE,
+  'nsrdb-psm3': 30 * MS_PER_MINUTE,
+  'user-upload': 30 * MS_PER_MINUTE,
+}
+
+/**
+ * The sources whose closure rewrites the beam and keeps the global and the diffuse (Decision Record
+ * 2.5a). PVGIS's irradiance stands at HH:30 but it computed its `Gb(n)` at the HH:00 sun, so closed
+ * at the sun of the moment its irradiance is documented for, the file's own beam misses most
+ * sunlit hours. An uploaded CSV with PVGIS's `G(h)` column takes the same closure. Every other
+ * source's closure rewrites the diffuse
+ */
+const CLOSURE_COMPONENT: Partial<Record<WeatherSourceId, ClosureComponent>> = {
+  'pvgis-sarah3': 'beam',
+}
+
+/**
+ * What an uploaded CSV's irradiance column changes about the upload's own entries in the two
+ * tables above. A mean over the hour before the stamp takes Open-Meteo's offset, a sample at the
+ * stamp stands at the stamp itself, and PVGIS's column takes PVGIS's closure
+ */
+const UPLOAD_COLUMN: Readonly<
+  Record<
+    IrradianceColumn,
+    { readonly irradianceOffsetMs?: number; readonly closureComponent?: ClosureComponent }
+  >
+> = {
+  'preceding-hour-mean': { irradianceOffsetMs: IRRADIANCE_OFFSET_MS['open-meteo'] },
+  instant: { irradianceOffsetMs: 0 },
+  pvgis: { closureComponent: CLOSURE_COMPONENT['pvgis-sarah3'] },
+  'mid-hour': {},
+}
+
+/** PVGIS's own offset, written in hours under the location in answers from December 2024 on */
+const pvgisOffsetMs = (body: PvgisBody): number => {
+  const hours = numberOf(body.inputs?.location?.irradiance_time_offset)
+  return hours !== null && hours >= 0 && hours < 1
+    ? hours * MS_PER_HOUR
+    : IRRADIANCE_OFFSET_MS['pvgis-sarah3']
 }
 
 const MARCH_FIRST_HOUR = at(MONTH_START_DAY, 2) * HOURS_PER_DAY
@@ -763,12 +860,15 @@ const pack = (
     utcMillis[hour] = startUtcMillis + calendarHour * 3_600_000
   }
   const decomposition: DecompositionModel = componentsPresent(columns) ? 'passthrough' : 'erbs'
+  const closureComponent = options.closureComponent ?? CLOSURE_COMPONENT[source]
   return {
     source,
     decomposition,
     utcOffsetHours,
     startUtcMillis,
     utcMillis,
+    irradianceOffsetMs: options.irradianceOffsetMs ?? IRRADIANCE_OFFSET_MS[source],
+    ...(closureComponent === undefined ? {} : { closureComponent }),
     ghiWM2: columns.ghi,
     dniWM2: columns.dni,
     dhiWM2: columns.dhi,
@@ -864,6 +964,7 @@ export const normalizeWeather = (payload: RawTmyPayload, location: LatLon): Weat
     const typical = pack(payload.source, columns, [], utcOffsetHours, {
       ...single,
       windDirectionPresent,
+      irradianceOffsetMs: pvgisOffsetMs(body),
     })
     // PVGIS picks its radiation database by the place, SARAH-3 on the Meteosat disk and ERA5
     // elsewhere (Amherst answers PVGIS-ERA5), and names the choice, so the label carries it
@@ -878,7 +979,10 @@ export const normalizeWeather = (payload: RawTmyPayload, location: LatLon): Weat
     return { typical: { ...typical, provenance }, years: [], elevationM }
   }
   const label = payload.source === 'nsrdb-psm3' ? 'NSRDB' : 'The uploaded CSV'
-  const { columns, windDirectionPresent, hours } = parseCsvColumns(String(payload.body), label)
+  const { columns, windDirectionPresent, hours, irradianceColumn } = parseCsvColumns(
+    String(payload.body),
+    label,
+  )
   let windIsNearZero = false
   if (payload.source === 'nsrdb-psm3') {
     let windTotalMS = 0
@@ -895,6 +999,8 @@ export const normalizeWeather = (payload: RawTmyPayload, location: LatLon): Weat
   const typical = pack(payload.source, columns, [], utcOffsetHours, {
     ...single,
     windDirectionPresent,
+    // an upload takes the convention its irradiance column names
+    ...(payload.source === 'user-upload' ? UPLOAD_COLUMN[irradianceColumn] : {}),
   })
   const provenance = windIsNearZero
     ? {

@@ -8,8 +8,9 @@
  * the game's rules (`/agv-game.wasm`), loads only when the game's page asks for it.
  *
  * On unless `VITE_RUST_CORE` is `off` (`rust-core-flag.ts`), which turns both off. Every loader
- * here resolves and never throws, and what a null means is the caller's decision. `awaitAgroCore`
- * is the one exception, because it's the wait a computation holds on:
+ * here resolves where a core is missing or broken, and what a null means is the caller's decision.
+ * `awaitAgroCore` is the one exception, because it's the wait a computation holds on. A core that
+ * loads and reports another build than this page's rejects, with a sentence that says to reload:
  *
  * - The fetch doesn't happen at all when the flag is off, because a 404 writes a console error
  *   on every page load and several e2e specs assert there are none. `stubUpstreams` learned that
@@ -53,7 +54,32 @@ let pendingGame: Promise<GameCore | null> | null = null
 /** The install of the tables an entry handed `ensureAgroCore`, which `awaitAgroCore` waits on too */
 let pendingTables: Promise<void> | null = null
 
+/**
+ * The version of every export and every JSON field the three cores share with this bundle, which
+ * each core answers through `agv_abi_version` (`WASM_ABI_VERSION` in `crates/agv-sim/src/lib.rs`).
+ * Raise both with any change the other side would meet as stale or zeroed memory: an export that
+ * gained a parameter, a field a core requires.
+ *
+ * The files keep their names across deploys while the bundle is content-hashed, and a page loaded
+ * before a deploy can fetch a core built after it (the crop science after the first paint, the
+ * bake's worker on its first simulation). A core from another build is refused here, with a
+ * sentence the page can show, where the call would otherwise answer from the wrong layout
+ */
+export const WASM_ABI_VERSION = 1
+
+/** Throws where `instance` reports another version than this bundle's, or none: a core older than the check */
+export const requireMatchingBuild = (instance: WebAssembly.Instance, url: string): void => {
+  const report = instance.exports.agv_abi_version
+  const found = typeof report === 'function' ? Number(report()) : null
+  if (found === WASM_ABI_VERSION) return
+  const reports = found === null ? 'no version' : `version ${String(found)}`
+  throw new Error(
+    `${url} is from another build than this page: it reports ${reports} and the page needs version ${String(WASM_ABI_VERSION)}. Reload the page to load a matching pair.`,
+  )
+}
+
 const instantiate = async (url: string): Promise<WebAssembly.Instance | null> => {
+  let instance: WebAssembly.Instance
   try {
     const response = await fetch(url)
     if (!response.ok) return null
@@ -63,14 +89,17 @@ const instantiate = async (url: string): Promise<WebAssembly.Instance | null> =>
       buffer route is a byte or two slower and never lies about why it failed
     */
     const module = await WebAssembly.compile(await response.arrayBuffer())
-    return await WebAssembly.instantiate(module, {})
+    instance = await WebAssembly.instantiate(module, {})
   } catch {
     return null
   }
+  requireMatchingBuild(instance, url)
+  return instance
 }
 
 /**
- * The physics core, or null. Never throws, never retries.
+ * The physics core, or null. Never retries, and rejects only for a core from another build than the
+ * page's (`requireMatchingBuild`).
  *
  * Not retried because the two ways this returns null are a build without the wasm and a build
  * with a broken one, and neither improves on a second attempt within a session

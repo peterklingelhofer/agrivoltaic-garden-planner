@@ -18,7 +18,7 @@
 
 import type { PvChainOptions } from '../types/energy'
 import type { PvArray, TrackingMode } from '../types/pv'
-import type { DecompositionModel } from '../types/weather'
+import type { ClosureComponent, DecompositionModel } from '../types/weather'
 
 /** Nine f64s per sample, in the field order `agv-web` writes them. Neither side may reorder */
 export const FIELDS_PER_SAMPLE = 9
@@ -38,6 +38,12 @@ export const DECOMPOSITION_MODEL_CODES = {
   engerer2: 2,
   erbs: 3,
 } as const satisfies Record<DecompositionModel, number>
+
+/** The wire codes `ClosureComponent::from_code` reads, on the same terms as the model codes */
+export const CLOSURE_COMPONENT_CODES = {
+  diffuse: 0,
+  beam: 1,
+} as const satisfies Record<ClosureComponent, number>
 
 /**
  * The series a decomposition reads, in the shape `src/sim/decomposition.ts` already holds it.
@@ -155,8 +161,9 @@ interface PhysicsExports {
     temperatureC: number,
     out: number,
   ) => void
-  readonly agv_decompose_series: (
+  readonly agv_decompose_series_with_closure: (
     model: number,
+    closure: number,
     count: number,
     utcOffsetHours: number,
     inputs: number,
@@ -222,6 +229,7 @@ export interface RustCore {
     series: RustDecompositionSeries,
     model: DecompositionModel,
     utcOffsetHours: number,
+    closure: ClosureComponent,
   ) => RustIrradianceSeries
   readonly annualChain: (
     array: PvArray,
@@ -420,7 +428,10 @@ export const rustCore = (instance: WebAssembly.Instance): RustCore => {
     })
   }
 
-  /** Writes the input layout `agv_decompose_series` reads and copies its output back out */
+  /**
+   * Writes the input layout `agv_decompose_series_with_closure` reads and copies its output back
+   * out
+   */
   const withDecompositionSeries = (
     series: RustDecompositionSeries,
     call: (inPointer: number, count: number, outPointer: number) => void,
@@ -470,6 +481,7 @@ export const rustCore = (instance: WebAssembly.Instance): RustCore => {
     series: RustDecompositionSeries,
     model: DecompositionModel,
     utcOffsetHours: number,
+    closure: ClosureComponent,
   ): RustIrradianceSeries => {
     /*
       Refused here: the Rust fills the output with NaN for a code it
@@ -481,8 +493,19 @@ export const rustCore = (instance: WebAssembly.Instance): RustCore => {
     */
     const code = DECOMPOSITION_MODEL_CODES[model] as number | undefined
     if (code === undefined) throw new Error(`rustCore: no wire code for model ${String(model)}`)
+    const closureCode = CLOSURE_COMPONENT_CODES[closure] as number | undefined
+    if (closureCode === undefined) {
+      throw new Error(`rustCore: no wire code for closure ${String(closure)}`)
+    }
     return withDecompositionSeries(series, (inPointer, count, outPointer) => {
-      exports.agv_decompose_series(code, count, utcOffsetHours, inPointer, outPointer)
+      exports.agv_decompose_series_with_closure(
+        code,
+        closureCode,
+        count,
+        utcOffsetHours,
+        inPointer,
+        outPointer,
+      )
     })
   }
 

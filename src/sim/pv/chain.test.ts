@@ -18,7 +18,9 @@ import type {
   WattsPeak,
 } from '../../types/units'
 import type { TmySeries } from '../../types/weather'
-import { observerFor, solarPositionSeries } from '../solar'
+import { resolveWeather } from '../decomposition'
+import { irradianceInstants, observerFor, solarPositionSeries } from '../solar'
+import { recordCoreCalls, sameInstants } from '../testkit'
 import { DEFAULT_PV_CHAIN_OPTIONS, runAnnualChain } from './chain'
 import { DEFAULT_DC_AC_RATIO, nameplateAcKw, pvwattsAc } from './inverter'
 import {
@@ -59,6 +61,7 @@ const weather = (): TmySeries => {
     utcOffsetHours: UTC_OFFSET_HOURS,
     startUtcMillis: start as EpochMillis,
     utcMillis,
+    irradianceOffsetMs: 0,
     ghiWM2,
     dniWM2,
     dhiWM2,
@@ -331,6 +334,44 @@ describe('land equivalent ratio, electricity term', () => {
 
 describe('energy report', () => {
   const report = pvEnergyReport(site, [array], tmy)
+
+  it('reads the sun, and carries each hour, at the moment its irradiance stands for', async () => {
+    const halfAnHourIn: TmySeries = { ...tmy, irradianceOffsetMs: 1_800_000 }
+    const instants = irradianceInstants(halfAnHourIn)
+    const calls = await recordCoreCalls(() => pvEnergyReport(site, [array], halfAnHourIn))
+
+    expect(calls.sunAt.some((asked) => sameInstants(asked, instants))).toBe(true)
+    expect(calls.sunAt.some((asked) => sameInstants(asked, tmy.utcMillis))).toBe(false)
+    // the array's chain and the reference array's, each hour at the same instant its sun was read at
+    expect(calls.chainHoursAt.length).toBeGreaterThanOrEqual(2)
+    for (const hours of calls.chainHoursAt) expect(sameInstants(hours, instants)).toBe(true)
+  })
+
+  it('reads the series the light bake reads, closed at the sun of the moment each row stands for', async () => {
+    // a PVGIS year: its beam was derived at another sun than the one its irradiance stands at
+    const pvgis: TmySeries = {
+      ...tmy,
+      source: 'pvgis-sarah3',
+      irradianceOffsetMs: 1_800_000,
+      closureComponent: 'beam',
+    }
+    const sun = solarPositionSeries(irradianceInstants(pvgis), observerFor(site), 'nrel-spa')
+    const closed = resolveWeather(pvgis, sun)
+    const annualAc = (series: TmySeries): number =>
+      runAnnualChain(array, series, sun, DEFAULT_PV_CHAIN_OPTIONS).annualAcKwh
+
+    const calls = await recordCoreCalls(() => pvEnergyReport(site, [array], pvgis))
+    // the split is read at the instants, once, and the chain reads what it returned
+    expect(calls.decomposedAt).toHaveLength(1)
+    expect(sameInstants(calls.decomposedAt[0] ?? [], irradianceInstants(pvgis))).toBe(true)
+    const energy = pvEnergyReport(site, [array], pvgis).arrays[0]?.annualAcKwh
+    expect(energy).toBe(annualAc(closed))
+    // and the series as its source gave it comes to another figure, as does the diffuse closure
+    expect(energy).not.toBe(annualAc(pvgis))
+    expect(
+      pvEnergyReport(site, [array], { ...pvgis, closureComponent: undefined }).annualAcKwh,
+    ).not.toBe(energy)
+  })
 
   it('rolls the plot up with an AC nameplate and a loss stack', () => {
     expect(report.nameplateAcKw).toBeCloseTo(report.nameplateDcKw / report.dcAcRatio, 6)

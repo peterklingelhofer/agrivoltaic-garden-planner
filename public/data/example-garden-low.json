@@ -1,20 +1,20 @@
 {
-  "version": 5,
-  "savedAtUtcMillis": 1792935003295,
+  "version": 6,
+  "savedAtUtcMillis": 1795728428609,
   "sceneTimeUtcMillis": 1723491000000,
   "example": {
     "label": "Example agrivoltaic garden, Phoenix, Arizona",
-    "generatedAtUtc": "2026-10-25T13:30:03.295Z",
+    "generatedAtUtc": "2026-11-26T21:27:08.609Z",
     "generator": "scripts/bake-example-garden.mjs",
     "siteLabel": "Phoenix, Arizona",
     "weather": "open-meteo typical meteorological year, 8760 hours",
     "backend": "tregenza-mf1",
     "targetCellSizeM": 0.4,
-    "bakeElapsedMs": 2158,
-    "quantizationErrorMolM2Day": 0.0062770843505859375,
+    "bakeElapsedMs": 2094,
+    "quantizationErrorMolM2Day": 0.006313323974609375,
     "notes": [
       "70 x 90 cells at 0.4 m, baked on the CPU reference backend",
-      "1357 binned sun directions, tregenza-mf1 sky, 2 sub-steps per hour",
+      "1396 binned sun directions, tregenza-mf1 sky, 2 sub-steps per hour",
       "9 plantings, each ranked against this bake and derived through derivePlanting",
       "Bed 3: no polyculture the light and soil support"
     ]
@@ -100,16 +100,16 @@
           "waterHarvesting": [],
           "plantings": [
             {
-              "id": "bed-1:pigeon-pea:152",
+              "id": "bed-1:winged-bean:152",
               "bedId": "bed-1",
-              "cropId": "pigeon-pea",
+              "cropId": "winged-bean",
               "cultivarId": null,
               "role": "target-crop",
-              "tier": "shrub",
+              "tier": "overstory",
               "sowDay": 152,
-              "harvestStartDay": 308,
-              "harvestEndDay": 338,
-              "plantCount": 10
+              "harvestStartDay": 316,
+              "harvestEndDay": 353,
+              "plantCount": 14
             },
             {
               "id": "bed-1:napa-cabbage:60",
@@ -124,16 +124,16 @@
               "plantCount": 27
             },
             {
-              "id": "bed-1:winged-bean:152",
+              "id": "bed-1:tomato:79",
               "bedId": "bed-1",
-              "cropId": "winged-bean",
+              "cropId": "tomato",
               "cultivarId": null,
               "role": "target-crop",
-              "tier": "overstory",
-              "sowDay": 152,
-              "harvestStartDay": 316,
-              "harvestEndDay": 353,
-              "plantCount": 14
+              "tier": "shrub",
+              "sowDay": 79,
+              "harvestStartDay": 201,
+              "harvestEndDay": 261,
+              "plantCount": 10
             }
           ]
         },
@@ -435,6 +435,7 @@
       },
       "ambition": "mixed-vegetables",
       "exposure": "open",
+      "surroundingsShadePercent": null,
       "mounting": "any",
       "maxHeightM": null,
       "irrigationAvailable": true,

@@ -32,11 +32,18 @@ import type {
   Radians,
   WattsPeak,
 } from '../types/units'
-import type { SolarPositionSeries, TmySeries } from '../types/weather'
+import type { TmySeries } from '../types/weather'
+import { installPhysicsCore, requirePhysicsCore } from './core'
 import { derivedArrayMetrics } from './geometry'
 import { at, cosDeg, degreesToRadians, sinDeg } from './math'
 import { shadedGroundFractionInfiniteRows } from './shading'
-import { pressureFromElevation, profileAngle, type SpaObserver } from './solar'
+import {
+  irradianceInstants,
+  pressureFromElevation,
+  profileAngle,
+  type SpaObserver,
+  solarPositionSeries,
+} from './solar'
 import { PAR_FRACTION_DEFAULT, PHOTON_CONVERSION_UMOL_PER_J } from './units'
 import { vfGroundSky2dOracle } from './viewfactor'
 
@@ -221,9 +228,61 @@ const meanSkyViewFactor = (array: TileArray): number => {
   return samples.length === 0 ? 1 : total / samples.length
 }
 
+/**
+ * What the physics core was asked while `work` ran, which says what each caller read the sun and the
+ * clock at: every instant list it computed a sun at, the clock each decomposition read, and the
+ * instant each hour of each annual chain carried (Decision Record 2.5a)
+ */
+export interface CoreCalls {
+  readonly sunAt: readonly Float64Array[]
+  readonly decomposedAt: readonly Float64Array[]
+  readonly chainHoursAt: readonly Float64Array[]
+}
+
+/** Runs `work` on the installed core with a recording around it, and puts the core back after */
+export const recordCoreCalls = async (work: () => unknown): Promise<CoreCalls> => {
+  const real = requirePhysicsCore()
+  const calls = {
+    sunAt: [] as Float64Array[],
+    decomposedAt: [] as Float64Array[],
+    chainHoursAt: [] as Float64Array[],
+  }
+  installPhysicsCore({
+    ...real,
+    spaSeriesFlat: (utcMillis, observer) => {
+      calls.sunAt.push(Float64Array.from(utcMillis))
+      return real.spaSeriesFlat(utcMillis, observer)
+    },
+    decomposeSeries: (series, ...rest) => {
+      calls.decomposedAt.push(Float64Array.from(series.utcMillis))
+      return real.decomposeSeries(series, ...rest)
+    },
+    annualChain: (array, hours, options) => {
+      calls.chainHoursAt.push(Float64Array.from(hours, (hour) => hour.utcMillis))
+      return real.annualChain(array, hours, options)
+    },
+  })
+  try {
+    await work()
+  } finally {
+    installPhysicsCore(real)
+  }
+  return calls
+}
+
+/** Whether two instant lists are the same list, which is how a caller's sun is told from another's */
+export const sameInstants = (a: ArrayLike<number>, b: ArrayLike<number>): boolean =>
+  a.length === b.length && Array.from(a).every((value, i) => value === b[i])
+
 const MILLIS_PER_DAY = 86_400_000
 
-export const createCoarseLight = (weather: TmySeries, position: SolarPositionSeries) => {
+/**
+ * The driver over one year of weather. Its sun is read at the moment each hour's irradiance stands
+ * for, from the one helper `irradianceInstants` (Decision Record 2.5a), and each hour's month and
+ * day stay keyed on the hour's own start
+ */
+export const createCoarseLight = (weather: TmySeries, observer: SpaObserver) => {
+  const position = solarPositionSeries(irradianceInstants(weather), observer, 'nrel-spa')
   const cache = new Map<string, TileLight>()
   const hours = Math.min(weather.ghiWM2.length, position.count)
   const days = Math.max(1, hours / 24)
@@ -396,6 +455,8 @@ export const buildYear = (): TmySeries => {
     utcOffsetHours: -5,
     startUtcMillis: 0 as EpochMillis,
     utcMillis,
+    // every hour's value is a function of the hour's own start, so each row stands there
+    irradianceOffsetMs: 0,
     ghiWM2,
     dniWM2: new Float32Array(HOURS),
     dhiWM2: new Float32Array(HOURS),

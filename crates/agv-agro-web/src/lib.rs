@@ -7,6 +7,12 @@
 //! cross as JSON through `agv_call`, where a field order for each would be a second schema to keep
 //! in step with the first. `src/sim/rust-core.ts` does the whole of the JavaScript side
 
+/// `agv_sim::WASM_ABI_VERSION`, which the page checks before it uses this core
+#[no_mangle]
+pub extern "C" fn agv_abi_version() -> u32 {
+    agv_agro::WASM_ABI_VERSION
+}
+
 /// Byte scratch for the JSON boundary, the `u8` twin of `agv-web`'s `agv_alloc_f64`.
 ///
 /// A `Vec` is leaked deliberately: JavaScript owns the buffer between calls, writes a call's name

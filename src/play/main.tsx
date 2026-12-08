@@ -10,7 +10,7 @@ import {
   RUST_AGRO_URL,
 } from '../sim/rust-core-load'
 import { resetAppStore, stopPersisting, useAppStore } from '../state/store'
-import { ErrorBoundary } from '../ui/ErrorBoundary'
+import { ErrorBoundary, Failed } from '../ui/ErrorBoundary'
 import { gameEnabled } from './flag'
 import { PlayPage } from './PlayPage'
 
@@ -42,20 +42,34 @@ if (host && !gameEnabled(import.meta.env)) {
 } else if (host) {
   // the store as the planner starts it, without the planner's garden it read from this browser
   resetAppStore()
-  void ensurePhysicsCore(import.meta.env).then(() => {
-    createRoot(host).render(
-      <StrictMode>
+  void ensurePhysicsCore(import.meta.env).then(
+    () => {
+      createRoot(host).render(
+        <StrictMode>
+          <ErrorBoundary
+            label="Garden game"
+            testId="panel-play-failed"
+            note="Reload the page: the garden is saved after every morning."
+          >
+            <PlayPage />
+          </ErrorBoundary>
+        </StrictMode>,
+      )
+      void ensureAgroCore(import.meta.env, RUST_AGRO_URL, loadStaticTables)
+      void ensureGameCore(import.meta.env)
+      void useAppStore.getState().loadCatalog()
+    },
+    // a core from another build than this page: the boundary says to reload, and why behind its fold
+    (error: unknown) => {
+      createRoot(host).render(
         <ErrorBoundary
           label="Garden game"
           testId="panel-play-failed"
           note="Reload the page: the garden is saved after every morning."
         >
-          <PlayPage />
-        </ErrorBoundary>
-      </StrictMode>,
-    )
-    void ensureAgroCore(import.meta.env, RUST_AGRO_URL, loadStaticTables)
-    void ensureGameCore(import.meta.env)
-    void useAppStore.getState().loadCatalog()
-  })
+          <Failed error={error} />
+        </ErrorBoundary>,
+      )
+    },
+  )
 }

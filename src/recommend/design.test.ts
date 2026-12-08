@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { cropById, loadCropCatalog } from '../data/crops'
 import { cosDeg, sinDeg } from '../sim/math'
+import { irradianceInstants } from '../sim/solar'
+import { recordCoreCalls, sameInstants } from '../sim/testkit'
 import { REFERENCE_MAX_TILT_DEG, REFERENCE_MIN_TILT_DEG } from '../sim/pv/ler'
 import { polygonOf, rectangleRing, vec2 } from '../state/geom'
 import { bedLayoutFixture } from '../state/testkit'
@@ -1082,4 +1084,31 @@ describe('a house on the plot keeps the search off its footprint', () => {
     expect(set.notConsidered.join(' ')).toContain('House 1')
     expect(set.notConsidered.join(' ')).toContain('rows run through')
   }, 600_000)
+})
+
+describe('the search reads each row at the moment it stands for', () => {
+  it('computes its shared sun and its energy sweep on the instants', async () => {
+    const weather = { ...tmyFixture(), irradianceOffsetMs: 1_800_000 }
+    const instants = irradianceInstants(weather)
+    const stopped = new Error('stopped at the first bake')
+    const catalog = await loadCropCatalog()
+    const calls = await recordCoreCalls(() =>
+      suggestDesigns(answersFor(), {
+        site: siteAt(42.37),
+        weather,
+        catalog,
+        backend: 'cpu-reference',
+        run: () => Promise.reject(stopped),
+      }).catch((error: unknown) => {
+        if (error !== stopped) throw error
+      }),
+    )
+
+    expect(calls.sunAt.some((asked) => sameInstants(asked, instants))).toBe(true)
+    expect(calls.sunAt.some((asked) => sameInstants(asked, weather.utcMillis))).toBe(false)
+    expect(calls.decomposedAt.some((read) => sameInstants(read, instants))).toBe(true)
+    // the tilt sweep runs the chain once a degree, and every hour of it carries an instant
+    expect(calls.chainHoursAt.length).toBeGreaterThan(10)
+    for (const hours of calls.chainHoursAt) expect(sameInstants(hours, instants)).toBe(true)
+  }, 120_000)
 })

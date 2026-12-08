@@ -98,8 +98,8 @@ Each hop names the module that owns it. No hop is owned by two modules.
 | 2 | lat/lon -> raw TMY payload -> `TmySeries` | `src/data/tmy.ts` | `fetchTmy`, `normalizeTmy` |
 | 3 | TMY -> GDD curves, chill CH/CU/CP, heat days | `src/data/agronomy.ts` | `chillAccumulation`, `seasonGdd` |
 | 4 | 0-3 assembled into one `Site` | `src/data/site.ts` | `resolveSite` |
-| 5 | 8760 timestamps -> solar position, air mass, `E_0` | `src/sim/solar.ts` | `solarPositionSeries` |
-| 6 | GHI-only source -> DNI + DHI (inert when all three present) | `src/sim/decomposition.ts` | `decompose`, `selectDecompositionModel` |
+| 5 | 8760 instants, each the moment its row's irradiance stands for -> solar position, air mass, `E_0` | `src/sim/solar.ts` | `irradianceInstants`, `solarPositionSeries` |
+| 6 | GHI-only source -> DNI + DHI (inert when all three present), then GHI, DNI and DHI closed against the sun for the bake, the layout search and the PV report | `src/sim/decomposition.ts` | `resolveWeather`, `decompose`, `selectDecompositionModel` |
 | 7 | POA transposition for the PV plane | `crates/agv-sim/src/transposition.rs`, run inside `agv_annual_chain` | `perez_transposition_1990` |
 | 8 | `PvArray` + tracker + time -> `PanelPolygon[]` | `src/sim/geometry.ts` | `panelSnapshot` |
 | 9 | sky discretization + cumulative weights + sun direction binning | `src/sim/skydome.ts` | `cumulativeSky`, `binSunDirections` |
@@ -392,6 +392,10 @@ Responsibilities, and nothing else:
    `workers/proxy/routes.ts` and have to be edited when the dataset changes. The dataset is GOES TMY
    v4.0.0.
 3. Proxy **Open-Meteo**, which needs no credential and is here so the cache absorbs repeat requests.
+   An optional `OPEN_METEO_API_KEY` secret moves it to the paid `customer-` host with the key as
+   `apikey`. Deleting the secret (`bun run secret:open-meteo-delete`) puts it back on the free host.
+   Once the plan ends that is cleanup, because a key the paid host refuses falls back to the free
+   host on its own.
 4. Proxy **SoilGrids**, which needs no credential and is here for its fair-use limit and its lack of
    an uptime guarantee, under a finer cache key than the rest.
 5. Cache each of them aggressively at the edge.
@@ -399,11 +403,11 @@ Responsibilities, and nothing else:
 
 **The two reasons are different and must not be confused.** PVGIS and NSRDB are here because a
 browser can't hold the credential or the policy exemption. Open-Meteo is here because it's free,
-unauthenticated, rate limited per IP, and called on **every** site resolve: one developer reloading
-a handful of times in a minute earns a 429, and a lecture hall opening the app at once is thirty
-identical requests from thirty addresses for a town. Behind the cache that's one upstream request
-per town per year. When adding another upstream, decide which reason applies. Routing something
-through for neither reason burns the free tier for nothing.
+unauthenticated and rate limited per IP unless the optional paid key is set, and called on **every**
+site resolve: one developer reloading a handful of times in a minute earns a 429, and a lecture hall
+opening the app at once is thirty identical requests from thirty addresses for a town. Behind the
+cache that's one upstream request per town per year. When adding another upstream, decide which
+reason applies. Routing something through for neither reason burns the free tier for nothing.
 
 SoilGrids is here for Open-Meteo's reason and two more. ISRIC publishes a fair-use limit of 5 calls
 a minute for the API and describes it as a beta with no uptime guarantee. A lookup asks it up to
@@ -561,6 +565,16 @@ Fixed by the Decision Record, and encoded as constants so code review doesn't re
 - `src/sim/skydome.ts`: `REINHART_MF2_PATCH_COUNT = 577`, `TREGENZA_PATCH_COUNT = 145`,
   `DEFAULT_SUBSTEPS_PER_HOUR = 4`, `DEFAULT_SUN_BINNING_DEG = 2`. The beam is never binned into
   sky patches.
+- `src/sim/solar.ts`: `irradianceInstants` is the one place a weather row meets the sun (Decision
+  Record 2.5a). A row's irradiance stands for `TmySeries.irradianceOffsetMs` after the start of its
+  hour, and the hourly sun, the closure of the components, the Perez sky, the peak-hour pose, the PV
+  report, the layout search, the coarse tile driver and the Rust energy report all read the sun
+  there. The beam's sub-steps sit at the centers of equal parts of the hour around that moment: four
+  of them around :30 read :07.5, :22.5, :37.5 and :52.5, and one reads the moment itself. The
+  closure of the components rewrites the diffuse for every source but PVGIS, whose beam it rewrites
+  (`TmySeries.closureComponent`). `resolveWeather` in `src/sim/decomposition.ts` hands the bake, the
+  layout search and the PV report that one closed series, and `resolved_year` in
+  `crates/agv-agro/src/energy/report.rs` hands it to the Rust report.
 - `src/sim/units.ts`: `PAR_FRACTION_DEFAULT = 0.45`, `PHOTON_CONVERSION_UMOL_PER_J = 4.57`,
   `BROADBAND_UMOL_PER_J = 2.06`, `SOLAR_CONSTANT_W_M2 = 1361.1`.
 - `src/sim/pipeline.ts`: `FINAL_OPTIONS.targetCellSizeM = 0.12`, the one quality every bake runs

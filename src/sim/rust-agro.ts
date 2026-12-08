@@ -76,7 +76,7 @@ import type {
   WaterLimitation,
   WaterLimitationInput,
 } from '../types/water'
-import type { TmySeries } from '../types/weather'
+import type { ClosureComponent, TmySeries } from '../types/weather'
 import { requireAgroCore } from './core'
 import type { AgroCore } from './rust-core'
 import { seriesOffsetMinutesAt } from './timezone'
@@ -549,6 +549,10 @@ export const rustPlanBed = (input: PlanBedInput, light: BedLight): BedPlan =>
 /** `WeatherYear` in `crates/agv-agro/src/types/weather.rs`: every column of a year a season reads */
 export interface WeatherYear extends HourlySeries {
   readonly utcOffsetHours: number
+  /** `TmySeries.irradianceOffsetMs`: where each hour's irradiance stands, from the hour's start */
+  readonly irradianceOffsetMs: number
+  /** `TmySeries.closureComponent`, left out wherever the closure rewrites the diffuse */
+  readonly closureComponent?: ClosureComponent
   readonly dniWM2: readonly number[]
   readonly dhiWM2: readonly number[]
   /** Left out where the series carries no rain, as the `TmySeries` leaves it out */
@@ -559,6 +563,8 @@ export interface WeatherYear extends HourlySeries {
 export const weatherYearOf = (weather: TmySeries): WeatherYear => ({
   ...hourlySeriesOf(weather),
   utcOffsetHours: weather.utcOffsetHours,
+  irradianceOffsetMs: weather.irradianceOffsetMs,
+  ...(weather.closureComponent === undefined ? {} : { closureComponent: weather.closureComponent }),
   dniWM2: Array.from(weather.dniWM2),
   dhiWM2: Array.from(weather.dhiWM2),
   ...(weather.precipMm === undefined ? {} : { precipMm: Array.from(weather.precipMm) }),

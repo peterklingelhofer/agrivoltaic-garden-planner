@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, mock } from 'bun:test'
 import { banded, interval } from '../types/band'
 import type { GardenPlot, Obstruction, Tree } from '../types/garden'
 import { arrayId, bedId, obstructionId, plotId, siteId } from '../types/ids'
@@ -27,9 +27,25 @@ import { at } from './math'
 import { leafOnMonthsFor } from './obstruction'
 import { FINAL_OPTIONS, runSimulation } from './pipeline'
 import { monthlyRsrRaster } from './raster'
-import { observerFor, solarPositionSeries } from './solar'
+import { irradianceInstants, observerFor, solarPositionSeries } from './solar'
+import { recordCoreCalls, sameInstants } from './testkit'
 import { monthValue } from './units'
 import { simCacheKey } from './worker/client'
+
+/*
+  The one place the peak hour's pose is stamped is the panels `panelSnapshot` returns, so a call through
+  the module is the way to see which instant a bake chose. The wrapper forwards to the real one, and is
+  copied into a fresh object before it goes in, as `recommend/design-runner.test.ts` does
+*/
+const actualGeometry = { ...(await import('./geometry')) }
+const posedAt: number[] = []
+mock.module('./geometry', () => ({
+  ...actualGeometry,
+  panelSnapshot: (...args: Parameters<typeof actualGeometry.panelSnapshot>) => {
+    posedAt.push(args[1])
+    return actualGeometry.panelSnapshot(...args)
+  },
+}))
 
 const HOURS = 8760
 
@@ -56,6 +72,7 @@ const weather = (): TmySeries => {
     utcOffsetHours: -5,
     startUtcMillis: start as EpochMillis,
     utcMillis,
+    irradianceOffsetMs: 0,
     ghiWM2,
     dniWM2,
     dhiWM2,
@@ -411,6 +428,62 @@ describe('annual simulation pipeline', () => {
     expect(position.count).toBe(HOURS * 4)
     expect(elapsed).toBeLessThan(5000)
   })
+
+  it('reads the sun, the closure and the sky at the moment each row stands for', async () => {
+    const series: TmySeries = {
+      ...weather(),
+      irradianceOffsetMs: 1_800_000,
+      provenance: { ...weather().provenance, datasetLabel: 'synthetic-tmy, half an hour in' },
+    }
+    const options = {
+      ...FINAL_OPTIONS,
+      subdivision: 'tregenza-mf1' as const,
+      substepsPerHour: 2,
+      windows: [],
+      targetCellSizeM: 3 as Meters,
+      backend: 'cpu-reference' as const,
+    }
+    const calls = await recordCoreCalls(() => runSimulation(site, plot, series, options, () => {}))
+
+    // one sun an hour at the moment the row stands for, and the beam's sub-steps around it
+    expect(calls.sunAt.some((asked) => sameInstants(asked, irradianceInstants(series)))).toBe(true)
+    expect(calls.sunAt.some((asked) => sameInstants(asked, irradianceInstants(series, 2)))).toBe(
+      true,
+    )
+    // and none at the starts of the hours
+    expect(calls.sunAt.some((asked) => sameInstants(asked, series.utcMillis))).toBe(false)
+    // the closure reads that same hourly sun
+    expect(calls.decomposedAt.some((read) => sameInstants(read, irradianceInstants(series)))).toBe(
+      true,
+    )
+  }, 30_000)
+
+  it('poses the panels at the moment the peak hour stands for', async () => {
+    const series: TmySeries = {
+      ...weather(),
+      irradianceOffsetMs: 1_800_000,
+      provenance: {
+        ...weather().provenance,
+        datasetLabel: 'synthetic-tmy, half an hour in, posed',
+      },
+    }
+    const options = {
+      ...FINAL_OPTIONS,
+      subdivision: 'tregenza-mf1' as const,
+      substepsPerHour: 1,
+      windows: [],
+      targetCellSizeM: 3 as Meters,
+      backend: 'cpu-reference' as const,
+    }
+    posedAt.length = 0
+    await runSimulation(site, plot, series, options, () => {})
+    // the extent of the scene poses the panels at instant 0, and the peak hour's pose is the one
+    // that follows: half an hour into an hour, where this series' rows stand, and one of the
+    // instants the sun was read at
+    const [peak = Number.NaN] = posedAt.filter((instant) => instant !== 0)
+    expect(peak % 3_600_000).toBe(1_800_000)
+    expect(Array.from(irradianceInstants(series))).toContain(peak)
+  }, 30_000)
 
   it("keys the memo on anything that moves a shadow and nothing that doesn't", () => {
     const series = weather()

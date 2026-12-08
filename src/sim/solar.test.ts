@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'bun:test'
 import type { DegreesLatitude, DegreesLongitude } from '../types/units'
 import type { Celsius, Degrees, EpochMillis, Meters, Millibars } from '../types/units'
+import { decompose } from './decomposition'
 import {
+  irradianceInstants,
   kastenYoungAirMass,
   pressureFromElevation,
   profileAngle,
@@ -11,6 +13,7 @@ import {
   type SpaObserver,
 } from './solar'
 import type { Radians } from '../types/units'
+import { buildYear, OBSERVER } from './testkit'
 
 const observer = (
   lat: number,
@@ -254,5 +257,76 @@ describe('solar helpers', () => {
   it('derives barometric pressure from elevation', () => {
     expect(pressureFromElevation(0 as Meters)).toBeCloseTo(1013.25, 6)
     expect(pressureFromElevation(1830.14 as Meters)).toBeLessThan(830)
+  })
+})
+
+describe('irradianceInstants', () => {
+  const MINUTE = 60_000
+  const start = Date.UTC(2024, 5, 1)
+  const hours = Float64Array.of(start, start + 60 * MINUTE)
+  const minutesPast = (instants: Float64Array): number[] =>
+    Array.from(instants, (millis) => (millis - start) / MINUTE)
+
+  it("is the moment itself with one sub-step, the hour's start plus the series' offset", () => {
+    expect(
+      minutesPast(irradianceInstants({ utcMillis: hours, irradianceOffsetMs: 30 * MINUTE })),
+    ).toEqual([30, 90])
+    expect(
+      minutesPast(irradianceInstants({ utcMillis: hours, irradianceOffsetMs: -30 * MINUTE })),
+    ).toEqual([-30, 30])
+    expect(minutesPast(irradianceInstants({ utcMillis: hours, irradianceOffsetMs: 0 }, 1))).toEqual(
+      [0, 60],
+    )
+  })
+
+  it('spreads the sub-steps at the centers of equal parts of the hour around the moment', () => {
+    const nsrdb = { utcMillis: hours, irradianceOffsetMs: 30 * MINUTE }
+    expect(minutesPast(irradianceInstants(nsrdb, 4))).toEqual([
+      7.5, 22.5, 37.5, 52.5, 67.5, 82.5, 97.5, 112.5,
+    ])
+    expect(minutesPast(irradianceInstants(nsrdb, 2))).toEqual([15, 45, 75, 105])
+    // an odd count puts the middle sub-step on the moment
+    expect(minutesPast(irradianceInstants(nsrdb, 3))).toEqual([10, 30, 50, 70, 90, 110])
+    // their mean is the moment, whatever the count
+    for (const steps of [1, 2, 3, 4, 6]) {
+      const instants = irradianceInstants(nsrdb, steps)
+      const mean =
+        Array.from(instants.subarray(0, steps)).reduce((sum, value) => sum + value, 0) / steps
+      expect(mean).toBeCloseTo(start + 30 * MINUTE, 3)
+    }
+  })
+
+  it('reads a fractional or empty step count as at least one', () => {
+    const series = { utcMillis: hours, irradianceOffsetMs: 0 }
+    expect(irradianceInstants(series, 0)).toHaveLength(2)
+    expect(irradianceInstants(series, 2.9)).toHaveLength(4)
+    expect(
+      irradianceInstants({ utcMillis: new Float64Array(0), irradianceOffsetMs: 0 }, 4),
+    ).toHaveLength(0)
+  })
+
+  it('has the closure of a series read the sun at the moment its rows stand for', () => {
+    // a year of rows stamped at :30 whose GHI is exactly DNI cos z + DHI at the :30 sun
+    const year = { ...buildYear(), irradianceOffsetMs: 30 * MINUTE }
+    const sun = solarPositionSeries(irradianceInstants(year), OBSERVER, 'nrel-spa')
+    const lit = (value: number, elevationDeg: number): number => (elevationDeg > 5 ? value : 0)
+    const dniWM2 = Float32Array.from(sun.apparentElevationDeg, (elevation) => lit(650, elevation))
+    const dhiWM2 = Float32Array.from(sun.apparentElevationDeg, (elevation) => lit(90, elevation))
+    const ghiWM2 = Float32Array.from(
+      dniWM2,
+      (dni, i) =>
+        dni * Math.sin(((sun.apparentElevationDeg[i] ?? 0) * Math.PI) / 180) + (dhiWM2[i] ?? 0),
+    )
+    const series = { ...year, ghiWM2, dniWM2, dhiWM2 }
+    const changed = (closed: { readonly dhiWM2: Float32Array }): number =>
+      closed.dhiWM2.reduce(
+        (total, dhi, i) => total + (Math.abs(dhi - (dhiWM2[i] ?? 0)) > 0.5 ? 1 : 0),
+        0,
+      )
+
+    expect(changed(decompose(series, sun, 'passthrough'))).toBe(0)
+    // read at the start of each hour, the same rows miss and the closure moves their diffuse
+    const atStart = solarPositionSeries(series.utcMillis, OBSERVER, 'nrel-spa')
+    expect(changed(decompose(series, atStart, 'passthrough'))).toBeGreaterThan(1500)
   })
 })

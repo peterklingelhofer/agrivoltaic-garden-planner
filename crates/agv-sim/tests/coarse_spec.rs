@@ -208,6 +208,16 @@ struct Tile {
     printed: Printed,
 }
 
+/// The same year with its irradiance standing `irradiance_offset_ms` into each hour, and the three
+/// tiles the TypeScript driver answers for it
+struct Shifted {
+    irradiance_offset_ms: f64,
+    tiles: Vec<Tile>,
+}
+
+/// The fixture's own year stands at the start of each hour, as `buildYear()` builds it
+const AT_THE_START: f64 = 0.0;
+
 struct Fixture {
     observer: Observer,
     utc_millis: Vec<f64>,
@@ -216,6 +226,7 @@ struct Fixture {
     apparent_elevation_deg: Vec<f32>,
     azimuth_deg: Vec<f32>,
     tiles: Vec<Tile>,
+    shifted: Shifted,
     /// A call the memo must answer from a configuration it holds, and the tile it holds it for
     repeats: Vec<(Option<TileArray>, Run, usize)>,
     distinct_configurations: usize,
@@ -249,6 +260,23 @@ fn run_of(json: &Json) -> Run {
     }
 }
 
+fn tile_of(tile: &Json) -> Tile {
+    let light = tile.get("light");
+    Tile {
+        array: tile_array(tile.get("array")),
+        run: run_of(tile.get("run")),
+        printed: Printed {
+            annual_dli_mol_m2_day: light.get("annualDliMolM2Day").number(),
+            open_sky_dli_mol_m2_day: light.get("openSkyDliMolM2Day").number(),
+            beam_dli_mol_m2_day: light.get("beamDliMolM2Day").number(),
+            diffuse_dli_mol_m2_day: light.get("diffuseDliMolM2Day").number(),
+            sky_view_factor: light.get("skyViewFactor").number(),
+            shade_fraction: light.get("shadeFraction").number(),
+            monthly_dli_mol_m2_day: light.get("monthlyDliMolM2Day").numbers(),
+        },
+    }
+}
+
 fn fixture() -> &'static Fixture {
     static FIXTURE: OnceLock<Fixture> = OnceLock::new();
     FIXTURE.get_or_init(|| {
@@ -267,27 +295,17 @@ fn fixture() -> &'static Fixture {
             dhi_w_m2: json.get("dhiWM2").singles(),
             apparent_elevation_deg: json.get("apparentElevationDeg").singles(),
             azimuth_deg: json.get("azimuthDeg").singles(),
-            tiles: json
-                .get("tiles")
-                .list()
-                .iter()
-                .map(|tile| {
-                    let light = tile.get("light");
-                    Tile {
-                        array: tile_array(tile.get("array")),
-                        run: run_of(tile.get("run")),
-                        printed: Printed {
-                            annual_dli_mol_m2_day: light.get("annualDliMolM2Day").number(),
-                            open_sky_dli_mol_m2_day: light.get("openSkyDliMolM2Day").number(),
-                            beam_dli_mol_m2_day: light.get("beamDliMolM2Day").number(),
-                            diffuse_dli_mol_m2_day: light.get("diffuseDliMolM2Day").number(),
-                            sky_view_factor: light.get("skyViewFactor").number(),
-                            shade_fraction: light.get("shadeFraction").number(),
-                            monthly_dli_mol_m2_day: light.get("monthlyDliMolM2Day").numbers(),
-                        },
-                    }
-                })
-                .collect(),
+            tiles: json.get("tiles").list().iter().map(tile_of).collect(),
+            shifted: Shifted {
+                irradiance_offset_ms: json.get("shifted").get("irradianceOffsetMs").number(),
+                tiles: json
+                    .get("shifted")
+                    .get("tiles")
+                    .list()
+                    .iter()
+                    .map(tile_of)
+                    .collect(),
+            },
             repeats: json
                 .get("repeats")
                 .list()
@@ -339,7 +357,13 @@ fn driver() -> CoarseLight {
     DRIVER
         .get_or_init(|| {
             let f = fixture();
-            CoarseLight::new(&f.utc_millis, &f.ghi_w_m2, &f.dhi_w_m2, &f.observer)
+            CoarseLight::new(
+                &f.utc_millis,
+                AT_THE_START,
+                &f.ghi_w_m2,
+                &f.dhi_w_m2,
+                &f.observer,
+            )
         })
         .clone()
 }
@@ -449,11 +473,10 @@ fn the_finite_run_sky_view_factor_is_sky_view_factor_for_run() {
     worst.assert_within(LIBM_BOUND);
 }
 
-#[test]
-fn every_tile_is_the_typescript_drivers() {
-    let mut light = driver();
+/// The worst gap, field by field, between a driver's answer for each tile and the TypeScript's
+fn worst_against(light: &mut CoarseLight, tiles: &[Tile]) -> Worst {
     let mut worst = Worst::default();
-    for tile in &fixture().tiles {
+    for tile in tiles {
         let rust = light.for_tile(tile.array.as_ref(), tile.run);
         let printed = &tile.printed;
         worst.see(
@@ -491,7 +514,39 @@ fn every_tile_is_the_typescript_drivers() {
             );
         }
     }
-    worst.assert_within(LIBM_BOUND);
+    worst
+}
+
+#[test]
+fn every_tile_is_the_typescript_drivers() {
+    worst_against(&mut driver(), &fixture().tiles).assert_within(LIBM_BOUND);
+}
+
+/// A year whose irradiance stands half an hour into each hour has its sun read there (Decision
+/// Record 2.5a): three tiles come out the TypeScript driver's for that year, and they differ from
+/// the same tiles read at the hours' starts, which fails a driver that ignores the offset
+#[test]
+fn the_sun_is_read_at_the_moment_each_hour_stands_for() {
+    let f = fixture();
+    assert_eq!(f.shifted.irradiance_offset_ms, 1_800_000.0);
+    let mut shifted = CoarseLight::new(
+        &f.utc_millis,
+        f.shifted.irradiance_offset_ms,
+        &f.ghi_w_m2,
+        &f.dhi_w_m2,
+        &f.observer,
+    );
+    worst_against(&mut shifted, &f.shifted.tiles).assert_within(LIBM_BOUND);
+
+    let array = Some(fixture_array());
+    let moved = shifted.for_tile(array.as_ref(), Run::Infinite);
+    let at_the_start = driver().for_tile(array.as_ref(), Run::Infinite);
+    assert!(
+        relative_gap(moved.beam_dli_mol_m2_day, at_the_start.beam_dli_mol_m2_day) > 5e-3,
+        "{} against {}",
+        moved.beam_dli_mol_m2_day,
+        at_the_start.beam_dli_mol_m2_day
+    );
 }
 
 /// Open ground ignores its run, the row azimuth isn't in the key, and a configuration asked for
@@ -703,7 +758,8 @@ fn a_series_from_a_local_midnight_bins_as_the_driver_counts_its_months() {
     let months = daily_months(utc_millis);
     assert_eq!(months.len(), open.len());
 
-    let tile = CoarseLight::new(utc_millis, ghi, dhi, &f.observer).for_tile(None, Run::Infinite);
+    let tile = CoarseLight::new(utc_millis, AT_THE_START, ghi, dhi, &f.observer)
+        .for_tile(None, Run::Infinite);
     let total: f64 = open.iter().sum();
     let hours = utc_millis.len() as f64;
     let gap = relative_gap(total, tile.open_sky_dli_mol_m2_day * hours / 24.0);
@@ -740,7 +796,8 @@ fn a_month_of_daily_light_under_the_array_is_the_drivers_month() {
     for ghi in [&f.ghi_w_m2, &glow] {
         let open = daily_open_dli(&f.utc_millis, ghi);
         let months = daily_months(&f.utc_millis);
-        let mut light = CoarseLight::new(&f.utc_millis, ghi, &f.dhi_w_m2, &f.observer);
+        let mut light =
+            CoarseLight::new(&f.utc_millis, AT_THE_START, ghi, &f.dhi_w_m2, &f.observer);
         for tile in &f.tiles {
             let rust = light.for_tile(tile.array.as_ref(), tile.run);
             let under = daily_dli_under(&open, &months, &rust.monthly_shade_fraction);
@@ -764,6 +821,7 @@ fn a_month_the_series_misses_reads_zero() {
     let hours = 31 * 24;
     let mut light = CoarseLight::new(
         &f.utc_millis[..hours],
+        AT_THE_START,
         &f.ghi_w_m2[..hours],
         &f.dhi_w_m2[..hours],
         &f.observer,
@@ -787,7 +845,7 @@ fn a_month_the_series_misses_reads_zero() {
 fn a_diffuse_above_the_global_leaves_no_beam() {
     let f = fixture();
     let dhi: Vec<f32> = f.ghi_w_m2.iter().map(|ghi| ghi * 1.25).collect();
-    let mut light = CoarseLight::new(&f.utc_millis, &f.ghi_w_m2, &dhi, &f.observer);
+    let mut light = CoarseLight::new(&f.utc_millis, AT_THE_START, &f.ghi_w_m2, &dhi, &f.observer);
     let open = light.for_tile(None, Run::Infinite);
     assert_eq!(open.beam_dli_mol_m2_day, 0.0);
     assert!(open.diffuse_dli_mol_m2_day > open.annual_dli_mol_m2_day);

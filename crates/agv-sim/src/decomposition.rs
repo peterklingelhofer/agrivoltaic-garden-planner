@@ -70,6 +70,33 @@ impl DecompositionModel {
     }
 }
 
+/// The component the closure of GHI = DNI cos z + DHI rewrites.
+///
+/// `Diffuse` is every source's rule: the global and the beam stand and a miss of 5 W/m2 or more
+/// goes into the diffuse, the loosest of the three. `Beam` is for a source whose own beam was
+/// computed at another moment than its irradiance, PVGIS's `Gb(n)` at the HH:00 sun for irradiance
+/// that belongs to HH:30 (Decision Record 2.5a): the global and the diffuse stand and the beam is
+/// derived from them at the sun the caller read, in every hour that has one, whether the hour
+/// misses or not
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ClosureComponent {
+    #[default]
+    Diffuse,
+    Beam,
+}
+
+impl ClosureComponent {
+    /// The wire codes `src/sim/rust-core.ts` sends, on the terms `DecompositionModel::from_code`
+    /// keeps: appended, never renumbered
+    pub fn from_code(code: u32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Diffuse),
+            1 => Some(Self::Beam),
+            _ => None,
+        }
+    }
+}
+
 /// Which model the available data and the timestep permit, with no reference to which is best.
 ///
 /// DIRINT reads a neighbor on each side to estimate how fast the sky is changing, which is a
@@ -339,6 +366,17 @@ pub fn decompose(
     model: DecompositionModel,
     utc_offset_hours: f64,
 ) -> Vec<IrradianceComponents> {
+    decompose_with_closure(samples, model, utc_offset_hours, ClosureComponent::Diffuse)
+}
+
+/// `decompose` with the closure's component named: `Diffuse` is `decompose`, and `Beam` ends in
+/// `enforce_beam_consistency`
+pub fn decompose_with_closure(
+    samples: &[DecompositionSample],
+    model: DecompositionModel,
+    utc_offset_hours: f64,
+    closure: ClosureComponent,
+) -> Vec<IrradianceComponents> {
     let n = samples.len();
     let mut dni: Vec<f64> = samples.iter().map(|s| s.dni_wm2).collect();
     let mut dhi: Vec<f64> = samples.iter().map(|s| s.dhi_wm2).collect();
@@ -403,7 +441,10 @@ pub fn decompose(
         }
     }
 
-    enforce_component_consistency(samples, &dni, &dhi)
+    match closure {
+        ClosureComponent::Diffuse => enforce_component_consistency(samples, &dni, &dhi),
+        ClosureComponent::Beam => enforce_beam_consistency(samples, &dni, &dhi),
+    }
 }
 
 /// GHI must equal the beam projected onto the horizontal plus the diffuse, and often doesn't.
@@ -417,40 +458,97 @@ pub fn enforce_component_consistency(
     dni_in: &[f64],
     dhi_in: &[f64],
 ) -> Vec<IrradianceComponents> {
-    let mut out = Vec::with_capacity(samples.len());
-    for (i, sample) in samples.iter().enumerate() {
-        if sample.geometric_elevation_deg <= 0.0 {
-            out.push(IrradianceComponents {
-                ghi_wm2: 0.0,
-                dni_wm2: 0.0,
-                dhi_wm2: 0.0,
-            });
-            continue;
-        }
+    samples
+        .iter()
+        .enumerate()
+        .map(|(i, sample)| {
+            close_into_diffuse(sample, at(dni_in, i as isize), at(dhi_in, i as isize))
+        })
+        .collect()
+}
 
-        let i0 = sample.extraterrestrial_normal_wm2;
-        let cos_zenith = cos_deg(90.0 - sample.apparent_elevation_deg);
-        let ghi = sample.ghi_wm2;
-        let mut dni = clamp(at(dni_in, i as isize), 0.0, i0);
-        let mut dhi = at(dhi_in, i as isize).max(0.0);
-
-        let closure = ghi - (dni * cos_zenith + dhi);
-        if closure.abs() >= 5.0 {
-            let adjusted = dhi + closure;
-            if adjusted >= 0.0 {
-                dhi = adjusted;
-            } else {
-                let remaining = ghi - dni * cos_zenith;
-                dhi = 0.0;
-                dni = clamp(dni + remaining / cos_zenith.max(1e-6), 0.0, i0);
-            }
-        }
-
-        out.push(IrradianceComponents {
-            ghi_wm2: ghi,
-            dni_wm2: through_f32(dni),
-            dhi_wm2: through_f32(dhi),
-        });
+/// One hour of `enforce_component_consistency`: the global and the beam stand and the miss goes
+/// into the diffuse
+fn close_into_diffuse(
+    sample: &DecompositionSample,
+    dni_in: f64,
+    dhi_in: f64,
+) -> IrradianceComponents {
+    if sample.geometric_elevation_deg <= 0.0 {
+        return IrradianceComponents {
+            ghi_wm2: 0.0,
+            dni_wm2: 0.0,
+            dhi_wm2: 0.0,
+        };
     }
-    out
+
+    let i0 = sample.extraterrestrial_normal_wm2;
+    let cos_zenith = cos_deg(90.0 - sample.apparent_elevation_deg);
+    let ghi = sample.ghi_wm2;
+    let mut dni = clamp(dni_in, 0.0, i0);
+    let mut dhi = dhi_in.max(0.0);
+
+    let closure = ghi - (dni * cos_zenith + dhi);
+    if closure.abs() >= 5.0 {
+        let adjusted = dhi + closure;
+        if adjusted >= 0.0 {
+            dhi = adjusted;
+        } else {
+            let remaining = ghi - dni * cos_zenith;
+            dhi = 0.0;
+            dni = clamp(dni + remaining / cos_zenith.max(1e-6), 0.0, i0);
+        }
+    }
+
+    IrradianceComponents {
+        ghi_wm2: ghi,
+        dni_wm2: through_f32(dni),
+        dhi_wm2: through_f32(dhi),
+    }
+}
+
+/// The zenith cosine under which a beam isn't derived from the global and the diffuse, the 0.065
+/// floor `clearness_index` keeps, about 86 degrees of zenith. Dividing by a smaller cosine turns
+/// the global's own error into a beam several times the sun could send
+pub const BEAM_MIN_COS_ZENITH: f64 = 0.065;
+
+/// The beam `(GHI - DHI) / cos z` that closes one sunlit hour at its sun, or `None` where that
+/// quotient isn't a beam: the sun is lower than `BEAM_MIN_COS_ZENITH`, the diffuse is above the
+/// global, or the quotient is above the extraterrestrial normal irradiance
+pub fn rederived_beam(sample: &DecompositionSample, dhi_wm2: f64) -> Option<f64> {
+    let cos_zenith = cos_deg(90.0 - sample.apparent_elevation_deg);
+    if cos_zenith < BEAM_MIN_COS_ZENITH {
+        return None;
+    }
+    let beam = (sample.ghi_wm2 - dhi_wm2) / cos_zenith;
+    (0.0..=sample.extraterrestrial_normal_wm2)
+        .contains(&beam)
+        .then_some(beam)
+}
+
+/// `enforce_component_consistency` for a source whose beam stands at another moment than its
+/// global and diffuse (`ClosureComponent::Beam`): the global and the diffuse stay as given and the
+/// beam is `rederived_beam` at the sun the samples carry. Where there is none, the hour closes into
+/// the diffuse as every other source's does
+pub fn enforce_beam_consistency(
+    samples: &[DecompositionSample],
+    dni_in: &[f64],
+    dhi_in: &[f64],
+) -> Vec<IrradianceComponents> {
+    samples
+        .iter()
+        .enumerate()
+        .map(|(i, sample)| {
+            let dni = at(dni_in, i as isize);
+            let dhi = at(dhi_in, i as isize);
+            match rederived_beam(sample, dhi.max(0.0)) {
+                Some(beam) if sample.geometric_elevation_deg > 0.0 => IrradianceComponents {
+                    ghi_wm2: sample.ghi_wm2,
+                    dni_wm2: through_f32(beam),
+                    dhi_wm2: through_f32(dhi.max(0.0)),
+                },
+                _ => close_into_diffuse(sample, dni, dhi),
+            }
+        })
+        .collect()
 }

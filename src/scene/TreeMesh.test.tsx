@@ -58,6 +58,7 @@ const weatherFixture = (): TmySeries => {
     utcOffsetHours: -5,
     startUtcMillis: start as EpochMillis,
     utcMillis,
+    irradianceOffsetMs: 0,
     ghiWM2: new Float32Array(hours),
     dniWM2: new Float32Array(hours),
     dhiWM2: new Float32Array(hours),

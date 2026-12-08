@@ -31,6 +31,13 @@ export interface ProxyEnv {
   readonly NSRDB_EMAIL?: string
   /** secret binding, set with `wrangler secret put EIA_API_KEY`, absent in local dev */
   readonly EIA_API_KEY?: string
+  /**
+   * secret binding, set with `wrangler secret put OPEN_METEO_API_KEY --env production`, absent in
+   * local dev. Optional: without it, or with an empty or blank one, the open-meteo route uses the
+   * free host and sends no key. A key the paid host refuses falls back to the free host too, so
+   * deleting the secret after the plan ends is cleanup
+   */
+  readonly OPEN_METEO_API_KEY?: string
   readonly NSRDB_HOST: string
   readonly PVGIS_HOST: string
   readonly ALLOWED_ORIGINS: string

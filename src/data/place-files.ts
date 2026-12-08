@@ -9,7 +9,7 @@
 import { hourlySeriesOf } from '../sim/rust-agro'
 import type { LatLon } from '../types/geo'
 import type { HardinessRating, Site } from '../types/site'
-import type { TmySeries, WeatherSourceId } from '../types/weather'
+import type { ClosureComponent, TmySeries, WeatherSourceId } from '../types/weather'
 import type { ResolvedSite } from './site'
 import {
   decodeClassGrid,
@@ -22,6 +22,10 @@ import {
 export interface WeatherYearFile {
   readonly source: string
   readonly utcOffsetHours: number
+  /** Where each hour's irradiance stands, in milliseconds from the hour's start */
+  readonly irradianceOffsetMs: number
+  /** Left out wherever the closure rewrites the diffuse, as the `TmySeries` leaves it out */
+  readonly closureComponent?: ClosureComponent
   readonly utcMillis: readonly number[]
   readonly ghiWM2: readonly number[]
   readonly dniWM2: readonly number[]
@@ -80,6 +84,8 @@ const weatherYear = (series: TmySeries): WeatherYearFile => {
   return {
     source: hourly.source,
     utcOffsetHours: series.utcOffsetHours,
+    irradianceOffsetMs: series.irradianceOffsetMs,
+    ...(series.closureComponent === undefined ? {} : { closureComponent: series.closureComponent }),
     utcMillis: hourly.utcMillis,
     ghiWM2: hourly.ghiWM2,
     dniWM2: Array.from(series.dniWM2),

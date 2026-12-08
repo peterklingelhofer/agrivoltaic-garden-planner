@@ -107,4 +107,22 @@ describe('proxy handler', () => {
     // frame-ancestors only: a script-src or style-src wrong by one source is a blank page
     expect(SECURITY_HEADERS['Content-Security-Policy']).toBe("frame-ancestors 'none'")
   })
+
+  /**
+   * A core keeps its file name across deploys and the bundle that calls its exports changes name, so
+   * a browser that kept an old core would pair it with a new bundle. The rule has to reach every
+   * `.wasm` the build ships and ask the server before each use. A page that loaded before a deploy
+   * and fetches a core after it is the version check's case (`core-wiring.test.ts`)
+   */
+  it('has the browser check each wasm core against the server on every load', async () => {
+    const assets = await Bun.file(new URL('../../public/_headers', import.meta.url)).text()
+    const path = /\n(\/\S*\*\S*)\n {2}Cache-Control: no-cache\n/.exec(assets)?.[1] ?? ''
+    // a splat matches greedily, as `_headers` reads it
+    const reaches = new RegExp(`^${path.replace(/\./g, '\\.').replace('*', '.*')}$`)
+    const shipped = [
+      ...new Bun.Glob('*.wasm').scanSync(new URL('../../public', import.meta.url).pathname),
+    ]
+    expect(shipped.length).toBeGreaterThanOrEqual(3)
+    for (const name of shipped) expect(reaches.test(`/${name}`), name).toBe(true)
+  })
 })

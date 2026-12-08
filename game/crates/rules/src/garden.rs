@@ -955,9 +955,11 @@ mod tests {
     #[test]
     fn amherst_is_decomposed_with_its_twilight_hours_stamped_at_their_ends() {
         // G5's driver reads a decomposed year: the diffuse filled in and never above the global.
-        // Open-Meteo stamps each hour at its end, so the sun is down at about 300 stamps a year
-        // whose hour still held light, about 0.2 percent of the year's global, which the driver
-        // adds to the open sky and leaves out of the light under the row
+        // Open-Meteo stamps each hour at its end and the driver reads the sun in the middle of the
+        // hour before the stamp. The sun is down there at about 250 hours a year that still held
+        // light, about 0.06 percent of the year's global and none deeper than 5 degrees below the
+        // horizon, which the driver adds to the open sky and leaves out of the light under the
+        // row. Read at the stamps it would be about 300 hours and 0.2 percent
         let garden = garden();
         let observer = observer_for(&garden.place.site);
         let years = std::iter::once(&garden.place.typical)
@@ -966,7 +968,7 @@ mod tests {
             let mut lit_without_diffuse = 0;
             let mut twilight_wh = 0.0;
             let mut total_wh = 0.0;
-            for (hour, &millis) in weather.utc_millis.iter().enumerate() {
+            for (hour, &instant) in weather.irradiance_instants().iter().enumerate() {
                 let global = f64::from(weather.ghi_w_m2[hour]);
                 let diffuse = f64::from(weather.dhi_w_m2[hour]);
                 assert!(
@@ -978,17 +980,17 @@ mod tests {
                     lit_without_diffuse += 1;
                 }
                 total_wh += global;
-                let sun = agv_sim::spa_position(millis, &observer);
+                let sun = agv_sim::spa_position(instant, &observer);
                 if global > 0.0 && sun.apparent_elevation_deg <= 0.0 {
                     assert!(
-                        sun.apparent_elevation_deg > -12.0,
+                        sun.apparent_elevation_deg > -5.0,
                         "light at night, hour {hour}"
                     );
                     twilight_wh += global;
                 }
             }
             assert!(lit_without_diffuse <= 2);
-            assert!(twilight_wh / total_wh < 0.003);
+            assert!(twilight_wh / total_wh < 0.001);
         }
     }
 }

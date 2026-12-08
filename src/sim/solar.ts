@@ -1,6 +1,6 @@
 import type { LatLon } from '../types/geo'
 import type { Site } from '../types/site'
-import type { SolarPositionSample, SolarPositionSeries } from '../types/weather'
+import type { SolarPositionSample, SolarPositionSeries, TmySeries } from '../types/weather'
 import type { Celsius, Degrees, EpochMillis, Meters, Millibars, Radians } from '../types/units'
 import { physicsCore, requirePhysicsCore } from './core'
 import { clamp, cosDeg, normalizeDegrees, RAD_TO_DEG, sinDeg, tanDeg } from './math'
@@ -175,6 +175,34 @@ const michalskyPosition = (utcMillis: EpochMillis, observer: SpaObserver): Solar
     relativeAirMass: airMass.relative,
     absoluteAirMass: airMass.absolute,
   }
+}
+
+const MS_PER_HOUR = 3_600_000
+
+/**
+ * The instants an hourly series' sun is read at, the one place a row's irradiance meets the sun
+ * (Decision Record 2.5a).
+ *
+ * A row's irradiance stands for the moment `irradianceOffsetMs` past the start of its hour, and the
+ * decomposition, the Perez sky, the beam, the peak-hour search and the energy report read the sun
+ * there. With `substeps` above 1 a row gives that many instants, row by row, at the centers of equal
+ * parts of the hour around the moment: at four, a row stamped at :30 reads :07.5, :22.5, :37.5 and
+ * :52.5, and at one it reads the moment itself. The Rust side applies the same offset in
+ * `WeatherYear::irradiance_instants`
+ */
+export const irradianceInstants = (
+  weather: Pick<TmySeries, 'utcMillis' | 'irradianceOffsetMs'>,
+  substeps = 1,
+): Float64Array => {
+  const steps = Math.max(1, Math.trunc(substeps))
+  const instants = new Float64Array(weather.utcMillis.length * steps)
+  for (let hour = 0; hour < weather.utcMillis.length; hour += 1) {
+    const moment = (weather.utcMillis[hour] ?? 0) + weather.irradianceOffsetMs
+    for (let step = 0; step < steps; step += 1) {
+      instants[hour * steps + step] = moment + ((step + 0.5) / steps - 0.5) * MS_PER_HOUR
+    }
+  }
+  return instants
 }
 
 export const solarPositionSeries = (

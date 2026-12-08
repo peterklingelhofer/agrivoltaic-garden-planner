@@ -26,6 +26,7 @@ mod text;
 pub mod types;
 pub mod water;
 
+pub use agv_sim::WASM_ABI_VERSION;
 pub use band::{
     band_half_width, band_midpoint, banded, interval, widen_band, Banded, Interval, IntervalKind,
     LandEquivalentRatio, UncertaintyContribution, UncertaintySource,

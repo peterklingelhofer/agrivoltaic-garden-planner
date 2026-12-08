@@ -13,7 +13,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
  * its rules
  */
 export default defineConfig([
-  globalIgnores(['dist', 'coverage', 'playwright-report', 'test-results']),
+  globalIgnores(['dist', 'coverage', 'playwright-report', 'test-results', 'local-docs']),
   {
     files: ['src/**/*.{ts,tsx}'],
     languageOptions: { parser: tseslint.parser },
