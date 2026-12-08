@@ -20,7 +20,7 @@
 //! the physics core installed from `target/wasm32-unknown-unknown/release/agv_web.wasm`. That wasm
 //! takes `log10`, `pow`, `exp` and the trigonometry from the `libm` crate where this build takes
 //! the platform's, so a band or a water index read through it can sit an ulp or a few from the
-//! native one. Every float pinned here is one the two builds agree on to the bit
+//! native one. Every float pinned here is one the two builds agree on to the bit on macOS
 
 use std::f64::consts::PI;
 use std::sync::OnceLock;
@@ -1753,6 +1753,15 @@ fn drawn(share: &str, rest: &[&str]) -> String {
     .join(". ")
 }
 
+/// Native libm differs by platform in the last place, so the replay matches the TypeScript to 12
+/// digits, and exactly on macOS
+fn assert_replayed_index(got: Option<f64>, wanted: f64, season: u32) {
+    assert!(
+        got.is_some_and(|index| (index - wanted).abs() <= wanted.abs() * 1e-12),
+        "season {season}: got {got:?}, wanted {wanted}"
+    );
+}
+
 /// Twelve seasons of the example plot on its saved seed, the way the store runs them, with the
 /// ground remembering. Every season's records are the plantings that went into the ground,
 /// harvested or lost, and the history grows by exactly those, while a refused planting leaves no
@@ -1814,7 +1823,7 @@ fn replays_twelve_seasons_of_the_example_plot_on_its_saved_seed_as_the_typescrip
                 *count += usize::from(outcome.kind == *kind);
             }
         }
-        assert_eq!(report.harvest_index, Some(harvest_index), "season {season}");
+        assert_replayed_index(report.harvest_index, harvest_index, season);
         assert_eq!(season_line(report), line, "season {season}");
         assert_eq!(report.energy_kwh, Some(32654.74436795429));
         assert_eq!(report.energy_share, Some(1.0005122923889447));
