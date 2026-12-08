@@ -19,10 +19,13 @@ use std::sync::{OnceLock, PoisonError, RwLock};
 use agv_agro::place::parse_place;
 use agv_agro::simulation::{season_line, standing_of};
 use agv_agro::types::SeasonReport;
+use rules::barrel::Barrel;
 use rules::screen::{press, Guide, Key, Page, Screen};
 use rules::text::{
-    bed_rows, bed_tip, guide_line, keys_line, plan_lines, prompt, season_lines, top_line,
+    bed_rows, bed_tip, grouped, guide_line, keys_line, liters_words, plan_lines, prompt,
+    season_lines, stars, top_line, yield_words,
 };
+use rules::worth::{basis, Worth};
 use rules::{
     apply, day_label, legal_verbs, BedPlan, Card, DayLine, DayReport, DayWeather, Event, Figure,
     Footprint, Garden, Library, Need, Offer, Outcome, OutcomeKind, PestLoss, Verb, Watercolor,
@@ -203,14 +206,16 @@ fn events_of(outcome: &Outcome) -> Vec<Event> {
     }
 }
 
-/// A key by the name on it, as the page names it: "1" to "9", "P", "W", "H", "D", "G", "N",
-/// "Space", "Enter", "Escape", "Left" or "Right"
+/// A key by the name on it, as the page names it: "1" to "9", "P", "W", "H", "D", "I", "B", "G",
+/// "N", "Space", "Enter", "Escape", "Left", "Right", "Up" or "Down"
 fn key_named(name: &str) -> Option<Key> {
     Some(match name {
         "P" => Key::P,
         "W" => Key::W,
         "H" => Key::H,
         "D" => Key::D,
+        "I" => Key::I,
+        "B" => Key::B,
         "G" => Key::G,
         "N" => Key::N,
         "Space" => Key::Space,
@@ -218,6 +223,8 @@ fn key_named(name: &str) -> Option<Key> {
         "Escape" => Key::Escape,
         "Left" => Key::Left,
         "Right" => Key::Right,
+        "Up" => Key::Up,
+        "Down" => Key::Down,
         digit => match digit.as_bytes() {
             [figure @ b'1'..=b'9'] => Key::Digit(figure - b'0'),
             _ => return None,
@@ -329,8 +336,11 @@ enum VerbJson {
     Harvest { bed: usize },
     EndDay,
     MoveRow { x_m: f64 },
+    ResizeRow { columns: u32 },
     ChooseOffer { bed: usize, crop_id: String },
     DigUp { bed: usize },
+    Drip { bed: usize },
+    BuildBed,
     AcceptPlan,
 }
 
@@ -342,8 +352,11 @@ impl From<VerbJson> for Verb {
             VerbJson::Harvest { bed } => Verb::Harvest { bed },
             VerbJson::EndDay => Verb::EndDay,
             VerbJson::MoveRow { x_m } => Verb::MoveRow { x_m },
+            VerbJson::ResizeRow { columns } => Verb::ResizeRow { columns },
             VerbJson::ChooseOffer { bed, crop_id } => Verb::ChooseOffer { bed, crop_id },
             VerbJson::DigUp { bed } => Verb::DigUp { bed },
+            VerbJson::Drip { bed } => Verb::Drip { bed },
+            VerbJson::BuildBed => Verb::BuildBed,
             VerbJson::AcceptPlan => Verb::AcceptPlan,
         }
     }
@@ -357,8 +370,11 @@ impl From<Verb> for VerbJson {
             Verb::Harvest { bed } => VerbJson::Harvest { bed },
             Verb::EndDay => VerbJson::EndDay,
             Verb::MoveRow { x_m } => VerbJson::MoveRow { x_m },
+            Verb::ResizeRow { columns } => VerbJson::ResizeRow { columns },
             Verb::ChooseOffer { bed, crop_id } => VerbJson::ChooseOffer { bed, crop_id },
             Verb::DigUp { bed } => VerbJson::DigUp { bed },
+            Verb::Drip { bed } => VerbJson::Drip { bed },
+            Verb::BuildBed => VerbJson::BuildBed,
             Verb::AcceptPlan => VerbJson::AcceptPlan,
         }
     }
@@ -393,6 +409,8 @@ struct View<'a> {
     needs: Vec<NeedView>,
     beds: Vec<BedView<'a>>,
     row: RowView,
+    /// The rain barrel at the row's low edge, `{liters, capacity_l}`, which the water verb draws on
+    barrel: Barrel,
     plot: Footprint,
     plan: Vec<BedPlanView<'a>>,
     /// The last season's close, `None` before the first one
@@ -431,6 +449,7 @@ fn view_of<'a>(garden: &'a Garden, screen: &'a Screen, events: &'a [Event]) -> V
                 label: &bed.label,
                 footprint: bed.footprint,
                 irrigated: bed.irrigated(),
+                drip: bed.drip(),
                 watered_mm: bed.watered_mm,
                 status_word: garden.status_word(index),
                 planting: bed.standing().map(|standing| {
@@ -456,6 +475,7 @@ fn view_of<'a>(garden: &'a Garden, screen: &'a Screen, events: &'a [Event]) -> V
             front_strip,
             back_strip,
             span: garden.row_span(),
+            columns: garden.row_columns(),
             collector_width_m: tile.collector_width_m,
             pitch_m: tile.pitch_m,
             tilt_deg: tile.tilt_deg,
@@ -464,6 +484,7 @@ fn view_of<'a>(garden: &'a Garden, screen: &'a Screen, events: &'a [Event]) -> V
             surface_azimuth_deg: tile.surface_azimuth_deg,
             transmittance: tile.transmittance,
         },
+        barrel: garden.barrel,
         plot: garden.plot,
         plan: garden.plan.beds.iter().map(BedPlanView::from).collect(),
         boundary: garden.reports.last().map(|report| {
@@ -472,6 +493,7 @@ fn view_of<'a>(garden: &'a Garden, screen: &'a Screen, events: &'a [Event]) -> V
                 season_line(report),
                 standing_of(&garden.reports).verdict,
                 &PestLoss::of(garden, report),
+                Worth::closed(garden, report),
             )
         }),
         cards: garden.unlocked_cards(),
@@ -530,6 +552,7 @@ impl<'a> ScreenView<'a> {
                     boundary.line.clone(),
                     boundary.standing.verdict.clone(),
                     &boundary.pests,
+                    boundary.worth,
                 )
             }),
             guide: screen.guide.as_ref().map(GuideView::from),
@@ -576,6 +599,9 @@ struct LinesView {
     guide: Option<String>,
     /// `keys_line`, the keys that work on the screen as it stands
     keys: String,
+    /// The rain barrel's level and what it holds full, "Barrel 640 of 1,000 L", in the figures
+    /// `liters_words` writes, the level to the liter below as the morning's line says it
+    barrel: String,
     /// The card the field guide has open, as `card` answers it
     #[serde(serialize_with = "card_view")]
     card: Option<Card>,
@@ -595,6 +621,11 @@ impl LinesView {
             prompt: prompt(garden),
             guide: guide.map(|guide| guide_line(garden, guide)),
             keys: keys_line(garden, screen),
+            barrel: format!(
+                "Barrel {} of {}",
+                grouped(garden.barrel.liters.floor()),
+                liters_words(garden.barrel.capacity_l)
+            ),
             card: guide
                 .and_then(|guide| guide.card.as_deref())
                 .and_then(|crop| garden.library.card_for(crop)),
@@ -654,7 +685,9 @@ struct BedView<'a> {
     label: &'a str,
     footprint: Footprint,
     irrigated: bool,
-    /// Water given this morning, 0 until the bed is watered
+    /// Drip is laid on the bed, so the barrel waters it each morning it wants water
+    drip: bool,
+    /// Water given this morning, by hand or by drip, 0 until the bed is watered
     watered_mm: f64,
     /// `Garden::status_word`, one of eight
     status_word: &'static str,
@@ -683,6 +716,8 @@ struct RowView {
     back_strip: Footprint,
     /// `Garden::row_span`, the west end first, in meters east of the plot's corner
     span: (f64, f64),
+    /// The row's module columns, 2 to 10, which the up and down arrows change between seasons
+    columns: u32,
     collector_width_m: f64,
     pitch_m: f64,
     tilt_deg: f64,
@@ -732,8 +767,9 @@ impl<'a> From<&'a Offer> for OfferView<'a> {
 }
 
 /// A season's close: its year, its line, the standing's verdict over every season so far, the
-/// coach's advice, and what the pests took of each harvest, with the planner's note on that figure
-/// where they took any
+/// coach's advice, what the pests took of each harvest, with the planner's note on that figure
+/// where they took any, and what its harvest and its row were worth, with the minutes its verbs
+/// took and what an hour of them brought in (`rules::worth`)
 #[derive(Serialize)]
 struct BoundaryView<'a> {
     season: u32,
@@ -744,6 +780,25 @@ struct BoundaryView<'a> {
     pests: Vec<PestLossView>,
     /// `PestLoss::NOTE`, `None` where `pests` is empty
     pest_note: Option<&'static str>,
+    /// The kilograms the season's harvests brought in, each harvest's weight summed. `None` where
+    /// no harvest had a weight, which a crop with no full-sun yield on record has none of
+    harvest_kg: Option<f64>,
+    /// The kilograms of `harvest_kg` from grain, pulses, seed and dried herb
+    /// (`rules::worth::weighed_apart`), which the close says as their own weight. `None` where none
+    /// of them had a weight
+    grain_kg: Option<f64>,
+    /// The rest of `harvest_kg`, its vegetables and fruit, as days of one person's at the WHO's
+    /// 400 g a day. `None` where every weighed harvest was weighed apart
+    person_days: Option<f64>,
+    /// The row's electricity over the season's year as days of an average US home's, at EIA's
+    /// figure for 2022
+    home_days: Option<f64>,
+    /// `labor::closed_minutes`, the season's tally of `labor::minutes` for each verb that did its
+    /// work and for the plan's sowings and the garden's own picks. `None` for a season that closed
+    /// before the garden kept the tally
+    labor_minutes: Option<f64>,
+    /// `harvest_kg` over the hours `labor_minutes` makes, `None` without either
+    kg_per_hour: Option<f64>,
 }
 
 impl<'a> BoundaryView<'a> {
@@ -752,6 +807,7 @@ impl<'a> BoundaryView<'a> {
         line: String,
         verdict: String,
         pests: &[PestLoss],
+        worth: Worth,
     ) -> BoundaryView<'a> {
         BoundaryView {
             season: report.season,
@@ -761,6 +817,12 @@ impl<'a> BoundaryView<'a> {
             advice: &report.advice.text,
             pests: pests.iter().map(PestLossView::from).collect(),
             pest_note: (!pests.is_empty()).then_some(PestLoss::NOTE),
+            harvest_kg: worth.harvest_kg,
+            grain_kg: worth.grain_kg,
+            person_days: worth.person_days,
+            home_days: worth.home_days,
+            labor_minutes: worth.labor_minutes,
+            kg_per_hour: worth.kg_per_hour,
         }
     }
 }
@@ -864,6 +926,7 @@ impl<'a> OutcomeView<'a> {
                         boundary.line.clone(),
                         boundary.standing.verdict.clone(),
                         &boundary.pests,
+                        boundary.worth,
                     ),
                     events: boundary.events.iter().map(EventView::from).collect(),
                     skipped: boundary.skipped.iter().map(DayLineView::from).collect(),
@@ -875,7 +938,8 @@ impl<'a> OutcomeView<'a> {
 }
 
 /// An event as `{kind, ...}`. A planting's end is flat: the planting, its crop, how it ended (the
-/// planner's `OutcomeKind`), the share of a full crop it brought in and the rules' explanation
+/// planner's `OutcomeKind`), the share of a full crop it brought in, that share's stars, the
+/// harvest's weight, the rules' words on the harvest and the rules' explanation
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum EventView<'a> {
@@ -898,10 +962,23 @@ enum EventView<'a> {
         crop_id: &'a str,
         outcome: OutcomeKind,
         realized: f64,
+        /// `rules::text::stars` of `realized`, none to three
+        stars: u8,
+        /// The harvest's weight in kilograms, `None` for an end that brought in no harvest and for
+        /// a crop with no full-sun yield on record
+        kg: Option<f64>,
+        /// `rules::text::yield_words`, the harvest's share and weight as a done bed's row says them
+        /// after its stars, "84% of full yield, 0.9 kg dry", `None` for an end that brought in no
+        /// harvest
+        words: Option<String>,
         explanation: &'a str,
     },
     RowMoved {
         x_m: f64,
+    },
+    /// The row was lengthened or shortened, to `columns` module columns
+    RowResized {
+        columns: u32,
     },
     OfferChosen {
         bed_id: &'a str,
@@ -910,6 +987,15 @@ enum EventView<'a> {
     DugUp {
         bed_id: &'a str,
         crop_id: &'a str,
+    },
+    /// Drip went on the bed, `on`, or came off it
+    Drip {
+        bed: usize,
+        on: bool,
+    },
+    /// A new bed was built, `bed` its index in the view's beds
+    BedBuilt {
+        bed: usize,
     },
     PlanAccepted,
     CardEarned {
@@ -934,17 +1020,24 @@ impl<'a> From<&'a Event> for EventView<'a> {
                 planting,
             },
             Event::Watered { bed, mm } => EventView::Watered { bed: *bed, mm: *mm },
-            Event::Ended { bed, outcome } => EventView::Ended {
+            Event::Ended { bed, outcome, kg } => EventView::Ended {
                 bed: *bed,
                 planting: &outcome.planting_id,
                 crop_id: &outcome.crop_id,
                 outcome: outcome.kind,
                 realized: outcome.realized,
+                stars: stars(outcome.realized),
+                kg: *kg,
+                words: (outcome.kind == OutcomeKind::Harvested)
+                    .then(|| yield_words(outcome.realized, *kg, basis(&outcome.crop_id))),
                 explanation: &outcome.explanation,
             },
             Event::RowMoved { x_m } => EventView::RowMoved { x_m: *x_m },
+            Event::RowResized { columns } => EventView::RowResized { columns: *columns },
             Event::OfferChosen { bed_id, crop_id } => EventView::OfferChosen { bed_id, crop_id },
             Event::DugUp { bed_id, crop_id } => EventView::DugUp { bed_id, crop_id },
+            Event::Drip { bed, on } => EventView::Drip { bed: *bed, on: *on },
+            Event::BedBuilt { bed } => EventView::BedBuilt { bed: *bed },
             Event::PlanAccepted => EventView::PlanAccepted,
             Event::CardEarned { crop_id } => EventView::CardEarned { crop_id },
         }
@@ -1026,6 +1119,8 @@ impl<'a> From<&'a Watercolor> for WatercolorView<'a> {
 
 #[cfg(test)]
 mod tests {
+    use agv_agro::band::interval;
+    use agv_agro::cited::{Cited, DataTier};
     use serde_json::{json, Value};
 
     use super::*;
@@ -1100,14 +1195,18 @@ mod tests {
         .to_string()
     }
 
-    /// The Caretaker's next verb over the view: water a thirsty bed, pick a ripe planting
+    /// The Caretaker's next verb over the view, as `rules::bots::caretaker` picks it: water a
+    /// thirsty bed where the barrel holds its water, which the legal verbs say, or pick a ripe
+    /// planting
     fn caretaker(view: &Value) -> Option<Value> {
+        let legal = ok_of(&call("legal_verbs", "{}"));
         view["needs"]
             .as_array()?
             .iter()
             .find_map(|need| match need["kind"].as_str() {
                 Some(kind @ ("water" | "harvest")) => {
-                    Some(json!({"kind": kind, "bed": need["bed"]}))
+                    let verb = json!({"kind": kind, "bed": need["bed"]});
+                    legal.as_array()?.contains(&verb).then_some(verb)
                 }
                 _ => None,
             })
@@ -1140,6 +1239,26 @@ mod tests {
         view["lines"][name].as_str().unwrap_or_default().to_owned()
     }
 
+    /// The minutes of the garden's own work in an answer's events: a sowing the accepted plan made
+    /// and a pick nobody made by hand. For the events of accepting the plan or ending a day, since
+    /// a `harvest` verb's pick is the verb's own
+    fn own_work(events: &Value) -> f64 {
+        events
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(
+                |event| match (event["kind"].as_str(), event["outcome"].as_str()) {
+                    (Some("sown"), _) => rules::labor::PLANT_MINUTES,
+                    (Some("ended"), Some("harvested" | "too-dark")) => {
+                        rules::labor::HARVEST_MINUTES
+                    }
+                    _ => 0.0,
+                },
+            )
+            .sum()
+    }
+
     /// The only test that touches the module's garden, so the test threads never share one
     #[test]
     fn twenty_days_play_through_call_strings() {
@@ -1170,6 +1289,12 @@ mod tests {
         assert!(first["beds"][0]["planting"].is_null());
         assert!(first["boundary"].is_null());
         assert_eq!(first["events"], json!([]));
+        // a new garden's barrel starts full
+        assert_eq!(
+            first["barrel"],
+            json!({"liters": 1_000.0, "capacity_l": 1_000.0})
+        );
+        assert_eq!(line(&first, "barrel"), "Barrel 1,000 of 1,000 L");
         assert!(first["row"]["span"][1].as_f64() > first["row"]["span"][0].as_f64());
         // the screen a new garden starts on, and its lines as the rules write them
         assert_eq!(first["screen"], new_screen("plan"));
@@ -1224,6 +1349,11 @@ mod tests {
                 let Some(verb) = caretaker(&view) else { break };
                 let answered = apply_json(&verb);
                 assert_eq!(answered["outcome"]["kind"], "day", "{verb} gave {answered}");
+                // a watering draws on the barrel
+                let level = |view: &Value| view["barrel"]["liters"].as_f64().unwrap_or(f64::NAN);
+                if verb["kind"] == "water" {
+                    assert!(level(&answered["view"]) < level(&view), "{verb}");
+                }
                 view = answered["view"].clone();
             }
             let before = view["day"].as_u64().unwrap_or_default();
@@ -1369,6 +1499,83 @@ mod tests {
             ended["view"]["events"],
             ended["outcome"]["report"]["events"]
         );
+        // on the plan page, a bed's digit and I lay drip on it, which its row, its plan line and
+        // the save hold, and I again takes it off
+        call("new", &amherst(1));
+        press_json("3");
+        let laid = press_json("I");
+        assert_eq!(laid["outcome"]["kind"], "day");
+        assert_eq!(
+            laid["view"]["events"],
+            json!([{"kind": "drip", "bed": 2, "on": true}])
+        );
+        assert_eq!(laid["view"]["beds"][2]["drip"], true);
+        assert_eq!(laid["view"]["beds"][1]["drip"], false);
+        assert!(line(&laid["view"], "keys").contains(", I lays drip on it or takes it off, "));
+        assert!(laid["view"]["lines"]["plan"][2]
+            .as_str()
+            .is_some_and(|line| line.starts_with("Bed 3 on drip: sow ")));
+        assert!(laid["view"]["lines"]["beds"][2]
+            .as_str()
+            .is_some_and(|row| row.starts_with("> Bed 3 on drip  ")));
+        assert!(ok_of(&call("legal_verbs", "{}"))
+            .as_array()
+            .is_some_and(|verbs| verbs.contains(&json!({"kind": "drip", "bed": 2}))));
+        let save = ok_of(&call("save", "{}"));
+        let restored = ok_of(&call("restore", &json!({ "save": save }).to_string()));
+        assert_eq!(restored["beds"][2]["drip"], true);
+        press_json("3");
+        assert_eq!(press_json("I")["view"]["beds"][2]["drip"], false);
+
+        // B builds a seventh bed on the middle band east of the row, the up and down arrows
+        // lengthen and shorten the row, each says so in its events, and the plot and the save
+        // hold both
+        call("new", &amherst(1));
+        let built = press_json("B");
+        assert_eq!(built["outcome"]["kind"], "day");
+        assert_eq!(
+            built["view"]["events"],
+            json!([{"kind": "bed_built", "bed": 6}])
+        );
+        assert_eq!(
+            built["view"]["events"],
+            built["outcome"]["report"]["events"]
+        );
+        assert_eq!(built["view"]["beds"].as_array().map(Vec::len), Some(7));
+        assert_eq!(
+            built["view"]["beds"][6]["footprint"],
+            json!({"x": 8.0, "y": 4.4, "width": 3.0, "length": 1.2})
+        );
+        assert_eq!(built["view"]["plan"].as_array().map(Vec::len), Some(7));
+        assert!(line(&built["view"], "keys").starts_with("1 to 7 chooses a bed, "));
+        assert!(line(&built["view"], "keys").contains(", B builds a bed, "));
+        let plot = ok_of(&call("plot", "{}"));
+        assert_eq!(plot["beds"].as_array().map(Vec::len), Some(7));
+        assert_eq!(built["view"]["row"]["columns"], 6);
+        assert_eq!(
+            press_json("Up")["outcome"],
+            json!({"kind": "refused", "reason": "The row would stand over Bed 7"})
+        );
+        let shorter = press_json("Down");
+        assert_eq!(shorter["outcome"]["kind"], "day");
+        assert_eq!(
+            shorter["view"]["events"],
+            json!([{"kind": "row_resized", "columns": 5}])
+        );
+        assert_eq!(shorter["view"]["row"]["columns"], 5);
+        assert!(
+            shorter["view"]["row"]["footprint"]["width"].as_f64()
+                < built["view"]["row"]["footprint"]["width"].as_f64()
+        );
+        assert_eq!(
+            ok_of(&call("plot", "{}"))["arrays"][0]["geometry"]["modulesPerRow"],
+            5
+        );
+        let save = ok_of(&call("save", "{}"));
+        let restored = ok_of(&call("restore", &json!({ "save": save }).to_string()));
+        assert_eq!(restored["row"]["columns"], 5);
+        assert_eq!(restored["beds"].as_array().map(Vec::len), Some(7));
+
         // N twice on the plan page starts over on the garden `new` made
         call("new", &amherst(1));
         let asked = press_json("N");
@@ -1397,16 +1604,17 @@ mod tests {
         );
         assert!(chosen.ends_with(" if the bed comes free"), "{chosen}");
         // the plan accepted and the season played on Space alone, so it stands in bed 1 on the
-        // next plan page
-        for key in ["Enter", "Enter"] {
-            press_json(key);
-        }
+        // next plan page. The plan's sowings and the garden's own picks are the season's work
+        let mut own = own_work(&press_json("Enter")["outcome"]["report"]["events"]);
+        press_json("Enter");
         let close = loop {
             let pressed = press_json("Space");
             if pressed["outcome"]["kind"] == "season" {
                 break pressed["outcome"]["boundary"].clone();
             }
+            own += own_work(&pressed["outcome"]["report"]["events"]);
         };
+        own += own_work(&close["events"]);
         // the close names the year the season ran on, the one the view carried all season
         assert_eq!(close["year_label"], first["year"]["label"]);
         let view = ok_of(&call("view", "{}"));
@@ -1423,9 +1631,13 @@ mod tests {
             assert!(line.starts_with("Pests took "), "{loss}");
         }
         assert_eq!(close["pest_note"], PestLoss::NOTE);
+        // and the minutes the season's work took, all of it the garden's own on Space alone
+        assert!(own > 0.0);
+        assert_eq!(close["labor_minutes"], json!(own));
         for boundary in [&view["boundary"], &view["screen"]["boundary"]] {
             assert_eq!(boundary["pests"], close["pests"]);
             assert_eq!(boundary["pest_note"], close["pest_note"]);
+            assert_eq!(boundary["labor_minutes"], close["labor_minutes"]);
         }
         // the dig-up is a legal verb for bed 1 alone, and D sends it
         let legal = ok_of(&call("legal_verbs", "{}"));
@@ -1455,6 +1667,229 @@ mod tests {
             dug["view"]["plan"][0]["offers"].as_array().map(Vec::len),
             Some(3)
         );
+        // the dig-up counts toward the season it opens, and the last close keeps its own minutes
+        assert_eq!(dug["view"]["boundary"]["labor_minutes"], json!(own));
+    }
+
+    /// A garden of its own, off the module's, played by the Caretaker through a season: each
+    /// harvest's end carries its stars, and the season's close the minutes its verbs took, on every
+    /// close the view carries
+    #[test]
+    fn a_harvest_carries_its_stars_and_a_seasons_close_its_minutes() {
+        let mut garden = Garden::amherst().expect("Amherst and the shipped tables load");
+        let mut screen = Screen::new(&garden);
+        let json_of = |outcome: &Outcome| {
+            serde_json::to_value(OutcomeView::of(outcome)).expect("an outcome is JSON")
+        };
+        let mut minutes = 0.0;
+        let mut harvests = 0;
+        let close = loop {
+            while let Some(verb) = rules::bots::caretaker(&garden) {
+                let spent = rules::labor::minutes(&verb);
+                let accepts = verb == Verb::AcceptPlan;
+                let outcome = apply(&mut garden, verb);
+                assert!(matches!(outcome, Outcome::Day(_)), "{outcome:?}");
+                minutes += spent;
+                let answer = json_of(&outcome);
+                if accepts {
+                    minutes += own_work(&answer["report"]["events"]);
+                }
+                for event in answer["report"]["events"].as_array().into_iter().flatten() {
+                    if event["kind"] == "ended" && event["outcome"] == "harvested" {
+                        let realized = event["realized"].as_f64().unwrap_or(f64::NAN);
+                        assert_eq!(event["stars"], json!(stars(realized)), "{event}");
+                        harvests += 1;
+                    }
+                }
+            }
+            let outcome = press(Key::Space, &mut garden, &mut screen).expect("Space ends the day");
+            let answer = json_of(&outcome);
+            minutes +=
+                own_work(&answer["report"]["events"]) + own_work(&answer["boundary"]["events"]);
+            if matches!(outcome, Outcome::Season(_)) {
+                break answer;
+            }
+        };
+        assert!(
+            harvests > 0 && minutes > 0.0,
+            "{harvests} harvests, {minutes} minutes"
+        );
+        assert_eq!(close["boundary"]["labor_minutes"], json!(minutes));
+        let view = serde_json::to_value(view_of(&garden, &screen, &[])).expect("a view is JSON");
+        assert_eq!(view["boundary"]["labor_minutes"], json!(minutes));
+        assert_eq!(view["screen"]["boundary"]["labor_minutes"], json!(minutes));
+        // the minutes close the season's line, with what an hour brought in where a harvest had a
+        // weight
+        let ending = if close["boundary"]["kg_per_hour"].is_null() {
+            " in the garden this season."
+        } else {
+            " kg an hour."
+        };
+        assert!(view["lines"]["season"][0]
+            .as_str()
+            .is_some_and(|line| line.ends_with(ending)));
+    }
+
+    /// A garden of its own, off the module's, whose every crop has a full-sun yield of 2 to 4
+    /// kg/m² a season, the test's own figure, played by the Caretaker through a season: each
+    /// harvest's end carries its weight and the rules' words on it and every other end neither, and
+    /// the season's close the six figures of what it was worth, on every close the view carries
+    #[test]
+    fn a_harvest_carries_its_weight_and_a_seasons_close_what_it_was_worth() {
+        let mut garden = Garden::amherst().expect("Amherst and the shipped tables load");
+        let figure = Cited::Derived {
+            value: interval(2.0, 4.0),
+            tier: DataTier::B,
+            citations: vec!["a-test-figure".to_owned()],
+            derivation: "The test's own figure".to_owned(),
+            caveat: None,
+        };
+        for crop in &mut garden.library.crops {
+            crop.full_sun_yield = Some(figure.clone());
+        }
+        let mut screen = Screen::new(&garden);
+        let json_of = |outcome: &Outcome| {
+            serde_json::to_value(OutcomeView::of(outcome)).expect("an outcome is JSON")
+        };
+        let mut minutes = 0.0;
+        let mut weights: Vec<f64> = Vec::new();
+        // every planting's end an answer carries, a morning's and the year's end's
+        let mut weigh = |answer: &Value| {
+            let ends = [&answer["report"]["events"], &answer["boundary"]["events"]]
+                .into_iter()
+                .filter_map(Value::as_array)
+                .flatten()
+                .filter(|event| event["kind"] == "ended");
+            for event in ends {
+                if event["outcome"] == "harvested" {
+                    let kg = event["kg"].as_f64();
+                    weights.push(kg.unwrap_or_else(|| panic!("a harvest has a weight: {event}")));
+                    // and the rules' words on it, its share and its weight as its crop's basis
+                    // says it
+                    let realized = event["realized"].as_f64().unwrap_or(f64::NAN);
+                    let crop = event["crop_id"].as_str().unwrap_or_default();
+                    assert_eq!(
+                        event["words"],
+                        json!(yield_words(realized, kg, basis(crop))),
+                        "{event}"
+                    );
+                } else {
+                    assert!(event["kg"].is_null(), "{event}");
+                    assert!(event["words"].is_null(), "{event}");
+                }
+            }
+        };
+        let close = loop {
+            while let Some(verb) = rules::bots::caretaker(&garden) {
+                minutes += rules::labor::minutes(&verb);
+                let accepts = verb == Verb::AcceptPlan;
+                let answer = json_of(&apply(&mut garden, verb));
+                if accepts {
+                    minutes += own_work(&answer["report"]["events"]);
+                }
+                weigh(&answer);
+            }
+            let outcome = press(Key::Space, &mut garden, &mut screen).expect("Space ends the day");
+            let answer = json_of(&outcome);
+            minutes +=
+                own_work(&answer["report"]["events"]) + own_work(&answer["boundary"]["events"]);
+            weigh(&answer);
+            if matches!(outcome, Outcome::Season(_)) {
+                break answer["boundary"].clone();
+            }
+        };
+        assert!(!weights.is_empty(), "the Caretaker picks something");
+        let kg: f64 = weights.iter().sum();
+        let harvest_kg = close["harvest_kg"].as_f64().unwrap_or(f64::NAN);
+        assert!(
+            (harvest_kg - kg).abs() < 1e-9 * kg,
+            "{harvest_kg} kg, {kg} kg"
+        );
+        assert_eq!(close["labor_minutes"], json!(minutes));
+        let report = garden.reports.last().expect("the season's report");
+        let kwh = report.energy_kwh.expect("the row's year of electricity");
+        // the grain and pulses are their own weight, and the days are the rest's
+        let grain_kg = garden
+            .reports
+            .last()
+            .map(|report| Worth::closed(&garden, report).grain_kg);
+        assert_eq!(close["grain_kg"], json!(grain_kg.flatten()));
+        let produce_kg = harvest_kg - grain_kg.flatten().unwrap_or(0.0);
+        for (field, figure) in [
+            (
+                "person_days",
+                produce_kg / rules::worth::VEGETABLES_AND_FRUIT_KG_PER_PERSON_DAY,
+            ),
+            ("home_days", kwh / (rules::worth::HOME_KWH_PER_YEAR / 365.0)),
+            ("kg_per_hour", harvest_kg / (minutes / 60.0)),
+        ] {
+            assert_eq!(close[field], json!(figure), "{field}");
+        }
+        // the view's close and the screen's say the same six
+        let view = serde_json::to_value(view_of(&garden, &screen, &[])).expect("a view is JSON");
+        for boundary in [&view["boundary"], &view["screen"]["boundary"]] {
+            for field in [
+                "harvest_kg",
+                "grain_kg",
+                "person_days",
+                "home_days",
+                "labor_minutes",
+                "kg_per_hour",
+            ] {
+                assert_eq!(boundary[field], close[field], "{field}");
+            }
+        }
+        // and the season's line says them
+        let line = view["lines"]["season"][0].as_str().unwrap_or_default();
+        assert!(line.contains(" Your beds gave "), "{line}");
+        assert!(
+            line.contains(" The row's electricity would run an average US home for "),
+            "{line}"
+        );
+        assert!(line.ends_with(" kg an hour."), "{line}");
+    }
+
+    /// A garden of its own, off the module's: a barrel short of a thirsty bed's water refuses the
+    /// water verb in the rules' words, and the view carries its level
+    #[test]
+    fn a_short_barrel_refuses_water_and_the_view_carries_its_level() {
+        let mut garden = Garden::amherst().expect("Amherst and the shipped tables load");
+        apply(&mut garden, Verb::AcceptPlan);
+        let bed = loop {
+            if let Some(bed) = garden.needs.iter().find_map(|need| match need {
+                Need::Water { bed } => Some(*bed),
+                _ => None,
+            }) {
+                break bed;
+            }
+            apply(&mut garden, Verb::EndDay);
+        };
+        let (_, liters) = garden.watering(bed);
+        garden.barrel.liters = 40.0;
+        let outcome = apply(&mut garden, Verb::Water { bed });
+        assert_eq!(
+            serde_json::to_value(OutcomeView::of(&outcome)).expect("an outcome is JSON"),
+            json!({
+                "kind": "refused",
+                "reason": format!(
+                    "The barrel has 40 L and this bed needs {} L. Rain fills it",
+                    liters.ceil()
+                ),
+            })
+        );
+        let screen = Screen::new(&garden);
+        let view = serde_json::to_value(view_of(&garden, &screen, &[])).expect("a view is JSON");
+        assert_eq!(
+            view["barrel"],
+            json!({"liters": 40.0, "capacity_l": 1_000.0})
+        );
+        assert_eq!(line(&view, "barrel"), "Barrel 40 of 1,000 L");
+        // a low barrel is said on the morning's line
+        assert!(line(&view, "top").contains(" The barrel is down to 40 L. "));
+        // the level to the liter below, as that line says it
+        garden.barrel.liters = 40.9;
+        let view = serde_json::to_value(view_of(&garden, &screen, &[])).expect("a view is JSON");
+        assert_eq!(line(&view, "barrel"), "Barrel 40 of 1,000 L");
     }
 
     #[test]
@@ -1496,8 +1931,8 @@ mod tests {
     #[test]
     fn every_key_has_its_name() {
         let names = [
-            "1", "2", "3", "4", "5", "6", "7", "8", "9", "P", "W", "H", "D", "G", "N", "Space",
-            "Enter", "Escape", "Left", "Right",
+            "1", "2", "3", "4", "5", "6", "7", "8", "9", "P", "W", "H", "D", "I", "B", "G", "N",
+            "Space", "Enter", "Escape", "Left", "Right", "Up", "Down",
         ];
         let keys: Vec<Key> = names.iter().filter_map(|name| key_named(name)).collect();
         assert_eq!(keys.len(), names.len());

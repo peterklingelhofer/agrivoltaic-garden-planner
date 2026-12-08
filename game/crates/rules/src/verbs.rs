@@ -1,17 +1,19 @@
 //! The verbs (DESIGN.md decision 26): daily, plant, water, harvest and end day, and between
-//! seasons, move the row, choose a bed's first crop, dig up a plant and accept the plan. `check`
-//! says why a verb won't do, `apply` does it, and `legal_verbs` lists what would succeed this
-//! morning
+//! seasons, move the row, lengthen or shorten it, build a bed, choose a bed's first crop, dig up a
+//! plant, lay drip on a bed or take it off, and accept the plan. `check` says why a verb won't do,
+//! `apply` does it, and `legal_verbs` lists what would succeed this morning
 
 use agv_agro::clock::day_label;
+use agv_agro::types::IrrigationMethod;
 
 use crate::boundary::SeasonBoundary;
 use crate::day::{
     DayReport, Event, Picked, Sowing, end_day, needs_of, pick, record_sowing, report, sow,
     sow_the_plan,
 };
-use crate::garden::Garden;
-use crate::water::{balance_options, watering_mm};
+use crate::garden::{Garden, MAX_BEDS, ROW_COLUMNS_MAX, ROW_COLUMNS_MIN, irrigation_of};
+use crate::labor;
+use crate::text::liters_words;
 
 /// What the player can do. A bed is its index in `Garden::beds`
 #[derive(Debug, Clone, PartialEq)]
@@ -19,7 +21,7 @@ pub enum Verb {
     /// Sow a crop the plan offers for the bed, today, indoors where the calendar starts it
     /// indoors
     Plant { bed: usize, crop_id: String },
-    /// Give the bed its readily available water, which lands in today's balance
+    /// Give the bed its readily available water from the barrel, which lands in today's balance
     Water { bed: usize },
     /// Pick the planting standing in the bed, once it's ripe
     Harvest { bed: usize },
@@ -27,6 +29,9 @@ pub enum Verb {
     EndDay,
     /// Between seasons: the row's west edge to `x_m` east of the plot's corner
     MoveRow { x_m: f64 },
+    /// Between seasons: the row as `columns` module columns, its west edge where it stands, and
+    /// every bed's light and the plan rebuilt as after a move
+    ResizeRow { columns: u32 },
     /// Between seasons, before the plan is accepted: the bed's offer of this crop moves to the
     /// front of its offers, so it sows first, and the others follow it in their order
     ChooseOffer { bed: usize, crop_id: String },
@@ -34,6 +39,13 @@ pub enum Verb {
     /// the bed is free from the season's first day and the plan offers it crops. The ground keeps
     /// its memory of the seasons the plant stood
     DigUp { bed: usize },
+    /// Between seasons: drip goes on the bed, so the barrel waters it each morning it wants water,
+    /// or comes off it where it's on, and the bed is watered by hand again
+    Drip { bed: usize },
+    /// Between seasons: a new bed on the middle band, `Garden::next_bed`, with the place's soil,
+    /// watered by hand, and the plan rebuilt to offer it crops. The rebuilt plan waits to be
+    /// accepted
+    BuildBed,
     /// Between seasons: the plan's crops go in on their sowing days as the season runs
     AcceptPlan,
 }
@@ -95,7 +107,8 @@ pub fn check(garden: &Garden, verb: &Verb) -> Result<(), String> {
             }
         }
         Verb::Water { bed } => {
-            let bed = bed_of(*bed)?;
+            let index = *bed;
+            let bed = bed_of(index)?;
             if !bed
                 .standing()
                 .is_some_and(|planting| planting.in_ground(garden.day))
@@ -107,6 +120,16 @@ pub fn check(garden: &Garden, verb: &Verb) -> Result<(), String> {
             }
             if bed.watered_mm > 0.0 {
                 return Err(format!("{} was watered this morning", bed.label));
+            }
+            // the barrel's level to the liter below, and the bed's need to the liter above, so the
+            // two never read alike
+            let (_, liters) = garden.watering(index);
+            if garden.barrel.liters < liters {
+                return Err(format!(
+                    "The barrel has {} and this bed needs {}. Rain fills it",
+                    liters_words(garden.barrel.liters.floor()),
+                    liters_words(liters.ceil()),
+                ));
             }
             Ok(())
         }
@@ -157,6 +180,38 @@ pub fn check(garden: &Garden, verb: &Verb) -> Result<(), String> {
             }
             Ok(())
         }
+        Verb::ResizeRow { columns } => {
+            if !garden.between_seasons {
+                return Err("The row changes length between seasons".to_owned());
+            }
+            if *columns < ROW_COLUMNS_MIN {
+                return Err(format!(
+                    "The row is {ROW_COLUMNS_MIN} module columns at its shortest"
+                ));
+            }
+            if *columns > ROW_COLUMNS_MAX {
+                return Err(format!(
+                    "The row is {ROW_COLUMNS_MAX} module columns at its longest"
+                ));
+            }
+            let resized = garden
+                .resized_row(*columns)
+                .map_err(|error| error.to_string())?
+                .footprint;
+            if !garden.plot.contains(&resized) {
+                return Err(
+                    "The row would run off the plot's east edge. Move it west first".to_owned(),
+                );
+            }
+            if let Some(bed) = garden
+                .beds
+                .iter()
+                .find(|bed| bed.footprint.overlaps(&resized))
+            {
+                return Err(format!("The row would stand over {}", bed.label));
+            }
+            Ok(())
+        }
         Verb::ChooseOffer { bed, crop_id } => {
             let bed_index = *bed;
             let bed = bed_of(bed_index)?;
@@ -177,6 +232,36 @@ pub fn check(garden: &Garden, verb: &Verb) -> Result<(), String> {
                     crop_label(crop_id),
                     bed.label
                 ));
+            }
+            Ok(())
+        }
+        Verb::Drip { bed } => {
+            bed_of(*bed)?;
+            if !garden.between_seasons {
+                return Err("Drip goes on or comes off a bed between seasons".to_owned());
+            }
+            Ok(())
+        }
+        Verb::BuildBed => {
+            if !garden.between_seasons {
+                return Err("A bed is built between seasons".to_owned());
+            }
+            if garden.beds.len() >= MAX_BEDS {
+                return Err(format!(
+                    "The plot holds {MAX_BEDS} beds, and all {MAX_BEDS} are built"
+                ));
+            }
+            if garden.next_bed().is_none() {
+                if garden.full_beside_the_row() {
+                    let built = garden.beds.len();
+                    return Err(format!(
+                        "The plot holds {built} beds beside the row, and all {built} are built"
+                    ));
+                }
+                return Err(
+                    "The row stands over the ground left for a bed. Move it or shorten it first"
+                        .to_owned(),
+                );
             }
             Ok(())
         }
@@ -205,13 +290,15 @@ pub fn check(garden: &Garden, verb: &Verb) -> Result<(), String> {
     }
 }
 
-/// Applies one verb to the garden. A verb `check` refuses changes nothing
+/// Applies one verb to the garden, and adds its minutes to the season's labor tally where it did
+/// its work in a bed. A verb `check` refuses changes nothing, the tally included
 pub fn apply(garden: &mut Garden, verb: Verb) -> Outcome {
     if let Err(reason) = check(garden, &verb) {
         return Outcome::Refused(reason);
     }
     let mut events = Vec::new();
     let day = garden.day;
+    let minutes = labor::minutes(&verb);
     match verb {
         Verb::EndDay => return end_day(garden),
         Verb::Plant { bed, crop_id } => {
@@ -228,12 +315,11 @@ pub fn apply(garden: &mut Garden, verb: Verb) -> Outcome {
             }
         }
         Verb::Water { bed } => {
-            let crop = garden.beds[bed]
-                .standing()
-                .and_then(|planting| garden.library.crop(&planting.planting.crop_id));
-            let mm = watering_mm(&balance_options(&garden.beds[bed].soil, crop));
-            garden.beds[bed].watered_mm = mm;
-            events.push(Event::Watered { bed, mm });
+            let (mm, liters) = garden.watering(bed);
+            if garden.barrel.draw(liters) {
+                garden.beds[bed].watered_mm = mm;
+                events.push(Event::Watered { bed, mm });
+            }
         }
         Verb::Harvest { bed } => pick(garden, bed, Picked::ByHand, day, &mut events),
         Verb::MoveRow { x_m } => {
@@ -241,6 +327,14 @@ pub fn apply(garden: &mut Garden, verb: Verb) -> Outcome {
             garden.relight();
             garden.accepted = false;
             events.push(Event::RowMoved { x_m });
+        }
+        Verb::ResizeRow { columns } => {
+            if let Ok(row) = garden.resized_row(columns) {
+                garden.row = row;
+                garden.relight();
+                garden.accepted = false;
+                events.push(Event::RowResized { columns });
+            }
         }
         Verb::ChooseOffer { bed, crop_id } => {
             let plan = &mut garden.plan.beds[bed];
@@ -265,11 +359,31 @@ pub fn apply(garden: &mut Garden, verb: Verb) -> Outcome {
             }
             garden.replan();
         }
+        Verb::Drip { bed } => {
+            let on = !garden.beds[bed].drip();
+            let method = if on {
+                IrrigationMethod::Drip
+            } else {
+                IrrigationMethod::Hand
+            };
+            garden.beds[bed].irrigation = irrigation_of(method);
+            events.push(Event::Drip { bed, on });
+        }
+        Verb::BuildBed => {
+            if let Some(footprint) = garden.next_bed() {
+                let bed = garden.build_bed(footprint);
+                garden.accepted = false;
+                events.push(Event::BedBuilt { bed });
+            }
+        }
         Verb::AcceptPlan => {
             garden.accepted = true;
             events.push(Event::PlanAccepted);
             sow_the_plan(garden, &mut events);
         }
+    }
+    if labor::worked(&events) {
+        garden.labor_minutes += minutes;
     }
     garden.needs = needs_of(garden);
     Outcome::Day(report(garden, events, Vec::new()))
@@ -287,6 +401,14 @@ pub fn legal_verbs(garden: &Garden) -> Vec<Verb> {
     let mut candidates = vec![Verb::EndDay];
     if garden.between_seasons {
         candidates.push(Verb::AcceptPlan);
+        candidates.push(Verb::BuildBed);
+        let columns = garden.row_columns();
+        candidates.push(Verb::ResizeRow {
+            columns: columns + 1,
+        });
+        candidates.push(Verb::ResizeRow {
+            columns: columns.saturating_sub(1),
+        });
         let (west, east) = garden.row_span();
         for x_m in [west, (west + east) / 2.0, east] {
             if x_m != garden.row.footprint.x {
@@ -310,6 +432,7 @@ pub fn legal_verbs(garden: &Garden) -> Vec<Verb> {
             }
         }
         candidates.push(Verb::DigUp { bed: index });
+        candidates.push(Verb::Drip { bed: index });
     }
     candidates
         .into_iter()
@@ -586,6 +709,18 @@ mod tests {
         };
         let dug = apply(&mut garden, Verb::DigUp { bed: 0 });
         assert!(matches!(dug, Outcome::Day(ref report) if report.events == [event]));
+        // its minutes count toward the season it opens, and the last close keeps its own, the
+        // plan's sowings and the garden's own picks of a season nobody tended
+        assert_eq!(
+            garden.labor_minutes,
+            before.labor_minutes + labor::DIG_UP_MINUTES
+        );
+        assert_eq!(garden.closed_labor_minutes, before.closed_labor_minutes);
+        assert!(
+            garden
+                .closed_labor_minutes
+                .is_some_and(|minutes| minutes > 0.0)
+        );
         assert!(garden.beds[0].plantings.is_empty());
         assert_eq!(garden.beds[0].free_since, 1);
         assert_eq!(garden.status_word(0), "empty");
@@ -676,6 +811,39 @@ mod tests {
     }
 
     #[test]
+    fn watering_draws_the_beds_liters_from_the_barrel_and_a_short_barrel_refuses_it() {
+        let mut garden = garden();
+        apply(&mut garden, Verb::AcceptPlan);
+        let Need::Water { bed } = until(&mut garden, |need| matches!(need, Need::Water { .. }))
+        else {
+            unreachable!()
+        };
+        // the bed's depth over its 3.0 by 1.2 m
+        let (mm, liters) = garden.watering(bed);
+        assert!((liters - mm * 3.6).abs() < 1e-9, "{mm} mm, {liters} L");
+        // a barrel holding less refuses it, says why, and changes nothing, the minutes included
+        garden.barrel.liters = 40.0;
+        let before = garden.clone();
+        assert_eq!(
+            apply(&mut garden, Verb::Water { bed }),
+            Outcome::Refused(format!(
+                "The barrel has 40 L and this bed needs {} L. Rain fills it",
+                liters.ceil()
+            ))
+        );
+        assert!(garden == before);
+        assert!(!legal_verbs(&garden).contains(&Verb::Water { bed }));
+        // a barrel holding the bed's water gives it
+        garden.barrel.liters = liters + 10.0;
+        assert!(matches!(
+            apply(&mut garden, Verb::Water { bed }),
+            Outcome::Day(_)
+        ));
+        assert!((garden.barrel.liters - 10.0).abs() < 1e-9);
+        assert_eq!(garden.beds[bed].watered_mm, mm);
+    }
+
+    #[test]
     fn the_legal_verbs_are_the_ones_check_accepts() {
         let garden = garden();
         let verbs = legal_verbs(&garden);
@@ -691,7 +859,174 @@ mod tests {
                 .iter()
                 .any(|verb| matches!(verb, Verb::ChooseOffer { .. }))
         );
+        assert!(verbs.contains(&Verb::BuildBed));
         assert!(verbs.iter().all(|verb| check(&garden, verb).is_ok()));
         assert_eq!(morning(&garden).needs, garden.needs);
+    }
+
+    #[test]
+    fn up_and_down_lengthen_and_shorten_the_row_within_its_limits() {
+        use agv_agro::energy::{chain_options_for, pv_energy_report};
+        use agv_agro::types::GroundCover;
+        let kwh = |garden: &Garden| {
+            let year = &garden.year;
+            pv_energy_report(
+                &year.site,
+                std::slice::from_ref(&garden.row.array),
+                &year.weather,
+                &chain_options_for(&year.site, &year.weather, GroundCover::DEFAULT),
+            )
+            .annual_ac_kwh
+        };
+        let dli = |garden: &Garden, bed: usize| garden.beds[bed].light.annual_mean_dli_mol_m2_day;
+        let mut garden = garden();
+        assert_eq!(garden.row_columns(), 6);
+        let (six_kwh, bed_2, bed_3) = (kwh(&garden), dli(&garden, 1), dli(&garden, 2));
+        apply(&mut garden, Verb::AcceptPlan);
+        // a seventh column makes more and reaches over bed 3's ground, south of the row's east end,
+        // and the plan waits to be accepted again
+        assert!(matches!(
+            apply(&mut garden, Verb::ResizeRow { columns: 7 }),
+            Outcome::Day(_)
+        ));
+        assert_eq!(garden.row_columns(), 7);
+        assert_eq!(garden.row.footprint.x, 1.0, "the west edge stays");
+        assert!(!garden.accepted);
+        assert!(kwh(&garden) > six_kwh);
+        assert!(dli(&garden, 2) < bed_3);
+        // back to six, the light is as it was, and at five bed 2 comes partly out of the shade
+        apply(&mut garden, Verb::ResizeRow { columns: 6 });
+        assert_eq!((kwh(&garden), dli(&garden, 2)), (six_kwh, bed_3));
+        apply(&mut garden, Verb::ResizeRow { columns: 5 });
+        assert!(kwh(&garden) < six_kwh);
+        assert!(dli(&garden, 1) > bed_2);
+        // the limits, each in a sentence, and a refusal changes nothing
+        for columns in [4, 3, 2] {
+            apply(&mut garden, Verb::ResizeRow { columns });
+        }
+        let before = garden.clone();
+        assert_eq!(
+            apply(&mut garden, Verb::ResizeRow { columns: 1 }),
+            Outcome::Refused("The row is 2 module columns at its shortest".to_owned())
+        );
+        assert_eq!(garden, before);
+        for columns in 3..=9 {
+            apply(&mut garden, Verb::ResizeRow { columns });
+        }
+        assert_eq!(garden.row_columns(), 9);
+        assert_eq!(
+            check(&garden, &Verb::ResizeRow { columns: 10 }),
+            Err("The row would run off the plot's east edge. Move it west first".to_owned())
+        );
+        apply(&mut garden, Verb::MoveRow { x_m: 0.0 });
+        apply(&mut garden, Verb::ResizeRow { columns: 10 });
+        assert_eq!(garden.row_columns(), 10);
+        assert_eq!(
+            check(&garden, &Verb::ResizeRow { columns: 11 }),
+            Err("The row is 10 module columns at its longest".to_owned())
+        );
+        garden.between_seasons = false;
+        assert_eq!(
+            check(&garden, &Verb::ResizeRow { columns: 9 }),
+            Err("The row changes length between seasons".to_owned())
+        );
+    }
+
+    #[test]
+    fn b_builds_beds_on_the_middle_band_with_light_and_offers_up_to_eight_beside_the_row() {
+        let mut garden = garden();
+        assert_eq!(garden.labor_minutes, 0.0);
+        let Outcome::Day(_) = apply(&mut garden, Verb::BuildBed) else {
+            panic!("B builds a bed between seasons");
+        };
+        assert_eq!(garden.beds.len(), 7);
+        let seventh = &garden.beds[6];
+        assert_eq!(
+            (seventh.id.as_str(), seventh.label.as_str()),
+            ("bed-7", "Bed 7")
+        );
+        // the row stands over the band's west and middle ground, so the bed goes east of it, in
+        // open sky, on the place's soil and watered by hand
+        assert_eq!(
+            (seventh.footprint.x, seventh.footprint.y),
+            (8.0, 4.4),
+            "{:?}",
+            seventh.footprint
+        );
+        assert!(!garden.row.footprint.overlaps(&seventh.footprint));
+        assert!(garden.plot.contains(&seventh.footprint));
+        assert_eq!(seventh.soil, garden.place.site.soil);
+        assert!(!seventh.drip() && seventh.irrigated());
+        assert!(seventh.light.annual_mean_dli_mol_m2_day > 0.0);
+        assert_eq!(
+            seventh.light.annual_mean_dli_mol_m2_day,
+            garden.beds[2].light.annual_mean_dli_mol_m2_day,
+            "bed 3 stands in open sky too"
+        );
+        assert_eq!(garden.plan.beds.len(), 7);
+        assert!(
+            !garden.plan.beds[6].offers.is_empty(),
+            "the plan offers it crops"
+        );
+        assert_eq!(garden.labor_minutes, labor::BUILD_BED_MINUTES);
+        // the row now stands over all the ground left, which a refusal says and costs nothing
+        let before = garden.clone();
+        assert_eq!(
+            apply(&mut garden, Verb::BuildBed),
+            Outcome::Refused(
+                "The row stands over the ground left for a bed. Move it or shorten it first"
+                    .to_owned()
+            )
+        );
+        assert_eq!(garden, before);
+        // the row can't stand over the new bed either
+        assert!(matches!(
+            apply(&mut garden, Verb::MoveRow { x_m: 2.0 }),
+            Outcome::Refused(ref why) if why == "The row would stand over Bed 7"
+        ));
+        // the row shortened to two columns stands over the band's west spot alone, so B builds an
+        // eighth bed on the middle one, and then the row stands over the one spot left, which no
+        // move or length frees
+        for columns in (ROW_COLUMNS_MIN..crate::garden::ROW_MODULE_COLUMNS).rev() {
+            assert!(matches!(
+                apply(&mut garden, Verb::ResizeRow { columns }),
+                Outcome::Day(_)
+            ));
+        }
+        let Outcome::Day(_) = apply(&mut garden, Verb::BuildBed) else {
+            panic!("B builds an eighth bed beside the shortened row");
+        };
+        assert_eq!(garden.beds.len(), 8);
+        assert_eq!(garden.beds[7].footprint.x, 4.5);
+        assert_eq!(garden.labor_minutes, 2.0 * labor::BUILD_BED_MINUTES);
+        assert!(garden.full_beside_the_row());
+        let before = garden.clone();
+        assert_eq!(
+            apply(&mut garden, Verb::BuildBed),
+            Outcome::Refused(
+                "The plot holds 8 beds beside the row, and all 8 are built".to_owned()
+            )
+        );
+        assert_eq!(garden, before);
+        // the digit keys' limit holds a ninth bed, built where the row stands for the test's
+        // sake, and refuses a tenth
+        garden.build_bed(crate::footprint::Footprint {
+            x: 1.0,
+            y: 4.4,
+            width: 3.0,
+            length: 1.2,
+        });
+        assert_eq!(garden.beds.len(), 9);
+        assert_eq!(garden.next_bed(), None);
+        assert_eq!(
+            check(&garden, &Verb::BuildBed),
+            Err("The plot holds 9 beds, and all 9 are built".to_owned())
+        );
+        // and a season under way refuses it first
+        garden.between_seasons = false;
+        assert_eq!(
+            check(&garden, &Verb::BuildBed),
+            Err("A bed is built between seasons".to_owned())
+        );
     }
 }

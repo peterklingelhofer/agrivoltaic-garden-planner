@@ -290,7 +290,7 @@ const HUMIC_SATURATION = 0.06
 /** What that soil's reflectance is, as a share of the same soil's mineral reflectance */
 const HUMIC_SHARE = 0.6
 /** A wetted soil against the same soil dry: the water film kills the first-surface scatter */
-const WET_SHARE = 0.55
+export const WET_SHARE = 0.55
 
 /**
  * Bed soil reflectance, anchored to the one albedo the model carries and moved from there by two

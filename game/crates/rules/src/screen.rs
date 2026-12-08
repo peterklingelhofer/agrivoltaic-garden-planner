@@ -15,8 +15,11 @@ pub const ROW_STEP_M: f64 = 1.0;
 /// The field guide's cards a page lists, one for each digit
 pub const GUIDE_PAGE: usize = 9;
 
-/// What the top line says when a key that acts on a bed finds none chosen
-pub const NO_BED: &str = "No bed is chosen. 1 to 6 chooses one";
+/// What the top line says when a key that acts on a bed finds none chosen, with the garden's
+/// count of beds
+pub fn no_bed(beds: usize) -> String {
+    format!("No bed is chosen. 1 to {beds} chooses one")
+}
 
 /// Every key the game reads, in the order a shell handles the ones that went down together. A
 /// shell reads both rows of digits as `Digit`
@@ -28,6 +31,10 @@ pub enum Key {
     W,
     H,
     D,
+    /// Lays drip on the chosen bed between seasons, or takes it off
+    I,
+    /// Builds the next bed between seasons
+    B,
     G,
     N,
     Space,
@@ -37,6 +44,10 @@ pub enum Key {
     Left,
     /// The right arrow
     Right,
+    /// The up arrow, which adds a module column to the row between seasons
+    Up,
+    /// The down arrow, which takes a module column off the row between seasons
+    Down,
 }
 
 impl Key {
@@ -140,14 +151,18 @@ pub fn press(key: Key, garden: &mut Garden, screen: &mut Screen) -> Option<Outco
     }
     let verb = match key {
         Key::W => Verb::Water {
-            bed: chosen(screen)?,
+            bed: chosen(garden, screen)?,
         },
         Key::H => Verb::Harvest {
-            bed: chosen(screen)?,
+            bed: chosen(garden, screen)?,
         },
         Key::D => Verb::DigUp {
-            bed: chosen(screen)?,
+            bed: chosen(garden, screen)?,
         },
+        Key::I => Verb::Drip {
+            bed: chosen(garden, screen)?,
+        },
+        Key::B => Verb::BuildBed,
         Key::Space => Verb::EndDay,
         // the plan accepted, Enter again leaves the plan page for the season's first morning
         Key::Enter if screen.page == Page::Plan && garden.accepted => {
@@ -160,6 +175,12 @@ pub fn press(key: Key, garden: &mut Garden, screen: &mut Screen) -> Option<Outco
         },
         Key::Right => Verb::MoveRow {
             x_m: garden.row.footprint.x + ROW_STEP_M,
+        },
+        Key::Up => Verb::ResizeRow {
+            columns: garden.row_columns() + 1,
+        },
+        Key::Down => Verb::ResizeRow {
+            columns: garden.row_columns().saturating_sub(1),
         },
         Key::G => {
             screen.guide = Some(Guide::default());
@@ -177,7 +198,7 @@ pub fn press(key: Key, garden: &mut Garden, screen: &mut Screen) -> Option<Outco
             return Some(Outcome::Day(morning(garden)));
         }
         Key::P => {
-            let bed = chosen(screen)?;
+            let bed = chosen(garden, screen)?;
             if garden
                 .plan
                 .beds
@@ -207,9 +228,9 @@ pub fn press(key: Key, garden: &mut Garden, screen: &mut Screen) -> Option<Outco
 
 /// The chosen bed, for a key that acts on one. With none chosen the key does nothing, and the
 /// top line says so until the next key
-fn chosen(screen: &mut Screen) -> Option<usize> {
+fn chosen(garden: &Garden, screen: &mut Screen) -> Option<usize> {
     if screen.bed.is_none() {
-        screen.message = Some(NO_BED.to_owned());
+        screen.message = Some(no_bed(garden.beds.len()));
     }
     screen.bed
 }
@@ -275,8 +296,9 @@ fn earned_in(events: &[Event]) -> Vec<String> {
 }
 
 /// The verb goes to the rules, and the screen follows what came back: the end of a day leaves the
-/// plan page and brings the new morning's cards, a season's close puts the plan page up, a moved
-/// row puts it back up because its new plan waits to be accepted, and a refusal is shown
+/// plan page and brings the new morning's cards, a season's close puts the plan page up, a moved,
+/// longer or shorter row or a new bed puts it back up because its new plan waits to be accepted,
+/// and a refusal is shown
 fn send(verb: Verb, garden: &mut Garden, screen: &mut Screen) -> Outcome {
     let ends_day = verb == Verb::EndDay;
     let acts = matches!(
@@ -296,11 +318,12 @@ fn send(verb: Verb, garden: &mut Garden, screen: &mut Screen) -> Outcome {
             } else if acts {
                 screen.acted = true;
             }
-            if report
-                .events
-                .iter()
-                .any(|event| matches!(event, Event::RowMoved { .. }))
-            {
+            if report.events.iter().any(|event| {
+                matches!(
+                    event,
+                    Event::RowMoved { .. } | Event::RowResized { .. } | Event::BedBuilt { .. }
+                )
+            }) {
                 screen.page = Page::Plan;
             }
         }
@@ -390,6 +413,35 @@ mod tests {
     }
 
     #[test]
+    fn b_and_the_up_and_down_arrows_change_the_plot_and_put_the_plan_page_back_up() {
+        let mut garden = garden();
+        let mut screen = Screen::new(&garden);
+        // the plan accepted and its page left, each key brings it back with a plan to accept
+        for key in [Key::Up, Key::Down, Key::B] {
+            press(Key::Enter, &mut garden, &mut screen);
+            press(Key::Enter, &mut garden, &mut screen);
+            assert_eq!(screen.page, Page::Day);
+            assert!(matches!(
+                press(key, &mut garden, &mut screen),
+                Some(Outcome::Day(_))
+            ));
+            assert_eq!(screen.page, Page::Plan, "{key:?}");
+            assert!(!garden.accepted);
+        }
+        assert_eq!((garden.row_columns(), garden.beds.len()), (6, 7));
+        // a refusal says why on the top line
+        for _ in 0..4 {
+            press(Key::Down, &mut garden, &mut screen);
+        }
+        assert_eq!(garden.row_columns(), 2);
+        press(Key::Down, &mut garden, &mut screen);
+        assert_eq!(
+            screen.message.as_deref(),
+            Some("The row is 2 module columns at its shortest")
+        );
+    }
+
+    #[test]
     fn a_beds_digit_again_puts_it_down_and_so_does_a_morning() {
         let mut garden = garden();
         let mut screen = Screen::new(&garden);
@@ -400,9 +452,9 @@ mod tests {
         assert_eq!(screen.bed, None);
         // with no bed chosen a key that acts on one does nothing and says so
         let before = garden.clone();
-        for key in [Key::W, Key::H, Key::D, Key::P] {
+        for key in [Key::W, Key::H, Key::D, Key::I, Key::P] {
             assert_eq!(press(key, &mut garden, &mut screen), None);
-            assert_eq!(screen.message.as_deref(), Some(NO_BED));
+            assert_eq!(screen.message, Some(no_bed(6)));
             assert!(!screen.choosing);
         }
         assert_eq!(garden, before);
@@ -592,6 +644,38 @@ mod tests {
         assert!(garden.beds[0].is_empty());
         assert!(!garden.plan.beds[0].offers.is_empty());
         assert_eq!(screen.page, Page::Plan);
+    }
+
+    #[test]
+    fn i_on_the_plan_page_lays_drip_on_the_chosen_bed_and_takes_it_off() {
+        let mut garden = garden();
+        let mut screen = Screen::new(&garden);
+        assert!(garden.beds.iter().all(|bed| !bed.drip()));
+        press(Key::Digit(3), &mut garden, &mut screen);
+        let laid = press(Key::I, &mut garden, &mut screen);
+        assert!(matches!(laid, Some(Outcome::Day(ref report))
+            if report.events == [Event::Drip { bed: 2, on: true }]));
+        assert!(garden.beds[2].drip());
+        assert_eq!(screen.page, Page::Plan);
+        // again, it comes off
+        let lifted = press(Key::I, &mut garden, &mut screen);
+        assert!(matches!(lifted, Some(Outcome::Day(ref report))
+            if report.events == [Event::Drip { bed: 2, on: false }]));
+        assert!(!garden.beds[2].drip());
+        // laid once more, it stays through the accepted plan into the season, where I is refused
+        press(Key::I, &mut garden, &mut screen);
+        for key in [Key::Enter, Key::Enter, Key::Space, Key::Digit(3)] {
+            press(key, &mut garden, &mut screen);
+        }
+        assert!(matches!(
+            press(Key::I, &mut garden, &mut screen),
+            Some(Outcome::Refused(_))
+        ));
+        assert_eq!(
+            screen.message.as_deref(),
+            Some("Drip goes on or comes off a bed between seasons")
+        );
+        assert!(garden.beds[2].drip());
     }
 
     #[test]

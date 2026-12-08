@@ -99,5 +99,6 @@ describe('provenance ledger', () => {
     const fields = gaps.filter((gap) => gap.area === 'model-constant').map((gap) => gap.field)
     expect(fields).toContain('maxCrowdingYieldPenalty')
     expect(fields).toContain('pestYieldLossAtFullPressure')
+    expect(fields).toContain('oneFigureAllowance')
   })
 })

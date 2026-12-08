@@ -50,11 +50,11 @@ pub fn balance_options(soil: &SoilProfile, crop: Option<&Crop>) -> BalanceOption
     }
 }
 
-/// What the water verb gives a bed: its readily available water, FAO-56 equation 83's p times
-/// the total available water. It's the depth a root zone at its stress threshold takes to come
-/// back to field capacity, the point where the planner's balance refills a bed when it irrigates
-/// for itself. The planner's balance holds no depth per method, so drip, sprinkler and hand
-/// water alike
+/// What the water verb gives a bed, and the drip on a bed: its readily available water, FAO-56
+/// equation 83's p times the total available water. It's the depth a root zone at its stress
+/// threshold takes to come back to field capacity, the point where the planner's balance refills a
+/// bed when it irrigates for itself. The planner's balance holds no depth per method, so drip,
+/// sprinkler and hand water alike
 pub fn watering_mm(options: &BalanceOptions) -> f64 {
     options.depletion_fraction * options.total_available_water_mm
 }

@@ -39,6 +39,8 @@ fn code_of(key: Key) -> KeyCode {
         Key::W => KeyCode::KeyW,
         Key::H => KeyCode::KeyH,
         Key::D => KeyCode::KeyD,
+        Key::I => KeyCode::KeyI,
+        Key::B => KeyCode::KeyB,
         Key::G => KeyCode::KeyG,
         Key::N => KeyCode::KeyN,
         Key::Space => KeyCode::Space,
@@ -46,6 +48,8 @@ fn code_of(key: Key) -> KeyCode {
         Key::Escape => KeyCode::Escape,
         Key::Left => KeyCode::ArrowLeft,
         Key::Right => KeyCode::ArrowRight,
+        Key::Up => KeyCode::ArrowUp,
+        Key::Down => KeyCode::ArrowDown,
     };
     assert_eq!(key_of(code), Some(key), "the app reads {code:?} as {key:?}");
     code

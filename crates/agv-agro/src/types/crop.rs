@@ -10,6 +10,7 @@ use super::garden::PlantingRole;
 use super::geo::Polygon2D;
 use super::light::GrowingWindow;
 use super::site::ChillMetric;
+use crate::band::Interval;
 use crate::cited::Cited;
 use crate::laub::LaubCropGroup;
 
@@ -316,6 +317,11 @@ pub struct Crop {
     /// Why the group is an analogy for this crop, where it is one. `None` for a crop the
     /// meta-analysis has a comparable trial for
     pub laub_group_note: Option<String>,
+    /// The crop's yield in full sun in kg/m² a season, the lowest to the highest of the published
+    /// figures in `docs/crop-yields.json`, which `estimate_yield` scales the relative band by.
+    /// `None` for a crop the record has no figure for, and for a crop written before the field
+    #[serde(default)]
+    pub full_sun_yield: Option<Cited<Interval>>,
     pub dli_class: DliClass,
     pub envelope: EcocropEnvelope,
     pub light: LightRequirement,
@@ -356,5 +362,84 @@ impl Crop {
             .common_names
             .first()
             .map_or(self.id.as_str(), String::as_str)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{json, Value};
+
+    use super::Crop;
+    use crate::band::Interval;
+    use crate::cited::Cited;
+
+    type Checked = Result<(), serde_json::Error>;
+
+    const CATALOG: &str = include_str!("../../../../data/crops.resolved.json");
+
+    fn keys(value: &Value) -> Vec<&str> {
+        let mut keys: Vec<&str> = value
+            .as_object()
+            .map(|object| object.keys().map(String::as_str).collect())
+            .unwrap_or_default();
+        keys.sort_unstable();
+        keys
+    }
+
+    /// One `fullSunYield` read as `Cited::Derived` and written back with the same keys and values
+    fn reads_back(written: &Value) -> Checked {
+        let read: Cited<Interval> = serde_json::from_value(written.clone())?;
+        assert!(matches!(read, Cited::Derived { .. }), "{written}");
+        let back = serde_json::to_value(&read)?;
+        assert_eq!(keys(&back), keys(written));
+        for end in ["lower", "upper"] {
+            assert_eq!(back["value"][end].as_f64(), written["value"][end].as_f64());
+        }
+        for field in ["provenance", "tier", "citations", "derivation", "caveat"] {
+            assert_eq!(back[field], written[field], "{field}");
+        }
+        Ok(())
+    }
+
+    /// `fullSunYield` as the TypeScript's `citedDerived` writes it, on a crop of the regenerated
+    /// `data/crops.resolved.json`: every crop there that carries one, and the first crop with one
+    /// written in, so the check runs while the yield record is still empty
+    #[test]
+    fn a_full_sun_yield_reads_as_the_typescript_writes_it() -> Checked {
+        let document: Value = serde_json::from_str(CATALOG)?;
+        let crops = document["crops"].as_array().cloned().unwrap_or_default();
+        let mut first = crops.first().cloned().unwrap_or_else(|| json!({}));
+        first["fullSunYield"] = json!({
+            "provenance": "derived",
+            "value": { "lower": 3.255, "upper": 6 },
+            "tier": "B",
+            "citations": ["fixture-guide-a", "fixture-guide-b"],
+            "derivation": "Two guidance figures converted by the spacing or the area each source gives",
+            "caveat": "A full-sun yield from published figures, guidance tables and surveys, each converted to kilograms per square meter by the spacing or the area its source gives",
+        });
+        let carried = crops.iter().filter(|crop| !crop["fullSunYield"].is_null());
+        for crop in std::iter::once(&first).chain(carried) {
+            let read: Crop = serde_json::from_value(crop.clone())?;
+            assert!(read.full_sun_yield.is_some(), "{}", read.id);
+            reads_back(&crop["fullSunYield"])?;
+        }
+        let Some(Cited::Derived { value, .. }) =
+            serde_json::from_value::<Crop>(first.clone())?.full_sun_yield
+        else {
+            panic!("the written full-sun yield reads as derived")
+        };
+        assert_eq!((value.lower, value.upper), (3.255, 6.0));
+
+        // a null, and a crop written before the field, read as no full-sun yield
+        first["fullSunYield"] = Value::Null;
+        assert_eq!(
+            serde_json::from_value::<Crop>(first.clone())?.full_sun_yield,
+            None
+        );
+        if let Some(object) = first.as_object_mut() {
+            object.remove("fullSunYield");
+        }
+        assert_eq!(serde_json::from_value::<Crop>(first)?.full_sun_yield, None);
+        Ok(())
     }
 }

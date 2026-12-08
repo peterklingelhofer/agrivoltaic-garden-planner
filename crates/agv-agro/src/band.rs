@@ -16,7 +16,10 @@ use serde::{Deserialize, Serialize};
 /// one would have labeled a dollar figure as dominated by soil water.
 ///
 /// `Crowding` is this app's own spacing penalty on a yield band, named so the share it takes is
-/// never read as part of the published crop response it's applied to
+/// never read as part of the published crop response it's applied to.
+///
+/// `FullSunYield` is the spread of a crop's published full-sun yields, lowest to highest, which a
+/// kilogram band takes on when the relative band is scaled by it
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum UncertaintySource {
@@ -27,6 +30,7 @@ pub enum UncertaintySource {
     SoilWater,
     MountStructure,
     Crowding,
+    FullSunYield,
 }
 
 /// What the endpoints mean. Carried as data so no renderer ever has to name the interval type in a

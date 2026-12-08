@@ -79,6 +79,16 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* the date comes back with the morning, after the scene's night */
+.play-date {
+  transition: opacity 0.4s ease-out;
+}
+
+.play-date[data-night] {
+  opacity: 0;
+  transition: none;
+}
+
 .play-where {
   display: flex;
   flex-wrap: wrap;
@@ -171,16 +181,54 @@ body {
   overflow-wrap: anywhere;
 }
 
-.play-status {
+.play-status,
+.play-season {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+/* the plan page's card holds the last season's close, a line for each bed and the prompt, and on
+   a garden's first plan page the place search. It keeps to two fifths of the window's height,
+   240px at the least, so the garden shows under it at every width, and its inside scrolls under
+   the morning's line, which stays at the card's top with the card's top padding inside it. The
+   day page's box keeps its own size */
+.play-day[data-plan] {
+  max-height: max(40svh, 240px);
+  padding-top: 0;
+  overflow-y: auto;
+  /* about two lines of the morning's, so a link the focus reaches going back up the card comes
+     into view below the line */
+  scroll-padding-top: 4em;
+}
+
+.play-day[data-plan] > .play-status {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-bottom: -6px;
+  padding: 12px 0 6px;
+  background: var(--panel);
 }
 
 /* the morning's line, the one thing on the screen the eye goes to first */
 .play-top {
   font-size: 15px;
   text-align: center;
+}
+
+/* a harvest's stars and its share of a full crop, under the morning's line for a few seconds */
+.play-stars {
+  text-align: center;
+}
+
+/* the stars in the planner's harvest color, large enough to count at a glance. At this size and
+   weight they're large text, whose 3:1 the color holds on the panel in both schemes */
+.play-stars-glyphs {
+  color: var(--harvest);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 2px;
 }
 
 .play-lines {
@@ -244,6 +292,13 @@ body {
   font: inherit;
   line-height: 1.4;
   cursor: pointer;
+}
+
+/* the verb in hand: its key pressed, filled as a switch in the bar is while it's on */
+.play-key[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
 }
 
 .play-key:focus-visible {

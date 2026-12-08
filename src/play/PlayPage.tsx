@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactElement } from 'react'
+import { create } from 'zustand'
 import { type FinderPlace, readFinderState } from '../crops/url'
 import type { GeocodeHit } from '../data/geocode'
 import { SITE_PARTS } from '../data/site'
@@ -18,7 +19,9 @@ import { capitalizeSentence, OSM_ATTRIBUTION, SITE_IDLE, siteNoticeText } from '
 import { keyOf } from './keys'
 import { addressOf, moveOldSave, savedPlaces } from './save'
 import { DIGITS, usePlay } from './session'
+import { play, soundOf, unlock, useSound } from './sound'
 import { bedTip } from './tips'
+import { type HarvestStars, harvestStars, isVerb, madeBy, useTool } from './tool'
 import { inUnit, readUnit, type TemperatureUnit, writeUnit } from './units'
 import { useResolvedSite } from './useResolvedSite'
 import { keepFigures } from './wrap'
@@ -80,6 +83,43 @@ const typedInto = (target: EventTarget | null): boolean =>
 /** Space and Enter on a focused button or link press it, as they do anywhere */
 const pressable = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && target.closest('button, a[href], summary') !== null
+
+/** A harvest's stars while the page shows them, for a few seconds after the harvest */
+const useStars = create<{ readonly shown: HarvestStars | null }>()(() => ({ shown: null }))
+
+/** How long a harvest's stars stay up: a design figure, long enough to read them */
+const STARS_SHOWN_MS = 4_000
+
+/**
+ * The view the page's own last key left. A bed the rules chose in any other view was chosen by a
+ * click on the bed, which `session.ts` sends the rules as the bed's digit
+ */
+let ownView: GameView | null = null
+
+/**
+ * A key to the rules, from the keyboard, a key on the screen or the verb in hand, and what the
+ * page makes of what it did: its sound, a harvest's stars, and the held verb put down by Escape or
+ * by a change of page, the season's close among them. A morning's own harvests, its window-close
+ * picks, show no stars: days have gone by
+ */
+const press = (key: GameKey): void => {
+  if (key === 'Escape') useTool.getState().drop()
+  const before = usePlay.getState().game
+  usePlay.getState().key(key)
+  const after = usePlay.getState().game
+  if (after.status !== 'ready') return
+  ownView = after.value
+  if (before.status !== 'ready') return
+  const sound = soundOf(key, before.value, after.value)
+  if (sound !== null) play(sound)
+  const made = key === 'Space' ? [] : madeBy(before.value, after.value)
+  const stars = harvestStars(made)
+  if (stars !== null) useStars.setState({ shown: stars })
+  const { page } = after.value.screen
+  if (page !== before.value.screen.page || after.value.season !== before.value.season) {
+    useTool.getState().drop()
+  }
+}
 
 /** A line of the rules' as the page prints it: its temperatures in the player's unit, its figures kept with their words */
 type Say = (line: string) => string
@@ -151,23 +191,60 @@ const onPlanPage = ({ screen }: GameView): boolean =>
 
 /**
  * The morning's line, centered over the garden, and on the plan page the last season's close
- * under it
+ * under it. Each is a live region of its own, so the plan page's card can keep the morning's line
+ * at its top while the close scrolls under it. The close's region stays mounted, so a season's
+ * close is a change inside a region a screen reader already holds, and it takes no room while
+ * it's empty
  */
 const Band = ({ view, say }: { readonly view: GameView; readonly say: Say }): ReactElement => {
   const season = onPlanPage(view) ? view.lines.season : null
   return (
-    <div role="status" className="play-status">
-      <p className="play-top" data-testid="readout-play-top">
-        {say(view.lines.top)}
-      </p>
-      {season === null ? null : (
+    <>
+      <div role="status" className="play-status">
+        <p className="play-top" data-testid="readout-play-top">
+          {say(view.lines.top)}
+        </p>
+      </div>
+      <div role="status" className={season === null ? 'visually-hidden' : 'play-season'}>
+        {season === null ? null : (
+          <>
+            <p data-testid="readout-play-season">{say(season[0])}</p>
+            <p>{say(season[1])}</p>
+            <p>{say(season[2])}</p>
+          </>
+        )}
+      </div>
+    </>
+  )
+}
+
+/**
+ * A harvest's stars and the rules' words on it, under the morning's line for a few seconds. The
+ * region stays mounted, so a harvest is a change inside a live region a screen reader already
+ * holds, and it takes no room while it's empty
+ */
+const Stars = (): ReactElement => {
+  const shown = useStars((s) => s.shown)
+  useEffect(() => {
+    if (shown === null) return
+    const timer = setTimeout(() => useStars.setState({ shown: null }), STARS_SHOWN_MS)
+    return () => clearTimeout(timer)
+  }, [shown])
+  return (
+    <p
+      aria-live="polite"
+      className={shown === null ? 'visually-hidden' : 'play-stars'}
+      data-testid="status-play-stars"
+    >
+      {shown === null ? null : (
         <>
-          <p data-testid="readout-play-season">{say(season[0])}</p>
-          <p>{say(season[1])}</p>
-          <p>{say(season[2])}</p>
+          <span role="img" aria-label={shown.stars.spoken} className="play-stars-glyphs">
+            {shown.stars.glyphs}
+          </span>{' '}
+          {shown.words}
         </>
       )}
-    </div>
+    </p>
   )
 }
 
@@ -199,15 +276,18 @@ const Rows = ({ view }: { readonly view: GameView }): ReactElement => (
 
 /**
  * The words the key line can name a key with: a capital letter on its own, the three keys named
- * in full and the two arrows. `keyOf` says which of them are keys
+ * in full and the four arrows. `keyOf` says which of them are keys
  */
-const KEY_WORDS = /\b([A-Z]|Space|Enter|Escape|left(?= and right arrows)|right(?= arrows))\b/
+const KEY_WORDS =
+  /\b([A-Z]|Space|Enter|Escape|left(?= and right arrows)|right(?= arrows)|up(?= and down arrows)|down(?= arrows))\b/
 
 /** What `KeyboardEvent.key` calls the keys the key line names in words of its own */
 const EVENT_KEYS: Readonly<Record<string, string>> = {
   Space: ' ',
   left: 'ArrowLeft',
   right: 'ArrowRight',
+  up: 'ArrowUp',
+  down: 'ArrowDown',
 }
 
 /** The key a word of the key line names, by the keyboard's own map, or null for none */
@@ -225,21 +305,25 @@ const digitCount = ({ screen, lines, beds, cards }: GameView): number => {
 }
 
 /**
- * A key on the screen, which a tap or a click presses as the keyboard does. A press of the
- * pointer leaves the focus where it was, so the keyboard's Space and Enter still reach the game
+ * A key on the screen, which a tap or a click presses as the keyboard does, or a verb's key that
+ * holds the verb, pressed while it's held. A press of the pointer leaves the focus where it was,
+ * so the keyboard's Space and Enter still reach the game
  */
 const KeyButton = ({
-  name,
+  held,
+  onPress,
   children,
 }: {
-  readonly name: GameKey
+  readonly held?: boolean
+  onPress(): void
   readonly children: string
 }): ReactElement => (
   <button
     type="button"
     className="play-key"
+    aria-pressed={held}
     onMouseDown={(event) => event.preventDefault()}
-    onClick={() => usePlay.getState().key(name)}
+    onClick={onPress}
   >
     {children}
   </button>
@@ -251,13 +335,14 @@ const KeyButton = ({
  * plays the game as a keyboard does
  */
 const Keys = ({ view, say }: { readonly view: GameView; readonly say: Say }): ReactElement => {
+  const held = useTool((s) => s.held)
   const digits = DIGITS.slice(0, digitCount(view))
   return (
     <div className="play-keys">
       {digits.length === 0 ? null : (
         <p className="play-digits" data-testid="list-play-digits">
           {digits.map((digit) => (
-            <KeyButton key={digit} name={digit}>
+            <KeyButton key={digit} onPress={() => press(digit)}>
               {digit}
             </KeyButton>
           ))}
@@ -268,10 +353,20 @@ const Keys = ({ view, say }: { readonly view: GameView; readonly say: Say }): Re
           .split(KEY_WORDS)
           .map((part, index) => {
             const key = index % 2 === 1 ? keyNamed(part) : null
-            return key === null ? (
-              part
+            if (key === null) return part
+            // a verb's key holds the verb while no bed is chosen, and the held verb's key puts it
+            // down. Any other press is the key's, as on the keyboard
+            const verb = isVerb(key) && (held === key || view.screen.bed === null) ? key : null
+            return verb === null ? (
+              <KeyButton key={part} onPress={() => press(key)}>
+                {part}
+              </KeyButton>
             ) : (
-              <KeyButton key={part} name={key}>
+              <KeyButton
+                key={part}
+                held={held === verb}
+                onPress={() => useTool.getState().hold(verb)}
+              >
                 {part}
               </KeyButton>
             )
@@ -316,26 +411,29 @@ const Units = ({
 )
 
 /**
- * Whether the camera follows the chosen bed: a bed's digit flies it to the bed, and a morning,
- * or the bed's own digit again, flies it back out to the whole plot. A button, as the unit
- * switch's halves are, for the same reason
+ * A switch in the bar, on while it's pressed. A button, as the unit switch's halves are, for the
+ * same reason
  */
-const Follow = ({
-  follow,
+const Toggle = ({
+  on,
   onChange,
+  testId,
+  children,
 }: {
-  readonly follow: boolean
-  onChange(follow: boolean): void
+  readonly on: boolean
+  onChange(on: boolean): void
+  readonly testId: string
+  readonly children: string
 }): ReactElement => (
   <button
     type="button"
     className="play-switch"
-    aria-pressed={follow}
-    data-testid="control-play-follow"
+    aria-pressed={on}
+    data-testid={testId}
     onMouseDown={(event) => event.preventDefault()}
-    onClick={() => onChange(!follow)}
+    onClick={() => onChange(!on)}
   >
-    Camera follows the bed
+    {children}
   </button>
 )
 
@@ -364,6 +462,13 @@ export const PlayPage = (): ReactElement => {
   const start = usePlay((s) => s.start)
   const follow = usePlay((s) => s.follow)
   const setFollow = usePlay((s) => s.setFollow)
+  const night = usePlay((s) => s.night)
+  const sound = useSound((s) => s.on)
+  const setSound = useSound((s) => s.setOn)
+  const track = useSound((s) => s.track)
+  const music = useSound((s) => s.music)
+  const setMusic = useSound((s) => s.setMusic)
+  const held = useTool((s) => s.held)
   const hovered = useAppStore((s) => s.hovered)
   const [unit, setUnit] = useState<TemperatureUnit>(readUnit)
 
@@ -392,10 +497,21 @@ export const PlayPage = (): ReactElement => {
       if (key === null) return
       if ((key === 'Space' || key === 'Enter') && pressable(event.target)) return
       event.preventDefault()
-      usePlay.getState().key(key)
+      press(key)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // no sound before the player's first key or click, as browsers require, and each one after
+  // wakes the sound where the browser held it asleep
+  useEffect(() => {
+    window.addEventListener('keydown', unlock, true)
+    window.addEventListener('pointerup', unlock, true)
+    return () => {
+      window.removeEventListener('keydown', unlock, true)
+      window.removeEventListener('pointerup', unlock, true)
+    }
   }, [])
 
   const pick = useCallback(
@@ -412,6 +528,19 @@ export const PlayPage = (): ReactElement => {
 
   const view = game.status === 'ready' ? game.value : null
   const card = view?.lines.card ?? null
+  const chosen = view?.screen.bed ?? null
+  // the plan page's view, whose card holds the plan and keeps to part of the window's height
+  const plan = view !== null && onPlanPage(view) ? view : null
+
+  // a click on a bed chooses it in the rules, through the digit `session.ts` presses for it, and
+  // the verb in hand goes to the bed it chose. A bed the page's own key chose takes nothing, so
+  // the keyboard plays as it did
+  useEffect(() => {
+    const { game: now } = usePlay.getState()
+    if (held === null || chosen === null || now.status !== 'ready' || now.value === ownView) return
+    press(held)
+  }, [chosen, held])
+
   // the planner's tooltip over a bed, in the rules' words for the bed's crop and its state
   const describeBed = useCallback(
     (bedId: BedId) => (view === null ? null : bedTip(view, bedId)),
@@ -446,8 +575,22 @@ export const PlayPage = (): ReactElement => {
         <div className="play-bar-end">
           {/* the garden's day, where the eye can find it without reading the morning's line */}
           {view === null ? null : (
-            <p className="play-date" data-testid="readout-play-date">
+            <p
+              className="play-date"
+              data-testid="readout-play-date"
+              data-night={night ? 'true' : undefined}
+            >
               {`Season ${String(view.season)}, ${view.date}`}
+            </p>
+          )}
+          {/* the barrel's level beside it, which changes with the morning as the date does */}
+          {view === null ? null : (
+            <p
+              className="play-date"
+              data-testid="readout-play-barrel"
+              data-night={night ? 'true' : undefined}
+            >
+              {say(view.lines.barrel)}
             </p>
           )}
           {choosing || place === null || game.status !== 'ready' ? null : (
@@ -459,22 +602,41 @@ export const PlayPage = (): ReactElement => {
               </span>
             </p>
           )}
-          <Follow follow={follow} onChange={setFollow} />
+          {/* a bed's digit flies the camera to the bed, and a morning, or the bed's own digit
+              again, flies it back out to the whole plot */}
+          <Toggle on={follow} onChange={setFollow} testId="control-play-follow">
+            Camera follows the bed
+          </Toggle>
+          <Toggle on={sound} onChange={setSound} testId="control-play-sound">
+            Sound
+          </Toggle>
+          {/* the owner's music, where he's put a track in `public/game/music/` */}
+          {track ? (
+            <Toggle on={music} onChange={setMusic} testId="control-play-music">
+              Music
+            </Toggle>
+          ) : null}
           <Units unit={unit} onChange={chooseUnit} />
         </div>
       </header>
       <main className="play-stage" data-testid="play-root">
-        <section className="play-day" aria-label="The garden" data-testid="panel-play-hud">
+        <section
+          className="play-day"
+          aria-label="The garden"
+          data-testid="panel-play-hud"
+          data-plan={plan === null ? undefined : 'true'}
+        >
           {game.status === 'ready' ? (
-            <Band view={game.value} say={say} />
+            <>
+              <Band view={game.value} say={say} />
+              <Stars />
+            </>
           ) : (
             <p role="status" data-testid="status-play-game">
               {waiting}
             </p>
           )}
-          {game.status === 'ready' && onPlanPage(game.value) ? (
-            <Plan view={game.value} say={say} />
-          ) : null}
+          {plan === null ? null : <Plan view={plan} say={say} />}
           {unsaved === null ? null : (
             <p className="readout-note" data-testid="status-play-save">
               {`This garden isn't saved in this browser: ${unsaved}`}

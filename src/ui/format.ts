@@ -19,7 +19,7 @@ import type { BedId } from '../types/ids'
 import type { PolycultureSuggestion } from '../types/polyculture'
 import type { CropRecommendation, LimitingFactor, RecommendationVerdict } from '../types/recommend'
 import type { LengthUnit } from '../state/slices'
-import type { Fraction, MolPerM2Day, MonthIndex } from '../types/units'
+import type { Fraction, KgPerM2Season, MolPerM2Day, MonthIndex } from '../types/units'
 import type { WeatherSourceId } from '../types/weather'
 import {
   type Experience,
@@ -101,6 +101,17 @@ export const formatBandRange = <T extends number>(value: Banded<T>, unit: string
   return `${num(band.interval.lower)}-${num(band.interval.upper)}${unit ? ` ${unit}` : ''}`
 }
 
+/** Two significant figures, the most the round full-sun figures behind a kilogram band carry */
+const twoFigures = (value: number): string =>
+  Math.abs(value) >= 99.5 ? String(Math.round(value)) : value.toPrecision(2)
+
+/** A harvest in kilograms the way a grower reads one: "3.1-6.0 kg/m² a season" */
+export const formatKgBand = (value: Banded<KgPerM2Season>): string => {
+  const band = assertBanded(value)
+  // a hyphen between the ends, as the percent band prints, which the band invariant's e2e reads
+  return `${twoFigures(band.interval.lower)}-${twoFigures(band.interval.upper)} kg/m² a season`
+}
+
 /** Read off the band: a confidence interval can't be labeled a prediction one */
 export const intervalNoun = (kind: IntervalKind): string =>
   kind === 'confidence'
@@ -124,7 +135,9 @@ export const attributionLabel = (source: UncertaintySource): string =>
             ? 'mount structure (Horowitz et al. 2020)'
             : source === 'crowding'
               ? "crowding at this spacing: this app's own figure"
-              : 'soil and water'
+              : source === 'full-sun-yield'
+                ? 'published full-sun yields'
+                : 'soil and water'
 
 /**
  * A term's figure the way it acts on the band: crowding scales both ends down, so its share is

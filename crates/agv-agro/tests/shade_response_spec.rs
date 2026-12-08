@@ -9,8 +9,8 @@ use std::collections::HashSet;
 
 use agv_agro::shade_response::land_equivalent_ratio_intervals;
 use agv_agro::{
-    banded, crop_response_contribution, estimate_yield, interpolate_laub_anchors, interval,
-    land_equivalent_ratio, laub_central_relative_yield, laub_curve, laub_relative_yield,
+    banded, cited_derived, crop_response_contribution, estimate_yield, interpolate_laub_anchors,
+    interval, land_equivalent_ratio, laub_central_relative_yield, laub_curve, laub_relative_yield,
     laub_study_count, seasonal_par_claim, Banded, Cited, DataTier, Interpolated, Interval,
     IntervalKind, LandEquivalentRatio, LaubAnchor, LaubCropGroup, LaubCurve,
     UncertaintyContribution, UncertaintySource, YieldCaveat, YieldCaveatCode, YieldEstimate,
@@ -90,9 +90,9 @@ fn plot() -> Vec<YieldEstimate> {
     let leafy = laub_curve(LaubCropGroup::LeafyVegetables, None);
     let legumes = laub_curve(LaubCropGroup::GrainLegumes, None);
     vec![
-        estimate_yield("kale", "bed-a", &leafy, 0.2, 0.0, false, &[]),
-        estimate_yield("bean", "bed-a", &legumes, 0.1, 0.1, false, &[]),
-        estimate_yield("kale", "bed-b", &leafy, 0.45, 0.2, false, &[]),
+        estimate_yield("kale", "bed-a", &leafy, 0.2, 0.0, false, &[], None),
+        estimate_yield("bean", "bed-a", &legumes, 0.1, 0.1, false, &[], None),
+        estimate_yield("kale", "bed-b", &leafy, 0.45, 0.2, false, &[], None),
     ]
 }
 
@@ -303,6 +303,7 @@ mod the_yield_band_names_its_terms {
             crowding_penalty,
             water_limited,
             &[],
+            None,
         )
         .relative_yield
     }
@@ -356,6 +357,148 @@ mod the_yield_band_names_its_terms {
     }
 }
 
+/// The kilogram band is the relative band times the crop's full-sun yield, lower by lower and upper
+/// by upper, read as a range. Its terms are the relative band's and the full-sun spread, the term
+/// named is the widest of them, and a crop with no full-sun yield gets no kilogram band at all
+mod the_kilogram_band {
+    use super::*;
+
+    /// A full-sun yield as `expandRow` writes one: derived, Tier B, two works behind it
+    fn full_sun(lower: f64, upper: f64) -> Cited<Interval> {
+        cited_derived(
+            interval(lower, upper),
+            DataTier::B,
+            &["fixture-guide-a", "fixture-guide-b"],
+            "Two guidance figures converted by the spacing or the area each source gives",
+            Some("A full-sun yield from published guidance tables"),
+        )
+    }
+
+    fn kale(full_sun: Option<&Cited<Interval>>) -> YieldEstimate {
+        estimate_yield(
+            "kale",
+            "bed-a",
+            &laub_curve(LaubCropGroup::LeafyVegetables, None),
+            0.3,
+            0.1,
+            false,
+            &[],
+            full_sun,
+        )
+    }
+
+    fn full_sun_term(band: &Banded) -> &UncertaintyContribution {
+        band.contributions
+            .iter()
+            .find(|term| term.source == UncertaintySource::FullSunYield)
+            .expect("a full-sun term")
+    }
+
+    #[test]
+    fn is_the_relative_band_times_the_full_sun_yield_end_by_end() {
+        let record = full_sun(3.0, 6.0);
+        let estimate = kale(Some(&record));
+        let relative = estimate.relative_yield.clone();
+        let Some(absolute) = estimate.absolute_yield_kg_per_m2_season.clone() else {
+            panic!("a crop with a full-sun yield has a kilogram band")
+        };
+        assert_eq!(absolute.interval.lower, relative.interval.lower * 3.0);
+        assert_eq!(absolute.interval.upper, relative.interval.upper * 6.0);
+        assert_eq!(absolute.interval_kind, IntervalKind::Range);
+        assert_eq!(absolute.confidence, relative.confidence);
+        // the relative band's own terms, then the full-sun spread, (6 - 3) / (6 + 3)
+        assert_eq!(
+            absolute.contributions[..relative.contributions.len()],
+            relative.contributions[..]
+        );
+        assert_eq!(
+            absolute.contributions.len(),
+            relative.contributions.len() + 1
+        );
+        assert_close(
+            full_sun_term(&absolute).half_width_fraction,
+            1.0 / 3.0,
+            ROUNDING,
+        );
+        assert_eq!(
+            full_sun_term(&absolute).note,
+            "The spread of the crop's published full-sun yields, lowest to highest, from 2 Tier B sources"
+        );
+        // the relative band is the one an estimate with no full-sun yield gives
+        assert_eq!(relative, kale(None).relative_yield);
+        let last = estimate.caveats.last().expect("a caveat");
+        assert_eq!(last.code, YieldCaveatCode::FullSunYieldSource);
+        assert_eq!(
+            last.message,
+            "Full-sun yield from 2 Tier B sources, converted by the spacing or the area each gives"
+        );
+        // the caveat counts the works, so one survey's figure reads as one source
+        let survey = cited_derived(
+            interval(1.0, 1.4),
+            DataTier::A,
+            &["fixture-survey"],
+            "Three years of one survey's yields converted by its area",
+            None,
+        );
+        let one = kale(Some(&survey));
+        assert_eq!(
+            one.caveats.last().map(|caveat| caveat.message.as_str()),
+            Some("Full-sun yield from 1 Tier A source, converted by the spacing or the area it gives")
+        );
+        assert_eq!(round_trip::<YieldEstimate>(&estimate), estimate);
+        let written = serde_json::to_value(&estimate).expect("serializes");
+        assert_keys(
+            &written["absoluteYieldKgPerM2Season"],
+            &[
+                "interval",
+                "confidence",
+                "intervalKind",
+                "dominantSource",
+                "contributions",
+            ],
+        );
+        assert_eq!(
+            written["absoluteYieldKgPerM2Season"]["intervalKind"],
+            "range"
+        );
+    }
+
+    #[test]
+    fn names_the_full_sun_spread_once_it_is_the_widest_term() {
+        let narrow = kale(Some(&full_sun(4.9, 5.1)))
+            .absolute_yield_kg_per_m2_season
+            .expect("a kilogram band");
+        let widest_relative = kale(None)
+            .relative_yield
+            .contributions
+            .iter()
+            .fold(None::<&UncertaintyContribution>, |best, term| match best {
+                Some(best) if best.half_width_fraction >= term.half_width_fraction => Some(best),
+                _ => Some(term),
+            })
+            .map(|term| term.source)
+            .expect("a relative term");
+        assert!(full_sun_term(&narrow).half_width_fraction < 0.1);
+        assert_eq!(narrow.dominant_source, widest_relative);
+        assert_ne!(narrow.dominant_source, UncertaintySource::FullSunYield);
+
+        let wide = kale(Some(&full_sun(1.0, 9.0)))
+            .absolute_yield_kg_per_m2_season
+            .expect("a kilogram band");
+        assert_eq!(wide.dominant_source, UncertaintySource::FullSunYield);
+    }
+
+    #[test]
+    fn stays_none_for_a_crop_with_no_full_sun_yield() {
+        let estimate = kale(None);
+        assert_eq!(estimate.absolute_yield_kg_per_m2_season, None);
+        assert!(estimate
+            .caveats
+            .iter()
+            .all(|caveat| caveat.code != YieldCaveatCode::FullSunYieldSource));
+    }
+}
+
 /// Ties go to the crop response, then to PAR. A crowding penalty equal to the PAR allowance moves
 /// the band exactly as far, and the band still reads as the allowance
 #[test]
@@ -368,6 +511,7 @@ fn a_tie_between_the_par_allowance_and_crowding_goes_to_par() {
         SEASONAL_PAR_HALF_WIDTH,
         false,
         &[],
+        None,
     )
     .relative_yield;
     assert_eq!(band.dominant_source, UncertaintySource::SeasonalPar);
@@ -396,6 +540,7 @@ mod estimate_yield_caveat_codes {
                 code: YieldCaveatCode::TierCInference,
                 message: "The DLI threshold for this crop is inferred from its sun-hour class. Trust the ranking order, and treat the number itself as provisional".to_owned(),
             }],
+            None,
         );
 
         let codes: Vec<YieldCaveatCode> =
@@ -503,6 +648,7 @@ fn the_lean_intervals_are_the_full_ratios_own() {
                 0.05 * f64::from(bed % 4),
                 bed % 2 == 0,
                 &[],
+                None,
             ));
         }
     }
@@ -592,6 +738,7 @@ fn a_yield_estimate_writes_the_typescript_keys() {
         0.1,
         false,
         &[],
+        None,
     );
     let estimate = serde_json::to_value(estimate).expect("serializes");
     assert_keys(
@@ -699,6 +846,7 @@ fn every_enum_writes_the_typescript_string() {
         (UncertaintySource::SoilWater, "soil-water"),
         (UncertaintySource::MountStructure, "mount-structure"),
         (UncertaintySource::Crowding, "crowding"),
+        (UncertaintySource::FullSunYield, "full-sun-yield"),
     ] {
         assert_writes(source, name);
     }
@@ -720,6 +868,7 @@ fn every_enum_writes_the_typescript_string() {
         ),
         (YieldCaveatCode::PaywalledSource, "paywalled-source"),
         (YieldCaveatCode::WeakEvidenceBase, "weak-evidence-base"),
+        (YieldCaveatCode::FullSunYieldSource, "full-sun-yield-source"),
     ] {
         assert_writes(code, name);
     }
@@ -736,7 +885,7 @@ fn every_shape_reads_back_what_it_wrote() {
         LaubCropGroup::FruityVegetables,
         Some("No tomato is in the group's three studies"),
     );
-    let estimate = estimate_yield("tomato", "bed-a", &curve, 0.25, 0.1, false, &[]);
+    let estimate = estimate_yield("tomato", "bed-a", &curve, 0.25, 0.1, false, &[], None);
     let ler = land_equivalent_ratio(std::slice::from_ref(&estimate), &electricity());
     let claim = seasonal_par_claim();
     assert_eq!(round_trip::<LaubCurve>(&curve), curve);
@@ -768,7 +917,7 @@ fn the_composed_messages_read_as_the_typescript_writes_them() {
         caveat.as_deref(),
         Some(format!("{AUTHOR_CAVEAT} {group_note}").as_str())
     );
-    let estimate = estimate_yield("tomato", "bed-a", &fruity, 0.4, 0.0, true, &[]);
+    let estimate = estimate_yield("tomato", "bed-a", &fruity, 0.4, 0.0, true, &[], None);
     let caveats: Vec<(YieldCaveatCode, &str)> = estimate
         .caveats
         .iter()

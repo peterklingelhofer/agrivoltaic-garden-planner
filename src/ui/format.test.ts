@@ -6,7 +6,7 @@ import type { Bed } from '../types/garden'
 import { cropId, bedId } from '../types/ids'
 import type { PolycultureSuggestion } from '../types/polyculture'
 import type { CropRecommendation, YieldEstimate } from '../types/recommend'
-import type { Fraction } from '../types/units'
+import type { Fraction, KgPerM2Season } from '../types/units'
 import {
   NATIVE_REGION_UNKNOWN,
   POINT_ESTIMATE_REFUSED,
@@ -36,6 +36,7 @@ import {
   formatRainMm,
   rootDepthRemedy,
   ROOT_DEPTH_RAISE_CAP_M,
+  formatKgBand,
 } from './format'
 
 const band = banded(
@@ -125,6 +126,19 @@ describe('band formatting', () => {
     expect(
       contributionFigure({ source: 'seasonal-par', halfWidthFraction: 0.1 as Fraction, note: '' }),
     ).toBe('+/-10%')
+  })
+
+  /** A kilogram band reads as two figures with the unit once, and names its full-sun source */
+  it('prints a kilogram band in two figures a season and names the full-sun term', () => {
+    const kilograms = banded(
+      interval(2.04 as KgPerM2Season, 3.7 as KgPerM2Season),
+      0.95,
+      'range',
+      'full-sun-yield',
+      [],
+    )
+    expect(formatKgBand(kilograms)).toBe('2.0-3.7 kg/m² a season')
+    expect(attributionLabel('full-sun-yield')).toBe('published full-sun yields')
   })
 
   it('refuses a collapsed point estimate at runtime', () => {

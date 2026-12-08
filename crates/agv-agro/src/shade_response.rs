@@ -14,7 +14,7 @@ use crate::band::{
     banded, interval, Banded, Interval, IntervalKind, LandEquivalentRatio, UncertaintyContribution,
     UncertaintySource,
 };
-use crate::cited::{unsourced_claim, Cited};
+use crate::cited::{unsourced_claim, Cited, DataTier};
 use crate::laub::{LaubAnchor, LaubCropGroup, LaubCurve};
 
 pub const SEASONAL_PAR_HALF_WIDTH: f64 = 0.1;
@@ -182,6 +182,8 @@ pub enum YieldCaveatCode {
     WaterLimitationGated,
     PaywalledSource,
     WeakEvidenceBase,
+    /// The kilogram band's full-sun yield: the tier of its sources and how many there are
+    FullSunYieldSource,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -198,14 +200,74 @@ pub struct YieldEstimate {
     pub laub_group: LaubCropGroup,
     pub season_cumulative_rsr: f64,
     pub relative_yield: Banded,
-    /// Always `None` from `estimate_yield`: the Laub curves give yield relative to the same crop
-    /// unshaded, and nothing here holds a baseline in kilograms to scale
+    /// The relative band times the crop's full-sun yield, lower by lower and upper by upper. The
+    /// Laub curves give yield relative to the same crop unshaded, so this is `None` for a crop with
+    /// no full-sun yield on record to scale
     pub absolute_yield_kg_per_m2_season: Option<Banded>,
     pub water_limited: bool,
     pub caveats: Vec<YieldCaveat>,
 }
 
-/// The caller's `caveats` come first, then the ones the curve raises
+/// A spread as a share of its own size: the half-width over the midpoint
+fn relative_half_width(bounds: &Interval) -> f64 {
+    let sum = bounds.upper + bounds.lower;
+    if sum > 0.0 {
+        (bounds.upper - bounds.lower).max(0.0) / sum
+    } else {
+        0.0
+    }
+}
+
+/// "Tier B", the tier a cited figure states, for a sentence
+fn tier_words(full_sun: &Cited<Interval>) -> &'static str {
+    match full_sun.tier() {
+        Some(DataTier::A) => "Tier A",
+        Some(DataTier::B) => "Tier B",
+        Some(DataTier::C) => "Tier C",
+        None => "unsourced",
+    }
+}
+
+/// The relative band times the full-sun yield, lower by lower and upper by upper, as a range. Its
+/// terms are the relative band's and the spread of the full-sun figures, and the term named is the
+/// one with the largest half-width fraction, the relative band's first on a tie
+fn absolute_yield(relative: &Banded, full_sun: &Cited<Interval>) -> Banded {
+    let bounds = full_sun.value();
+    let count = full_sun.citations().len();
+    let mut contributions = relative.contributions.clone();
+    contributions.push(UncertaintyContribution {
+        source: UncertaintySource::FullSunYield,
+        half_width_fraction: relative_half_width(bounds),
+        note: format!(
+            "The spread of the crop's published full-sun yields, lowest to highest, from {count} {} source{}",
+            tier_words(full_sun),
+            if count == 1 { "" } else { "s" },
+        ),
+    });
+    let mut dominant = relative.dominant_source;
+    let mut widest = f64::NEG_INFINITY;
+    for term in &contributions {
+        if term.half_width_fraction > widest {
+            widest = term.half_width_fraction;
+            dominant = term.source;
+        }
+    }
+    banded(
+        interval(
+            relative.interval.lower * bounds.lower,
+            relative.interval.upper * bounds.upper,
+        ),
+        relative.confidence,
+        IntervalKind::Range,
+        dominant,
+        contributions,
+    )
+}
+
+/// The caller's `caveats` come first, then the ones the curve raises, then the full-sun yield's.
+/// Eight arguments: the TypeScript's seven, which a call reads term for term against, and the
+/// crop's full-sun yield, which each caller reads off the crop it holds
+#[allow(clippy::too_many_arguments)]
 pub fn estimate_yield(
     crop_id: &str,
     bed_id: &str,
@@ -214,6 +276,7 @@ pub fn estimate_yield(
     crowding_penalty: f64,
     water_limited: bool,
     caveats: &[YieldCaveat],
+    full_sun: Option<&Cited<Interval>>,
 ) -> YieldEstimate {
     let base = laub_relative_yield(curve, rsr, water_limited);
     let retained = 1.0 - crowding_penalty;
@@ -291,14 +354,28 @@ pub fn estimate_yield(
             message: note.clone(),
         });
     }
+    if let Some(full_sun) = full_sun {
+        // the works behind the figures, which a source of several figures counts once
+        let count = full_sun.citations().len();
+        all.push(YieldCaveat {
+            code: YieldCaveatCode::FullSunYieldSource,
+            message: format!(
+                "Full-sun yield from {count} {} {}, converted by the spacing or the area {} gives",
+                tier_words(full_sun),
+                if count == 1 { "source" } else { "sources" },
+                if count == 1 { "it" } else { "each" },
+            ),
+        });
+    }
 
     YieldEstimate {
         crop_id: crop_id.to_owned(),
         bed_id: bed_id.to_owned(),
         laub_group: curve.group,
         season_cumulative_rsr: rsr,
+        absolute_yield_kg_per_m2_season: full_sun
+            .map(|full_sun| absolute_yield(&relative_yield, full_sun)),
         relative_yield,
-        absolute_yield_kg_per_m2_season: None,
         water_limited,
         caveats: all,
     }

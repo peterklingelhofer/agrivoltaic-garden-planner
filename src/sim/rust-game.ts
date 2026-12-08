@@ -20,7 +20,8 @@ import { requireGameCore } from './core'
 
 /**
  * A verb, `{ kind: 'plant', bed: 0, crop_id: 'arugula' }`. A bed is its index in `GameView.beds`.
- * `move_row`, `choose_offer`, `dig_up` and `accept_plan` are verbs between seasons
+ * `move_row`, `resize_row`, `build_bed`, `choose_offer`, `dig_up`, `drip` and `accept_plan` are
+ * verbs between seasons
  */
 export type GameVerb =
   | { readonly kind: 'plant'; readonly bed: number; readonly crop_id: string }
@@ -29,10 +30,19 @@ export type GameVerb =
   | { readonly kind: 'end_day' }
   /** The row's west edge to `x_m` east of the plot's corner, inside `GameRow.span` */
   | { readonly kind: 'move_row'; readonly x_m: number }
+  /** The row as this many module columns, 2 to 10, its west edge where it stands */
+  | { readonly kind: 'resize_row'; readonly columns: number }
   /** The bed's offer of this crop moves to the front of its offers, so it sows first */
   | { readonly kind: 'choose_offer'; readonly bed: number; readonly crop_id: string }
   /** The plant standing in the bed comes out, so the plan offers the bed crops this season */
   | { readonly kind: 'dig_up'; readonly bed: number }
+  /** Drip goes on the bed, so the barrel waters it each morning it wants water, or comes off it */
+  | { readonly kind: 'drip'; readonly bed: number }
+  /**
+   * A new bed on the middle band, where no bed is and the row doesn't stand, up to nine beds, eight
+   * beside the row
+   */
+  | { readonly kind: 'build_bed' }
   | { readonly kind: 'accept_plan' }
 
 /** A rectangle on the plot in meters, `x` east and `y` north of the plot's southwest corner */
@@ -82,12 +92,31 @@ export type GameEvent =
       readonly outcome: OutcomeKind
       /** The share of a full crop it brought in, 0 to 1 */
       readonly realized: number
+      /** The harvest's stars, 0 to 3, from `realized` by the rules' cut points (`rules::text::stars`) */
+      readonly stars: number
+      /**
+       * The harvest's weight in kilograms (`rules::day::kilograms`). Null for an end that brought
+       * in no harvest, and for a crop with no full-sun yield on record
+       */
+      readonly kg: number | null
+      /**
+       * The harvest's share and weight as a done bed's row says them after its stars
+       * (`rules::text::yield_words`), "84% of full yield, 0.9 kg dry". Null for an end that brought
+       * in no harvest
+       */
+      readonly words: string | null
       readonly explanation: string
     }
   | { readonly kind: 'row_moved'; readonly x_m: number }
+  /** The row was lengthened or shortened, to this many module columns */
+  | { readonly kind: 'row_resized'; readonly columns: number }
   | { readonly kind: 'offer_chosen'; readonly bed_id: string; readonly crop_id: string }
   /** The plant standing in the bed was dug up, and the bed is free from the season's first day */
   | { readonly kind: 'dug_up'; readonly bed_id: string; readonly crop_id: string }
+  /** Drip went on the bed, `on`, or came off it */
+  | { readonly kind: 'drip'; readonly bed: number; readonly on: boolean }
+  /** A new bed was built, `bed` its index in `GameView.beds` */
+  | { readonly kind: 'bed_built'; readonly bed: number }
   | { readonly kind: 'plan_accepted' }
   /** A crop's first harvest in this garden earned its field guide card */
   | { readonly kind: 'card_earned'; readonly crop_id: string }
@@ -123,7 +152,9 @@ export interface GameBed {
   readonly label: string
   readonly footprint: GameFootprint
   readonly irrigated: boolean
-  /** Water given this morning, 0 until the bed is watered */
+  /** Drip is laid on the bed, so the barrel waters it each morning it wants water */
+  readonly drip: boolean
+  /** Water given this morning, by hand or by drip, 0 until the bed is watered */
   readonly watered_mm: number
   readonly status_word: GameStatusWord
   /** Standing under cover or in the ground, null where nothing does */
@@ -138,6 +169,8 @@ export interface GameRow {
   readonly back_strip: GameFootprint
   /** Where the row's west edge can stand, west end first, in meters east of the plot's corner */
   readonly span: readonly [west: number, east: number]
+  /** The row's module columns, 2 to 10, which the up and down arrows change between seasons */
+  readonly columns: number
   readonly collector_width_m: number
   readonly pitch_m: number
   readonly tilt_deg: number
@@ -145,6 +178,12 @@ export interface GameRow {
   readonly row_azimuth_deg: number
   readonly surface_azimuth_deg: number
   readonly transmittance: number
+}
+
+/** The rain barrel at the row's low edge, in liters: the rain the row catches fills it */
+export interface GameBarrel {
+  readonly liters: number
+  readonly capacity_l: number
 }
 
 /** One crop on offer for a bed */
@@ -200,6 +239,32 @@ export interface GameBoundary {
   readonly pests: readonly GamePestLoss[]
   /** The planner's note on the pest figure, null where `pests` is empty */
   readonly pest_note: string | null
+  /**
+   * The kilograms the season's harvests brought in, each harvest's weight summed. Null where no
+   * harvest had a weight, which a crop with no full-sun yield on record has none of
+   */
+  readonly harvest_kg: number | null
+  /**
+   * The kilograms of `harvest_kg` from grain, pulses, seed and dried herb
+   * (`rules::worth::weighed_apart`), which the close says as their own weight. Null where none of
+   * them had a weight
+   */
+  readonly grain_kg: number | null
+  /**
+   * The rest of `harvest_kg`, its vegetables and fruit, as days of one person's at the WHO's 400 g
+   * a day. Null where every weighed harvest was weighed apart
+   */
+  readonly person_days: number | null
+  /** The row's electricity over the season's year as days of an average US home's, at EIA's figure */
+  readonly home_days: number | null
+  /**
+   * The minutes the season's work took, summed from the rules' figure for each verb and for the
+   * plan's sowings and the garden's own picks (`rules::labor`). Null for a season that closed
+   * before the garden kept the tally
+   */
+  readonly labor_minutes: number | null
+  /** `harvest_kg` over the hours `labor_minutes` makes, null without either */
+  readonly kg_per_hour: number | null
 }
 
 /** One quiet day passed over */
@@ -235,8 +300,8 @@ export type GameOutcome =
   | { readonly kind: 'refused'; readonly reason: string }
 
 /**
- * A key by the name on it, `rules::screen::Key`: a digit from 1 to 9, the six letters the game
- * reads, Space, Enter, Escape and the two arrows
+ * A key by the name on it, `rules::screen::Key`: a digit from 1 to 9, the eight letters the game
+ * reads, Space, Enter, Escape and the four arrows
  */
 export type GameKey =
   | '1'
@@ -252,6 +317,8 @@ export type GameKey =
   | 'W'
   | 'H'
   | 'D'
+  | 'I'
+  | 'B'
   | 'G'
   | 'N'
   | 'Space'
@@ -259,6 +326,8 @@ export type GameKey =
   | 'Escape'
   | 'Left'
   | 'Right'
+  | 'Up'
+  | 'Down'
 
 /** The field guide while it's open */
 export interface GameGuide {
@@ -313,6 +382,8 @@ export interface GameLines {
   readonly guide: string | null
   /** The keys that work on the screen as it stands */
   readonly keys: string
+  /** The rain barrel's level to the liter below and what it holds full, "Barrel 640 of 1,000 L" */
+  readonly barrel: string
   /** The card the field guide has open */
   readonly card: GameCard | null
 }
@@ -335,6 +406,8 @@ export interface GameView {
   readonly needs: readonly GameNeed[]
   readonly beds: readonly GameBed[]
   readonly row: GameRow
+  /** The rain barrel, which the water verb draws on */
+  readonly barrel: GameBarrel
   readonly plot: GameFootprint
   /** In the order of `beds` */
   readonly plan: readonly GameBedPlan[]

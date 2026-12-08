@@ -267,6 +267,7 @@ pub fn run_recommendation_pipeline(input: &PipelineInput) -> Vec<RecommendationS
                 crowding_yield_penalty(space.crowding_index),
                 input.site.water_limitation.limited,
                 &tier_c_caveats(crop),
+                crop.full_sun_yield.as_ref(),
             );
 
             // A climate fit under the marginal line holds a crop back on its own, whatever the

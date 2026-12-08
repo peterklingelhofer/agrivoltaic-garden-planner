@@ -8,6 +8,7 @@ import { PEST_YIELD_LOSS_AT_FULL_PRESSURE } from '../simulation/pests'
 import { isUnsourced } from '../types/cited'
 import type { Cited } from '../types/cited'
 import { HABIT_CANOPY_CLAIM } from './catalog/schema'
+import { FULL_SUN_YIELD_ONE_FIGURE_ALLOWANCE } from './catalog/yields.generated'
 import { loadCompanionRules } from './companions'
 import { loadCropCatalog } from './crops'
 import { dehesaGradient, loadTekRules } from './tek'
@@ -164,6 +165,16 @@ export const provenanceLedger = async (): Promise<readonly ProvenanceGap[]> => {
       reason: shadeBenefitBonusClaim().justification,
     },
   )
+  // the yields record's own allowance (Decision Record 31): a crop with one published full-sun
+  // figure takes a band of that figure plus or minus the median spread of the crops with two or more
+  if (FULL_SUN_YIELD_ONE_FIGURE_ALLOWANCE !== null) {
+    gaps.push({
+      area: 'model-constant',
+      subject: 'full-sun yield',
+      field: 'oneFigureAllowance',
+      reason: `a crop with one published full-sun yield takes a band of that figure plus or minus ${String(Math.round(FULL_SUN_YIELD_ONE_FIGURE_ALLOWANCE * 100))}%, the median half-width over the midpoint among the crops with two or more figures, with no source behind the allowance`,
+    })
+  }
 
   return gaps
 }

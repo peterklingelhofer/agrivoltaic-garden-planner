@@ -18,7 +18,7 @@ const planting = {
 }
 
 beforeEach(() => {
-  useSceneEffects.setState({ watering: [], harvests: [] })
+  useSceneEffects.setState({ watering: [], sowings: [], harvests: [] })
 })
 
 describe('the moments the scene shows for the game', () => {
@@ -37,6 +37,20 @@ describe('the moments the scene shows for the game', () => {
     expect(useSceneEffects.getState().harvests).toHaveLength(1)
     effects.finish(harvests[0]?.id ?? -1)
     expect(useSceneEffects.getState().harvests).toHaveLength(0)
+  })
+
+  it('keeps a planting growing in from when it was sown until it is finished', () => {
+    const bed = makeBed(1)
+    const effects = useSceneEffects.getState()
+    effects.plant(bed.id, planting.id, 900)
+    effects.water(bed.id, 1000)
+    const { sowings, watering } = useSceneEffects.getState()
+    expect(sowings).toHaveLength(1)
+    expect(sowings[0]).toMatchObject({ bedId: bed.id, plantingId: planting.id, startedAt: 900 })
+    effects.finish(sowings[0]?.id ?? -1)
+    expect(useSceneEffects.getState().sowings).toHaveLength(0)
+    // the water given after it stands until its own moment has passed
+    expect(useSceneEffects.getState().watering).toEqual(watering)
   })
 
   it('shows one harvest of a planting at a time', () => {

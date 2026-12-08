@@ -1,16 +1,16 @@
 //! Scripted play through the keys, which the headless test, the CI run and the screenshot check
 //! share. The Caretaker is the rules' own, `rules::bots::caretaker`, the bot their bots test plays:
-//! it accepts every plan, waters every bed that wants water and picks every ripe planting. Its verbs
-//! reach the garden only as the keys a player would press
+//! it accepts every plan, waters every bed that wants water while the barrel holds its water, and
+//! picks every ripe planting. Its verbs reach the garden only as the keys a player would press
 
 use rules::bots::caretaker;
 use rules::screen::{Guide, Key, ROW_STEP_M, Screen, press};
 use rules::{Garden, Outcome, Verb};
 
-/// The keys that send `verb`: a bed's digit before the verb's own key, and for a planting or a
-/// bed's first crop the offer's digit after P, pressed on the day page or the plan page. `None`
-/// where no keys send it: a crop the plan doesn't offer the bed, or a move of the row that isn't a
-/// whole number of steps
+/// The keys that send `verb`: a bed's digit before the verb's own key, for a planting or a bed's
+/// first crop the offer's digit after P, pressed on the day page or the plan page, and an arrow a
+/// module column for the row's length. `None` where no keys send it: a crop the plan doesn't offer
+/// the bed, or a move of the row that isn't a whole number of steps
 pub fn keys_for(verb: &Verb, garden: &Garden) -> Option<Vec<Key>> {
     let bed_key = |bed: usize| Key::digit(bed + 1);
     Some(match verb {
@@ -19,6 +19,13 @@ pub fn keys_for(verb: &Verb, garden: &Garden) -> Option<Vec<Key>> {
         Verb::Water { bed } => vec![bed_key(*bed)?, Key::W],
         Verb::Harvest { bed } => vec![bed_key(*bed)?, Key::H],
         Verb::DigUp { bed } => vec![bed_key(*bed)?, Key::D],
+        Verb::Drip { bed } => vec![bed_key(*bed)?, Key::I],
+        Verb::BuildBed => vec![Key::B],
+        Verb::ResizeRow { columns } => {
+            let now = garden.row_columns();
+            let arrow = if *columns < now { Key::Down } else { Key::Up };
+            vec![arrow; columns.abs_diff(now) as usize]
+        }
         Verb::Plant { bed, crop_id } | Verb::ChooseOffer { bed, crop_id } => {
             let offer = garden
                 .plan

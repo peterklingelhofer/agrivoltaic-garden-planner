@@ -483,6 +483,7 @@ pub fn simulate_season(input: &SeasonInput) -> SeasonResult {
                 crowding_yield_penalty(space.crowding_index),
                 year.site.water_limitation.limited,
                 &[],
+                crop.full_sun_yield.as_ref(),
             );
             let band = estimate.relative_yield;
             let drawn = draw_in_band(

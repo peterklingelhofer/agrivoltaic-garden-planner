@@ -1,7 +1,8 @@
 //! Three bots over twenty seasons each on Amherst (DESIGN.md 5.1). Each is a plain function from
 //! the morning to its next verb, and `None` ends the day. The Caretaker, `rules::bots::caretaker`,
-//! accepts every plan, waters every `Water` need and harvests every `Harvest` need. Neglect accepts
-//! the plan and never waters or harvests. Random picks any legal verb on a seeded draw.
+//! accepts every plan, waters every `Water` need while the barrel holds the bed's water, and
+//! harvests every `Harvest` need. Neglect accepts the plan and never waters or harvests. Random
+//! picks any legal verb on a seeded draw.
 //!
 //! Of the outcome kinds the season knows, three can't occur in the game. `Refused`: the plan offers
 //! only crops the ground's rotation takes on the real history, and only an offered crop can be
@@ -79,8 +80,11 @@ fn verb_name(verb: &Verb) -> &'static str {
         Verb::Harvest { .. } => "harvest",
         Verb::EndDay => "end day",
         Verb::MoveRow { .. } => "move row",
+        Verb::ResizeRow { .. } => "resize row",
         Verb::ChooseOffer { .. } => "choose offer",
         Verb::DigUp { .. } => "dig up",
+        Verb::Drip { .. } => "drip",
+        Verb::BuildBed => "build bed",
         Verb::AcceptPlan => "accept plan",
     }
 }
@@ -269,8 +273,11 @@ fn three_bots_play_twenty_seasons_and_replay_them_exactly() {
         "harvest",
         "end day",
         "move row",
+        "resize row",
         "choose offer",
         "dig up",
+        "drip",
+        "build bed",
         "accept plan",
     ] {
         assert!(

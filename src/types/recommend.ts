@@ -60,6 +60,8 @@ export interface YieldCaveat {
     | 'water-limitation-gated'
     | 'paywalled-source'
     | 'weak-evidence-base'
+    // the kilogram band's full-sun yield: the tier of its sources and how many there are
+    | 'full-sun-yield-source'
   readonly message: string
 }
 
@@ -69,6 +71,10 @@ export interface YieldEstimate {
   readonly laubGroup: LaubCropGroup
   readonly seasonCumulativeRsr: Fraction
   readonly relativeYield: Banded<Fraction>
+  /**
+   * The relative band times the crop's full-sun yield, lower by lower and upper by upper. Null for
+   * a crop with no full-sun yield on record
+   */
   readonly absoluteYieldKgPerM2Season: Banded<KgPerM2Season> | null
   readonly waterLimited: boolean
   readonly caveats: readonly YieldCaveat[]

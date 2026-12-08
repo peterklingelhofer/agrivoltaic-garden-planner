@@ -4,8 +4,9 @@
 //! Ending a day runs, in order: the day's light, its heat, its water, then the night (a frost
 //! takes a tender planting in the bed), the next morning's ripeness and the picking of anything
 //! ripe whose harvest window has closed. The morning then sows what the accepted plan sows that
-//! day, and says what needs the player. A morning that needs nothing is skipped, so a season is a
-//! few dozen decisions.
+//! day, and says what needs the player. A morning that needs nothing the player can do is skipped,
+//! so a season is a few dozen decisions: a bed that wants water the barrel doesn't hold stops no
+//! morning, since only rain can answer it.
 //!
 //! A perennial is picked once a season and stands on in its bed into the next, where `winter`
 //! meets it on the first morning with the year's hardiness and chill gates and gives it the year's
@@ -23,7 +24,10 @@
 //! Every companion rule pairs two crops in one bed and a bed here holds one at a time, so no rule
 //! meets a planting yet, and the companions' term on the harvest itself, private to
 //! `simulate_season`, is left out for the same reason. Where the game simplifies the planner: a
-//! frost takes a tender planting at any stage
+//! frost takes a tender planting at any stage.
+//!
+//! A harvest's weight is the game's own (`kilograms`): the planner's share of the full-sun crop
+//! times the crop's published full-sun yield, drawn inside its range, over the bed's area
 
 use agv_agro::calendar::{crop_calendar, frost_hardy, site_maturity_days};
 use agv_agro::clock::day_label;
@@ -46,10 +50,11 @@ use agv_agro::types::{
 };
 
 use crate::boundary::{PestLoss, close_season};
-use crate::garden::{DAYS_PER_SEASON, GamePlanting, Garden};
+use crate::garden::{DAYS_PER_SEASON, GameBed, GamePlanting, Garden};
+use crate::labor;
 use crate::light::daily_light;
 use crate::plan::{Offer, harvest_days_from, next_sowing, sowing_of};
-use crate::verbs::Outcome;
+use crate::verbs::{Outcome, Verb};
 use crate::water::{Cover, Day, balance_day, balance_options, needs_water, sheltered_share};
 use crate::weather::{DayLine, DayWeather};
 
@@ -86,13 +91,19 @@ pub enum Event {
         bed: usize,
         mm: f64,
     },
-    /// A planting's season ended: harvested, frosted, refused, too dark or unripe
+    /// A planting's season ended: harvested, frosted, refused, too dark or unripe. `kg` is a
+    /// harvest's weight, `GamePlanting::kg`, and `None` for any other end
     Ended {
         bed: usize,
         outcome: Box<PlantingOutcome>,
+        kg: Option<f64>,
     },
     RowMoved {
         x_m: f64,
+    },
+    /// The row was lengthened or shortened between seasons, to `columns` module columns
+    RowResized {
+        columns: u32,
     },
     /// The bed's offer of this crop moved to the front of its plan, so it sows first
     OfferChosen {
@@ -104,6 +115,15 @@ pub enum Event {
     DugUp {
         bed_id: String,
         crop_id: String,
+    },
+    /// Drip went on the bed between seasons, `on`, or came off it
+    Drip {
+        bed: usize,
+        on: bool,
+    },
+    /// A new bed was built between seasons, `bed` its index in `Garden::beds`
+    BedBuilt {
+        bed: usize,
     },
     PlanAccepted,
     /// A crop's first harvest in this garden earned its field guide card. It comes once, on the
@@ -132,6 +152,11 @@ pub struct DayReport {
 
 /// The pressure above which a harvest's explanation says what the pests took, `simulate_season`'s
 pub(crate) const PESTS_SAID_ABOVE: f64 = 0.05;
+
+/// Added to a planting's code for the third integer of its full-sun draw, so where its crop's
+/// full-sun yield falls is drawn apart from where its share falls in the band, which
+/// `unit(seed, season, code_of(planting))` draws
+const FULL_SUN_DRAW: i32 = 1;
 
 /// How a planting came to be picked
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -179,10 +204,20 @@ pub(crate) fn end_day(garden: &mut Garden) -> Outcome {
         garden.day += 1;
         open_day(garden, &mut events);
         garden.needs = needs_of(garden);
-        if !garden.needs.is_empty() {
+        if garden.needs.iter().any(|need| stops_the_day(garden, need)) {
             return Outcome::Day(report(garden, events, skipped));
         }
         skipped.push(garden.weather.line(garden.day));
+    }
+}
+
+/// Whether a need stops the days for the player: any need but water the barrel doesn't hold, which
+/// nothing the player does can answer until rain fills it. The bed still wants water, and its
+/// planting goes thirsty at the day's close
+fn stops_the_day(garden: &Garden, need: &Need) -> bool {
+    match need {
+        Need::Water { bed } => garden.barrel.liters >= garden.watering(*bed).1,
+        Need::Harvest { .. } | Need::Frost { .. } | Need::Plant { .. } => true,
     }
 }
 
@@ -264,8 +299,8 @@ fn heat(garden: &mut Garden, day: u32) {
     }
 }
 
-/// The day's balance day for each bed, with this morning's water. A bed that needed water this
-/// morning and got none leaves its planting thirsty
+/// The day's balance day for each bed, with this morning's water, and the day's rain on the row
+/// into the barrel. A bed that needed water this morning and got none leaves its planting thirsty
 fn water(garden: &mut Garden, day: u32) {
     let index = day.saturating_sub(1) as usize;
     let Garden {
@@ -274,6 +309,7 @@ fn water(garden: &mut Garden, day: u32) {
         library,
         row,
         needs,
+        barrel,
         ..
     } = garden;
     let Some(daily) = weather.daily.get(index) else {
@@ -310,6 +346,7 @@ fn water(garden: &mut Garden, day: u32) {
         bed.water.push(balance);
         bed.watered_mm = 0.0;
     }
+    barrel.catch(row.footprint.area(), rain_mm);
 }
 
 /// The night before `morning`: at or below the year's frost threshold, as the year's own frost
@@ -407,7 +444,9 @@ fn pick_at_window_end(garden: &mut Garden, day: u32, events: &mut Vec<Event>) {
 }
 
 /// The planting standing in a bed is picked: its harvest ends its season. An annual's bed comes
-/// free on `free_on`, and a perennial stands on in it to bear again next season
+/// free on `free_on`, and a perennial stands on in it to bear again next season. A pick nobody made
+/// by hand, at the window's close or the year's end, is the garden's own work and costs a harvest's
+/// minutes, and `apply` counts a pick by hand
 pub(crate) fn pick(
     garden: &mut Garden,
     index: usize,
@@ -416,6 +455,9 @@ pub(crate) fn pick(
     events: &mut Vec<Event>,
 ) {
     let outcome = harvest(garden, index, picked);
+    if picked != Picked::ByHand {
+        garden.labor_minutes += labor::minutes(&Verb::Harvest { bed: index });
+    }
     let perennial = garden.beds[index]
         .standing()
         .and_then(|planting| garden.library.crop(&planting.planting.crop_id))
@@ -496,7 +538,8 @@ pub(crate) fn winter(garden: &mut Garden, events: &mut Vec<Event>) {
     }
 }
 
-/// A planting's season ends with this outcome, and its bed comes free on `free_on`
+/// A planting's season ends with this outcome, and its bed comes free on `free_on`. A harvest is
+/// weighed as it ends (`kilograms`)
 pub(crate) fn end(
     garden: &mut Garden,
     index: usize,
@@ -505,20 +548,23 @@ pub(crate) fn end(
     events: &mut Vec<Event>,
 ) {
     let day = garden.day;
+    let kg = kilograms(garden, index, &outcome);
     let bed = &mut garden.beds[index];
     if let Some(planting) = bed.standing_mut() {
         planting.outcome = Some(outcome.clone());
         planting.ended_on = Some(day);
+        planting.kg = kg;
         bed.free_since = free_on;
         events.push(Event::Ended {
             bed: index,
             outcome: Box::new(outcome),
+            kg,
         });
     }
 }
 
-/// The morning: yesterday's first harvests earn their cards, seedlings go out and the accepted
-/// plan sows
+/// The morning: yesterday's first harvests earn their cards, seedlings go out, the accepted plan
+/// sows and drip waters the beds it's on that want water
 fn open_day(garden: &mut Garden, events: &mut Vec<Event>) {
     let morning = garden.day;
     for crop_id in garden.first_harvested_on(morning - 1) {
@@ -536,13 +582,38 @@ fn open_day(garden: &mut Garden, events: &mut Vec<Event>) {
         }
     }
     sow_the_plan(garden, events);
+    drip(garden, events);
+}
+
+/// The morning's drip: each bed on drip that wants water this morning is given its watering from
+/// the barrel, which lands in today's balance as the water verb's does and costs no labor. A
+/// barrel short of a bed's water leaves the bed wanting it, and an empty barrel leaves its
+/// planting thirsty like any bed's
+fn drip(garden: &mut Garden, events: &mut Vec<Event>) {
+    if !garden.beds.iter().any(GameBed::drip) {
+        return;
+    }
+    for need in needs_of(garden) {
+        let Need::Water { bed } = need else {
+            continue;
+        };
+        if !garden.beds[bed].drip() {
+            continue;
+        }
+        let (mm, liters) = garden.watering(bed);
+        if garden.barrel.draw(liters) {
+            garden.beds[bed].watered_mm = mm;
+            events.push(Event::Watered { bed, mm });
+        }
+    }
 }
 
 /// The accepted plan's sowings for this morning: in each empty bed, the first untried offer whose
 /// window is open today, earliest sowing day first, a perennial only where the player chose it. A
 /// first offer the player chose goes before them: until it's tried or its window closes, the bed
 /// waits for it. A sowing the ground refuses is recorded as the season records a refused planting,
-/// and the next offer is tried
+/// and the next offer is tried. Each sowing that goes in costs a planting's minutes, and a refused
+/// one costs nothing
 pub(crate) fn sow_the_plan(garden: &mut Garden, events: &mut Vec<Event>) {
     if !garden.accepted {
         return;
@@ -558,7 +629,13 @@ pub(crate) fn sow_the_plan(garden: &mut Garden, events: &mut Vec<Event>) {
             };
             garden.beds[index].tried.push(offer.crop_id.clone());
             match sow(garden, index, &offer, day) {
-                Ok(Sowing::Sown(planting)) => record_sowing(garden, index, planting, events),
+                Ok(Sowing::Sown(planting)) => {
+                    garden.labor_minutes += labor::minutes(&Verb::Plant {
+                        bed: index,
+                        crop_id: offer.crop_id.clone(),
+                    });
+                    record_sowing(garden, index, planting, events);
+                }
                 Ok(Sowing::Refused(planting, outcome)) => {
                     let planting = GamePlanting {
                         planting,
@@ -571,11 +648,13 @@ pub(crate) fn sow_the_plan(garden: &mut Garden, events: &mut Vec<Event>) {
                         thirsty: false,
                         outcome: Some(outcome.clone()),
                         ended_on: Some(day),
+                        kg: None,
                     };
                     garden.beds[index].plantings.push(planting);
                     events.push(Event::Ended {
                         bed: index,
                         outcome: Box::new(outcome),
+                        kg: None,
                     });
                 }
                 Err(_) => {}
@@ -663,6 +742,7 @@ pub(crate) fn sow(
         thirsty: false,
         outcome: None,
         ended_on: None,
+        kg: None,
     }))
 }
 
@@ -827,6 +907,7 @@ pub(crate) fn harvest(garden: &Garden, index: usize, picked: Picked) -> Planting
         crowding_yield_penalty(space.crowding_index),
         year.site.water_limitation.limited,
         &[],
+        crop.full_sun_yield.as_ref(),
     );
     let band = estimate.relative_yield;
     let drawn = draw_in_band(
@@ -886,6 +967,30 @@ pub(crate) fn harvest(garden: &Garden, index: usize, picked: Picked) -> Planting
             parts.into_iter().flatten().collect::<Vec<_>>().join(". "),
         )
     }
+}
+
+/// A harvest's weight in kilograms: its share of full yield, times the crop's full-sun yield in
+/// kg/m² a season, times the bed's area. The full-sun yield is drawn between the lowest and the
+/// highest published figure on `unit(seed, season, code_of(planting) + 1)`, evenly, a design
+/// choice: the record gives the figures' range and nothing of where a garden falls inside it.
+/// `None` for an end that brought in no harvest, and for a crop with no full-sun yield on record
+pub(crate) fn kilograms(garden: &Garden, index: usize, outcome: &PlantingOutcome) -> Option<f64> {
+    if outcome.kind != OutcomeKind::Harvested {
+        return None;
+    }
+    let range = garden
+        .library
+        .crop(&outcome.crop_id)?
+        .full_sun_yield
+        .as_ref()?
+        .value();
+    let draw = unit(
+        garden.seed as i32,
+        garden.season as i32,
+        code_of(&outcome.planting_id).wrapping_add(FULL_SUN_DRAW),
+    );
+    let kg_per_m2 = range.lower + (range.upper - range.lower) * draw;
+    Some(outcome.realized * kg_per_m2 * garden.beds[index].footprint.area())
 }
 
 /// The planner's note on the two figures a harvest's explanation can give that no published
@@ -1236,6 +1341,57 @@ mod tests {
     }
 
     #[test]
+    fn a_harvest_weighs_its_share_of_the_crops_full_sun_yield_over_its_bed() {
+        let mut garden = garden();
+        sow_on(&mut garden, 0, "arugula", 99);
+        garden.beds[0].plantings[0].ready = true;
+        // with no full-sun yield on record, a harvest has its share and no weight
+        crate::worth::full_sun_for_every_crop(&mut garden, None);
+        let outcome = harvest(&garden, 0, Picked::ByHand);
+        assert_eq!(outcome.kind, OutcomeKind::Harvested);
+        assert_eq!(kilograms(&garden, 0, &outcome), None);
+        // with one of 2 to 4 kg/m² a season, the draw lands inside it, apart from the band's draw
+        crate::worth::full_sun_for_every_crop(&mut garden, Some((2.0, 4.0)));
+        let code = code_of(&outcome.planting_id);
+        let (seed, season) = (garden.seed as i32, garden.season as i32);
+        let draw = unit(seed, season, code + 1);
+        assert_ne!(draw, unit(seed, season, code));
+        let footprint = garden.beds[0].footprint;
+        assert_eq!((footprint.width, footprint.length), (3.0, 1.2));
+        let kg = outcome.realized * (2.0 + (4.0 - 2.0) * draw) * (3.0 * 1.2);
+        assert_eq!(kilograms(&garden, 0, &outcome), Some(kg));
+        assert!(kg > 0.0 && kg < outcome.realized * 4.0 * 3.6, "{kg}");
+        // picked by hand, the planting keeps its weight, its end carries it and the season's
+        // kilograms count it
+        let Outcome::Day(report) = apply(&mut garden, Verb::Harvest { bed: 0 }) else {
+            panic!("picking is a daily verb");
+        };
+        assert_eq!(
+            report.events,
+            [Event::Ended {
+                bed: 0,
+                outcome: Box::new(outcome.clone()),
+                kg: Some(kg),
+            }]
+        );
+        assert_eq!(garden.beds[0].plantings[0].kg, Some(kg));
+        assert_eq!(garden.harvest_kg(), Some(kg));
+        // an end that brings in no harvest weighs nothing
+        for kind in [
+            OutcomeKind::Frosted,
+            OutcomeKind::Unripe,
+            OutcomeKind::TooDark,
+            OutcomeKind::Refused,
+        ] {
+            let ended = PlantingOutcome {
+                kind,
+                ..outcome.clone()
+            };
+            assert_eq!(kilograms(&garden, 0, &ended), None, "{kind:?}");
+        }
+    }
+
+    #[test]
     fn a_harvest_declares_its_pest_and_water_shortage_figures_in_one_note_or_its_one_figure() {
         // basil alone in the garden, so the pests take their share, watered and then thirsty
         let mut garden = garden();
@@ -1423,6 +1579,108 @@ mod tests {
         assert_eq!(outcome.kind, OutcomeKind::Harvested);
         assert!(outcome.explanation.contains("Nobody picked it"));
         assert_eq!(garden.beds[0].free_since, end_day + 1);
+        // the garden's own pick costs a harvest's minutes
+        assert_eq!(garden.labor_minutes, crate::labor::HARVEST_MINUTES);
+    }
+
+    /// A month in the bed's balance of full cover drawing 6 mm a day with no rain, past any bed's
+    /// readily available water
+    fn dry_spell(garden: &mut Garden, bed: usize) {
+        let dry = agv_agro::water::BalanceDay {
+            et0_mm: 6.0,
+            rainfall_mm: 0.0,
+            irrigation_mm: 0.0,
+            kcb: 1.0,
+            canopy_cover_fraction: 1.0,
+        };
+        garden.beds[bed].water.extend(vec![dry; 30]);
+    }
+
+    #[test]
+    fn drip_waters_its_bed_from_the_barrel_with_no_labor_until_the_barrel_runs_short() {
+        let mut garden = garden();
+        // arugula in bed 1 on drip and in bed 2 watered by hand, each a dry month in
+        for bed in [0, 1] {
+            sow_on(&mut garden, bed, "arugula", 130);
+            dry_spell(&mut garden, bed);
+        }
+        garden.beds[0].irrigation =
+            crate::garden::irrigation_of(agv_agro::types::IrrigationMethod::Drip);
+        assert!(garden.beds[0].drip() && !garden.beds[1].drip());
+        let needs = needs_of(&garden);
+        assert!(needs.contains(&Need::Water { bed: 0 }) && needs.contains(&Need::Water { bed: 1 }));
+        // the morning's drip gives bed 1 its water from the barrel, and bed 2 none
+        let (mm, liters) = garden.watering(0);
+        let mut events = Vec::new();
+        drip(&mut garden, &mut events);
+        assert_eq!(events, [Event::Watered { bed: 0, mm }]);
+        assert_eq!(garden.beds[0].watered_mm, mm);
+        assert!((garden.barrel.liters - (crate::barrel::CAPACITY_L - liters)).abs() < 1e-9);
+        assert_eq!(garden.labor_minutes, 0.0);
+        let needs = needs_of(&garden);
+        assert!(
+            !needs.contains(&Need::Water { bed: 0 }) && needs.contains(&Need::Water { bed: 1 })
+        );
+        // a barrel a liter short gives nothing, and the planting goes thirsty at the day's close
+        garden.beds[0].watered_mm = 0.0;
+        garden.barrel.liters = liters - 1.0;
+        let mut events = Vec::new();
+        drip(&mut garden, &mut events);
+        assert!(events.is_empty());
+        assert_eq!(garden.barrel.liters, liters - 1.0);
+        garden.needs = needs_of(&garden);
+        assert!(garden.needs.contains(&Need::Water { bed: 0 }));
+        water(&mut garden, 130);
+        assert!(garden.beds[0].plantings[0].thirsty);
+    }
+
+    #[test]
+    fn a_bed_wanting_water_the_barrel_doesnt_hold_stops_no_morning() {
+        let mut garden = garden();
+        apply(&mut garden, Verb::AcceptPlan);
+        let bed = loop {
+            if let Some(bed) = garden.needs.iter().find_map(|need| match need {
+                Need::Water { bed } => Some(*bed),
+                _ => None,
+            }) {
+                break bed;
+            }
+            assert_eq!(garden.season, 1, "the first season ran out first");
+            apply(&mut garden, Verb::EndDay);
+        };
+        let thirsty = Need::Water { bed };
+        assert!(stops_the_day(&garden, &thirsty));
+        // a liter short of the bed's water, nothing the player does answers it
+        garden.barrel.liters = garden.watering(bed).1 - 1.0;
+        assert!(!stops_the_day(&garden, &thirsty));
+        assert_eq!(garden.status_word(bed), "thirsty");
+        for need in [
+            Need::Plant { bed },
+            Need::Frost { bed, low_c: -2.0 },
+            Need::Harvest {
+                bed,
+                planting: String::new(),
+            },
+        ] {
+            assert!(stops_the_day(&garden, &need), "{need:?}");
+        }
+    }
+
+    #[test]
+    fn a_days_rain_on_the_row_fills_the_barrel_by_the_rows_area() {
+        let mut garden = garden();
+        garden.barrel.liters = 0.0;
+        garden.weather.rain_mm[0] = 10.0;
+        garden.weather.rain_mm[1] = 0.0;
+        water(&mut garden, 1);
+        let row = garden.row.footprint.area();
+        let caught = row * 10.0 * crate::barrel::RUNOFF_COEFFICIENT;
+        assert!((garden.barrel.liters - caught).abs() < 1e-9);
+        // the row covers about 21.7 m² seen from above, so 10 mm brings about 206 L
+        assert_eq!(garden.barrel.liters.round(), 206.0);
+        // a dry day brings nothing
+        water(&mut garden, 2);
+        assert!((garden.barrel.liters - caught).abs() < 1e-9);
     }
 
     #[test]
@@ -1662,7 +1920,7 @@ mod tests {
             panic!("picking is a daily verb");
         };
         assert!(matches!(picked.events.as_slice(),
-            [Event::Ended { bed: 0, outcome }] if outcome.kind == OutcomeKind::Harvested));
+            [Event::Ended { bed: 0, outcome, .. }] if outcome.kind == OutcomeKind::Harvested));
         // the plant stands on behind the season's record, not ripe again this season
         let standing = garden.beds[0].standing().expect("it stands on once picked");
         assert_eq!((standing.seasons_stood, standing.ready), (1, false));
@@ -1772,7 +2030,7 @@ mod tests {
             "The year's lowest temperature here averages -30.0 C, below this crop's -25.0 C cold limit"
         );
         assert!(matches!(boundary.events.last(),
-            Some(Event::Ended { bed: 0, outcome })
+            Some(Event::Ended { bed: 0, outcome, kg: None })
                 if outcome.kind == OutcomeKind::Climate && outcome.explanation == sentence));
         // the bed is free on the first morning, and the plan offers it crops
         assert!(garden.beds[0].is_empty());
@@ -1869,5 +2127,31 @@ mod tests {
             Some(2)
         );
         assert!(!garden.beds[0].harvest_over());
+    }
+
+    #[test]
+    fn b_names_the_bed_it_built_and_the_arrows_the_rows_new_length() {
+        use crate::screen::{Key, Screen, press};
+        let mut garden = garden();
+        let mut screen = Screen::new(&garden);
+        let events = |outcome: Option<Outcome>| match outcome {
+            Some(Outcome::Day(report)) => report.events,
+            other => panic!("{other:?}"),
+        };
+        // each arrow's morning names the row's new count of module columns
+        assert_eq!(
+            events(press(Key::Up, &mut garden, &mut screen)),
+            [Event::RowResized { columns: 7 }]
+        );
+        assert_eq!(
+            events(press(Key::Down, &mut garden, &mut screen)),
+            [Event::RowResized { columns: 6 }]
+        );
+        // and B's names the new bed by its index, the seventh, east of the row's end
+        assert_eq!(
+            events(press(Key::B, &mut garden, &mut screen)),
+            [Event::BedBuilt { bed: 6 }]
+        );
+        assert_eq!((garden.beds.len(), garden.row_columns()), (7, 6));
     }
 }

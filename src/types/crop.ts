@@ -1,3 +1,4 @@
+import type { Interval } from './band'
 import type {
   DerivedCited,
   InferredCited,
@@ -19,6 +20,7 @@ import type {
   DegreeDaysC,
   Days,
   Fraction,
+  KgPerM2Season,
   Meters,
   Millimeters,
   MolPerM2Day,
@@ -232,6 +234,12 @@ export interface Crop {
    * meta-analysis has a comparable trial for
    */
   readonly laubGroupNote: string | null
+  /**
+   * The crop's yield in full sun in kg/m² a season, the lowest to the highest of the published
+   * figures in `docs/crop-yields.json`. A Laub share of full yield times this is a harvest in
+   * kilograms. Null for a crop the record has no figure for
+   */
+  readonly fullSunYield: DerivedCited<Interval<KgPerM2Season>> | null
   readonly dliClass: DliClass
   readonly envelope: EcocropEnvelope
   readonly light: LightRequirement

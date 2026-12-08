@@ -11,6 +11,8 @@ const LETTERS: ReadonlyMap<string, GameKey> = new Map([
   ['w', 'W'],
   ['h', 'H'],
   ['d', 'D'],
+  ['i', 'I'],
+  ['b', 'B'],
   ['g', 'G'],
   ['n', 'N'],
 ])
@@ -22,6 +24,8 @@ const NAMED: ReadonlyMap<string, GameKey> = new Map([
   ['Escape', 'Escape'],
   ['ArrowLeft', 'Left'],
   ['ArrowRight', 'Right'],
+  ['ArrowUp', 'Up'],
+  ['ArrowDown', 'Down'],
 ])
 
 /**

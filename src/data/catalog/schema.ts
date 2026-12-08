@@ -1,6 +1,7 @@
+import { interval, type Interval } from '../../types/band'
 import type { DataTier } from '../../types/evidence'
-import { citedInferred, citedVerbatim, unsourcedClaim } from '../../types/cited'
-import type { NonEmpty, SourcedCited } from '../../types/cited'
+import { citedDerived, citedInferred, citedVerbatim, unsourcedClaim } from '../../types/cited'
+import type { DerivedCited, NonEmpty, SourcedCited } from '../../types/cited'
 import type { CitationId } from '../../types/citation-ids.generated'
 import type { PlantingRole } from '../../types/garden'
 import type { CropId } from '../../types/ids'
@@ -13,6 +14,7 @@ import {
 } from '../pinned-figures.ts'
 import { ECOCROP_PH } from './ecocrop-ph.generated'
 import { wildlifeOf } from './wildlife'
+import { FULL_SUN_YIELD, type FullSunYieldRow } from './yields.generated'
 import type {
   CanopyShape,
   Crop,
@@ -32,6 +34,7 @@ import type {
   Days,
   DegreeDaysC,
   Fraction,
+  KgPerM2Season,
   Meters,
   Millimeters,
   MolPerM2Day,
@@ -645,6 +648,27 @@ const sourced = <T>(
 const TIPBURN_CEILING_CLAIM =
   'Cornell’s CEA (controlled-environment agriculture) lettuce handbook puts the light level where tipburn starts at 12 to 17 mol/m2/d, depending on cultivar and on airflow. A greenhouse controls these, and a field bed can’t. In Both et al. 1997, 17 was the level that produced a marketable head with a downward fan preventing tipburn. A three-day rule would have no source behind it, and monthly light can’t test one, so the ceiling is read over a whole month'
 
+/** What every full-sun yield carries beside its derivation */
+const FULL_SUN_YIELD_CAVEAT =
+  'A full-sun yield from published figures, guidance tables and surveys, each converted to kilograms per square meter by the spacing or the area its source gives'
+
+/**
+ * A crop's full-sun yield from its row in `yields.generated.ts`, which `scripts/generate-yields.mjs`
+ * converts from `docs/crop-yields.json`. Null for a crop the record has no figure for
+ */
+export const fullSunYieldOf = (
+  row: FullSunYieldRow | undefined,
+): DerivedCited<Interval<KgPerM2Season>> | null =>
+  row === undefined
+    ? null
+    : citedDerived(
+        interval(row.lowerKgPerM2 as KgPerM2Season, row.upperKgPerM2 as KgPerM2Season),
+        row.tier,
+        row.citations,
+        row.derivation,
+        FULL_SUN_YIELD_CAVEAT,
+      )
+
 export const expandRow = (row: CropRow): Crop => {
   const [
     id,
@@ -763,6 +787,7 @@ export const expandRow = (row: CropRow): Crop => {
     wildlife: wildlifeOf(family, laubGroup, overrides.role ?? null),
     laubGroup,
     laubGroupNote: overrides.laubNote ?? null,
+    fullSunYield: fullSunYieldOf(FULL_SUN_YIELD[id]),
     dliClass,
     envelope,
     light: {

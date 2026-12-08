@@ -21,6 +21,8 @@ pub fn key_of(code: KeyCode) -> Option<Key> {
         KeyCode::KeyW => Key::W,
         KeyCode::KeyH => Key::H,
         KeyCode::KeyD => Key::D,
+        KeyCode::KeyI => Key::I,
+        KeyCode::KeyB => Key::B,
         KeyCode::KeyG => Key::G,
         KeyCode::KeyN => Key::N,
         KeyCode::Space => Key::Space,
@@ -28,6 +30,8 @@ pub fn key_of(code: KeyCode) -> Option<Key> {
         KeyCode::Escape => Key::Escape,
         KeyCode::ArrowLeft => Key::Left,
         KeyCode::ArrowRight => Key::Right,
+        KeyCode::ArrowUp => Key::Up,
+        KeyCode::ArrowDown => Key::Down,
         _ => return None,
     })
 }
@@ -43,6 +47,10 @@ mod tests {
         assert_eq!(key_of(KeyCode::Numpad9), Some(Key::Digit(9)));
         assert_eq!(key_of(KeyCode::ArrowLeft), Some(Key::Left));
         assert_eq!(key_of(KeyCode::KeyD), Some(Key::D));
+        assert_eq!(key_of(KeyCode::KeyI), Some(Key::I));
+        assert_eq!(key_of(KeyCode::KeyB), Some(Key::B));
+        assert_eq!(key_of(KeyCode::ArrowUp), Some(Key::Up));
+        assert_eq!(key_of(KeyCode::ArrowDown), Some(Key::Down));
         for code in [
             KeyCode::Digit0,
             KeyCode::Numpad0,

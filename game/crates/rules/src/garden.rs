@@ -1,5 +1,5 @@
-//! The garden as a plain value: a place, six beds and one panel row over the years the place had
-//! (DESIGN.md 4.1).
+//! The garden as a plain value: a place, six beds to start and up to nine, eight beside the row,
+//! and one panel row over the years the place had (DESIGN.md 4.1).
 //!
 //! A season is one measured year, chosen as `simulation::year` chooses it for the store's random
 //! year, and its days run 1 to 365 from 1 January. A season starts between seasons, on the morning
@@ -24,12 +24,15 @@ use agv_agro::types::{
 use agv_agro::water::BalanceDay;
 use serde::{Deserialize, Serialize};
 
+use crate::barrel::{Barrel, liters_for};
 use crate::day::{Event, Need, needs_of, winter};
 use crate::footprint::Footprint;
 use crate::library::{GameError, Library};
 use crate::light::{PanelRow, Tiles, bed_light};
 use crate::plan::{Plan, plan_for};
+use crate::water::{balance_options, watering_mm};
 use crate::weather::SeasonWeather;
+use crate::worth::weighed_apart;
 
 /// Days from one season boundary to the next
 pub const DAYS_PER_SEASON: u32 = agv_agro::clock::DAYS_PER_YEAR;
@@ -41,8 +44,30 @@ pub const SEASON_YEAR: YearChoice = YearChoice::Random;
 /// draws it
 const YEAR_DRAW: i32 = 11;
 
-/// Module columns in the row, two modules up the slope as the example garden stacks them
+/// Module columns in a new garden's row, two modules up the slope as the example garden stacks
+/// them
 pub const ROW_MODULE_COLUMNS: u32 = 6;
+
+/// The fewest module columns the row can have, which the down arrow stops at, a design figure with
+/// no source
+pub const ROW_COLUMNS_MIN: u32 = 2;
+
+/// The most module columns the row can have, which the up arrow stops at, a design figure with no
+/// source
+pub const ROW_COLUMNS_MAX: u32 = 10;
+
+/// The most beds a plot holds, the digit keys' limit. The row holds the plot to eight beside it:
+/// at two module columns it's still over 2.2 m long and the middle band's gaps are 0.5 m, so it
+/// always stands over one of the band's three spots, and B builds on the other two at most
+/// (`Garden::full_beside_the_row`)
+pub const MAX_BEDS: usize = 9;
+
+/// The beds' west edges, three columns of 3.0 m beds with 0.5 m between them
+const BED_XS: [f64; 3] = [1.0, 4.5, 8.0];
+
+/// The middle band's south edge, which centers its beds on the plot's middle, the row's own line.
+/// A bed is built there only where the row doesn't stand
+const MIDDLE_BAND_Y: f64 = 4.4;
 
 /// One planting through its season
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -71,6 +96,11 @@ pub struct GamePlanting {
     /// The day it ended on: picked or refused that morning, or picked, frosted or left unripe at
     /// that day's close. `None` while it stands
     pub ended_on: Option<u32>,
+    /// The harvest's weight in kilograms, set as its harvest ends (`day::kilograms`). `None` while
+    /// it stands, for an end that brought nothing in, for a crop with no full-sun yield on record,
+    /// and in a save from before harvests had a weight
+    #[serde(default)]
+    pub kg: Option<f64>,
 }
 
 impl GamePlanting {
@@ -81,6 +111,17 @@ impl GamePlanting {
     }
 }
 
+/// The planner's watering for a method, as `irrigationOf` in `src/types/garden.ts` makes it: water
+/// to count on and the planner's default depth for any method but `none`
+pub(crate) fn irrigation_of(method: IrrigationMethod) -> Irrigation {
+    let available = method != IrrigationMethod::None;
+    Irrigation {
+        method,
+        available,
+        applied_mm_per_year: if available { 180.0 } else { 0.0 },
+    }
+}
+
 /// A bed of soil and what grows in it this season
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GameBed {
@@ -88,6 +129,8 @@ pub struct GameBed {
     pub label: String,
     pub footprint: Footprint,
     pub soil: SoilProfile,
+    /// Watered by hand, `hand`, or on drip from the barrel, `drip`, which the planner's plot and
+    /// the drought penalty read as the planner's own
     pub irrigation: Irrigation,
     /// The season's year under the row where it stands now
     pub light: BedLight,
@@ -139,6 +182,21 @@ impl GameBed {
     pub fn irrigated(&self) -> bool {
         self.irrigation.available && self.irrigation.method != IrrigationMethod::None
     }
+
+    /// Drip is laid on the bed, so the barrel waters it each morning it wants water
+    pub fn drip(&self) -> bool {
+        self.irrigation.method == IrrigationMethod::Drip
+    }
+
+    /// The bed's label, with "on drip" after it where drip is laid, as the plan and the bed rows
+    /// name it: "Bed 3" or "Bed 3 on drip"
+    pub fn name(&self) -> String {
+        if self.drip() {
+            format!("{} on drip", self.label)
+        } else {
+            self.label.clone()
+        }
+    }
 }
 
 /// Everything the game knows. A plain value, so a bot or a replay can clone it and compare it
@@ -174,6 +232,25 @@ pub struct Garden {
     pub between_seasons: bool,
     /// This morning's needs, `day::needs_of` the garden as it stands
     pub needs: Vec<Need>,
+    /// The minutes this season's work has taken so far, `labor::minutes` of each verb that did its
+    /// work in a bed, between seasons included, and of the plan's sowings and the garden's own
+    /// picks. A tally, with no budget to spend
+    pub labor_minutes: f64,
+    /// The minutes of the last season to close, which its close says, kept apart from the running
+    /// tally since the next season starts that from zero. `None` before the first close, and where
+    /// the last season closed before the garden kept the tally
+    pub closed_labor_minutes: Option<f64>,
+    /// The kilograms the last season to close brought in, `harvest_kg` as it closed, which its
+    /// close says. `None` before the first close, where none of its harvests had a weight, and
+    /// where it closed before harvests had one
+    pub closed_harvest_kg: Option<f64>,
+    /// The kilograms of `closed_harvest_kg` its close weighed apart, grain, pulses, seed and dried
+    /// herb (`worth::weighed_apart`), `grain_kg` as the season closed. `None` where none of them
+    /// had a weight, and where it closed before the close weighed them apart
+    pub closed_grain_kg: Option<f64>,
+    /// The rain barrel at the row's low edge: each day's rain on the row fills it, and the water
+    /// verb draws on it. It carries from one season into the next
+    pub barrel: Barrel,
 }
 
 /// Amherst, Massachusetts, the example garden's site, from `game/assets/places/amherst`
@@ -210,36 +287,9 @@ impl Garden {
         let soil = place.site.soil;
         let beds = [1.5, 7.3]
             .into_iter()
-            .flat_map(|y| [1.0, 4.5, 8.0].map(|x| (x, y)))
+            .flat_map(|y| BED_XS.map(|x| bed_at(x, y)))
             .enumerate()
-            .map(|(index, (x, y))| {
-                let id = format!("bed-{}", index + 1);
-                let footprint = Footprint {
-                    x,
-                    y,
-                    width: 3.0,
-                    length: 1.2,
-                };
-                let light = bed_light(&id, &season_tiles, row.shares(&footprint));
-                GameBed {
-                    id,
-                    label: format!("Bed {}", index + 1),
-                    footprint,
-                    soil,
-                    // `irrigationOf('drip')`, the planner's default bed
-                    irrigation: Irrigation {
-                        method: IrrigationMethod::Drip,
-                        available: true,
-                        applied_mm_per_year: 180.0,
-                    },
-                    light,
-                    plantings: Vec::new(),
-                    water: Vec::new(),
-                    watered_mm: 0.0,
-                    free_since: 1,
-                    tried: Vec::new(),
-                }
-            })
+            .map(|(index, footprint)| new_bed(index, footprint, soil, &season_tiles, &row))
             .collect();
         let mut garden = Garden {
             weather: SeasonWeather::of(&year),
@@ -263,6 +313,11 @@ impl Garden {
             accepted: false,
             between_seasons: true,
             needs: Vec::new(),
+            labor_minutes: 0.0,
+            closed_labor_minutes: None,
+            closed_harvest_kg: None,
+            closed_grain_kg: None,
+            barrel: Barrel::default(),
         };
         garden.plan = plan_for(&garden);
         garden.needs = needs_of(&garden);
@@ -270,8 +325,14 @@ impl Garden {
     }
 
     /// The year season `season` runs on, its light on the beds, each bed cleared of what ended, the
-    /// winter met by each perennial standing on, and the plan on offer
+    /// winter met by each perennial standing on, and the plan on offer. The closing season's
+    /// minutes and kilograms, which its report was written beside, are kept as the last close's,
+    /// and the new season's tally starts from zero
     pub(crate) fn open_season(&mut self, season: u32, events: &mut Vec<Event>) {
+        self.closed_labor_minutes = Some(std::mem::take(&mut self.labor_minutes));
+        // before the ended plantings are cleared away, since their weights are the season's
+        self.closed_harvest_kg = self.harvest_kg();
+        self.closed_grain_kg = self.grain_kg();
         self.season = season;
         self.day = 1;
         self.year = season_year(&self.place, self.seed, season);
@@ -320,6 +381,81 @@ impl Garden {
             let bed = &mut self.beds[index];
             bed.light = bed_light(&bed.id, &self.season_tiles, shares);
         }
+    }
+
+    /// Where the next bed goes: the first ground on the middle band, west to east, with no bed on
+    /// it and no row over it. `None` where the plot holds `MAX_BEDS` or the row stands over all the
+    /// ground left
+    pub fn next_bed(&self) -> Option<Footprint> {
+        if self.beds.len() >= MAX_BEDS {
+            return None;
+        }
+        self.open_spots()
+            .find(|spot| !self.row.footprint.overlaps(spot))
+    }
+
+    /// Whether the plot holds no more beds beside the row: one spot of the middle band at most has
+    /// no bed, and the row always stands over one (`MAX_BEDS`), so no move or length frees ground
+    /// for another
+    pub fn full_beside_the_row(&self) -> bool {
+        self.open_spots().count() <= 1
+    }
+
+    /// The middle band's spots with no bed on them, west to east, the row's included
+    fn open_spots(&self) -> impl Iterator<Item = Footprint> + '_ {
+        BED_XS
+            .into_iter()
+            .map(|x| bed_at(x, MIDDLE_BAND_Y))
+            .filter(|spot| !self.beds.iter().any(|bed| bed.footprint.overlaps(spot)))
+    }
+
+    /// A new bed on this ground, numbered after the others, as `Garden::new` makes the first six:
+    /// its light from this season's tiles where the row stands, the place's soil, watered by hand.
+    /// The plan is rebuilt to offer it crops. Returns its index
+    pub(crate) fn build_bed(&mut self, footprint: Footprint) -> usize {
+        let index = self.beds.len();
+        let soil = self.place.site.soil;
+        let bed = new_bed(index, footprint, soil, &self.season_tiles, &self.row);
+        self.beds.push(bed);
+        self.replan();
+        index
+    }
+
+    /// The kilograms this season's harvests have brought in so far, each harvest's weight summed
+    /// from the plantings the beds keep until the next season starts. `None` until a harvest has
+    /// a weight, so a season of crops with no full-sun yield on record has none
+    pub fn harvest_kg(&self) -> Option<f64> {
+        self.weighed(|_| true)
+    }
+
+    /// The kilograms of this season's harvests so far that the close weighs apart from the
+    /// vegetables and fruit, grain, pulses, seed and dried herb (`worth::weighed_apart`), summed in
+    /// the order `harvest_kg` sums them. `None` until one of them has a weight
+    pub fn grain_kg(&self) -> Option<f64> {
+        self.weighed(|crop_id| self.library.crop(crop_id).is_some_and(weighed_apart))
+    }
+
+    /// The weights of this season's plantings whose crop `counted` takes, summed bed by bed and
+    /// planting by planting
+    fn weighed(&self, counted: impl Fn(&str) -> bool) -> Option<f64> {
+        self.beds
+            .iter()
+            .flat_map(|bed| &bed.plantings)
+            .filter(|planting| counted(&planting.planting.crop_id))
+            .filter_map(|planting| planting.kg)
+            .reduce(|total, kg| total + kg)
+    }
+
+    /// What watering a bed takes this morning: the depth `watering_mm` gives the crop standing in
+    /// it, or the reference crop where none stands, and that depth over the bed in liters, which
+    /// the barrel gives
+    pub fn watering(&self, index: usize) -> (f64, f64) {
+        let bed = &self.beds[index];
+        let crop = bed
+            .standing()
+            .and_then(|planting| self.library.crop(&planting.planting.crop_id));
+        let mm = watering_mm(&balance_options(&bed.soil, crop));
+        (mm, liters_for(mm, bed.footprint.area()))
     }
 
     /// The season's frost pair and threshold on this year's site, at the planner's default 20
@@ -417,10 +553,21 @@ impl Garden {
         let id = planting.planting.crop_id.as_str();
         Some(format!(
             "{}: {} stands, its {} season",
-            this.label,
+            this.name(),
             self.library.crop(id).map_or(id, Crop::label),
             ordinal(planting.seasons_stood + 1),
         ))
+    }
+
+    /// The row's module columns, which the up and down arrows change between seasons
+    pub fn row_columns(&self) -> u32 {
+        self.row.array.geometry.modules_per_row
+    }
+
+    /// The row with this many module columns, its west edge where it stands, as a new garden's
+    /// row is built
+    pub fn resized_row(&self, columns: u32) -> Result<PanelRow, GameError> {
+        row_of(&self.plot, &self.library, columns, self.row.footprint.x)
     }
 
     /// Where the row's west edge can stand and keep the row on the plot, the west end first
@@ -529,10 +676,57 @@ fn ordinal(number: u32) -> String {
     format!("{number}{suffix}")
 }
 
+/// A bed's ground of 3.0 by 1.2 m, its southwest corner at `(x, y)`
+fn bed_at(x: f64, y: f64) -> Footprint {
+    Footprint {
+        x,
+        y,
+        width: 3.0,
+        length: 1.2,
+    }
+}
+
+/// The bed at `index` in `Garden::beds`, "Bed 1" for the first, with nothing in it, its light
+/// from the tiles where the row stands, and watered by hand until drip is laid on it
+fn new_bed(
+    index: usize,
+    footprint: Footprint,
+    soil: SoilProfile,
+    tiles: &Tiles,
+    row: &PanelRow,
+) -> GameBed {
+    let id = format!("bed-{}", index + 1);
+    let light = bed_light(&id, tiles, row.shares(&footprint));
+    GameBed {
+        id,
+        label: format!("Bed {}", index + 1),
+        footprint,
+        soil,
+        irrigation: irrigation_of(IrrigationMethod::Hand),
+        light,
+        plantings: Vec::new(),
+        water: Vec::new(),
+        watered_mm: 0.0,
+        free_since: 1,
+        tried: Vec::new(),
+    }
+}
+
 /// The example garden's array as the row across the middle of the plot, its west edge 1 m east of
 /// the plot's corner, where a new garden puts it
 pub(crate) fn first_row(plot: &Footprint, library: &Library) -> Result<PanelRow, GameError> {
-    let mut row = PanelRow::from_example(&library.example_array, ROW_MODULE_COLUMNS, 1.0, 0.0)?;
+    row_of(plot, library, ROW_MODULE_COLUMNS, 1.0)
+}
+
+/// The example garden's array as a row of `columns` module columns across the middle of the plot,
+/// its west edge `x_m` east of the plot's corner
+pub(crate) fn row_of(
+    plot: &Footprint,
+    library: &Library,
+    columns: u32,
+    x_m: f64,
+) -> Result<PanelRow, GameError> {
+    let mut row = PanelRow::from_example(&library.example_array, columns, x_m, 0.0)?;
     row.footprint.y = (plot.length - row.footprint.length) / 2.0;
     row.array.geometry.origin_m = Vec2M {
         x_m: row.footprint.x + row.footprint.width / 2.0,

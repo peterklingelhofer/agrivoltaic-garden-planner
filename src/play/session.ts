@@ -2,11 +2,13 @@ import { create } from 'zustand'
 import { placeFiles } from '../data/place-files'
 import { type ResolvedSite, siteForYear } from '../data/site'
 import { at, MONTH_START_DAY, monthOfDay } from '../data/util'
+import { clamp } from '../sim/math'
 import { ensureGameCore } from '../sim/rust-core-load'
 import {
   type GameKey,
   type GameNewInput,
   gameNew,
+  type GameOutcome,
   gamePlot,
   gamePress,
   gameRestore,
@@ -17,7 +19,9 @@ import {
 import { utcOffsetMinutesAt } from '../sim/timezone'
 import { codeOf, unit } from '../simulation/evidence'
 import { attempt, messageOf } from '../state/safe'
+import { type BedLooks, useBedLook } from '../state/bed-look'
 import { type CameraSubject, useCameraSubject } from '../state/camera-subject'
+import { prefersReducedMotion } from '../state/motion'
 import { useSceneEffects } from '../state/scene-effects'
 import { type AsyncState, failed, idle, loading, ready } from '../state/slices'
 import { DEFAULT_TIME, useAppStore } from '../state/store'
@@ -45,6 +49,12 @@ interface PlayState {
   readonly drawn: boolean
   /** The scene's camera follows the chosen bed, `src/play/follow.ts` */
   readonly follow: boolean
+  /**
+   * The scene's clock is running through the night to the new morning, for about two seconds
+   * after the day's end, so the page can hold the new date back until the morning comes. Never
+   * true for a visitor who asked for less motion
+   */
+  readonly night: boolean
   /** A garden on the place: the one saved for it where that save restores, and a new one otherwise */
   start(resolved: ResolvedSite): Promise<void>
   key(key: GameKey): void
@@ -55,6 +65,7 @@ interface PlayState {
 const SCENE_YEAR = new Date(DEFAULT_TIME).getUTCFullYear()
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
+const DAY_MS = 24 * HOUR_MS
 /** The third integer of a season's year draw, `YEAR_DRAW` in `game/crates/rules/src/garden.rs` */
 const YEAR_DRAW = 11
 
@@ -94,6 +105,88 @@ export const sceneTime = (
   const standard = site.utcOffsetHours * 60
   const offset = utcOffsetMinutesAt(site.timezone, tenUtc - standard * MINUTE_MS, standard)
   return epochMillis(Math.max(tenUtc - offset * MINUTE_MS, midnightUtc))
+}
+
+/** How long a night takes on the scene, in milliseconds: a design figure */
+export const NIGHT_MS = 2000
+/** From a morning's 10:00 to midnight, where a night over quiet days moves on to the new date */
+const TO_MIDNIGHT_MS = 14 * HOUR_MS
+
+/** How far into the shown day of 24 hours the clock is `along` the night, eased in and out */
+const shownMs = (along: number): number =>
+  ((1 - Math.cos(Math.PI * clamp(along, 0, 1))) / 2) * DAY_MS
+
+/**
+ * The scene's clock `along` the night, 0 to 1, from one morning's 10:00 to the next one's: a day
+ * of 24 hours shown, eased in and out, so the sun sets on the evening and rises on the morning.
+ * The quiet days a night passes over all go by in that one night: the clock runs on from `from`
+ * to midnight, then on from the midnight before `to` into the new morning, so the date moves on
+ * in the dark
+ */
+export const nightTime = (from: EpochMillis, to: EpochMillis, along: number): EpochMillis => {
+  const shown = shownMs(along)
+  return epochMillis(shown < TO_MIDNIGHT_MS ? from + shown : to - (DAY_MS - shown))
+}
+
+/**
+ * Whether the scene's clock runs through a night to the morning a key brought: the end of a day,
+ * which moves the garden on to a later morning of the same season. A verb leaves the same
+ * morning, a season's close puts the plan page up on the next season's first morning and a new
+ * garden starts over, so none of them runs a night
+ */
+export const passesNight = (outcome: GameOutcome, before: GameView, after: GameView): boolean =>
+  outcome.kind === 'day' && after.season === before.season && after.day > before.day
+
+/** The night under way: its last frame asked for, the morning it ends on, and that morning's garden */
+interface Night {
+  frame: number
+  readonly to: EpochMillis
+  morning: (() => void) | null
+}
+
+let night: Night | null = null
+
+/**
+ * The night under way ends at once, where there's one: the new morning's garden drawn if it isn't
+ * yet, and the clock on its 10:00. A key pressed in the night acts on that morning, which the
+ * rules already hold
+ */
+const endNight = (): void => {
+  if (night === null) return
+  const { frame, to, morning } = night
+  night = null
+  cancelAnimationFrame(frame)
+  morning?.()
+  useAppStore.getState().setTime(to)
+  usePlay.setState({ night: false })
+}
+
+/**
+ * The scene's clock from the morning at `from` through the evening and the night to the morning
+ * at `to`, a frame at a time over `NIGHT_MS`. The new morning's garden is drawn once the clock is
+ * past midnight, so the beds change in the dark
+ */
+const passNight = (from: EpochMillis, to: EpochMillis, morning: () => void): void => {
+  const startedAt = performance.now()
+  const step = (): void => {
+    const under = night
+    if (under === null) return
+    const along = (performance.now() - startedAt) / NIGHT_MS
+    if (along >= 1) {
+      endNight()
+      return
+    }
+    const dawn = under.morning
+    if (dawn !== null && shownMs(along) >= TO_MIDNIGHT_MS) {
+      under.morning = null
+      dawn()
+      if (night !== under) return
+    }
+    useAppStore.getState().setTime(nightTime(from, to, along))
+    under.frame = requestAnimationFrame(step)
+  }
+  night = { frame: requestAnimationFrame(step), to, morning }
+  usePlay.setState({ night: true })
 }
 
 /**
@@ -142,28 +235,79 @@ const showBed = (bed: number | null, follow: boolean): void => {
   useCameraSubject.getState().set(cameraSubjectFor(store.plot, bed, follow))
 }
 
+/** Rain on the day that wets every bed's soil on the scene, in millimeters: a design threshold */
+const WETTING_RAIN_MM = 2
+
 /**
- * The garden as the rules left it: its plot, its day on the scene's clock in its season's year,
- * that year's weather, the chosen bed
+ * How each bed looks this morning, by its id: wet where it was watered or the day's rain reached
+ * `WETTING_RAIN_MM`, thirsty and ripe where the rules' word for it is "thirsty" or "ready"
  */
-const showGarden = (view: GameView, resolved: ResolvedSite, follow: boolean): void => {
+export const bedLooksOf = (view: GameView): BedLooks => {
+  const rained = view.weather.rain_mm >= WETTING_RAIN_MM
+  return Object.fromEntries(
+    view.beds.map((bed) => [
+      bed.id,
+      {
+        wet: bed.watered_mm > 0 || rained,
+        thirsty: bed.status_word === 'thirsty',
+        ripe: bed.status_word === 'ready',
+      },
+    ]),
+  )
+}
+
+/** Each bed's look this morning, for the scene's soil and the marker over a ripe crop */
+export const showLooks = (view: GameView): void => useBedLook.getState().set(bedLooksOf(view))
+
+/**
+ * The garden as the rules left it: its plot, each bed's look, the chosen bed, its day on the
+ * scene's clock in its season's year, and that year's weather. After the end of a day
+ * (`overnight`) the clock runs through the night first, and the new morning's plot and looks are
+ * drawn past its midnight. A visitor who asked for less motion gets the morning at once
+ */
+const showGarden = (
+  view: GameView,
+  resolved: ResolvedSite,
+  follow: boolean,
+  overnight: boolean,
+): void => {
   const store = useAppStore.getState()
   const year = seasonYearOf(seedOf(resolved.site), resolved.years, view.season)
   showWeather(resolved, year)
-  store.setPlot(gamePlot())
-  store.setTime(sceneTime(view.day, year?.year ?? SCENE_YEAR, resolved.site))
+  const plot = gamePlot()
+  const morning = (): void => {
+    useAppStore.getState().setPlot(plot)
+    showLooks(view)
+  }
+  const from = store.timeUtcMillis
+  const to = sceneTime(view.day, year?.year ?? SCENE_YEAR, resolved.site)
+  if (overnight && to > from && !prefersReducedMotion()) {
+    passNight(from, to, morning)
+  } else {
+    morning()
+    store.setTime(to)
+  }
+  // the chosen bed at once, night or not, so a click in the night chooses a bed as one by day does
   showBed(view.screen.bed, follow)
 }
 
-/** The keys that do something to a bed the scene shows for a moment */
-const SHOWN_VERBS: readonly GameKey[] = ['W', 'H', 'D']
+/** The digits, `rules::screen::Key::Digit`: a bed, a crop on a list or a card in the guide */
+export const DIGITS: readonly GameKey[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
+
+/**
+ * The keys that do something to a bed the scene shows for a moment: W, H and D, and a crop's digit
+ * on P's list, which sows it
+ */
+const SHOWN_VERBS: readonly GameKey[] = ['W', 'H', 'D', ...DIGITS]
 
 /**
  * What the scene shows for a moment after a verb the player did to a bed: the water it was
- * given, a harvest leaving it plant by plant, or picking over a perennial that stands on, and a
- * plant dug up, which leaves the same way. A morning's own events, the window-close picks and
- * the frosts among them, show nothing: days have gone by. Asked for before the plot is drawn
- * again, so a plant that leaves is still drawn, going
+ * given, a crop sown in it growing in plant by plant, a harvest leaving it plant by plant, or
+ * picking over a perennial that stands on, and a plant dug up, which leaves the same way. A
+ * morning's own events, the window-close picks, the frosts and the plan's sowings among them, show
+ * nothing: days have gone by. A crop started under cover shows nothing either, since nothing goes
+ * in the bed yet. Asked for before the plot is drawn again, so a plant that leaves is still drawn,
+ * going
  */
 const showEffects = (
   key: GameKey,
@@ -177,6 +321,10 @@ const showEffects = (
     if (event.kind === 'watered') {
       const bed = before.beds[event.bed]
       if (bed !== undefined) effects.water(bed.id)
+    } else if (event.kind === 'sown' && !event.indoors) {
+      const bed = after.beds[event.bed]
+      const planting = bed?.plantings.find((each) => each.id === event.planting)
+      if (bed !== undefined && planting !== undefined) effects.plant(bed.id, planting.id)
     } else if (event.kind === 'ended' && event.outcome === 'harvested') {
       const bed = before.beds[event.bed]
       const planting = bed?.plantings.find((each) => each.id === event.planting)
@@ -234,9 +382,6 @@ const saveGarden = ({ site }: ResolvedSite, view: GameView): string | null => {
     : text.message
 }
 
-/** The digits, `rules::screen::Key::Digit`: a bed, a crop on a list or a card in the guide */
-export const DIGITS: readonly GameKey[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
-
 /**
  * The digit that chooses the bed the scene's pointer just selected, or null where the selection
  * is the rules' chosen bed already, names no bed, or a digit means something else right now: a
@@ -258,10 +403,14 @@ export const usePlay = create<PlayState>()((set, get) => ({
   unsaved: null,
   drawn: false,
   follow: readFollow(),
+  night: false,
 
   start: async (resolved) => {
     starts += 1
     const turn = starts
+    // the garden on the scene is left behind: its night ends, and its beds lose their looks
+    endNight()
+    useBedLook.getState().clear()
     set({ place: resolved, game: loading() })
     try {
       const [input] = await Promise.all([gardenInput(resolved), ensureGameCore(import.meta.env)])
@@ -271,7 +420,7 @@ export const usePlay = create<PlayState>()((set, get) => ({
       const back = restored(resolved.site)
       const view = back ?? made
       showPlace(resolved)
-      showGarden(view, resolved, get().follow)
+      showGarden(view, resolved, get().follow, false)
       // a garden brought back is saved again at once, so the index puts it first with its season.
       // A new one is saved once it's played
       set({
@@ -288,6 +437,8 @@ export const usePlay = create<PlayState>()((set, get) => ({
   key: (key) => {
     const { game, place } = get()
     if (game.status !== 'ready' || place === null) return
+    // a key in the night lands on its morning at once, so it acts on the garden as it stands
+    endNight()
     const pressed = attempt(() => gamePress(key))
     if (!pressed.ok) {
       set({ game: failed(`The rules couldn't answer that key: ${pressed.message}`) })
@@ -306,7 +457,7 @@ export const usePlay = create<PlayState>()((set, get) => ({
     // reload doesn't bring the old one back
     showEffects(key, view, useAppStore.getState().plot, gamePlot())
     set({ game: ready(view), unsaved: saveGarden(place, view) })
-    showGarden(view, place, get().follow)
+    showGarden(view, place, get().follow, passesNight(outcome, game.value, view))
   },
 
   setFollow: (follow) => {

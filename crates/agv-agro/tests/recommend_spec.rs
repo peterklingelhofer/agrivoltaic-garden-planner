@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use agv_agro::calendar::{CalendarFeasibility, SeasonShortfall};
-use agv_agro::cited::{Cited, DataTier};
+use agv_agro::cited::{cited_derived, Cited, DataTier};
 use agv_agro::laub::{laub_curve, LaubCropGroup};
 use agv_agro::recommend::{
     answers_in_force, asks_anything, auto_recommend, calendar_confidence, default_weights,
@@ -49,7 +49,7 @@ use agv_agro::types::{
     Polygon2D, RasterQuality, RecommendationSet, RecommendationVerdict, ResolvedCompanions,
     ScorableCompanionRule, ScoreBreakdown, SeasonLight, Site, SkySubdivision,
 };
-use agv_agro::UncertaintySource;
+use agv_agro::{interval, UncertaintySource};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -1519,6 +1519,7 @@ fn candidate(crop_id: &str, verdict: &str, total: f64) -> CropRecommendation {
         0.0,
         false,
         &[],
+        None,
     );
     let limiting = LimitingFactor {
         stage: PipelineStage::Rank,
@@ -1774,6 +1775,61 @@ mod the_pipeline {
         let text = serde_json::to_string(recommended).expect("the recommendation writes");
         let read: CropRecommendation = serde_json::from_str(&text).expect("it reads back");
         assert_eq!(&read, recommended);
+    }
+
+    /// The kilogram band reads the full-sun yield off the catalog record the pipeline ranks, so the
+    /// one crop given a full-sun yield here gets the band scaled by it and every other crop none
+    #[test]
+    fn scales_a_crop_by_the_full_sun_yield_on_its_own_record() {
+        let site = site_fixture();
+        let plot = plot_fixture(vec![bed_fixture("bed-a", vec![])]);
+        let lights = [light("bed-a", 0.1)];
+        let estimated = |entry: &CropRecommendation| match &entry.outcome {
+            RecommendationVerdict::Recommended { estimate, .. }
+            | RecommendationVerdict::Marginal { estimate, .. } => Some(estimate.clone()),
+            RecommendationVerdict::Excluded { .. } => None,
+        };
+        let baseline = run(&site, &plot, &lights);
+        let chosen = only_set(&baseline)
+            .ranked
+            .iter()
+            .find(|entry| estimated(entry).is_some())
+            .map(|entry| entry.crop_id.clone())
+            .expect("a crop the bed passes");
+        let full_sun = cited_derived(
+            interval(3.0, 6.0),
+            DataTier::B,
+            &["fixture-guide"],
+            "A fixture's full-sun yield",
+            None,
+        );
+        let crops: Vec<Crop> = catalog()
+            .iter()
+            .map(|crop| Crop {
+                full_sun_yield: (crop.id == chosen).then(|| full_sun.clone()),
+                ..crop.clone()
+            })
+            .collect();
+        let sets = run_recommendation_pipeline(&PipelineInput {
+            catalog: &crops,
+            ..pipeline_input(&site, &plot, &lights)
+        });
+        let mut scaled = 0;
+        for entry in &only_set(&sets).ranked {
+            let Some(estimate) = estimated(entry) else {
+                continue;
+            };
+            let Some(absolute) = &estimate.absolute_yield_kg_per_m2_season else {
+                assert_ne!(entry.crop_id, chosen);
+                continue;
+            };
+            scaled += 1;
+            assert_eq!(entry.crop_id, chosen);
+            let relative = estimate.relative_yield.interval;
+            assert_eq!(absolute.interval.lower, relative.lower * 3.0);
+            assert_eq!(absolute.interval.upper, relative.upper * 6.0);
+        }
+        assert_eq!(scaled, 1);
     }
 
     #[test]

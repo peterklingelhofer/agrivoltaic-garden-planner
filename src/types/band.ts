@@ -12,7 +12,10 @@ export type ConfidenceLevel = 0.5 | 0.68 | 0.8 | 0.9 | 0.95
  * borrowing one would have labeled a dollar figure as dominated by soil water.
  *
  * `crowding` is this app's own spacing penalty on a yield band, named so the share it takes is
- * never read as part of the published crop response it is applied to
+ * never read as part of the published crop response it is applied to.
+ *
+ * `full-sun-yield` is the spread of a crop's published full-sun yields, lowest to highest, which a
+ * kilogram band takes on when the relative band is scaled by it
  */
 export type UncertaintySource =
   | 'crop-response'
@@ -22,6 +25,7 @@ export type UncertaintySource =
   | 'soil-water'
   | 'mount-structure'
   | 'crowding'
+  | 'full-sun-yield'
 
 export interface UncertaintyContribution {
   readonly source: UncertaintySource

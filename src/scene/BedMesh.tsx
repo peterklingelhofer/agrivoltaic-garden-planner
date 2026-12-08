@@ -2,6 +2,7 @@ import { Line } from '@react-three/drei'
 import type { ThreeEvent } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, type ReactElement } from 'react'
 import { ExtrudeGeometry, ShapeGeometry, Vector2 } from 'three'
+import { useBedLook } from '../state/bed-look'
 import { arrayLayout } from '../state/derive'
 import { EMPTY_LIST } from '../state/slices'
 import { scenePlot, useAppStore } from '../state/store'
@@ -12,7 +13,6 @@ import { subtractPosts } from './csg'
 import {
   bedSoilRoughness,
   bedWetness,
-  driedBy,
   soilSurface,
   soilTint,
   surfaceGain,
@@ -20,7 +20,7 @@ import {
   TIMBER_ALBEDO,
   tintedBy,
 } from './materials'
-import { bedCutters, bedShape, bedThirst } from './sceneMath'
+import { bedCutters, bedShape, bedThirst, soilColorOf } from './sceneMath'
 import { useBedDrag } from './useGroundDrag'
 import { useRenderQuality } from './useRenderQuality'
 import type { Surface } from './textures'
@@ -58,6 +58,9 @@ export const BedMesh = ({ bedId, selected }: BedMeshProps): ReactElement | null 
   const lastReport = useAppStore((s) => s.simulation.reports[s.simulation.reports.length - 1])
   const sweeping = useAppStore((s) => s.sweeping)
   const thirst = sweeping ? 0 : bedThirst(lastReport, bedId as string)
+  // the game's look of this bed this morning, wet or thirsty, which wins over the season's thirst.
+  // A new look is a new soil color, and r3f asks for a frame whenever a material's props change
+  const look = useBedLook((s) => s.looks[bedId])
   const quality = useRenderQuality()
   // in Move mode a press on the bed picks it up. Every other mode leaves the press to the camera
   const drag = useBedDrag(bedId)
@@ -148,7 +151,11 @@ export const BedMesh = ({ bedId, selected }: BedMeshProps): ReactElement | null 
 
   if (!bed || !geometry) return null
 
-  const wet = bedWetness(bed.irrigation)
+  // the game's look says whether this soil is wet this morning, so the planner's irrigation
+  // method, which would darken a hand-watered bed all season, reads as none under a look
+  const shown =
+    look === undefined ? bed : { ...bed, irrigation: { ...bed.irrigation, available: false } }
+  const wet = bedWetness(shown.irrigation)
   const top = Math.max(0.02, bed.raisedHeightM)
   // the selected bed's edge, drawn as a line: the tint on its boards wasn't enough for a
   // gardener to tell which of three beds the sidebar was talking about
@@ -207,12 +214,12 @@ export const BedMesh = ({ bedId, selected }: BedMeshProps): ReactElement | null 
         onPointerUp={onPointerUp}
       >
         <meshPhysicalMaterial
-          color={driedBy(tintedBy(soilTint(soil, bed, groundAlbedo), selected), thirst)}
+          color={soilColorOf(tintedBy(soilTint(soil, shown, groundAlbedo), selected), thirst, look)}
           map={soil.map}
           normalMap={soil.normalMap}
           normalScale={normalScale}
           roughnessMap={soil.ormMap}
-          roughness={bedSoilRoughness(bed)}
+          roughness={bedSoilRoughness(shown)}
           metalness={0}
           clearcoat={quality.glassClearcoat ? wet * 0.7 : 0}
           clearcoatRoughness={0.35}

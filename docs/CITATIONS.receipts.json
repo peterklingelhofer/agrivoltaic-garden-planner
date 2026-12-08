@@ -14,6 +14,19 @@
         }
       }
     ],
+    "alberta2016-agdex-147-20-4-caraway": [
+      {
+        "quote": "c3ecbda064c0d233dfe1d9dc781e84fd89b501d7fa782e6bbaaa0da18b43eec5",
+        "preview": "Seed yields range from a 100 or so kilograms per acre the fi",
+        "found": {
+          "kind": "pdf",
+          "bytes": 257374,
+          "textSha256": "564028632e58a17dc013983b4b8bd95ac54229c84258fce0e2e4d0010502ed66",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      }
+    ],
     "andrews2021-osu-em9305-gdd": [
       {
         "quote": "7e0a377bcd04afe34f711335b50fa36d0353fce82dd7b3af899b3b23c7fd4050",
@@ -37,6 +50,470 @@
           "textSha256": "b3779e159624290524948c861f6c47bd88b90aa6bff7883c03746fe808da2141",
           "via": "e-html",
           "date": "2026-10-17"
+        }
+      }
+    ],
+    "baldwin2011-cefs-vegetable-planting-guide": [
+      {
+        "quote": "9bce770d6d96e5717ae6bf786a985db8dc91edada16bb15621d0f89aa331094e",
+        "preview": "*beds are spaced five feet apart, center to center.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "cb1f2d216b91e6647913588910822f5e074c83818918c620061991662a9d19be",
+        "preview": "Arugula 0.33 7,000 27 80 60 3 2 12 26,136 156,816 1,800",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "50cfd1886e34f38792eb638a6a6489809e9f97b10d6c19f98ac61801a1bbd239",
+        "preview": "Basil 0.01 12,000 46 138 60 3 12 12 26,136 26,136 300",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "c71e766f2d462870a633f1289573eda0ae1ad32014feb44cc4951ebe2efc6804",
+        "preview": "Beets 0.75 25,000 96 287 60 3 4 12 26,136 78,408 900",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "84ee0bdbbf2c0a10b80316ac7b561a51353b270d2fb88eedfd0bffb4fe60846c",
+        "preview": "Broccoli 0.25 8,000 46 92 60 2 18 18 17,424 11,616 133",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "31ecc650ff63775c8884b4c62d446939141c63275412b644c1889435834b7e03",
+        "preview": "Cabbage 0.25 35,000 201 402 60 2 18 18 17,424 11,616 133",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "42b8ee3f35337efc01441aceab3fbc25cb1a24122f60d4d8480e9941418369d0",
+        "preview": "Cantaloupes 0.25 15,000 172 172 60 1 36 60 8,712 2,904 33",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "9c44f688af28e3441fa6cc8a22abe4b6cb2606d18015c2f4201ab717b5232751",
+        "preview": "Carrots 0.17 26,000 99 298 60 3 2 12 26,136 156,816 1,800",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "f3bcbeeba0cb64c3795191c43be97b4a2ddf1330e1a5c7dda33986c3f42c7f68",
+        "preview": "Cauliflower 0.17 13,000 75 149 60 2 18 18 17,424 11,616 133",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "b9e103dd80156dee6efeef156f0b9fa12fcf98adb07061f66178dd1333ddaa6c",
+        "preview": "Cilantro 0.25 18,000 52 207 60 4 6 8 34,848 69,696 800",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "6b5f326a515d8d0be03a22f95de08a5c7c929df64ebbf4a94419651a4caec5be",
+        "preview": "Collards 0.50 15,000 86 172 60 2 18 18 17,424 11,616 133",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "17121ac86afcb8a8a783b672bfcd1171b504c43b63418b188a5e0a46f27fa5bb",
+        "preview": "Cucumbers 1.00 20,000 230 230 60 1 12 60 8,712 8,712 100",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "62180c88369dca09f25f76786f0671e72db2fdc3919611effe6a4ce2e7cc5a26",
+        "preview": "Dill 0.25 20,000 57 230 60 4 4 8 34,848 104,544 1,200",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "4684055f35ad1e9d0e5bd0b94ee763f62739b50e6d35281d67d9004ffa0d9640",
+        "preview": "Edamame 16.00 5,000 19 57 60 3 3 12 26,136 104,544 1,200",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "6ac799e8d073a0adfd45d8c34c4cc39c6d3be24a2aadd312ae7828071ae9fcf2",
+        "preview": "Eggplant 0.02 20,000 115 230 60 2 24 60 17,424 8,712 100",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "ab44049e920fc4b1e3705c368d0c7ee760a453bd24ce4763ec53005046be55bc",
+        "preview": "Fennel 0.25 25,000 96 287 60 3 12 12 26,136 26,136 300",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "d6f4614477bd1838edc10e7c049c00471d85f3c627a8a4ee2511419218b2c513",
+        "preview": "Garlic 160.00 5,000 11 57 60 5 6 12 43,560 87,120 1,000",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "51443caf2eddbd0f16412938a5427479f7318706df8722db5285908c73135d6c",
+        "preview": "Green onions 0.50 9,000 34 103 60 3 4 12 26,136 78,408 900",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "e8a8113c4b5e3d776cef65aa513bdad7592e132e4d7aab8422be425e306c0b86",
+        "preview": "Kale 0.50 30,000 172 344 60 2 12 18 17,424 17,424 200",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "b0f58dc7fff632fb73fd026bfd95d99992fc541d88ef810c7ffdbf3913d547c1",
+        "preview": "Kohlrabi 0.50 12,000 46 138 60 3 60 12 26,136 5,227 60",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "f67816672606124ce7b00a6067a2ec8db2d9f99aa4c982e387e99f2fe9f59a81",
+        "preview": "Lettuce 0.13 25,000 96 287 60 3 9 12 26,136 34,848 400",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "a9f65f4b1b99bb945e00ad7b0a75433f8bb9ad3a0948c52da47a3fc78b5674de",
+        "preview": "Mizuna 0.33 7,000 27 80 60 3 2 12 26,136 156,816 1,800",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "62aa551abd23c6687a31a5686782dc167431d94998ab822c7afa85f53d282340",
+        "preview": "Mustard greens 0.25 12,000 69 138 60 2 12 18 17,424 17,424 2",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "d5275ac494ede441d72f460e8921839b2580db4778a7365912921c518ef72c3e",
+        "preview": "Okra 1.00 8,000 31 92 60 3 12 60 26,136 26,136 300",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "0497ff93fda909634b1170531d4e5903833241152f30e2b93cdbe4465c1fd7c2",
+        "preview": "Pac choi 0.13 22,500 129 258 60 2 12 18 17,424 17,424 200",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "f21f76d3ca74eeb50c78b9c84a359ccfae10dd19d6a9cca0225ebed1927f6a31",
+        "preview": "Parsley 0.10 8,000 31 92 60 3 6 12 26,136 52,272 600",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "132b503cd3d8477eb215834374bb9e9afead4112251284eb2c7b2c176f4bf190",
+        "preview": "Peppers 0.02 20,000 115 230 60 2 18 18 17,424 11,616 133",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "456246abe1c8777f1f1357d241c298e45ba1b604479f3e271930c5da19fbc5a3",
+        "preview": "Potatoes 200.00 26,000 298 298 60 1 12 60 8,712 8,712 100",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "58df190d22567d3637e4fb86751339d44a402748aaebceda73a12531ede5e247",
+        "preview": "Snap Peas 24.00 6,000 34 69 60 2 2 30 17,424 104,544 1,200",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "d1c924e1b2c7aeb220e16b1d40f56493ba7e605b99b8ec3c548fd1d3732cf2a8",
+        "preview": "Snap beans 16.00 6,000 23 69 60 3 3 30 26,136 104,544 1,200",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "222cb8d8856bb654284371f7873f4d6fd19d1b3dee5cbd6e2dac8927ca954472",
+        "preview": "Southern peas 24.00 5,000 19 57 60 3 4 30 26,136 78,408 900",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "f61868cd50ac6ad8d9a723a96b420e04baa2bbfc7010ed5ae37813f65e9e6ebe",
+        "preview": "Spinach 1.00 8,000 23 92 60 4 4 12 34,848 104,544 1,200",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "d866805aff1123937b0d2d1b07b7bd8faba199fac52f57bf4a3e58a173fb5636",
+        "preview": "Storage onions 0.50 35,000 80 402 60 5 6 12 43,560 87,120 1,",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "67bbe30603d0a27131b61df89d17059862b5c3cef2eb27604e7a3062cf1e3c20",
+        "preview": "Summer squash 2.00 20,000 115 230 60 2 24 18 17,424 8,712 10",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "ad9245460366205b97029a9bebce9879a17adb747eed6adba3201d014e0df676",
+        "preview": "Sweet corn 3.00 11,000 63 126 60 2 12 30 17,424 17,424 200",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "ea227334a85d6b71e4a5a4038a6cfcd79ec63ebd4e37c00e2a63007d6eb6ba58",
+        "preview": "Sweet potatoes 100.00 19,000 218 218 60 1 12 60 8,712 8,712 ",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "f95cb7cfe99443dcb1450c06c24be0af8c60cceee22e41ecc6962cb7dbf78088",
+        "preview": "Swiss chard 0.33 20,000 115 230 60 2 12 24 17,424 17,424 200",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "139dfd4fbf9e2fb68f7658c9dab6cc6989ffe9131fc49b2be42da8b6efdce479",
+        "preview": "Tomatillos 0.10 12,000 69 138 60 2 24 18 17,424 8,712 100",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "d38044b4364ce292d010dd07ea0145882135312ec6ce862b28d460d95c6bc242",
+        "preview": "Tomatoes 0.25 20,000 115 230 60 2 24 30 17,424 8,712 100",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "05a2d2bfd8807b3fdf6e20b8ae83f88edf187116d9c68315b663a0a63bd100f0",
+        "preview": "Turnips 0.33 8,000 31 92 60 3 4 12 26,136 78,408 900",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "cffae7de0f2e58c8c8ae89e8ca3106451d1f0f1f1e5781a6bd27ef8072f659a8",
+        "preview": "Watermelons 0.66 20,000 230 230 60 1 36 60 8,712 2,904 33",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "16c2c560d2ace44c3bbcfafae3d8a37788ba08d4e6c137e744a220202d6ebe20",
+        "preview": "Winter squash 1.50 10,000 115 115 60 1 24 60 8,712 4,356 50",
+        "found": {
+          "kind": "pdf",
+          "bytes": 72380,
+          "textSha256": "ecb5222a0650873d5098c38bddceb95ce343d64c583015cb71de712e22129234",
+          "via": "hand",
+          "date": "2026-11-08"
         }
       }
     ],
@@ -290,6 +767,19 @@
           "textSha256": "db4515a7ff17986d34ed39f34802a3c1d9291e10f17f25d759cbe1845e6c06aa",
           "via": "e-html",
           "date": "2026-10-17"
+        }
+      }
+    ],
+    "courtens2025-sare-ne-manual-tatsoi": [
+      {
+        "quote": "7f54b61ff78300f8654d31a17d94df4259f3f8958ac4c8848d9e2c01691df972",
+        "preview": "An average of 0.2 lbs. per row foot",
+        "found": {
+          "kind": "html",
+          "bytes": 143768,
+          "textSha256": "b2064039277624f0afd1aa16e6fcd7c7e2cf4cebb260403f9e46813470331aa6",
+          "via": "e-html",
+          "date": "2026-11-08"
         }
       }
     ],
@@ -820,6 +1310,19 @@
         }
       }
     ],
+    "eia-faq-home-electricity-use": [
+      {
+        "quote": "7ef92821de5bc518235d0d521addd4642123bd931f5c1c9da96745893bf9bd96",
+        "preview": "In 2022, the average annual amount of electricity sold to (p",
+        "found": {
+          "kind": "html",
+          "bytes": 53718,
+          "textSha256": "04cc34b1e37d5a86528c325b3c4ec02a8c31314efb283cfd4a46c3b15ff653cb",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      }
+    ],
     "elevitch-manner-2006-jackfruit-species-profile": [
       {
         "quote": "811ed3d084af02a11177641d22d50a2218319daf4aeb6124290bc0940fa1d379",
@@ -892,6 +1395,360 @@
         }
       }
     ],
+    "faostat-2025-qcl-crop-production": [
+      {
+        "quote": "9c1806c6c070fbc71bfd92ea4e3156fd45c4b107ff3369c4ddd4b47d011b6020",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"136\",\"'01550\",\"Taro",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "36c47c3b30c19b82edeb5add5e6cd1f444f18846484a397a04b0d5ddfebb36a8",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"15\",\"'0111\",\"Wheat\"",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "9434ab6651aa9d184afc98fc8c1d926a7efa54d275e266aaab4e484780676881",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"156\",\"'01802\",\"Suga",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "b10c1808a1f0b3c7f63fe395df6e047a6484898783d4c3a9b80c1c0376f4f1ad",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"187\",\"'01705\",\"Peas",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "b769b0c8e82289a58a58a2a96fc0e8ee13008d9d77fd2e982c194f093824e5ad",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"191\",\"'01703\",\"Chic",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "6ad1fb8b2152193214cf3ddb505244039b98854234a5ce0dd25e019eed49c3f0",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"201\",\"'01704\",\"Lent",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "2b5cc78bcc1e4715daa42604730bbc1ba39f3fa5e93158867525183d372f4c26",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"236\",\"'0141\",\"Soya ",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "34b0a44ee3466d9d5a9ebb3924967535fce64c22c9e90229c7697a7f002c2d20",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"242\",\"'0142\",\"Groun",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "95c66f097551040c5c402243105afa655e142d31d9a47abe9cbac3072f8e96cc",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"267\",\"'01445\",\"Sunf",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "64e681033a7faab983e15fec20dbdcf8b1a0d0714f8208c609f5232bc370504a",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"270\",\"'01443\",\"Rape",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "9f6613a93e44c0c99eb987d4661b31726d668cbfbf47bc5f88bf15ad8fac2cc6",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"280\",\"'01446\",\"Saff",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "4b86337ee525f7c2d1161bcc6eb942b64a29f3edcc808ed6a7dee95c34fb7ae3",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"333\",\"'01441\",\"Lins",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "a8efbd397e527d7101ac150bddd5195cc734d6df183200b1dd5dca84ba3d2864",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"372\",\"'01214\",\"Lett",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "ff6e03e9af5f8b616bac1ad114a133231d8c1b252517f108ce52cf24cbc3087d",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"393\",\"'01213\",\"Caul",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "fc10531f2e06ac9c4c914ccd6ab0ff3e5a5f9d407c3fa9cbed9fbd0c7f8ce9ad",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"403\",\"'01253.02\",\"O",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "da98aeab88b0b0914f7c3de1e0f5abb2156ecad972e138c5ff59fe04ce2b9baf",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"420\",\"'01243\",\"Broa",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "7982b0981957f125b72a4d83e2cd77a13a18bd9db05e90b9ac46f8bd74baa0e3",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"44\",\"'0115\",\"Barley",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "b1bbe505a578bdf3a6a2708976c87655ec146c79548e1c45e0c0182a70c347a2",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"486\",\"'01312\",\"Bana",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "f7722616383549173b5b353f36b76ad016289070e4f36cbaf3766e6f60caa799",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"490\",\"'01323\",\"Oran",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "7b1005cabb4a6eff68b5355bbaaa93dfda005675600eb6ae34a4d7217d8197fc",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"495\",\"'01324\",\"Tang",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "c908ba2c1d3a886a425de3a7fb76cc2ff07ce5049c3222a9cb2e9a445c028f71",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"497\",\"'01322\",\"Lemo",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "4972b9703b519dd244bb79361f5a38aa3758a13da9cc4e6e0f219ee50ba3e4d8",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"507\",\"'01321\",\"Pome",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "d75ca45fc3540a56ad92c7207f7e96bf5c51de0e6ab315c20bd95258fcf63f4d",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"56\",\"'0112\",\"Maize ",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "81a2ac0d546bead414ce09a08817c497807b35d5019b764d601093fc99fabcf0",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"569\",\"'01315\",\"Figs",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "f2b632755086017083548266ce55410157b39aa8ad7ce8ecfbeae4981b5479d8",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"571\",\"'01316\",\"Mang",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "c5110a346daa6be967f04ef9b6329ecf6e48d5f28e5f595dc00076db51e81c6b",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"574\",\"'01318\",\"Pine",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "610905f29a086da53aa82b516b86573b5ec2c0f694b681f5e9f1429ddc76fcc7",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"677\",\"'01659\",\"Hop ",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "294124a152b79b40092c8cd272b8485b6ef65dbf1d67d83482c0496bebfeee84",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"71\",\"'0116\",\"Rye\",\"",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "caae4b9ab749b4b4e03469c70074af9248a3edab0345991efeee997d0d52897f",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"720\",\"'01657\",\"Ging",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "60b032ecb88e099b27d1e10c7196703a37d36400c1c8b2703bec6425e8c01c7a",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"75\",\"'0117\",\"Oats\",",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "c235057f22fc003ac3dd3fdf092341965d5f367572ba12a90970b28bc404f235",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"83\",\"'0114\",\"Sorghu",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "0f2f47944a1990b4c6c3555d25fe5434390a317c0d0e5a616307ffbb269b15d1",
+        "preview": "\"231\",\"'840\",\"United States of America\",\"89\",\"'01192\",\"Buckw",
+        "found": {
+          "kind": "txt",
+          "bytes": 3772860,
+          "textSha256": "0b5039af24af6472199517ac4d47b44ee450e6b9d895b30d17727ad335e2ca79",
+          "via": "hand",
+          "date": "2026-11-08"
+        }
+      }
+    ],
     "fda-import-alert-54-10": [
       {
         "quote": "d5656cc934b99cdceb9b3cc848414a7eed0aef88de0585e4cefedaa00e784c4a",
@@ -938,6 +1795,17 @@
           "via": "e-html",
           "date": "2026-10-17"
         }
+      },
+      {
+        "quote": "22be6a2d18104fb3500c6b70739110f048b64c102d9f9f6f05965ced905a3d76",
+        "preview": "Yields of 4.4 to 6.7 tonnes/ha dry weight can be expected in",
+        "found": {
+          "kind": "html",
+          "bytes": 11082,
+          "textSha256": "533f3e8cb3e76a81ba1293da103fccdf73a001caa44c8eb460bf32d3bcfd8122",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
       }
     ],
     "fernandez-2006-yacon-central-europe": [
@@ -963,6 +1831,318 @@
           "textSha256": "e95e8c90a1c36b219e7cc84c752109d877930f61aff2378e722acd2bdf6ad960",
           "via": "e-html",
           "date": "2026-10-17"
+        }
+      }
+    ],
+    "fontenot2007-lsu-garden-yields": [
+      {
+        "quote": "41c5b541fead29d8e5cdd85ec2230f4800079a4a3416d33a740cf804ae5c6999",
+        "preview": "Beets: 100 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "cd71a3f6c36719e6321c87076de251bc2b6f304ff5a187931d0f568fc2396c17",
+        "preview": "Carrots: 150 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "23f3888939ebe965eaea041259b899d9ce41ca93cabc082bbb9191735bbf854d",
+        "preview": "Collards: 175 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "bd394bbd7de2fca7c731a53fbaf2809a403391a5f615b519c3a783ea0e436f38",
+        "preview": "Cucumber: 170 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "17d808ff6d577a3f9cab879c9f449c815f1465c1f4dd87d749a23ba8d155d20a",
+        "preview": "Eggplants: 150 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "35baa58a940f5acaf269ae3dc0ce342dac0e3ee19e3e587b60b4a19d48ef2ba9",
+        "preview": "Kohlrabi: 75 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "ce2173b24febf98b8ddfcf489e2c5ca78a325096a3447badaaa6002d3389a4ea",
+        "preview": "Lima Bean – Bush: 1 bushel shelled (32 lbs.)",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "a9997b829982d45958ce6daa1095300aab634f1d0589d5e59ee3e25b26990db3",
+        "preview": "Okra: 175 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "9da2dbaf001047a6e12120b9ac92d9d210d69df82c01f20d344733ff8469e6f1",
+        "preview": "Onions (dry): 220 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "e491ea735aa2978924cf1fa409511102b283d2422cc0af6374c18193f7dde4c0",
+        "preview": "Pea (snow): 65 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "77f25386d993183d1cb1477a388f63db3b7e4da35f21aea512dbdd3bd8d86a7c",
+        "preview": "Peas (English): 40 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "cdcbf75271ade1b77785e9b8c1cf0ee01e01ec054ed5526710b997c087dd1aec",
+        "preview": "Peas (southern): 20 lbs. shelled",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "64ace44b03d2c69b1f7c3e55baed462c8ceaa6aa1b239b9ca602d2b1b83cb1b5",
+        "preview": "Pepper (bell): 125 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "c55b66fa513b3aa83a464e6f269211333e007fa18fcb7469ed308a8cf161aa20",
+        "preview": "Pepper (cubanelle): 200 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "bc83de0edf824569ccbf5284ebdc47cd66d150a99d7bf2ab594f0396ee962bcd",
+        "preview": "Potato, Irish: 200 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "266d9c0b7a3f82be103237c74ab498d8ae533c51a089936652648bcf79b7864a",
+        "preview": "Potato, sweet: 200 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "30d9cb3027e0b0d41c6444c3a1aadedec7106f832ca06bcc0767c1ac11b569af",
+        "preview": "Pumpkin: 150 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "7045fcf624469270c61dd926f96c6cf12e3f3a504c4e2576428ec8b570772e05",
+        "preview": "Radish: 30 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "0faf0ad90bc8a2fd5efced0ebda74ec9cd0601ca20e688cffeb3ca844f1f695c",
+        "preview": "Rows are expected to be at least from 36 to 42 inches apart",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "1319b209712b5f7b79a06253c9f107af2de72d96e5961cb9c9b495b8b80eb6a0",
+        "preview": "Rutabaga: 90 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "0ff7e4c717f78657189b5cac9ccb4cd4a62c102d343968200f4138bbd0dce05a",
+        "preview": "Spinach: 40 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "8d1e8198ad77daced1224d23e3217081d957e8388ea170234f6957bb1d8f7e2a",
+        "preview": "Squash (summer): 80 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "aeefe8d605d8b4a70b211b5ffd2c28508c7f96804b26d4abbf9bec6429fadb66",
+        "preview": "Squash (winter): 150 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "4f9b9ad33ecf08707a8f0aa749fc5b5e850688ceb3878dc6b3212171f7bc1f06",
+        "preview": "Strawberries: 170 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "4e833539e44afe0f2c6e7d8a74f0d6df64b649c44bd45370ea51e88be17b62ad",
+        "preview": "Tomatoes (cherry): 450 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "7f5878c8644d2a8295f5ddb1a2123702479f8eb19cfa158ebfc73ca53ff2224e",
+        "preview": "Tomatoes: 250 lbs.",
+        "found": {
+          "kind": "html",
+          "bytes": 104077,
+          "textSha256": "441206ef4ee472522d1de749acf603c759e55121c0fb4247bc728dfef9b2b7b4",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      }
+    ],
+    "garfield2015-sare-fne15-828-ground-cherry": [
+      {
+        "quote": "2bee82f00a0ef9087b2c056cf4c4c5fd989c01cbc60f12b57a561b7b20e8bf86",
+        "preview": "Totals are per 100 foot row (50 plants per row). [...] Calli",
+        "found": {
+          "kind": "html",
+          "bytes": 34627,
+          "textSha256": "06d239136d5c4345dd10d5cf6f73c4a47934bc751d8c13a8226ff272be0de3f3",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "511e246e92500a1d262acf23c22f2e5738bf1ac9b7a83dced02fa8df442edc0d",
+        "preview": "Totals are per 100 foot row (50 plants per row). [...] LESRE",
+        "found": {
+          "kind": "html",
+          "bytes": 34627,
+          "textSha256": "06d239136d5c4345dd10d5cf6f73c4a47934bc751d8c13a8226ff272be0de3f3",
+          "via": "e-html",
+          "date": "2026-11-08"
         }
       }
     ],
@@ -1345,6 +2525,736 @@
           "textSha256": "662dae2abd8967ea03d39eff84ef144d6ca360f45b2368f1e8dffa26c517b2b8",
           "via": "e-html",
           "date": "2026-10-17"
+        }
+      }
+    ],
+    "jadrnicek2025-vce-426-331-planting-guide": [
+      {
+        "quote": "ae35ad6decffb8dbcb143281c948adac34fa42b37cb12eb49f30670355ac9e7c",
+        "preview": "Asparagus 12-18 in 36-48 in 10 crowns 3-4 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "98137844773e6c39bb6f3a8c1e5eb73db802259f66b44d2c781022ee59bce47c",
+        "preview": "Beans, bush 1-3 in 24-36 in 1 oz seed 3-5 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "4b52c2d26ad3b23f869ecaf307a3c69c8bdeb124e0d393d5b751a2e20b187e8d",
+        "preview": "Beans, lima 3-6 in 24-36 in 1 oz seed 4-6 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "d27e00cdb07d86bad7a540c463f077635635276f0efecb8207871eda967c043a",
+        "preview": "Beans, pole 4-12 in 36-48 in 1 oz seed 6-10 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "07d1c5270e67084fc1a42a31124d28497292b4f9f816f015b80ced9a14da2114",
+        "preview": "Beets 2-3 in 12-18 in 1/8 oz seed 8-10 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "8fdb856c5e079c85b50879fda451bf901a03d2f54eb2131f253dfef6b03d0b9b",
+        "preview": "Broccoli 12-24 in 18-36 in 10 transplants 4-6 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "2d46576b7cde2e19d008626a52f47cf27b242c4a484db73084869f00b926de0f",
+        "preview": "Brussels sprouts 18-24 in 30-36 in 7 transplants 3-5 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "8dece598fdca9fb4f0366c21c58dc518e0536aece4626a4e25e5b42a824bb1e4",
+        "preview": "Cabbage 12-18 in 18-36 in 10 transplants 10-25 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "fae71696151e3ae8fd7131d12288ad6bf7df06208ef274ff5f57505f4a682678",
+        "preview": "Cabbage, Chinese 4-30 in 18-36 in 10 transplants 20-30 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "ec42d9219a9e978a2267a230d8938345a8f5cf4f000e3d58aee1f1a0cefd9e2f",
+        "preview": "Carrots Thin to 1.5-2 in 6-12 in 1/20 oz seed 7-10 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "7a7f895ada1c2d2172d4cb57efb7b18b0b32b88eaa24ffaf95ff7234dfae6c63",
+        "preview": "Cauliflower 12-24 in 24-36 in 10 transplants 8-10 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "65a0c0cff1373ee76d56513d74dbeef84039e253cab15506da66c7eee523429d",
+        "preview": "Chard, Swiss 6-12 in 18-30 in 1/5 oz seed 8-12 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "95b10f29c829572ba31a87444b556d046130c352ce465ffc29c672240bf61836",
+        "preview": "Collards, kale 12-24 in 18-36 in 10 transplants 4-8 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "50ac3658461a3ef08b522ea3fe6953808698e4713a12c63c3299cb2cafbb50d3",
+        "preview": "Corn, sweet 6-12 in 24-36 in 1/2 oz seed 7-10 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "6c8199a3df0c74bb24b6d3d591c396a154c2370ca20b179ffb7ccbf7fdc5d795",
+        "preview": "Cucumbers 12-18 in 48-72 in 10 transplants 8-10 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "7108c7ec0a46478894345d1dfdbbe0cb3e5272a896c4de91ae6582103369c521",
+        "preview": "Eggplant 18-24 in 30-42 in 7 transplants 10-12 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "788ed9b63831a4cae20b1fb81b16d4df49f57789e0417e8f040c135ef8900d63",
+        "preview": "Kohlrabi 4-6 in 12-36 in 30 transplants 4-8 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "a9dfc4e7588c7ec2884879a86b613480d35380dfa696b170f76f4e29c36fa224",
+        "preview": "Leeks 4-6 in 12-30 in 1/10 oz seed 5-10 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "314aa640a384742ddd75ef99bb83e20bd4c8478f839a8bcf7bfe09007727b6f8",
+        "preview": "Lettuce, baby salad 0.2-0.4 in 6-12 in 1/4 oz seed 2-4 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "c675550c2c157cf6cc1a8c21e8b080c94a287f3139428e5b2749e7afb1cdc98a",
+        "preview": "Lettuce, head 6-10 in 10-18 in 20 transplants 2-4 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "08efc42107ef43f23e8d8e442bc6ea2b94600cc64d7308893b0c2f0f750e909b",
+        "preview": "Muskmelon 24-36 in 60-90 in 5 transplants 15-25 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "6a7c4f4e0bcabc7b904058d73f7a2c4b62d9c2bf87b2250208e9ffcc453be3f5",
+        "preview": "Mustard 1-2 in thin-6 in 18-30 in 1/10 oz seed 3-6 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "c8c0bf7c16941a5a8f83015f5e2595d23b857d086c35ecf667c5a7e65c4d9f90",
+        "preview": "Okra 12-18 in 36-48 in 15 transplants 5-10 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "fd2e34f48b69786d1962c2c7da1ed230033c2ba84d647d050a00d5617f9e9f93",
+        "preview": "Onions (bulbing) 2-4 in 12-18 in 60 transplants 7-10 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "8e8dec8929bc505fbe2490230c0b2a3dc0caeb26a449cb473cc7dcb334e0ad9b",
+        "preview": "Peas, garden 2-3 in 12-30 in 1/2 oz seed 2-6 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "dafb925b870b7ff3c9600866465997d65c440d81269fa2013f3944eb271c5d97",
+        "preview": "Peas, southern (cowpeas) 3-4 in 24-36 in 1 oz seed 5-18 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "d8a6e776f75eef70bb3490e6ac4f28a40ddd7038636711df1353ba20c8bec48a",
+        "preview": "Peppers 12-24 in 30-36 in 10 transplants 5-18 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "19a4a35f34dd405e00e1cb762ef3a205d3fd301b0268746dd5965e678305789a",
+        "preview": "Potatoes 10-18 in 24-42 in 1 lb 10-20 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "721463a17256ea96b8b8eca0ce2519366058e7ef03cfb79e03f5064ad67f248d",
+        "preview": "Pumpkin 2-4’ 5-8’ 1/20 oz seed 10-20 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "316c903f9eef1e34a9ccc3e0a5a6cf27e2da0d7c69a4c2af36d8c6ad082e9491",
+        "preview": "Radish 3/4-1 in 6-12 in 1/8 oz seed 3-5 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "6fc5ced99790dc28fe5e4fde5c5d3aa34d9a4e944080c0e31de0a0d7f0c08f93",
+        "preview": "Rutabaga 3-6 in 12-30 in 1/8 oz seed 8-12 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "029eaef4bddd89f411455442c1792b684de38bb23a30060ac2b770e211e3fab8",
+        "preview": "Spinach 0.5-1 in thin to 4 in 6-12 in 1/8 oz seed 4-6 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "76d8614dec1aff3be5008abd3a7eddcd87627b02e8d9758984a2c5b474c8af98",
+        "preview": "Squash, summer 18-36 in 36-60 in 1/10 oz seed 20-80 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "73603d08bd37bd13c11b0f424cd967fb8b816e786d095a030ffb53ab0da30993",
+        "preview": "Squash, winter 2-4 ft 3-10 ft 1/10 oz seed 10-80 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "66437f0df762e69513998c6fbd79ed3580c3e5415e7f20eb04c098f7c2f99c74",
+        "preview": "Sweet potato 9-12 in 30-48 in 15 slips 8-12 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "e89d6cf8fda63ef6ca4abfe48e7d38fa3e37cb2fbb4d3fd9d84e47e72bef17fc",
+        "preview": "Tomatoes 18-36 in 36-50 in 7 transplants 15-45 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "ba4cadaad3c3d5a2f958ef496ee83dc8b48a83b5e919c014b7f5f182a3a94695",
+        "preview": "Turnips 2-3 in 12-24 in 1/8 oz seed 8-12 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "117e26fd2dc0f46814151c95a97e8e2c7207d9e2e9c4973a3647b17470ad9a8c",
+        "preview": "Watermelon 3-4 ft 5-10 ft 3 transplants 8-40 lbs",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1471006,
+          "textSha256": "7315464fc2c9cf4c9263901dd12967517518f69341acdce98055f748f750c8ea",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      }
+    ],
+    "jauron2013-isu-pm819-home-garden": [
+      {
+        "quote": "e065c7fc920befcffa406a03ad56435fe705333c0d46075daa0790d94638229e",
+        "preview": "Asparagus 7 crowns 1, 2, 3 12–18 36–48 2 years 3–4 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "768ec1b229f0ec6901af4c288069cf03474ce4de3de423e72656663f6d7dfe6d",
+        "preview": "Beans, bush 1½ oz. 4, 5 2–3 24 50–60 6 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "f152cd5c449e0708e497c6706f0729ae45f032687630d29fcaaa3347a65084f9",
+        "preview": "Beans, lima 1½ oz. 4 4–6 24 65–90 2 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "c880a7c3228267e52cbb239cc49fc29a5ce660f2dde3603c78ebc485c2c7abae",
+        "preview": "Beans, pole 1 oz. 4 4–6 24 60-70 3–4 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "becde2488946ceb0c589b3fbaa0f645f8aeb1b8e32ea5a78cb02a121d722cc14",
+        "preview": "Beets ½ packet 1, 2, 3, 4 2–3 12–18 55–65 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "67a44133a2a4cc29669e00c9d2c775a6e1756ced7bacda9ba07f9f985aa975ae",
+        "preview": "Broccoli 5–7 plants 1, 2, 5 18–24 24–36 60–80 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "296d5b679366366e6f1a7b3c156b764b88ed24087cc7314ead90ec6ecffccbd1",
+        "preview": "Carrots ½ packet 1, 2, 3, 4, 5 2–3 12–18 60–80 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "d6464a45bd3d23f69959eea7db9b00f900db32bef2388311ad151973e551edd5",
+        "preview": "Cauliflower 5–10 plants 1, 2, 5 18–24 24–36 60–80 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "866d8d0d3854b99f8aba3e93192bf8916f75744307180a9c55c3428a6c4d7790",
+        "preview": "Celery 20 plants 2, 5 6–8 24–30 120–150 8–13 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "419ae09cac9eec0612278fc70e97565022d63ad6f05e290142125a97437a8c19",
+        "preview": "Cucumbers ½ packet 4, 5 15–18 48–60 50–70 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "2e6b5e3d5d67fd312728b1a3c89af7ed06729e8fb5c3ca58b31c30496734aaad",
+        "preview": "Endive 1 packet 1 8–12 12–18 65–85 6 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "0b8a9e1296151f4c435848a7a17ec0021381a6692808af07e15f977f618bbfa8",
+        "preview": "Kale 1 packet 1, 6 8–12 18–24 60–70 2–5 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "3ed8f9240fd00115582ea0da447887ab421e9a6c5d9fb5855ee462f6a17d8eed",
+        "preview": "Kohlrabi 1⁄8 packet 1, 2, 3 4–6 15–18 50–60 8 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "064fc15461bde0b13ff5bd9b12ec3368213020ce02fe6b4f79196ae343750baf",
+        "preview": "Lettuce (leaf) 1 packet 1, 2, 3, 6 2–3 12–15 40–60 5 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "00498c705d6ca721903aae70c327c0666ab3042a4bc55c3bee9effd640bffc51",
+        "preview": "Mustard 1 packet 1, 2, 3, 6 6–8 12–18 40–60 4–8 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "fd1334f07194c19f39b6662c50450f503e02021649db2be10dc2b74a096ad5c5",
+        "preview": "Okra ¼ oz. 4 18–24 30–36 60–70 5 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "bf95abb9dfb37ff70d7e2cf70cd455382739f4a14121f9e99cfb2cc9b63acbb9",
+        "preview": "Onion sets 60 sets 1, 2, 3 2–3 12–18 90–100 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "cb996f476496144b2fb3cef38c542bce5db0f41d65d1217b25ece10fb55bedfb",
+        "preview": "Parsley 1 packet 1, 2, 3 4–6 12–18 75–90 1⁄2–1 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "ee62755aef208e210a8de2623dd9176e79e9b5e3de09b5aae53b16699d49c812",
+        "preview": "Parsnips 1 packet 1, 2 3–4 18–24 120–140 10–12 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "4a9fa7d20468d4fed6a4f96920d6012e93508df34e27193b988580a2566bf065",
+        "preview": "Peas 1½ oz. 1, 2 2–3 18–24 50–75 3 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "92555b364165f7a249c7173de49547fae674c89eb61c8bcc5d214d8c8ffe5cd7",
+        "preview": "Potatoes (Irish) 10 pieces 1, 2, 3 12 24–36 100–140 30 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "6720178bc81e54dcfdfe11b344745c968a1fe4185ae9e36163169e5e16025d3f",
+        "preview": "Potatoes (sweet) 10 sprouts 4 12–18 36–48 120–140 12 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "bff2500ccd9d2c671476b03a1af1097b5bdbdf99941452f13c3ef0feb0470ae6",
+        "preview": "Pumpkins (winter squash) 1–2 hills 4 24–36 72–84 90–120 40 l",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "1004bcb25ce22959d1a777c33520d820b7903355ca513a8cf7aaf095340ce11f",
+        "preview": "Rhubarb 3 crowns 1, 2, 3 24–36 48–60 2 year 12 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "ee6042de7eacffebf5639a51a31592550d939897edf4e556e7b44bf4b343819a",
+        "preview": "Spinach 1 packet 1, 2, 3, 6 3 12–18 50–60 5 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "f90c6c3544350031e4a2acf06bdcaece4f2473e09145c904ee340c1c3ba30a72",
+        "preview": "Swiss chard 8 plants 1, 2, 3 6–8 15–18 60–75 12 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "728d9c78f578b019e441579c25e1e8bb720c1f0bb2035ba53c3fb8ae4eabaa8f",
+        "preview": "Tomatoes 2–5 plants 4 24–36 36–48 70–90 60 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "0b9b661778eb17c00044b0b7803c02b2434658f0087d444d133cb62d8c09f43a",
+        "preview": "Turnips 1⁄8 packet 5, 6 2–3 15–18 60–90 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 459376,
+          "textSha256": "041f45249e5038da635070237752d8e77d5aeb737cbdd5536a19ab246ec42340",
+          "via": "a-direct",
+          "date": "2026-11-08"
         }
       }
     ],
@@ -3248,6 +5158,19 @@
         }
       }
     ],
+    "perez2019-bitter-melon-texas": [
+      {
+        "quote": "d498a23206bef1ce90f041b246bada02e9058fe6e52935b293a07746e13ad41f",
+        "preview": "The yield of the first year of evaluation was comparable to ",
+        "found": {
+          "kind": "html",
+          "bytes": 2374,
+          "textSha256": "8702fc16c1dead53f852421c8ffcbaea4519a530ed38c60725b47df2ac97ee5a",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      }
+    ],
     "plantpono-hpwra-burdock": [
       {
         "quote": "f8a6338ddadc40f914ee8b6bf5389ee9c1bee7e5d9a86e128aa865a8c239b651",
@@ -3271,6 +5194,80 @@
           "textSha256": "09e7407bdaecea71b6be0a50ffcee138479ff55757d46d632d1a14daac4357da",
           "via": "e-html",
           "date": "2026-10-17"
+        }
+      }
+    ],
+    "prosea-arctium-lappa": [
+      {
+        "quote": "cd3cd7a4ed7d5b1fd37db2775cde132bb428507546627b8a8c3f0f68315df6dc",
+        "preview": "In New Zealand, yields of A. lappa roots are as high as 39 t",
+        "found": {
+          "kind": "html",
+          "bytes": 45197,
+          "textSha256": "4def3153f988b14a6c43f9421c8ee897c069c3ff4b28d678b1c710cda344211c",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "d5c7f49ccf995383eb7b547d0716f8ace32e1a34c73b6949b7d52f10cfd3b498",
+        "preview": "This is considerably higher than yields obtained in Japan, w",
+        "found": {
+          "kind": "html",
+          "bytes": 45197,
+          "textSha256": "4def3153f988b14a6c43f9421c8ee897c069c3ff4b28d678b1c710cda344211c",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "d7bce4dd49051c40cfc99b50659570a90670e01c49683f13c04f4d530dad0292",
+        "preview": "Under experimental conditions in Germany, a 1-year old crop ",
+        "found": {
+          "kind": "html",
+          "bytes": 45197,
+          "textSha256": "4def3153f988b14a6c43f9421c8ee897c069c3ff4b28d678b1c710cda344211c",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      }
+    ],
+    "prosea-artemisia-dracunculus": [
+      {
+        "quote": "715c24cf955f34e24c385d7019da49da52ad8848fc722f183220f9830739c39f",
+        "preview": "Commercial plantations outside South-East Asia show an avera",
+        "found": {
+          "kind": "html",
+          "bytes": 35315,
+          "textSha256": "11e98716a6c341cc0ca3e7b55091a1dd3f645c8dd6c8449ee5af61b00b0a579d",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      }
+    ],
+    "prosea-basella-alba": [
+      {
+        "quote": "e38de3301d1b798349c83d05c0d685fa249ffa4d8a1afde329be1498c59f2184",
+        "preview": "Commercially grown crops may yield approximately 50 t/ha per",
+        "found": {
+          "kind": "html",
+          "bytes": 23666,
+          "textSha256": "6c96133cf901e5df4e84566cfa8c5f9b51d2d10050e0494e442be8df28cc9eed",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      }
+    ],
+    "prosea-carum-carvi": [
+      {
+        "quote": "2187247d5c8820ef8d9c86b5f6cbab4a17ab6453038910a1ca53808fbd19fce5",
+        "preview": "Yields in the Netherlands are in the order of 1.0-1.8 t/ha.",
+        "found": {
+          "kind": "html",
+          "bytes": 32161,
+          "textSha256": "0e348e8da802e3e818a18e16bf51f46383266219b12e859c9457e3f322361d84",
+          "via": "e-html",
+          "date": "2026-11-08"
         }
       }
     ],
@@ -3328,6 +5325,93 @@
           "textSha256": "587b78c4baeacb32eddf238fd390b6a0e04790e839beda47f6c0adb3bdbcd44b",
           "via": "e-html",
           "date": "2026-10-17"
+        }
+      }
+    ],
+    "prosea-origanum": [
+      {
+        "quote": "a39a71b9dae53a4c7021e0eee5679ffc99c0b232f1f475ee9285083db9edfd54",
+        "preview": "In a 2-year cycle the yield of dried leaves of marjoram vari",
+        "found": {
+          "kind": "html",
+          "bytes": 48090,
+          "textSha256": "52d472b54fd0480e7910db9d5d53ff875bec905466d66df4ecfc8343276d8fc3",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "254335bfc6e5f162e67253041f4a842eb66a140a3baf16896fec7507c6db43bb",
+        "preview": "In oregano, yield of dried leaves may range from 2.6-3.2 t/h",
+        "found": {
+          "kind": "html",
+          "bytes": 48090,
+          "textSha256": "52d472b54fd0480e7910db9d5d53ff875bec905466d66df4ecfc8343276d8fc3",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      }
+    ],
+    "prosea-perilla-frutescens": [
+      {
+        "quote": "9d87080d98619d395bf86c52d0beab81f109d62fafba08c704fd6f6f2e2f81f1",
+        "preview": "Yields of fresh perilla leaves may reach 20-30 t/ha, or 2-3 ",
+        "found": {
+          "kind": "html",
+          "bytes": 37715,
+          "textSha256": "7c9517685da7eb9e4e68a122d170977229935956170d1acd4cdc5c0037761b03",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      }
+    ],
+    "prosea-phaseolus-coccineus": [
+      {
+        "quote": "f4ea413b7bf5bdd02bf2ac181a9a8ecb47f4263da91098b0863c69499646c1dd",
+        "preview": "Green pod yields of 10 t/ha and seed yields of 1.5 t/ha are ",
+        "found": {
+          "kind": "html",
+          "bytes": 22981,
+          "textSha256": "4c08548af9e59926a8f903a57b3647fb2521ba8c9ca5f659955668f3c8817f6c",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      }
+    ],
+    "prosea-portulaca-oleracea": [
+      {
+        "quote": "206503cf7b1eb162dd4410046ed86902a6d669dc97305cf0482a5a67298cc998",
+        "preview": "In the tropics yields of 12-17 t/ha have been reported.",
+        "found": {
+          "kind": "html",
+          "bytes": 28716,
+          "textSha256": "eb52a3cbaed703cfb188f74c31cb332ba6b7f11ddba803971cde9b1595aba2be",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "92a812c2360608a142d33d313eacc8a548c9a76ebe4462c39621400636922c86",
+        "preview": "Top yields in Europe are about 50 t/ha per crop",
+        "found": {
+          "kind": "html",
+          "bytes": 28716,
+          "textSha256": "eb52a3cbaed703cfb188f74c31cb332ba6b7f11ddba803971cde9b1595aba2be",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      }
+    ],
+    "prosea-tetragonia-tetragonioides": [
+      {
+        "quote": "c0e275a9c5f963702479f0b5b8257b9af0524a348e9846d1a6ce8f8036bde0fb",
+        "preview": "Yield can be 1.5 kg/plant or 30 t/ha.",
+        "found": {
+          "kind": "html",
+          "bytes": 25322,
+          "textSha256": "6e0ae7db2bdd140def551bb7ae9f03248f3df518612cc6303c89b8684b266893",
+          "via": "e-html",
+          "date": "2026-11-08"
         }
       }
     ],
@@ -3509,6 +5593,17 @@
         }
       },
       {
+        "quote": "b7fc63c81677880edeaa3a8553cf685e0b42b73730a92ca84cb44d4b793e4fe7",
+        "preview": "It can produce 60 g. (2 oz.) per plant with a yield potentia",
+        "found": {
+          "kind": "pdf",
+          "bytes": 378389,
+          "textSha256": "788be9dd0ca201a7bfc7df164294a896b26e062b623709d0f304a63b5b5edeca",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
         "quote": "1347de094eab899f09f3ecf5e711a27a7637f9650efc6e0f5857518e51c30a36",
         "preview": "Plant 200 plants/m2 (19 plants/ft2). Space plants 5-8 cm. (2",
         "found": {
@@ -3541,6 +5636,19 @@
           "textSha256": "7cf141364e1f979c95e12b3336c9c594793875557d2497002c4141a6d4b6de45",
           "via": "e-html",
           "date": "2026-10-17"
+        }
+      }
+    ],
+    "rinchen2018-ladakh-leafy-vegetables": [
+      {
+        "quote": "a00a9a16864c6141406dc8ffac51ba55495092222be683d407aba7cdf7c9902b",
+        "preview": "The highest yield was recorded for A. hortensis (1.80±0.06 k",
+        "found": {
+          "kind": "pdf",
+          "bytes": 385706,
+          "textSha256": "8a0978ed36000c46b2e13169df036f151f0c2181983674d19a58749b4375667f",
+          "via": "e-html",
+          "date": "2026-11-08"
         }
       }
     ],
@@ -3852,6 +5960,17 @@
       }
     ],
     "tnau-stevia-medicinal-crops": [
+      {
+        "quote": "55e58d6cafe620ace9aeaa8007e5157f5cedbdf58f337205555d802e8b777c35",
+        "preview": "An estimated 3-3.5t/ha dry green leaves are obtained from th",
+        "found": {
+          "kind": "html",
+          "bytes": 9726,
+          "textSha256": "2c289390352c7a4aef7772bd357e5a9721f44a4082736f23830db1268ec9548a",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
       {
         "quote": "5026ba82e39ba8dfcddddcc7da055a62e2b56f198dae6a80fa7f4d79cb35e786",
         "preview": "Rooted cuttings are planted at a spacing of 45X45 cm, with a",
@@ -5585,6 +7704,30 @@
         }
       }
     ],
+    "uky-2017-malabar-spinach": [
+      {
+        "quote": "89799b327b74152ad75da8ac4d50a03ef7bfbf4ebbbd23d064a69d5113237ce8",
+        "preview": "A small-scale (100-foot row) production budget estimate was ",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1615613,
+          "textSha256": "c3b245f45a56cbfffa984ea1ddd53dba3690899242c3860ccb471cad1b7a8e20",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "aacbb54d2dd509690adbca9df428ac8c40741597309bd5c83dd47121a80236ef",
+        "preview": "Malabar spinach may be [...] direct seeded in rows spaced 1 ",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1615613,
+          "textSha256": "c3b245f45a56cbfffa984ea1ddd53dba3690899242c3860ccb471cad1b7a8e20",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      }
+    ],
     "uky-2018-foxtail-millet": [
       {
         "quote": "f93138791f0dab9651939bbd956e91d0c3c33c11cd2da0be7b7f56ad3035eb87",
@@ -5876,6 +8019,745 @@
         }
       }
     ],
+    "upham2023-ksu-mf315-planting-guide": [
+      {
+        "quote": "be841c98f887985570eb6a0ec927b63fac43358d4fe388fcb312d1cf2302411c",
+        "preview": "Asparagus 3 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "1d921eb9bab04e6a6bd24aefd11c3eb98e5c52050911de0eea59bd47f26e5133",
+        "preview": "Asparagus Perennial: 2nd 5-7 - — 8 18-24 48 Hardy",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "3b25873f5e1e0f8c187513df5525ab5c474c43172c6504ba0ae37c4d4528fa21",
+        "preview": "Beans, Bush Seeded 50-60 30 5-8 70–85 2 3-5 36 Tender",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "508dc8d9972cc332035a5c122f71d189bd8d1e594e34585a09d3aa0b31d2f982",
+        "preview": "Beans, Pole Seeded 55-70 10-20 5-8 70-85 2 6-12 48-60 Tender",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "9dd68f5ad098ee625d4982777d7d940831ff0ead1ddf90fc6626475443205dd1",
+        "preview": "Beans, lima bush 2.5 lb. shelled",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "410dc5d3df83ce6ab25b4f3986f8b96f53958e290c320e5fd3532357ade159f6",
+        "preview": "Beans, lima pole 5 lb. shelled",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "d34e6b36be9455536e62eac21cb9750dee579789fef09e18965fd10314821731",
+        "preview": "Beans, snap bush 12 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "66d40f39e6edb6d12f58602879c0d8d332f7c29dc4980e7d875935dfcf198dd3",
+        "preview": "Beans, snap pole 15 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "8b922fec42574739248e7063f737087681cdcf2933930c5378faa1b89061d40c",
+        "preview": "Beets 15 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "7f91add8e0c9d29996f834eda2666412ad7d56d0e2a2b9e85a4be4badf3c0883",
+        "preview": "Beets Seeded 50-65 40 7-10 50–60 ½ 2-3 18 Half-Hardy",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "d7aca8369a400b0461287fa71a5dedac947f85b374e066497e2fe74376b480c0",
+        "preview": "Broccoli 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "9367df07359de8d03e30fea0cc88e27d90ca760156a00cf3272641777140c6e3",
+        "preview": "Broccoli Transplant (60-80) 5-7 (6-8) (50–60) (½) 18–24 36 H",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "9b7d7869ccc0ead3c9faef4bc977852cbd510d102ad9992f8643e1eb406be165",
+        "preview": "Brussels Sprouts Transplant (85-110) 5-7 (6-8) (50–60) (½) 1",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "cd73e97379a029809f445a3f00dd96c7bc3436b347eb8aed18679e6f906437bd",
+        "preview": "Brussels sprouts 7.5 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "3dde98356c59c43a835bfdeb038fa8d718c5ca879b571642856f1adb4774ce77",
+        "preview": "Cabbage 15 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "12417334de65dd879d3a6fd82635d1bcca914cf5028d33c852c48d3c827d1dfd",
+        "preview": "Cabbage Transplant (65-100) 7-10 (6-8) (50–60) (½) 12-18 36 ",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "2c4db16ddcc150f71f919a41d39ca1525d8b7cdb8f1209b07c96982e5d039023",
+        "preview": "Carrots 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "3883fad6b32c99250a06787b685a5b323e28b53612985b742cbad7a59359b5de",
+        "preview": "Carrots Seeded 54-80 60 10-12 55–70 ½ 1-2 18 Half-Hardy",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "be671b4df3c41508d94555d079e63898008a6fe2181376bdb864df24a80f3164",
+        "preview": "Cauliflower 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "f9c38c3a15e74b0b33b6733e520fd127c194994cc0bb4e492e9aed1f0359c430",
+        "preview": "Cauliflower Transplant (45-80) 5-7 (6-8) (55–70) (½) 18–24 3",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "084ca4bcc513011d4e3a41c0ba630e9feae411cf18578cf76450ddb0cf937037",
+        "preview": "Celeriac 6 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "49ef360ded4b151a244ca8a04285166fb60d4ad854f5377eed624a796c11d438",
+        "preview": "Chard, Swiss 7.5 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "6eb19bda574a9480eb460e8f9d26f9dac2e2408d1a31bae638f88d049a904ea2",
+        "preview": "Collards Seed or Trans­ (50-60) 5-7 6-8 55-70 1/2 18-24 36 H",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "3a294985e36f19424de4ec26260fc0f345254cd00c9b1176f4bef7cba3a41481",
+        "preview": "Collards and kale 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "71ac6c58744eaee087a1651fc321c285df48425303d6c85ef2dd8631c9af4721",
+        "preview": "Cucumbers 12 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "c4d227a0634227b5295896013d960fd077dd355d4ed4b431e2bd526e00d1e2b6",
+        "preview": "Cucumbers Seed or Trans­ 45-65 5 5-8 75–85 ½ –1 24 48–72 Ver",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "9c5c5640264db31f967b680e4e5910b81534455a03903b9b5bd913578da4de9b",
+        "preview": "Eggplant 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "82bab0d1c9028262398e3d2b4f67f4bee6b2ef24ef45d03d56877b17bf68a249",
+        "preview": "Eggplant Transplants (50-75) 5-7 (8-12) (75–85) — 18–24 36 V",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "012331278e511b9fe35ebbd3654b59c181bf97827d6a45648dcaee3706e7587d",
+        "preview": "Garlic 4 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "5c1bd469dd624a1b552b929415a2dfd277c604e79abb7f6563c8678abed5da46",
+        "preview": "Garlic Sets 140-160 20 -- — 1 6 18–36 Hardy",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "b3a091c7cf9a772a6ba41c6d16df759b7c883e351567ef2a33f42e6be656fb02",
+        "preview": "Kale Seed or 55-65 10-15 6-8 50–60 ½ 8-12 36 Hardy",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "ba25b6679d84e85786af3fc107b28e7d1bf906ff60ed470b22317d7cd0cc25eb",
+        "preview": "Kohlrabi 7.5 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "f156814d934e123ee84396b885b558aa94c83e2aa80df353a7770ff97b5a2dd8",
+        "preview": "Kohlrabi Seed or 40-80 20-30 6-8 (50–60) (½) 4-6 18–24 Hardy",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "103e6294b9480bdbb9cf8330a6e68b634a03711ef8cc38288bdfc739167c4fed",
+        "preview": "Lettuce Seed or 45-65 10-30 6-8 50–70 ¼ 4-12 18–24 Half-Hard",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "34112a49cfd800e0e22b57270b7d15b8bdbfabc6f55b94e5b1eb0eb517abde07",
+        "preview": "Lettuce, leaf 5 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "3c5f97ba7acc298ae2bf51ea06739cb3c913005102d9fbc7cca4c0db7cff0983",
+        "preview": "Mustard 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "f92773232ed7d045c2165f6fca3dcfee6eb6e219b386d2cd407dc9cb1686b253",
+        "preview": "Mustard Seeded 40-60 30 6-8 50–60 ½ 2–4 18–24 Hardy",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "87ce751323498f2faab52d32d5593ac9da83770a4642f044da0624e980299a99",
+        "preview": "Okra 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "753235f3a88aa7761d0ce15bcfb457b3bab21aa012a5939cf529cfb1f773b0bd",
+        "preview": "Okra Seeded 50-60 7-10 6-12 75–85 ½ 12-18 36 Very Tender",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "831ed00f113c9941c04760e1b29ecc6f516de23739c926bd9c48555abdfe48a4",
+        "preview": "Onion (Sets) Sets 90-120 30 -- — 1½ –2 3–4 12–24 Hardy",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "d47b375302a29aced1c54cccf4b7f29fad2d5ce91467cb0648145ab0c3dbc6b2",
+        "preview": "Onions (plants or sets) 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "2e118c879af48a3713f54e9ac78ea65c52824d9bd154fe7b1d908aeb9069a593",
+        "preview": "Parsley 3 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "94d1982e277e9b8c6dd8e4b3d66d0c0f48eb1b371aedd144fe65f6baae1f5aef",
+        "preview": "Parsnip Seeded 100-120 30 10-21 55–70 ¼–½ 2-4 18–24 Hardy",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "d88f2610081e595c838ec818c6705882a3d7d0a467d16db5410c541221a490c9",
+        "preview": "Parsnips 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "894f7b0d210a1c42189dcc6e7ebfc290e2afa39219b7282dddbb167c4458ca8f",
+        "preview": "Peas Seeded 50-80 30 7-10 50–65 2 2-4 12–24 Hardy",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "f52ddb0eab2042a32a10b85bb0bdae3e41704956c64e71d3be51ddc3f344b052",
+        "preview": "Peas, English 2 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "71cf6f021982f33be1fa7bed78b76c2ad27d64177b159b9a43c8e6b63603d36f",
+        "preview": "Peas, southern 4 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "60de97ebf432d68d95cc764d4264d0a7e77dda5bbe8d9d9dbdae44e64b28a0ab",
+        "preview": "Peppers 6 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "246f4b6a29cdb5874e3036b6c7e15776a9ba1294c0bdcc3431a1b91643bb54ce",
+        "preview": "Peppers Transplants (50-110) 6-10 (10-14) (75–85) (½) 12-24 ",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "30e813e200506c5874dd523838da1f0f7d5e4fbfd292c0633d5373c9682c89e9",
+        "preview": "Potatoes Tuber Pieces 70-90 10 -- 50–60 2–3 12 36 Half-Hardy",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "c37be39bf97e4d58adb0075bf1a213484f623d6c51e97e312e31922e4daf23ab",
+        "preview": "Potatoes, Irish 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "fca32fcdb744fd6683d3b4a671bd76708525a172348740cd49e6c2f02cc412fd",
+        "preview": "Potatoes, sweet 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "18616a6cc5be7cacc1cb100741eca14683dbaadce537133451f796e7660b3c40",
+        "preview": "Pumpkin Seeded 85-130 2 7-10 75–85 1 48-60 72–90 Half-Tender",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "584786fc71a98fe9a3eace3ee4578a9da7ba47ac2caf1007aca5a892f7631816",
+        "preview": "Pumpkins 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "7e75be15de5fd5407f1efe0ff467ec8e81b3e9136d88d90013fa7cedf322aa1b",
+        "preview": "Salsify 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "0a1cd5c36ba589bee574c7c318ec1ab4c64b2a1954c650403e19eda9dfa96337",
+        "preview": "Spinach 4–5 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "7d90aab0cf87079c55aca517f4a373d85da7411641624c802b426c44209c4f20",
+        "preview": "Spinach Seeded 25-40 20-40 7-12 55–70 1 3-6 12–18 Hardy",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "f135cf69989c2a15255db2058087d8ddc15bb4178acee61a75b841711f1a8b71",
+        "preview": "Squash, summer 15 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "ef2d6cdc65e5733db25d3f5380ccad0484b0d2796df0c09aa0654a9218593323",
+        "preview": "Squash, winter 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "1ef926d8baa67b460ff9f007a17f8e8af928f1d4fa946b353edd9d02976b7e0b",
+        "preview": "Squash—Sum­ Seeded 45-55 5 7-10 75–85 1 24 48–72 Very Tender",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "6a8bdff55eeb7ae2f094f12439106bae7520b512d5f574c15b63e000a660f9ae",
+        "preview": "Squash—Winter Seeded 80-105 2 7-10 75–85 1 48-60 96 Very Ten",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "2a3f70854da5a1a6e33f1eafbf621e4b0a8630e37c339f776a3e7482be4434fe",
+        "preview": "Sweet Potatoes Slips 90-105 10 -- — — 12 36–48 Very Tender",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "d87eb480863efa90ed89efe695cddb878ac428a2a8593e99b7e5fa46fa96026d",
+        "preview": "Swiss Chard Seed or 40-65 15-20 7-12 55–70 ½–1 6–8 18–24 Hal",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "22ab4cebadce510648bca6351ea4a299257729558eed90ef71053978deee0f16",
+        "preview": "Tomato Transplants (52-120) 3-5 (7-10) (75–85) (½) 24-36 36–",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "bef530dfef9f4680ca3ad74609de02c4af1b173252c9a822438e6758dc561362",
+        "preview": "Tomatoes 10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "78d2f85c89c34f199f902f90859ac311cda79da77bd15029610b3eb2b5a4929a",
+        "preview": "Turnip roots 5–10 lb.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "c0df38cfbd9457621be56f632d64cc797f13b0dc0578f85ae77f60c3793dc91a",
+        "preview": "Turnips Seeded 40-50 30-60 5-10 60–70 ½ 2-4 12–18 Hardy",
+        "found": {
+          "kind": "pdf",
+          "bytes": 404204,
+          "textSha256": "1899b8b82324457714e8519b5365ee4e591482820f97efee9dd9bf8e75bed04c",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      }
+    ],
     "uprm-2001-recao-culantro-publicacion-162": [
       {
         "quote": "450ec97692c8ae26d2ce2b02632d206c074e9a5e60b112d29b3e695c922305d3",
@@ -5956,6 +8838,329 @@
           "textSha256": "44d65d4541c88b1143cd465b8b330b427a09feacab1e3a416197ce0d654e8c62",
           "via": "e-html",
           "date": "2026-10-17"
+        }
+      }
+    ],
+    "usda-nass-2025-noncitrus-2024-summary": [
+      {
+        "quote": "e1166401c3de5ea8405940bbb458d43e5f15a022e7387929cbff5bf517c61e0d",
+        "preview": "Almond (California) 1 [...] 1,350,000 1,380,000 1,380,000 1.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "abe49c9d28ab6e1ebcbb872f8247e02f9eb244aaeac4a908672170e4c5075782",
+        "preview": "Apple, commercial [...] 302,300 300,000 299,500 16.50 19.12 ",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "8643f3a5cbd31f7cedb16fe2c3bd68801986fa834d05418ce9438560a6b7fc49",
+        "preview": "Apricot [...] 6,290 5,940 5,750 4.62 6.03 5.97",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "a7accf6389c0bc46b332a8fedb83fa3b3d9d07a6f8eaed0a62211685c1259dc3",
+        "preview": "Avocado [...] 51,730 52,180 53,010 3.03 2.47 3.72",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "3767c9c8a81e0a88b73c24e898046987f6cddb15fe0ecd90de1a0ea1ba1fdcab",
+        "preview": "Blueberry, Cultivated [...] 104,900 102,400 104,800 3.24 3.1",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "3225e0ea9f155810bfd6442259a9fbdcad5209f6a3270ff0978ca9141a2c2969",
+        "preview": "Blueberry, Wild (Maine) [...] 24,300 22,500 19,100 1.97 1.84",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "4859bba6ffac60c034f937c0c9748a6fb4e0d90a6798fc4d44d1d072db6dd19a",
+        "preview": "Cherry, Sweet [...] 86,500 88,000 95,600 2.58 4.03 3.84",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "801718642821f19a04905595b494c8f3a77831576e5d50be0f9d91fbf997464a",
+        "preview": "Cherry, Tart [...] 34,600 33,700 28,900 3.49 2.93 3.72",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "b95918fb2ca6d46620ebd120c9ee0099a96d6d8a7752a773714a1294f3499d8a",
+        "preview": "Coffee (Hawaii) [...] 7,500 7,400 7,000 1.58 1.58 1.81",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "a54e1b2b8d6c6d783c346dffc18af427ff7f887a58049361c18f3bc81259ca69",
+        "preview": "Cranberry [...] 36,500 35,700 37,000 11.01 11.36 12.09",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "837759f92e3870f6f66fc852fe67eb48a2ffaa6dd9878da031a82438c051aa46",
+        "preview": "Grape [...] 899,000 891,000 923,000 6.63 6.62 5.85",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "11ec549a4eff3e303e6a2440c40c1ea382a4f38492b22881ca6d2993c5826682",
+        "preview": "Hazelnut (Oregon) [...] 68,000 76,000 88,000 1.14 1.24 1.10",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "96d1af03a734a3bb19271f219db530ce4440522ea91260707aa86537aa395436",
+        "preview": "Kiwifruit (California) [...] 4,800 5,000 5,200 7.50 5.50 6.8",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "3e09b1882e05d7df39b09abc084d5f586938dbb4906603054c4a607f27e96331",
+        "preview": "Macadamia (Hawaii) [...] 16,200 16,000 16,400 1.16 1.15 1.09",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "5a2a582fdf3acc3baf055fecadc6174f3ab3ad3a509cba45e2ea730cc5f0128e",
+        "preview": "Nectarine (California) [...] 16,300 16,100 17,000 8.40 9.05 ",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "f4d215804dce5f93ebe5af11e4da28b7ddb100a20dde780b4cd7ca151701f451",
+        "preview": "Olive (California) [...] 42,000 40,000 43,000 2.05 3.04 3.78",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "34bd503aa78dfacb90a3c0feff4543bad26da1304acf557a69edea9da744ebaa",
+        "preview": "Papaya (Hawaii) [...] 700 650 640 8.36 7.88 8.59",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "38ce2e8b21cd5cf3ea163d32628450c9442f510a17929e27056f33fff2d5d569",
+        "preview": "Peach [...] 76,100 73,800 73,800 8.50 7.99 9.61",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "92c6f27037bf8c6b7b244d8eb7d0ede2eb34b6917385594d959c2334b3c2258c",
+        "preview": "Pear [...] 40,700 40,300 41,000 15.90 17.20 12.50",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "b6a114c6c6ac161beaa2a8e27f09ee9fed7abed330ee3a7b4dc52a5ec7441d1d",
+        "preview": "Pecan [...] 442,000 436,000 442,100 0.33 0.35 0.30",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "3c84badc31a6def9b33a62bcbfa9abec571a235fe316960763c8fb0ca356df8e",
+        "preview": "Pistachio (California) [...] 428,000 462,000 489,000 1.03 1.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "c98ceafda46a623467fd3e800b20c075c4a97398defdbc817e0ccc570fe3c853",
+        "preview": "Plum (California) [...] 10,100 9,800 9,600 7.01 9.14 9.51",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "c7338c19f7db1b692fde20c270c5e936f00f72300238cb653ccb9c7ebe4dc2ca",
+        "preview": "Prune (California) [...] 37,000 36,000 37,000 5.67 7.41 6.33",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "c683c84099eadf87763e5c58f473be5d064a82dd97ea7a620f00fea4703f7a20",
+        "preview": "Raspberry [...] 15,700 14,800 16,800 5.13 4.67 5.39",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "1655716f5a684048f1e19612354166e13a72b0ae6c7e81fddab26328492221b1",
+        "preview": "Strawberry [...] 56,300 56,800 61,200 25.35 25.30 26.41",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "722972a70f28fa86bbef6312a94384e059ff981c2a3831b8ebabb37f7438333f",
+        "preview": "Walnut (California) [...] 400,000 385,000 370,000 1.89 2.15 ",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1470660,
+          "textSha256": "92faccf595e2c5a5122fd7b7efe71b3bd78e09442c59d7f6ad6a98d92a6fba70",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      }
+    ],
+    "usda-nass-2025-vegetables-2024-summary": [
+      {
+        "quote": "2693dbf23e4afc9fe056843e73c7136384cba66446bf72d01ee22dce4ec3f828",
+        "preview": "Artichokes for Fresh Market and Processing [...] United Stat",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1302517,
+          "textSha256": "b7adca0db2c3c4cddf366b313571390cd291a28db12f1db1d937c9859732a3f6",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "830cba77080a1811748707db20b1ebcd1693700e70ff305840ea9ec1e4f29459",
+        "preview": "Celery for Fresh Market and Processing [...] United States [",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1302517,
+          "textSha256": "b7adca0db2c3c4cddf366b313571390cd291a28db12f1db1d937c9859732a3f6",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "da8cb64ea8fa4e5642e7949ab6ec7f767528ad7e14b0837a8341558ffc69a060",
+        "preview": "Yield per acre: Total production divided by area harvested.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 1302517,
+          "textSha256": "b7adca0db2c3c4cddf366b313571390cd291a28db12f1db1d937c9859732a3f6",
+          "via": "a-direct",
+          "date": "2026-11-08"
         }
       }
     ],
@@ -6651,6 +9856,41 @@
         }
       }
     ],
+    "waterfall2006-harvesting-rainwater-landscape": [
+      {
+        "quote": "c1ae37b75970d74c5080a32481e4a8975fcba45cc63d80308c6a735b2d96f49e",
+        "preview": "RUNOFF COEFFICIENTS HIGH LOW ROOF Metal, gravel, asphalt, 0.",
+        "found": {
+          "kind": "pdf",
+          "bytes": 5064404,
+          "textSha256": "1e6611ae785b9c85da5c33cb77203bf64ccbec5502b0cd892cb1ddf978c1a81d",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "ddca73cdaf3c87654286dbf9edd8cfb5a61f087af31ecf9b3f529be6a7786d93",
+        "preview": "SUPPLY (in Gallons ) = RAINFALL (inches) x 0.623 x CATCHMENT",
+        "found": {
+          "kind": "pdf",
+          "bytes": 5064404,
+          "textSha256": "1e6611ae785b9c85da5c33cb77203bf64ccbec5502b0cd892cb1ddf978c1a81d",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "07d88079cec4ea902331336c4bc0608b6299f2c56dc8f8dbd11f28854fb90eef",
+        "preview": "The runoff coefficient tells what percent of the rainfall ca",
+        "found": {
+          "kind": "pdf",
+          "bytes": 5064404,
+          "textSha256": "1e6611ae785b9c85da5c33cb77203bf64ccbec5502b0cd892cb1ddf978c1a81d",
+          "via": "a-direct",
+          "date": "2026-11-08"
+        }
+      }
+    ],
     "weselek2021-potato": [
       {
         "quote": "cfdb07182a554acd2bfdc3bf60a91dbdaa57db82ed8e5bbb67234779d84f6766",
@@ -6675,6 +9915,30 @@
         }
       }
     ],
+    "who-healthy-diet-fact-sheet": [
+      {
+        "quote": "124b32f356b42df343f5ca1938259fc126e2b54f6ad421612196990b8a048ba1",
+        "preview": "Carbohydrates in the diet should come primarily from whole g",
+        "found": {
+          "kind": "html",
+          "bytes": 134494,
+          "textSha256": "d77370f9c8728d5417407ca97c870887c6860b77b5e80b3ff018b466a3c93990",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      },
+      {
+        "quote": "f62005b8d4a1afe127e787a79c2cbe91832b79ac526809e54f9049fa60dd133b",
+        "preview": "Everyone older than 10 years of age should aim for at least ",
+        "found": {
+          "kind": "html",
+          "bytes": 134494,
+          "textSha256": "d77370f9c8728d5417407ca97c870887c6860b77b5e80b3ff018b466a3c93990",
+          "via": "e-html",
+          "date": "2026-11-08"
+        }
+      }
+    ],
     "widmer-strawberry-dli": [
       {
         "quote": "0123f904d1f0ac301286b68d169108fd27ae1ab8019fc2d824d5f18537a94898",
@@ -6696,6 +9960,19 @@
           "textSha256": "87cbeb9056fe31bccf99cf32b2d3ff2c002fc02fb7522e17def38bc3ec936e7a",
           "via": "b-semantic-scholar",
           "date": "2026-10-17"
+        }
+      }
+    ],
+    "wieme2021-wsu-fs355e-quinoa": [
+      {
+        "quote": "ac0d4467b67f91499ebf78d14d3fd1b3c66774b13d23914a7510a9c2c9c97d85",
+        "preview": "The quinoa production in Colorado, southeastern Idaho, and C",
+        "found": {
+          "kind": "pdf",
+          "bytes": 2859763,
+          "textSha256": "cd68cafb1f5979dd9ddfd1ab8c4c04df12e4bd126a173b080881b6cee224f91c",
+          "via": "a-direct",
+          "date": "2026-11-08"
         }
       }
     ],
@@ -6851,6 +10128,19 @@
           "textSha256": "08a8098e24405e20f54a594325b11beeb8fb27ec9eb0052769a9bf0fd653555a",
           "via": "a-direct",
           "date": "2026-10-17"
+        }
+      }
+    ],
+    "ziombra2008-summer-savory-sowing-harvest": [
+      {
+        "quote": "5a962495d893e9a6d60b5aa2e7a3c22f37747ce0cc76e2107eebcdda6245ec3d",
+        "preview": "It is a Polish cultivar with the average of fresh herbage yi",
+        "found": {
+          "kind": "pdf",
+          "bytes": 68404,
+          "textSha256": "e47bc532816a08ac240708c9eb292ef7107de4058f9f62c9536a552407c1d769",
+          "via": "a-direct",
+          "date": "2026-11-08"
         }
       }
     ]

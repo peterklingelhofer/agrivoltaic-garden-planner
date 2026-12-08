@@ -2,12 +2,30 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { installGameCore } from '../sim/core'
 import { rustAgroCore } from '../sim/rust-core'
-import { gameApply, gameNew, type GameView, placeFromFiles } from '../sim/rust-game'
+import {
+  gameApply,
+  gameNew,
+  type GameOutcome,
+  type GameView,
+  placeFromFiles,
+} from '../sim/rust-game'
 import { utcOffsetMinutesAt } from '../sim/timezone'
 import { codeOf } from '../simulation/evidence'
+import { useBedLook } from '../state/bed-look'
 import { makeBed, makePlot } from '../state/defaults'
-import { dayOfYearUtc } from '../state/sun'
-import { cameraSubjectFor, digitForSelection, sceneTime, seasonYearOf } from './session'
+import { dayOfYearUtc, sunAt } from '../state/sun'
+import { bedId } from '../types/ids'
+import { degreesLatitude, degreesLongitude, type EpochMillis } from '../types/units'
+import {
+  bedLooksOf,
+  cameraSubjectFor,
+  digitForSelection,
+  nightTime,
+  passesNight,
+  sceneTime,
+  seasonYearOf,
+  showLooks,
+} from './session'
 
 const iso = (millis: number): string => new Date(millis).toISOString()
 
@@ -42,6 +60,84 @@ describe("the scene's clock on the garden's day", () => {
     expect(iso(newYear)).toBe('2019-01-01T00:00:00.000Z')
     expect(dayOfYearUtc(newYear)).toBe(1)
     expect(utcOffsetMinutesAt(sydney.timezone, newYear)).toBe(11 * 60)
+  })
+})
+
+describe('a night on the scene', () => {
+  const amherst = { timezone: 'America/New_York', utcOffsetHours: -5 }
+  const location = { latitudeDeg: degreesLatitude(42.37), longitudeDeg: degreesLongitude(-72.52) }
+  const HOUR_MS = 3_600_000
+  const dark = (time: EpochMillis): boolean => sunAt(location, time).elevationDeg < 0
+  /** The clock at each of `steps` frames along a night, the first and the last included */
+  const visited = (from: EpochMillis, to: EpochMillis, steps: number): readonly EpochMillis[] =>
+    Array.from({ length: steps + 1 }, (_, step) => nightTime(from, to, step / steps))
+
+  it('runs from the morning through the dark to the next morning', () => {
+    const from = sceneTime(196, 2019, amherst)
+    const to = sceneTime(197, 2019, amherst)
+    expect(nightTime(from, to, 0)).toBe(from)
+    expect(dark(nightTime(from, to, 0.5))).toBe(true)
+    expect(nightTime(from, to, 1)).toBe(to)
+    // the clock only runs forward, and the sun sets and rises on the way
+    const times = visited(from, to, 40)
+    expect(times.every((time, step) => time >= (times[step - 1] ?? from))).toBe(true)
+    expect(dark(from) || dark(to)).toBe(false)
+  })
+
+  it('passes quiet days over in one night, its date moving on in the dark', () => {
+    // a morning, nine quiet days, and the morning that needs the player
+    const from = sceneTime(196, 2019, amherst)
+    const to = sceneTime(206, 2019, amherst)
+    const times = visited(from, to, 200)
+    expect(times[0]).toBe(from)
+    expect(times.at(-1)).toBe(to)
+    // a frame's step is never more than an hour of clock, but at midnight, once
+    const jumps = times.flatMap((time, step) => {
+      const last = times[step - 1]
+      return last !== undefined && time - last > HOUR_MS ? [[last, time] as const] : []
+    })
+    expect(jumps).toHaveLength(1)
+    const [[evening, morning] = [from, to]] = jumps
+    expect(dark(evening) && dark(morning)).toBe(true)
+    expect(evening).toBeLessThan(from + 24 * HOUR_MS)
+    expect(morning).toBeGreaterThan(to - 24 * HOUR_MS)
+  })
+
+  it("runs at a day's end on a later morning, and not for a verb, a season's close or a new garden", () => {
+    const on = (season: number, day: number): GameView => ({ season, day }) as unknown as GameView
+    const morning = { kind: 'day' } as GameOutcome
+    const close = { kind: 'season' } as GameOutcome
+    expect(passesNight(morning, on(1, 120), on(1, 121))).toBe(true)
+    expect(passesNight(morning, on(1, 120), on(1, 134))).toBe(true)
+    expect(passesNight(morning, on(1, 120), on(1, 120))).toBe(false)
+    expect(passesNight(close, on(1, 365), on(2, 1))).toBe(false)
+    expect(passesNight(morning, on(3, 1), on(1, 1))).toBe(false)
+  })
+})
+
+describe("the beds' looks this morning", () => {
+  const view = (rainMm: number): GameView =>
+    ({
+      weather: { rain_mm: rainMm },
+      beds: [
+        { id: 'bed-1', watered_mm: 0, status_word: 'thirsty' },
+        { id: 'bed-2', watered_mm: 6, status_word: 'growing' },
+        { id: 'bed-3', watered_mm: 0, status_word: 'ready' },
+      ],
+    }) as unknown as GameView
+
+  it('writes a thirsty bed, a watered one and a ripe one for the scene', () => {
+    useBedLook.getState().clear()
+    showLooks(view(0))
+    const { looks } = useBedLook.getState()
+    expect(looks[bedId('bed-1')]).toEqual({ wet: false, thirsty: true, ripe: false })
+    expect(looks[bedId('bed-2')]).toEqual({ wet: true, thirsty: false, ripe: false })
+    expect(looks[bedId('bed-3')]).toEqual({ wet: false, thirsty: false, ripe: true })
+  })
+
+  it('wets every bed on a day with 2 mm of rain or more, and none on less', () => {
+    expect(Object.values(bedLooksOf(view(2))).every((look) => look.wet)).toBe(true)
+    expect(bedLooksOf(view(1.9))[bedId('bed-1')]?.wet).toBe(false)
   })
 })
 

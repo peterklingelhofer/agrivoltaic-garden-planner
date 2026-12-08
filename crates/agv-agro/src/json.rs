@@ -306,7 +306,9 @@ impl ShadeRequest {
     }
 }
 
-/// `estimate_yield`'s arguments by name, the curve as its group and note
+/// `estimate_yield`'s arguments by name, the curve as its group and note. The request names no
+/// crop record, so it carries no full-sun yield and the estimate's kilogram band stays `None`: the
+/// plan and the season read the full-sun yield off the installed crop
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct EstimateRequest {
@@ -330,6 +332,7 @@ impl EstimateRequest {
             self.crowding_penalty,
             self.water_limited,
             &self.caveats,
+            None,
         )
     }
 }
@@ -853,7 +856,7 @@ mod tests {
             code: YieldCaveatCode::TierCInference,
             message: "Inferred".to_owned(),
         }];
-        let estimate = estimate_yield("kale", "bed-1", &curve, 0.3, 0.1, false, &caveats);
+        let estimate = estimate_yield("kale", "bed-1", &curve, 0.3, 0.1, false, &caveats, None);
         let request = json!({
             "cropId": "kale",
             "bedId": "bed-1",
@@ -911,9 +914,9 @@ mod tests {
         let leafy = laub_curve(LaubCropGroup::LeafyVegetables, None);
         let legumes = laub_curve(LaubCropGroup::GrainLegumes, None);
         let estimates = [
-            estimate_yield("kale", "bed-a", &leafy, 0.2, 0.0, false, &[]),
-            estimate_yield("bean", "bed-a", &legumes, 0.1, 0.1, false, &[]),
-            estimate_yield("kale", "bed-b", &leafy, 0.45, 0.2, true, &[]),
+            estimate_yield("kale", "bed-a", &leafy, 0.2, 0.0, false, &[], None),
+            estimate_yield("bean", "bed-a", &legumes, 0.1, 0.1, false, &[], None),
+            estimate_yield("kale", "bed-b", &leafy, 0.45, 0.2, true, &[], None),
         ];
         let partials: Vec<Value> = estimates
             .iter()
@@ -1616,6 +1619,7 @@ mod tests {
                     0.1,
                     step % 2 == 0,
                     &[],
+                    None,
                 ));
             }
         }

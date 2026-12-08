@@ -1,0 +1,4253 @@
+{
+  "format": "agv-crop-yields/1",
+  "readme": "The provenance record for each catalog crop's full-sun yield, read by scripts/generate-yields.mjs into src/data/catalog/yields.generated.ts, which expandRow carries onto Crop.fullSunYield and the Rust crates read through data/crops.resolved.json. Every figure is a number a cited source prints, with the row's words as the cached text has them (printed), so docs/CITATIONS.csl.json carries the same words as a quote and scripts/check-quotes.mjs gives it a receipt. The conversion to kg/m2 happens in the generator and nowhere else: a per-row unit (lb per 1 ft row, lb per 10 ft row, lb per 100 ft row) needs rowSpacingIn, the between-row spacing in inches, with rowSpacingBasis saying whether the table printed it (table) or the catalog's between-row spacing stood in (catalog); a per-plant unit (lb per plant) needs plantsPerM2, from the same table's plant spacing where it prints one; a per-area unit (lb per acre, tons per acre, cwt per acre, t per ha, kg per ha, kg per m2) needs nothing more. Tons per acre are short tons and t per ha metric tons. A crop's band is the lowest to the highest kg/m2 its figures give. A crop with one figure is widened by the median relative half-width of the crops with two or more, which the generator prints into the generated file's header and into each such crop's derivation. Tier: a surveyed yield (USDA NASS) is A, a published guidance figure (an extension planting guide, a crop profile, a handbook entry or a field trial) is B. Nothing is typed here from memory: each figure comes from the cached source under local-docs/papers/<citekey>/.",
+  "units": [
+    "lb per 1 ft row",
+    "lb per 10 ft row",
+    "lb per 100 ft row",
+    "lb per plant",
+    "lb per acre",
+    "tons per acre",
+    "cwt per acre",
+    "t per ha",
+    "kg per ha",
+    "kg per m2"
+  ],
+  "sources": {
+    "jadrnicek2025-vce-426-331-planting-guide": {
+      "kind": "extension planting guide",
+      "tier": "B",
+      "basis": "Table 5, 'Guidelines for planting crops, approximate yield, plants per person, and number of plantings by season': 'Approx. yield per 10-ft row' beside 'Distance between rows'"
+    },
+    "upham2023-ksu-mf315-planting-guide": {
+      "kind": "extension planting guide",
+      "tier": "B",
+      "basis": "Vegetable Yields, 'Average crop expected per 10 feet', with the between-row spacing from the guide's Vegetable Crop Information table, 'Avg. Spacing Between Rows (In.)'"
+    },
+    "jauron2013-isu-pm819-home-garden": {
+      "kind": "extension planting guide",
+      "tier": "B",
+      "basis": "Vegetable planting guide, 'Yield per 10 ft. of row' beside 'Inches between rows'"
+    },
+    "fontenot2007-lsu-garden-yields": {
+      "kind": "extension garden yield table",
+      "tier": "B",
+      "basis": "'Expected Crop Yields per 100 feet of row'. 'Yields are given as per 100-foot rows in a home garden. Rows are expected to be at least from 36 to 42 inches apart'"
+    },
+    "baldwin2011-cefs-vegetable-planting-guide": {
+      "kind": "extension planting guide",
+      "tier": "B",
+      "basis": "Production data, 'yield (lbs per 100' bed)' at 'bed spacing (in)' 60: 'beds are spaced five feet apart, center to center'. The record reads each bed as one row at the bed spacing, which gives the table's own 'yield (lbs per acre)'"
+    },
+    "usda-nass-2025-vegetables-2024-summary": {
+      "kind": "national survey",
+      "tier": "A",
+      "basis": "'Yield per acre: Total production divided by area harvested', in cwt, United States, 2024, fresh market and processing together"
+    },
+    "usda-nass-2025-noncitrus-2024-summary": {
+      "kind": "national survey",
+      "tier": "A",
+      "basis": "'Yield per acre' in tons fresh equivalent (fruit) or tons in-shell equivalent (tree nuts), United States, 2024, by crop"
+    },
+    "faostat-2025-qcl-crop-production": {
+      "kind": "international statistics",
+      "tier": "A",
+      "basis": "Element 'Yield', unit kg/ha, Area 'United States of America', Year 2024"
+    },
+    "garfield2015-sare-fne15-828-ground-cherry": {
+      "kind": "on-farm trial report",
+      "tier": "B",
+      "basis": "'Totals are per 100 foot row (50 plants per row)', the yield of each control and experimental row in lbs"
+    },
+    "perez2019-bitter-melon-texas": {
+      "kind": "field trial paper",
+      "tier": "B",
+      "basis": "'The yield of the first year of evaluation', by cultivar, in kg ha-1, from the abstract"
+    },
+    "prosea-phaseolus-coccineus": {
+      "kind": "crop handbook entry",
+      "tier": "B",
+      "basis": "'Green pod yields of 10 t/ha and seed yields of 1.5 t/ha are possible'"
+    },
+    "wieme2021-wsu-fs355e-quinoa": {
+      "kind": "extension crop guide",
+      "tier": "B",
+      "basis": "Expected Yield: 'averaged yields of 1,500–1,800 lb/acre in 2018' for quinoa production in Colorado, southeastern Idaho and California"
+    },
+    "prosea-arctium-lappa": {
+      "kind": "crop handbook entry",
+      "tier": "B",
+      "basis": "Yield: root yields in t/ha from Germany, Japan and New Zealand"
+    },
+    "uky-2017-malabar-spinach": {
+      "kind": "extension crop profile",
+      "tier": "B",
+      "basis": "'A small-scale (100-foot row) production budget', '50 to 75 marketable pounds', with seed 'in rows spaced 1 foot apart'"
+    },
+    "prosea-basella-alba": {
+      "kind": "crop handbook entry",
+      "tier": "B",
+      "basis": "'Commercially grown crops may yield approximately 50 t/ha per year'"
+    },
+    "prosea-portulaca-oleracea": {
+      "kind": "crop handbook entry",
+      "tier": "B",
+      "basis": "'Top yields in Europe are about 50 t/ha per crop', and 'In the tropics yields of 12-17 t/ha have been reported'"
+    },
+    "tnau-stevia-medicinal-crops": {
+      "kind": "university crop page",
+      "tier": "B",
+      "basis": "Yield: '3-3.5t/ha dry green leaves' from 'three-four cutting of every year'"
+    },
+    "prosea-carum-carvi": {
+      "kind": "crop handbook entry",
+      "tier": "B",
+      "basis": "Yield: 'Yields in the Netherlands are in the order of 1.0-1.8 t/ha'"
+    },
+    "alberta2016-agdex-147-20-4-caraway": {
+      "kind": "provincial crop factsheet",
+      "tier": "B",
+      "basis": "'Seed yields range from a 100 or so kilograms per acre the first year to over 500 kg (1,000 lb) per acre (1,120 kg/ha) for the next year or two'"
+    },
+    "prosea-perilla-frutescens": {
+      "kind": "crop handbook entry",
+      "tier": "B",
+      "basis": "Yield: 'Yields of fresh perilla leaves may reach 20-30 t/ha'"
+    },
+    "courtens2025-sare-ne-manual-tatsoi": {
+      "kind": "farm production manual",
+      "tier": "B",
+      "basis": "Yield: 'An average of 0.2 lbs. per row foot'"
+    },
+    "ziombra2008-summer-savory-sowing-harvest": {
+      "kind": "field trial paper",
+      "tier": "B",
+      "basis": "The 'Saturn' cultivar's 'average of fresh herbage yield', in t/ha"
+    },
+    "rinchen2018-ladakh-leafy-vegetables": {
+      "kind": "field trial paper",
+      "tier": "B",
+      "basis": "Table 1, 'Yield (kg.m2)' of each leafy vegetable, and the abstract's highest yield"
+    },
+    "pvamu-fact-sheet-epazote": {
+      "kind": "university crop fact sheet",
+      "tier": "B",
+      "basis": "HARVEST / YIELD POTENTIAL: 'a yield potential of 11.2 ton/ha (4.5 ton/A)'"
+    },
+    "prosea-tetragonia-tetragonioides": {
+      "kind": "crop handbook entry",
+      "tier": "B",
+      "basis": "Yield: 'Yield can be 1.5 kg/plant or 30 t/ha'"
+    },
+    "prosea-origanum": {
+      "kind": "crop handbook entry",
+      "tier": "B",
+      "basis": "Yield: dried leaf yields of marjoram and of oregano in t/ha, for the first and the second year of cultivation"
+    },
+    "prosea-artemisia-dracunculus": {
+      "kind": "crop handbook entry",
+      "tier": "B",
+      "basis": "Yield: 'an average fresh herb yield of 2.5-3.7 t/ha in the first year and 5-6 t/ha in the second year of planting'"
+    },
+    "ferguson-1990-catnip-north-carolina": {
+      "kind": "conference paper",
+      "tier": "B",
+      "basis": "Field production: 'Yields of 4.4 to 6.7 tonnes/ha dry weight can be expected in years when growing conditions are good'"
+    }
+  },
+  "crops": {
+    "tomato": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Tomatoes 18-36 in 36-50 in 7 transplants 15-45 lbs",
+          "value": 15,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Tomatoes 18-36 in 36-50 in 7 transplants 15-45 lbs",
+          "value": 45,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 50,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Tomatoes 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 4"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Tomatoes 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 48,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Tomatoes 2–5 plants 4 24–36 36–48 70–90 60 lb.",
+          "value": 60,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Tomatoes 2–5 plants 4 24–36 36–48 70–90 60 lb.",
+          "value": 60,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 48,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Tomatoes: 250 lbs.",
+          "value": 250,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Tomatoes: 250 lbs.",
+          "value": 250,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Tomatoes (cherry): 450 lbs.",
+          "value": 450,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart. Cherry tomatoes"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Tomatoes (cherry): 450 lbs.",
+          "value": 450,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Tomatoes 0.25 20,000 115 230 60 2 24 30 17,424 8,712 100",
+          "value": 230,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 230 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "pepper-sweet": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Peppers 12-24 in 30-36 in 10 transplants 5-18 lbs",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 30,
+          "rowSpacingBasis": "table",
+          "note": "The row is Peppers, sweet or hot unsaid. Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Peppers 12-24 in 30-36 in 10 transplants 5-18 lbs",
+          "value": 18,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Peppers 6 lb.",
+          "value": 6,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The row is Peppers, sweet or hot unsaid. The between-row spacing is from the guide's Vegetable Crop Information table, p. 4"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Pepper (bell): 125 lbs.",
+          "value": 125,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Pepper (bell): 125 lbs.",
+          "value": 125,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Pepper (cubanelle): 200 lbs.",
+          "value": 200,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart. Cubanelle, a sweet pepper"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Pepper (cubanelle): 200 lbs.",
+          "value": 200,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Peppers 0.02 20,000 115 230 60 2 18 18 17,424 11,616 133",
+          "value": 230,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The row is Peppers, sweet or hot unsaid. The figure is the table's yield per 100 ft bed, 230 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "pepper-hot": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Peppers 12-24 in 30-36 in 10 transplants 5-18 lbs",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 30,
+          "rowSpacingBasis": "table",
+          "note": "The row is Peppers, sweet or hot unsaid. Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Peppers 12-24 in 30-36 in 10 transplants 5-18 lbs",
+          "value": 18,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Peppers 6 lb.",
+          "value": 6,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The row is Peppers, sweet or hot unsaid. The between-row spacing is from the guide's Vegetable Crop Information table, p. 4"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Peppers 0.02 20,000 115 230 60 2 18 18 17,424 11,616 133",
+          "value": 230,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The row is Peppers, sweet or hot unsaid. The figure is the table's yield per 100 ft bed, 230 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "eggplant": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Eggplant 18-24 in 30-42 in 7 transplants 10-12 lbs",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 30,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Eggplant 18-24 in 30-42 in 7 transplants 10-12 lbs",
+          "value": 12,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Eggplant 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Eggplants: 150 lbs.",
+          "value": 150,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Eggplants: 150 lbs.",
+          "value": 150,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Eggplant 0.02 20,000 115 230 60 2 24 60 17,424 8,712 100",
+          "value": 230,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 230 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "tomatillo": {
+      "figures": [
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Tomatillos 0.10 12,000 69 138 60 2 24 18 17,424 8,712 100",
+          "value": 138,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 138 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "ground-cherry": {
+      "figures": [
+        {
+          "citation": "garfield2015-sare-fne15-828-ground-cherry",
+          "locator": "Summary, and Research results and discussion",
+          "printed": "Totals are per 100 foot row (50 plants per row). [...] Calliope control planting: Total hours-20.2, Yield- 158.15 lbs",
+          "value": 158.15,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 31.3,
+          "rowSpacingBasis": "catalog",
+          "note": "The unpruned control row of 'Cossack Pineapple' at Calliope Farm, Maryland, set 2 ft apart in a bed 3 ft wide. The report prints no between-row spacing, so the catalog's stands in"
+        },
+        {
+          "citation": "garfield2015-sare-fne15-828-ground-cherry",
+          "locator": "Summary, and Research results and discussion",
+          "printed": "Totals are per 100 foot row (50 plants per row). [...] LESREC control planting: Total hours-37.06, Yield- 242.9 lbs",
+          "value": 242.9,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 31.3,
+          "rowSpacingBasis": "catalog",
+          "note": "The unpruned control row at the Lower Eastern Shore Research and Education Center, Maryland"
+        }
+      ]
+    },
+    "cucumber": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Cucumbers 12-18 in 48-72 in 10 transplants 8-10 lbs",
+          "value": 8,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 48,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Cucumbers 12-18 in 48-72 in 10 transplants 8-10 lbs",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 72,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Cucumbers 12 lb.",
+          "value": 12,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 48,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Cucumbers 12 lb.",
+          "value": 12,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 72,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Cucumbers ½ packet 4, 5 15–18 48–60 50–70 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 48,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Cucumbers ½ packet 4, 5 15–18 48–60 50–70 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Cucumber: 170 lbs.",
+          "value": 170,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Cucumber: 170 lbs.",
+          "value": 170,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Cucumbers 1.00 20,000 230 230 60 1 12 60 8,712 8,712 100",
+          "value": 230,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 230 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "bitter-melon": {
+      "figures": [
+        {
+          "citation": "perez2019-bitter-melon-texas",
+          "locator": "Abstract, Results",
+          "printed": "The yield of the first year of evaluation was comparable to other bitter melon growing regions, ranging from 9371.5 kg ha-1 for the Japanese Spindle cultivar to 20 839.1 kg ha-1 for the Hong Kong Green cultivar.",
+          "value": 9371.5,
+          "unit": "kg per ha",
+          "note": "The lowest-yielding of five cultivars in the trial's first year at College Station, Texas"
+        },
+        {
+          "citation": "perez2019-bitter-melon-texas",
+          "locator": "Abstract, Results",
+          "printed": "The yield of the first year of evaluation was comparable to other bitter melon growing regions, ranging from 9371.5 kg ha-1 for the Japanese Spindle cultivar to 20 839.1 kg ha-1 for the Hong Kong Green cultivar.",
+          "value": 20839.1,
+          "unit": "kg per ha",
+          "note": "The highest-yielding of the five cultivars that year"
+        }
+      ]
+    },
+    "squash-summer": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Squash, summer 18-36 in 36-60 in 1/10 oz seed 20-80 lbs",
+          "value": 20,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Squash, summer 18-36 in 36-60 in 1/10 oz seed 20-80 lbs",
+          "value": 80,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Squash, summer 15 lb.",
+          "value": 15,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 48,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 4"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Squash, summer 15 lb.",
+          "value": 15,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 72,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Squash (summer): 80 lbs.",
+          "value": 80,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Squash (summer): 80 lbs.",
+          "value": 80,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Summer squash 2.00 20,000 115 230 60 2 24 18 17,424 8,712 100",
+          "value": 230,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 230 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "squash-winter": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Squash, winter 2-4 ft 3-10 ft 1/10 oz seed 10-80 lbs",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The table prints the distance between rows in feet, 3-10 ft, read here in inches. Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Squash, winter 2-4 ft 3-10 ft 1/10 oz seed 10-80 lbs",
+          "value": 80,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 120,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Squash, winter 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 96,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 4"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Pumpkins (winter squash) 1–2 hills 4 24–36 72–84 90–120 40 lb.",
+          "value": 40,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 72,
+          "rowSpacingBasis": "table",
+          "note": "One row, Pumpkins (winter squash), covers both crops"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Pumpkins (winter squash) 1–2 hills 4 24–36 72–84 90–120 40 lb.",
+          "value": 40,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 84,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Squash (winter): 150 lbs.",
+          "value": 150,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Squash (winter): 150 lbs.",
+          "value": 150,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Winter squash 1.50 10,000 115 115 60 1 24 60 8,712 4,356 50",
+          "value": 115,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 115 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "pumpkin": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Pumpkin 2-4’ 5-8’ 1/20 oz seed 10-20 lbs",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The table prints the distance between rows in feet, 5-8 ft, read here in inches. Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Pumpkin 2-4’ 5-8’ 1/20 oz seed 10-20 lbs",
+          "value": 20,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 96,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Pumpkins 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 72,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 4"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Pumpkins 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 90,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Pumpkins (winter squash) 1–2 hills 4 24–36 72–84 90–120 40 lb.",
+          "value": 40,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 72,
+          "rowSpacingBasis": "table",
+          "note": "One row, Pumpkins (winter squash), covers both crops"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Pumpkins (winter squash) 1–2 hills 4 24–36 72–84 90–120 40 lb.",
+          "value": 40,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 84,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Pumpkin: 150 lbs.",
+          "value": 150,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Pumpkin: 150 lbs.",
+          "value": 150,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        }
+      ]
+    },
+    "melon": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Muskmelon 24-36 in 60-90 in 5 transplants 15-25 lbs",
+          "value": 15,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Muskmelon 24-36 in 60-90 in 5 transplants 15-25 lbs",
+          "value": 25,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 90,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Cantaloupes 0.25 15,000 172 172 60 1 36 60 8,712 2,904 33",
+          "value": 172,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 172 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "watermelon": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Watermelon 3-4 ft 5-10 ft 3 transplants 8-40 lbs",
+          "value": 8,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The table prints the distance between rows in feet, 5-10 ft, read here in inches. Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Watermelon 3-4 ft 5-10 ft 3 transplants 8-40 lbs",
+          "value": 40,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 120,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Watermelons 0.66 20,000 230 230 60 1 36 60 8,712 2,904 33",
+          "value": 230,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 230 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "okra": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Okra 12-18 in 36-48 in 15 transplants 5-10 lbs",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Okra 12-18 in 36-48 in 15 transplants 5-10 lbs",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 48,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Okra 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Okra ¼ oz. 4 18–24 30–36 60–70 5 lb.",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 30,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Okra ¼ oz. 4 18–24 30–36 60–70 5 lb.",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Okra: 175 lbs.",
+          "value": 175,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Okra: 175 lbs.",
+          "value": 175,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Okra 1.00 8,000 31 92 60 3 12 60 26,136 26,136 300",
+          "value": 92,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 92 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "bean-bush": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Beans, bush 1-3 in 24-36 in 1 oz seed 3-5 lbs",
+          "value": 3,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Beans, bush 1-3 in 24-36 in 1 oz seed 3-5 lbs",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Beans, snap bush 12 lb.",
+          "value": 12,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Beans, bush 1½ oz. 4, 5 2–3 24 50–60 6 lb.",
+          "value": 6,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Snap beans 16.00 6,000 23 69 60 3 3 30 26,136 104,544 1,200",
+          "value": 69,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The row is Snap beans, bush or pole unsaid. The figure is the table's yield per 100 ft bed, 69 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "bean-pole": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Beans, pole 4-12 in 36-48 in 1 oz seed 6-10 lbs",
+          "value": 6,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Beans, pole 4-12 in 36-48 in 1 oz seed 6-10 lbs",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 48,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Beans, snap pole 15 lb.",
+          "value": 15,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 48,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Beans, snap pole 15 lb.",
+          "value": 15,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Beans, pole 1 oz. 4 4–6 24 60-70 3–4 lb.",
+          "value": 3,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table",
+          "note": "The low end of the printed yield"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Beans, pole 1 oz. 4 4–6 24 60-70 3–4 lb.",
+          "value": 4,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table",
+          "note": "The high end of the printed yield"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Snap beans 16.00 6,000 23 69 60 3 3 30 26,136 104,544 1,200",
+          "value": 69,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The row is Snap beans, bush or pole unsaid. The figure is the table's yield per 100 ft bed, 69 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "lima-bean": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Beans, lima 3-6 in 24-36 in 1 oz seed 4-6 lbs",
+          "value": 4,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Beans, lima 3-6 in 24-36 in 1 oz seed 4-6 lbs",
+          "value": 6,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Beans, lima bush 2.5 lb. shelled",
+          "value": 2.5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The guide gives one spacing row for bush beans and one for pole beans. The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Beans, lima pole 5 lb. shelled",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 48,
+          "rowSpacingBasis": "table",
+          "note": "The guide gives one spacing row for bush beans and one for pole beans. The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Beans, lima pole 5 lb. shelled",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Beans, lima 1½ oz. 4 4–6 24 65–90 2 lb.",
+          "value": 2,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Lima Bean – Bush: 1 bushel shelled (32 lbs.)",
+          "value": 32,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart. Shelled beans: the page prints 1 bushel and its weight, 32 lbs."
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Lima Bean – Bush: 1 bushel shelled (32 lbs.)",
+          "value": 32,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        }
+      ]
+    },
+    "bean-runner": {
+      "figures": [
+        {
+          "citation": "prosea-phaseolus-coccineus",
+          "locator": "Section 'Agronomy'",
+          "printed": "Green pod yields of 10 t/ha and seed yields of 1.5 t/ha are possible.",
+          "value": 10,
+          "unit": "t per ha",
+          "note": "Green pods, the way the catalog picks the crop. The same sentence gives 1.5 t/ha for dry seed"
+        }
+      ]
+    },
+    "pea-garden": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Peas, garden 2-3 in 12-30 in 1/2 oz seed 2-6 lbs",
+          "value": 2,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Peas, garden 2-3 in 12-30 in 1/2 oz seed 2-6 lbs",
+          "value": 6,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 30,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Peas, English 2 lb.",
+          "value": 2,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 4"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Peas, English 2 lb.",
+          "value": 2,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Peas 1½ oz. 1, 2 2–3 18–24 50–75 3 lb.",
+          "value": 3,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Peas 1½ oz. 1, 2 2–3 18–24 50–75 3 lb.",
+          "value": 3,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Peas (English): 40 lbs.",
+          "value": 40,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Peas (English): 40 lbs.",
+          "value": 40,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Pea (snow): 65 lbs.",
+          "value": 65,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart. Snow peas, picked as pods"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Pea (snow): 65 lbs.",
+          "value": 65,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Snap Peas 24.00 6,000 34 69 60 2 2 30 17,424 104,544 1,200",
+          "value": 69,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 69 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "fava-bean": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Broad beans and horse beans, green, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"420\",\"'01243\",\"Broad beans and horse beans, green\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"2636.600000\",\"E\",",
+          "value": 2636.6,
+          "unit": "kg per ha",
+          "note": "Green beans, picked fresh. FAOSTAT flags the 2024 figure E, 'Estimated value'"
+        }
+      ]
+    },
+    "cowpea": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Peas, southern (cowpeas) 3-4 in 24-36 in 1 oz seed 5-18 lbs",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Peas, southern (cowpeas) 3-4 in 24-36 in 1 oz seed 5-18 lbs",
+          "value": 18,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Peas, southern 4 lb.",
+          "value": 4,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 11.8,
+          "rowSpacingBasis": "catalog"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Peas (southern): 20 lbs. shelled",
+          "value": 20,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart. Shelled peas"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Peas (southern): 20 lbs. shelled",
+          "value": 20,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Southern peas 24.00 5,000 19 57 60 3 4 30 26,136 78,408 900",
+          "value": 57,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 57 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "soybean-edamame": {
+      "figures": [
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Edamame 16.00 5,000 19 57 60 3 3 12 26,136 104,544 1,200",
+          "value": 57,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 57 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "soybean": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Soya beans, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"236\",\"'0141\",\"Soya beans\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"3412.500000\",\"A\",",
+          "value": 3412.5,
+          "unit": "kg per ha"
+        }
+      ]
+    },
+    "lentil": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Lentils, dry, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"201\",\"'01704\",\"Lentils, dry\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"1123.200000\",\"A\",",
+          "value": 1123.2,
+          "unit": "kg per ha"
+        }
+      ]
+    },
+    "chickpea": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Chick peas, dry, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"191\",\"'01703\",\"Chick peas, dry\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"1282.000000\",\"A\",",
+          "value": 1282,
+          "unit": "kg per ha"
+        }
+      ]
+    },
+    "peanut": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Groundnuts, excluding shelled, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"242\",\"'0142\",\"Groundnuts, excluding shelled\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"4111.000000\",\"A\",",
+          "value": 4111,
+          "unit": "kg per ha",
+          "note": "Groundnuts in the shell"
+        }
+      ]
+    },
+    "sweet-corn": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Corn, sweet 6-12 in 24-36 in 1/2 oz seed 7-10 lbs",
+          "value": 7,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Corn, sweet 6-12 in 24-36 in 1/2 oz seed 7-10 lbs",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Sweet corn 3.00 11,000 63 126 60 2 12 30 17,424 17,424 200",
+          "value": 126,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 126 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "corn-grain": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Maize (corn), Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"56\",\"'0112\",\"Maize (corn)\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"11256.800000\",\"A\",",
+          "value": 11256.8,
+          "unit": "kg per ha"
+        }
+      ]
+    },
+    "wheat-spring": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Wheat, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"15\",\"'0111\",\"Wheat\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"3446.200000\",\"A\",",
+          "value": 3446.2,
+          "unit": "kg per ha",
+          "note": "FAOSTAT has one wheat item, winter and spring wheat together"
+        }
+      ]
+    },
+    "barley": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Barley, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"44\",\"'0115\",\"Barley\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"4127.200000\",\"A\",",
+          "value": 4127.2,
+          "unit": "kg per ha"
+        }
+      ]
+    },
+    "oat": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Oats, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"75\",\"'0117\",\"Oats\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"2744.300000\",\"A\",",
+          "value": 2744.3,
+          "unit": "kg per ha"
+        }
+      ]
+    },
+    "rye-cereal": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Rye, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"71\",\"'0116\",\"Rye\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"2299.600000\",\"A\",",
+          "value": 2299.6,
+          "unit": "kg per ha"
+        }
+      ]
+    },
+    "quinoa": {
+      "figures": [
+        {
+          "citation": "wieme2021-wsu-fs355e-quinoa",
+          "locator": "p. 3, Expected Yield",
+          "printed": "The quinoa production in Colorado, southeastern Idaho, and California averaged yields of 1,500–1,800 lb/acre in 2018.",
+          "value": 1500,
+          "unit": "lb per acre",
+          "note": "Seed. The low end of the 2018 production averages, which the same section calls a reasonable yield for Washington growers"
+        },
+        {
+          "citation": "wieme2021-wsu-fs355e-quinoa",
+          "locator": "p. 3, Expected Yield",
+          "printed": "The quinoa production in Colorado, southeastern Idaho, and California averaged yields of 1,500–1,800 lb/acre in 2018.",
+          "value": 1800,
+          "unit": "lb per acre",
+          "note": "The high end of the same range"
+        }
+      ]
+    },
+    "flax": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Linseed, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"333\",\"'01441\",\"Linseed\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"1084.900000\",\"A\",",
+          "value": 1084.9,
+          "unit": "kg per ha"
+        }
+      ]
+    },
+    "canola": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Rape or colza seed, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"270\",\"'01443\",\"Rape or colza seed\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"2000.900000\",\"A\",",
+          "value": 2000.9,
+          "unit": "kg per ha"
+        }
+      ]
+    },
+    "safflower": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Safflower seed, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"280\",\"'01446\",\"Safflower seed\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"1344.800000\",\"A\",",
+          "value": 1344.8,
+          "unit": "kg per ha"
+        }
+      ]
+    },
+    "potato": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Potatoes 10-18 in 24-42 in 1 lb 10-20 lbs",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Potatoes 10-18 in 24-42 in 1 lb 10-20 lbs",
+          "value": 20,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Potatoes, Irish 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 4"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Potatoes (Irish) 10 pieces 1, 2, 3 12 24–36 100–140 30 lb.",
+          "value": 30,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Potatoes (Irish) 10 pieces 1, 2, 3 12 24–36 100–140 30 lb.",
+          "value": 30,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Potato, Irish: 200 lbs.",
+          "value": 200,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Potato, Irish: 200 lbs.",
+          "value": 200,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Potatoes 200.00 26,000 298 298 60 1 12 60 8,712 8,712 100",
+          "value": 298,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 298 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "sweet-potato": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Sweet potato 9-12 in 30-48 in 15 slips 8-12 lbs",
+          "value": 8,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 30,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Sweet potato 9-12 in 30-48 in 15 slips 8-12 lbs",
+          "value": 12,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 48,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Potatoes, sweet 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 4"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Potatoes, sweet 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 48,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Potatoes (sweet) 10 sprouts 4 12–18 36–48 120–140 12 lb.",
+          "value": 12,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Potatoes (sweet) 10 sprouts 4 12–18 36–48 120–140 12 lb.",
+          "value": 12,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 48,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Potato, sweet: 200 lbs.",
+          "value": 200,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Potato, sweet: 200 lbs.",
+          "value": 200,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Sweet potatoes 100.00 19,000 218 218 60 1 12 60 8,712 8,712 100",
+          "value": 218,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 218 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "carrot": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Carrots Thin to 1.5-2 in 6-12 in 1/20 oz seed 7-10 lbs",
+          "value": 7,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 6,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Carrots Thin to 1.5-2 in 6-12 in 1/20 oz seed 7-10 lbs",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Carrots 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Carrots ½ packet 1, 2, 3, 4, 5 2–3 12–18 60–80 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Carrots ½ packet 1, 2, 3, 4, 5 2–3 12–18 60–80 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Carrots: 150 lbs.",
+          "value": 150,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Carrots: 150 lbs.",
+          "value": 150,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Carrots 0.17 26,000 99 298 60 3 2 12 26,136 156,816 1,800",
+          "value": 298,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 298 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "beet": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Beets 2-3 in 12-18 in 1/8 oz seed 8-10 lbs",
+          "value": 8,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Beets 2-3 in 12-18 in 1/8 oz seed 8-10 lbs",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Beets 15 lb.",
+          "value": 15,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Beets ½ packet 1, 2, 3, 4 2–3 12–18 55–65 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Beets ½ packet 1, 2, 3, 4 2–3 12–18 55–65 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Beets: 100 lbs.",
+          "value": 100,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Beets: 100 lbs.",
+          "value": 100,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Beets 0.75 25,000 96 287 60 3 4 12 26,136 78,408 900",
+          "value": 287,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 287 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "radish": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Radish 3/4-1 in 6-12 in 1/8 oz seed 3-5 lbs",
+          "value": 3,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 6,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Radish 3/4-1 in 6-12 in 1/8 oz seed 3-5 lbs",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Radish: 30 lbs.",
+          "value": 30,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Radish: 30 lbs.",
+          "value": 30,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        }
+      ]
+    },
+    "turnip": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Turnips 2-3 in 12-24 in 1/8 oz seed 8-12 lbs",
+          "value": 8,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Turnips 2-3 in 12-24 in 1/8 oz seed 8-12 lbs",
+          "value": 12,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Turnip roots 5–10 lb.",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 4. Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Turnip roots 5–10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Turnips 1⁄8 packet 5, 6 2–3 15–18 60–90 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 15,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Turnips 1⁄8 packet 5, 6 2–3 15–18 60–90 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Turnips 0.33 8,000 31 92 60 3 4 12 26,136 78,408 900",
+          "value": 92,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 92 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "rutabaga": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Rutabaga 3-6 in 12-30 in 1/8 oz seed 8-12 lbs",
+          "value": 8,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Rutabaga 3-6 in 12-30 in 1/8 oz seed 8-12 lbs",
+          "value": 12,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 30,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Rutabaga: 90 lbs.",
+          "value": 90,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Rutabaga: 90 lbs.",
+          "value": 90,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        }
+      ]
+    },
+    "parsnip": {
+      "figures": [
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Parsnips 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 4"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Parsnips 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Parsnips 1 packet 1, 2 3–4 18–24 120–140 10–12 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Parsnips 1 packet 1, 2 3–4 18–24 120–140 10–12 lb.",
+          "value": 12,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        }
+      ]
+    },
+    "salsify": {
+      "figures": [
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Salsify 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 13,
+          "rowSpacingBasis": "catalog"
+        }
+      ]
+    },
+    "burdock": {
+      "figures": [
+        {
+          "citation": "prosea-arctium-lappa",
+          "locator": "Section 'Yield'",
+          "printed": "Under experimental conditions in Germany, a 1-year old crop yielded 6 t of roots per hectare, giving 450 kg of inulin, and 7.5 t of dry stems, yielding 3 t of good quality cellulose.",
+          "value": 6,
+          "unit": "t per ha",
+          "note": "Roots of a crop in its first year, the year the catalog digs it. The entry doesn't say whether its root yields are fresh or dry"
+        },
+        {
+          "citation": "prosea-arctium-lappa",
+          "locator": "Section 'Yield'",
+          "printed": "This is considerably higher than yields obtained in Japan, which are 13 t/ha.",
+          "value": 13,
+          "unit": "t per ha",
+          "note": "Root yields in Japan"
+        },
+        {
+          "citation": "prosea-arctium-lappa",
+          "locator": "Section 'Yield'",
+          "printed": "In New Zealand, yields of A. lappa roots are as high as 39 t/ha under experimental conditions.",
+          "value": 39,
+          "unit": "t per ha",
+          "note": "The highest root yield the entry gives, from trials in New Zealand"
+        }
+      ]
+    },
+    "celeriac": {
+      "figures": [
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Celeriac 6 lb.",
+          "value": 6,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 14.8,
+          "rowSpacingBasis": "catalog"
+        }
+      ]
+    },
+    "kohlrabi": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Kohlrabi 4-6 in 12-36 in 30 transplants 4-8 lbs",
+          "value": 4,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Kohlrabi 4-6 in 12-36 in 30 transplants 4-8 lbs",
+          "value": 8,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Kohlrabi 7.5 lb.",
+          "value": 7.5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Kohlrabi 7.5 lb.",
+          "value": 7.5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Kohlrabi 1⁄8 packet 1, 2, 3 4–6 15–18 50–60 8 lb.",
+          "value": 8,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 15,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Kohlrabi 1⁄8 packet 1, 2, 3 4–6 15–18 50–60 8 lb.",
+          "value": 8,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Kohlrabi: 75 lbs.",
+          "value": 75,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Kohlrabi: 75 lbs.",
+          "value": 75,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Kohlrabi 0.50 12,000 46 138 60 3 60 12 26,136 5,227 60",
+          "value": 138,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 138 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "ginger": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Ginger, raw, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"720\",\"'01657\",\"Ginger, raw\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"32399.200000\",\"E\",",
+          "value": 32399.2,
+          "unit": "kg per ha",
+          "note": "FAOSTAT flags the 2024 figure E, 'Estimated value'"
+        }
+      ]
+    },
+    "onion-bulb": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Onions (bulbing) 2-4 in 12-18 in 60 transplants 7-10 lbs",
+          "value": 7,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Onions (bulbing) 2-4 in 12-18 in 60 transplants 7-10 lbs",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Onions (plants or sets) 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Onions (plants or sets) 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Onion sets 60 sets 1, 2, 3 2–3 12–18 90–100 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Onion sets 60 sets 1, 2, 3 2–3 12–18 90–100 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Onions (dry): 220 lbs.",
+          "value": 220,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Onions (dry): 220 lbs.",
+          "value": 220,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Storage onions 0.50 35,000 80 402 60 5 6 12 43,560 87,120 1,000",
+          "value": 402,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 402 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "shallot": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Onions and shallots, dry (excluding dehydrated), Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"403\",\"'01253.02\",\"Onions and shallots, dry (excluding dehydrated)\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"64092.700000\",\"A\",",
+          "value": 64092.7,
+          "unit": "kg per ha",
+          "note": "One item covers dry onions and shallots, and the US figure is mostly onions"
+        }
+      ]
+    },
+    "garlic": {
+      "figures": [
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Garlic 4 lb.",
+          "value": 4,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Garlic 4 lb.",
+          "value": 4,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Garlic 160.00 5,000 11 57 60 5 6 12 43,560 87,120 1,000",
+          "value": 57,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 57 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "leek": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Leeks 4-6 in 12-30 in 1/10 oz seed 5-10 lbs",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Leeks 4-6 in 12-30 in 1/10 oz seed 5-10 lbs",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 30,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        }
+      ]
+    },
+    "scallion": {
+      "figures": [
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Green onions 0.50 9,000 34 103 60 3 4 12 26,136 78,408 900",
+          "value": 103,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 103 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "lettuce-leaf": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Lettuce, baby salad 0.2-0.4 in 6-12 in 1/4 oz seed 2-4 lbs",
+          "value": 2,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 6,
+          "rowSpacingBasis": "table",
+          "note": "The row is Lettuce, baby salad: leaf lettuce cut young. Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Lettuce, baby salad 0.2-0.4 in 6-12 in 1/4 oz seed 2-4 lbs",
+          "value": 4,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Lettuce, leaf 5 lb.",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Lettuce, leaf 5 lb.",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Lettuce (leaf) 1 packet 1, 2, 3, 6 2–3 12–15 40–60 5 lb.",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Lettuce (leaf) 1 packet 1, 2, 3, 6 2–3 12–15 40–60 5 lb.",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 15,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Lettuce 0.13 25,000 96 287 60 3 9 12 26,136 34,848 400",
+          "value": 287,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The row is Lettuce, head or leaf unsaid. The figure is the table's yield per 100 ft bed, 287 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "lettuce-head": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Lettuce, head 6-10 in 10-18 in 20 transplants 2-4 lbs",
+          "value": 2,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 10,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Lettuce, head 6-10 in 10-18 in 20 transplants 2-4 lbs",
+          "value": 4,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Lettuce 0.13 25,000 96 287 60 3 9 12 26,136 34,848 400",
+          "value": 287,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The row is Lettuce, head or leaf unsaid. The figure is the table's yield per 100 ft bed, 287 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "spinach": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Spinach 0.5-1 in thin to 4 in 6-12 in 1/8 oz seed 4-6 lbs",
+          "value": 4,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 6,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Spinach 0.5-1 in thin to 4 in 6-12 in 1/8 oz seed 4-6 lbs",
+          "value": 6,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Spinach 4–5 lb.",
+          "value": 4,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 4. Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Spinach 4–5 lb.",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Spinach 1 packet 1, 2, 3, 6 3 12–18 50–60 5 lb.",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Spinach 1 packet 1, 2, 3, 6 3 12–18 50–60 5 lb.",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Spinach: 40 lbs.",
+          "value": 40,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Spinach: 40 lbs.",
+          "value": 40,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Spinach 1.00 8,000 23 92 60 4 4 12 34,848 104,544 1,200",
+          "value": 92,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 92 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "swiss-chard": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Chard, Swiss 6-12 in 18-30 in 1/5 oz seed 8-12 lbs",
+          "value": 8,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Chard, Swiss 6-12 in 18-30 in 1/5 oz seed 8-12 lbs",
+          "value": 12,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 30,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Chard, Swiss 7.5 lb.",
+          "value": 7.5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 4"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Chard, Swiss 7.5 lb.",
+          "value": 7.5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Swiss chard 8 plants 1, 2, 3 6–8 15–18 60–75 12 lb.",
+          "value": 12,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 15,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Swiss chard 8 plants 1, 2, 3 6–8 15–18 60–75 12 lb.",
+          "value": 12,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Swiss chard 0.33 20,000 115 230 60 2 12 24 17,424 17,424 200",
+          "value": 230,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 230 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "kale": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Collards, kale 12-24 in 18-36 in 10 transplants 4-8 lbs",
+          "value": 4,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "One row, Collards, kale, covers both crops. Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Collards, kale 12-24 in 18-36 in 10 transplants 4-8 lbs",
+          "value": 8,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Collards and kale 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "One row, Collards and kale, covers both crops. The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Kale 1 packet 1, 6 8–12 18–24 60–70 2–5 lb.",
+          "value": 2,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Kale 1 packet 1, 6 8–12 18–24 60–70 2–5 lb.",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Kale 0.50 30,000 172 344 60 2 12 18 17,424 17,424 200",
+          "value": 344,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 344 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "collards": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Collards, kale 12-24 in 18-36 in 10 transplants 4-8 lbs",
+          "value": 4,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "One row, Collards, kale, covers both crops. Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Collards, kale 12-24 in 18-36 in 10 transplants 4-8 lbs",
+          "value": 8,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Collards and kale 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "One row, Collards and kale, covers both crops. The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Collards: 175 lbs.",
+          "value": 175,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Collards: 175 lbs.",
+          "value": 175,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Collards 0.50 15,000 86 172 60 2 18 18 17,424 11,616 133",
+          "value": 172,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 172 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "mustard-greens": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Mustard 1-2 in thin-6 in 18-30 in 1/10 oz seed 3-6 lbs",
+          "value": 3,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Mustard 1-2 in thin-6 in 18-30 in 1/10 oz seed 3-6 lbs",
+          "value": 6,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 30,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Mustard 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Mustard 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Mustard 1 packet 1, 2, 3, 6 6–8 12–18 40–60 4–8 lb.",
+          "value": 4,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Mustard 1 packet 1, 2, 3, 6 6–8 12–18 40–60 4–8 lb.",
+          "value": 8,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Mustard greens 0.25 12,000 69 138 60 2 12 18 17,424 17,424 200",
+          "value": 138,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 138 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "arugula": {
+      "figures": [
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Arugula 0.33 7,000 27 80 60 3 2 12 26,136 156,816 1,800",
+          "value": 80,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 80 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "mizuna": {
+      "figures": [
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Mizuna 0.33 7,000 27 80 60 3 2 12 26,136 156,816 1,800",
+          "value": 80,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 80 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "tatsoi": {
+      "figures": [
+        {
+          "citation": "courtens2025-sare-ne-manual-tatsoi",
+          "locator": "Harvest, Yield",
+          "printed": "An average of 0.2 lbs. per row foot",
+          "value": 0.2,
+          "unit": "lb per 1 ft row",
+          "rowSpacingIn": 11.8,
+          "rowSpacingBasis": "catalog",
+          "note": "The manual sets 3 rows a bed at 5 inches in the row and prints no between-row spacing, so the catalog's stands in"
+        }
+      ]
+    },
+    "bok-choy": {
+      "figures": [
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Pac choi 0.13 22,500 129 258 60 2 12 18 17,424 17,424 200",
+          "value": 258,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 258 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "endive": {
+      "figures": [
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Endive 1 packet 1 8–12 12–18 65–85 6 lb.",
+          "value": 6,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Endive 1 packet 1 8–12 12–18 65–85 6 lb.",
+          "value": 6,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Lettuce and chicory, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"372\",\"'01214\",\"Lettuce and chicory\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"36063.100000\",\"A\",",
+          "value": 36063.1,
+          "unit": "kg per ha",
+          "note": "One item, Lettuce and chicory, covers lettuce, endive and chicory, and the US figure is mostly lettuce"
+        }
+      ]
+    },
+    "radicchio": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Lettuce and chicory, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"372\",\"'01214\",\"Lettuce and chicory\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"36063.100000\",\"A\",",
+          "value": 36063.1,
+          "unit": "kg per ha",
+          "note": "One item, Lettuce and chicory, covers lettuce, endive and chicory, and the US figure is mostly lettuce"
+        }
+      ]
+    },
+    "celery": {
+      "figures": [
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Celery 20 plants 2, 5 6–8 24–30 120–150 8–13 lb.",
+          "value": 8,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Celery 20 plants 2, 5 6–8 24–30 120–150 8–13 lb.",
+          "value": 13,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 30,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "usda-nass-2025-vegetables-2024-summary",
+          "locator": "p. 29, Celery for Fresh Market and Processing table, Yield per acre, United States row, 2024",
+          "printed": "Celery for Fresh Market and Processing [...] United States [...] 535.0 520.0 565.0 14,712.5 14,196.0 14,916.0",
+          "value": 565,
+          "unit": "cwt per acre",
+          "note": "The 2024 figure, the third of the three years printed"
+        }
+      ]
+    },
+    "nz-spinach": {
+      "figures": [
+        {
+          "citation": "prosea-tetragonia-tetragonioides",
+          "locator": "Section 'Yield'",
+          "printed": "Yield can be 1.5 kg/plant or 30 t/ha.",
+          "value": 30,
+          "unit": "t per ha",
+          "note": "Harvested shoots, as the entry's Husbandry section says of the same 30 t/ha"
+        }
+      ]
+    },
+    "malabar-spinach": {
+      "figures": [
+        {
+          "citation": "uky-2017-malabar-spinach",
+          "locator": "p. 3, 'Economic considerations' section",
+          "printed": "A small-scale (100-foot row) production budget estimate was developed for Malabar spinach using 2017 input costs. [...] A total production value of $300 (50 to 75 marketable pounds at $4 to $6 per pound)",
+          "value": 50,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table",
+          "note": "Marketable pounds from the profile's budget for a 100-foot row, read at the rows spaced 1 foot apart its planting section gives"
+        },
+        {
+          "citation": "uky-2017-malabar-spinach",
+          "locator": "p. 3, 'Economic considerations' section",
+          "printed": "A small-scale (100-foot row) production budget estimate was developed for Malabar spinach using 2017 input costs. [...] A total production value of $300 (50 to 75 marketable pounds at $4 to $6 per pound)",
+          "value": 75,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "prosea-basella-alba",
+          "locator": "Section 'Agronomy'",
+          "printed": "Commercially grown crops may yield approximately 50 t/ha per year.",
+          "value": 50,
+          "unit": "t per ha",
+          "note": "A year of cut shoots from a commercial crop"
+        }
+      ]
+    },
+    "orach": {
+      "figures": [
+        {
+          "citation": "rinchen2018-ladakh-leafy-vegetables",
+          "locator": "p. 136, Abstract",
+          "printed": "The highest yield was recorded for A. hortensis (1.80±0.06 kg/m2).",
+          "value": 1.8,
+          "unit": "kg per m2",
+          "note": "Leaves cut a few centimeters above the ground at Leh, Ladakh. The paper doesn't say fresh or dry"
+        }
+      ]
+    },
+    "purslane": {
+      "figures": [
+        {
+          "citation": "prosea-portulaca-oleracea",
+          "locator": "Section 'Agronomy'",
+          "printed": "In the tropics yields of 12-17 t/ha have been reported.",
+          "value": 12,
+          "unit": "t per ha",
+          "note": "The low end of the yields reported in the tropics"
+        },
+        {
+          "citation": "prosea-portulaca-oleracea",
+          "locator": "Section 'Agronomy'",
+          "printed": "In the tropics yields of 12-17 t/ha have been reported.",
+          "value": 17,
+          "unit": "t per ha",
+          "note": "The high end of the same range"
+        },
+        {
+          "citation": "prosea-portulaca-oleracea",
+          "locator": "Section 'Agronomy'",
+          "printed": "Top yields in Europe are about 50 t/ha per crop",
+          "value": 50,
+          "unit": "t per ha",
+          "note": "The top yield of a crop in Europe, cut two or three times"
+        }
+      ]
+    },
+    "cabbage": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Cabbage 12-18 in 18-36 in 10 transplants 10-25 lbs",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Cabbage 12-18 in 18-36 in 10 transplants 10-25 lbs",
+          "value": 25,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Cabbage 15 lb.",
+          "value": 15,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Cabbage 0.25 35,000 201 402 60 2 18 18 17,424 11,616 133",
+          "value": 402,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 402 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "broccoli": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Broccoli 12-24 in 18-36 in 10 transplants 4-6 lbs",
+          "value": 4,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Broccoli 12-24 in 18-36 in 10 transplants 4-6 lbs",
+          "value": 6,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Broccoli 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Broccoli 5–7 plants 1, 2, 5 18–24 24–36 60–80 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Broccoli 5–7 plants 1, 2, 5 18–24 24–36 60–80 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Broccoli 0.25 8,000 46 92 60 2 18 18 17,424 11,616 133",
+          "value": 92,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 92 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "cauliflower": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Cauliflower 12-24 in 24-36 in 10 transplants 8-10 lbs",
+          "value": 8,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Cauliflower 12-24 in 24-36 in 10 transplants 8-10 lbs",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Cauliflower 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Cauliflower 5–10 plants 1, 2, 5 18–24 24–36 60–80 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 24,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Cauliflower 5–10 plants 1, 2, 5 18–24 24–36 60–80 10 lb.",
+          "value": 10,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Cauliflower 0.17 13,000 75 149 60 2 18 18 17,424 11,616 133",
+          "value": 149,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 149 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "brussels-sprouts": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Brussels sprouts 18-24 in 30-36 in 7 transplants 3-5 lbs",
+          "value": 3,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 30,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Brussels sprouts 18-24 in 30-36 in 7 transplants 3-5 lbs",
+          "value": 5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Brussels sprouts 7.5 lb.",
+          "value": 7.5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        }
+      ]
+    },
+    "napa-cabbage": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Cabbage, Chinese 4-30 in 18-36 in 10 transplants 20-30 lbs",
+          "value": 20,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Cabbage, Chinese 4-30 in 18-36 in 10 transplants 20-30 lbs",
+          "value": 30,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        }
+      ]
+    },
+    "romanesco": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Cauliflowers and broccoli, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"393\",\"'01213\",\"Cauliflowers and broccoli\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"17521.100000\",\"A\",",
+          "value": 17521.1,
+          "unit": "kg per ha",
+          "note": "One item, Cauliflowers and broccoli, covers the cauliflower and broccoli group that romanesco belongs to"
+        }
+      ]
+    },
+    "basil": {
+      "figures": [
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Basil 0.01 12,000 46 138 60 3 12 12 26,136 26,136 300",
+          "value": 138,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 138 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "stevia": {
+      "figures": [
+        {
+          "citation": "tnau-stevia-medicinal-crops",
+          "locator": "Yield section",
+          "printed": "An estimated 3-3.5t/ha dry green leaves are obtained from three-four cutting of every year.",
+          "value": 3,
+          "unit": "t per ha",
+          "note": "Dry leaf, from a year of three or four cuttings in Tamil Nadu"
+        },
+        {
+          "citation": "tnau-stevia-medicinal-crops",
+          "locator": "Yield section",
+          "printed": "An estimated 3-3.5t/ha dry green leaves are obtained from three-four cutting of every year.",
+          "value": 3.5,
+          "unit": "t per ha",
+          "note": "Dry leaf, the high end of the same range"
+        }
+      ]
+    },
+    "parsley": {
+      "figures": [
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Parsley 3 lb.",
+          "value": 3,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 11.8,
+          "rowSpacingBasis": "catalog"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Parsley 1 packet 1, 2, 3 4–6 12–18 75–90 1⁄2–1 lb.",
+          "value": 0.5,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 12,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Parsley 1 packet 1, 2, 3 4–6 12–18 75–90 1⁄2–1 lb.",
+          "value": 1,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 18,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Parsley 0.10 8,000 31 92 60 3 6 12 26,136 52,272 600",
+          "value": 92,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 92 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "cilantro": {
+      "figures": [
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Cilantro 0.25 18,000 52 207 60 4 6 8 34,848 69,696 800",
+          "value": 207,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 207 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "dill": {
+      "figures": [
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Dill 0.25 20,000 57 230 60 4 4 8 34,848 104,544 1,200",
+          "value": 230,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The figure is the table's yield per 100 ft bed, 230 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "caraway": {
+      "figures": [
+        {
+          "citation": "prosea-carum-carvi",
+          "locator": "Section 'Yield'",
+          "printed": "Yields in the Netherlands are in the order of 1.0-1.8 t/ha.",
+          "value": 1,
+          "unit": "t per ha",
+          "note": "Seed, the dried fruit the crop is grown for, in the Netherlands"
+        },
+        {
+          "citation": "prosea-carum-carvi",
+          "locator": "Section 'Yield'",
+          "printed": "Yields in the Netherlands are in the order of 1.0-1.8 t/ha.",
+          "value": 1.8,
+          "unit": "t per ha",
+          "note": "The high end of the same range"
+        },
+        {
+          "citation": "alberta2016-agdex-147-20-4-caraway",
+          "locator": "p. 3",
+          "printed": "Seed yields range from a 100 or so kilograms per acre the first year to over 500 kg (1,000 lb) per acre (1,120 kg/ha) for the next year or two over all the growing areas of Alberta.",
+          "value": 1000,
+          "unit": "lb per acre",
+          "note": "Seed in the second and third years of the biennial crop in Alberta. The sentence's 1,120 kg/ha is the same yield, and its 500 kg per acre matches neither. The record takes the seed years' figure, and the sentence gives about 100 kg per acre for the first year"
+        }
+      ]
+    },
+    "oregano": {
+      "figures": [
+        {
+          "citation": "prosea-origanum",
+          "locator": "Section 'Yield'",
+          "printed": "In oregano, yield of dried leaves may range from 2.6-3.2 t/ha and 3.8-5.0 t/ha for the first and second year of cultivation, respectively.",
+          "value": 3.8,
+          "unit": "t per ha",
+          "note": "Dried leaves in the second year, from the perennial once established. The first year gives 2.6-3.2 t/ha"
+        },
+        {
+          "citation": "prosea-origanum",
+          "locator": "Section 'Yield'",
+          "printed": "In oregano, yield of dried leaves may range from 2.6-3.2 t/ha and 3.8-5.0 t/ha for the first and second year of cultivation, respectively.",
+          "value": 5,
+          "unit": "t per ha",
+          "note": "Dried leaves, the high end of the second year"
+        }
+      ]
+    },
+    "tarragon": {
+      "figures": [
+        {
+          "citation": "prosea-artemisia-dracunculus",
+          "locator": "Section 'Yield'",
+          "printed": "Commercial plantations outside South-East Asia show an average fresh herb yield of 2.5-3.7 t/ha in the first year and 5-6 t/ha in the second year of planting.",
+          "value": 5,
+          "unit": "t per ha",
+          "note": "Fresh herb in the second year, from the perennial once established. The first year gives 2.5-3.7 t/ha"
+        },
+        {
+          "citation": "prosea-artemisia-dracunculus",
+          "locator": "Section 'Yield'",
+          "printed": "Commercial plantations outside South-East Asia show an average fresh herb yield of 2.5-3.7 t/ha in the first year and 5-6 t/ha in the second year of planting.",
+          "value": 6,
+          "unit": "t per ha",
+          "note": "Fresh herb, the high end of the second year"
+        }
+      ]
+    },
+    "marjoram": {
+      "figures": [
+        {
+          "citation": "prosea-origanum",
+          "locator": "Section 'Yield'",
+          "printed": "In a 2-year cycle the yield of dried leaves of marjoram varies from 1.4-3.4 t/ha for the first year and 2.8-5.2 t/ha for the second year of cultivation.",
+          "value": 1.4,
+          "unit": "t per ha",
+          "note": "Dried leaves in the first year. The second year of the cycle gives 2.8-5.2 t/ha"
+        },
+        {
+          "citation": "prosea-origanum",
+          "locator": "Section 'Yield'",
+          "printed": "In a 2-year cycle the yield of dried leaves of marjoram varies from 1.4-3.4 t/ha for the first year and 2.8-5.2 t/ha for the second year of cultivation.",
+          "value": 3.4,
+          "unit": "t per ha",
+          "note": "Dried leaves, the high end of the first year"
+        }
+      ]
+    },
+    "fennel-bulb": {
+      "figures": [
+        {
+          "citation": "baldwin2011-cefs-vegetable-planting-guide",
+          "locator": "p. 1, Production data",
+          "printed": "Fennel 0.25 25,000 96 287 60 3 12 12 26,136 26,136 300",
+          "value": 287,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table",
+          "note": "The row is Fennel, at 12 in in the row and three rows a bed, read as bulb fennel. The figure is the table's yield per 100 ft bed, 287 lbs, at its bed spacing of 60 in"
+        }
+      ]
+    },
+    "shiso": {
+      "figures": [
+        {
+          "citation": "prosea-perilla-frutescens",
+          "locator": "Section 'Yield'",
+          "printed": "Yields of fresh perilla leaves may reach 20-30 t/ha, or 2-3 t/ha dry weight.",
+          "value": 20,
+          "unit": "t per ha",
+          "note": "Fresh leaves"
+        },
+        {
+          "citation": "prosea-perilla-frutescens",
+          "locator": "Section 'Yield'",
+          "printed": "Yields of fresh perilla leaves may reach 20-30 t/ha, or 2-3 t/ha dry weight.",
+          "value": 30,
+          "unit": "t per ha",
+          "note": "Fresh leaves, the high end of the same range"
+        }
+      ]
+    },
+    "summer-savory": {
+      "figures": [
+        {
+          "citation": "ziombra2008-summer-savory-sowing-harvest",
+          "locator": "p. 2, Material and methods",
+          "printed": "It is a Polish cultivar with the average of fresh herbage yield 9 t/ha",
+          "value": 9,
+          "unit": "t per ha",
+          "note": "Fresh herb of the 'Saturn' cultivar the trial grew, a figure the paper credits to Seidler-Łośykowska and Kaźmierczak 2005"
+        }
+      ]
+    },
+    "epazote": {
+      "figures": [
+        {
+          "citation": "pvamu-fact-sheet-epazote",
+          "locator": "Page 1, block 'HARVEST / YIELD POTENTIAL'",
+          "printed": "It can produce 60 g. (2 oz.) per plant with a yield potential of 11.2 ton/ha (4.5 ton/A).",
+          "value": 11.2,
+          "unit": "t per ha",
+          "note": "Leaves. The sheet's 4.5 ton/A is the same yield in metric tons per acre, so its ton is the metric ton. Its 60 g a plant at its own 200 plants/m2 would be ten times as much, so the per-area figure is the one taken"
+        }
+      ]
+    },
+    "catnip": {
+      "figures": [
+        {
+          "citation": "ferguson-1990-catnip-north-carolina",
+          "locator": "Section 'FIELD PRODUCTION'",
+          "printed": "Yields of 4.4 to 6.7 tonnes/ha dry weight can be expected in years when growing conditions are good.",
+          "value": 4.4,
+          "unit": "t per ha",
+          "note": "Dry weight, in North Carolina in years when growing conditions are good"
+        },
+        {
+          "citation": "ferguson-1990-catnip-north-carolina",
+          "locator": "Section 'FIELD PRODUCTION'",
+          "printed": "Yields of 4.4 to 6.7 tonnes/ha dry weight can be expected in years when growing conditions are good.",
+          "value": 6.7,
+          "unit": "t per ha",
+          "note": "Dry weight, the high end of the same range"
+        }
+      ]
+    },
+    "strawberry": {
+      "figures": [
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Strawberries: 170 lbs.",
+          "value": 170,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "The page puts rows at least 36 to 42 inches apart"
+        },
+        {
+          "citation": "fontenot2007-lsu-garden-yields",
+          "locator": "Expected Crop Yields per 100 feet of row",
+          "printed": "Strawberries: 170 lbs.",
+          "value": 170,
+          "unit": "lb per 100 ft row",
+          "rowSpacingIn": 42,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Strawberry [...] 56,300 56,800 61,200 25.35 25.30 26.41",
+          "value": 26.41,
+          "unit": "tons per acre",
+          "note": "The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "raspberry": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Raspberry [...] 15,700 14,800 16,800 5.13 4.67 5.39",
+          "value": 5.39,
+          "unit": "tons per acre",
+          "note": "The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "blueberry": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Blueberry, Cultivated [...] 104,900 102,400 104,800 3.24 3.17 3.79",
+          "value": 3.79,
+          "unit": "tons per acre",
+          "note": "The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "lowbush-blueberry": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Blueberry, Wild (Maine) [...] 24,300 22,500 19,100 1.97 1.84 2.38",
+          "value": 2.38,
+          "unit": "tons per acre",
+          "note": "The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "cranberry": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Cranberry [...] 36,500 35,700 37,000 11.01 11.36 12.09",
+          "value": 12.09,
+          "unit": "tons per acre",
+          "note": "The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "rhubarb": {
+      "figures": [
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Rhubarb 3 crowns 1, 2, 3 24–36 48–60 2 year 12 lb.",
+          "value": 12,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 48,
+          "rowSpacingBasis": "table"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Rhubarb 3 crowns 1, 2, 3 24–36 48–60 2 year 12 lb.",
+          "value": 12,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 60,
+          "rowSpacingBasis": "table"
+        }
+      ]
+    },
+    "asparagus": {
+      "figures": [
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Asparagus 12-18 in 36-48 in 10 crowns 3-4 lbs",
+          "value": 3,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jadrnicek2025-vce-426-331-planting-guide",
+          "locator": "p. 7, Table 5",
+          "printed": "Asparagus 12-18 in 36-48 in 10 crowns 3-4 lbs",
+          "value": 4,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 48,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        },
+        {
+          "citation": "upham2023-ksu-mf315-planting-guide",
+          "locator": "p. 1, Vegetable Yields",
+          "printed": "Asparagus 3 lb.",
+          "value": 3,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 48,
+          "rowSpacingBasis": "table",
+          "note": "The between-row spacing is from the guide's Vegetable Crop Information table, p. 3"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Asparagus 7 crowns 1, 2, 3 12–18 36–48 2 years 3–4 lb.",
+          "value": 3,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 36,
+          "rowSpacingBasis": "table",
+          "note": "Read as the low yield at the narrow row spacing"
+        },
+        {
+          "citation": "jauron2013-isu-pm819-home-garden",
+          "locator": "p. 4, Vegetable planting guide",
+          "printed": "Asparagus 7 crowns 1, 2, 3 12–18 36–48 2 years 3–4 lb.",
+          "value": 4,
+          "unit": "lb per 10 ft row",
+          "rowSpacingIn": 48,
+          "rowSpacingBasis": "table",
+          "note": "Read as the high yield at the wide row spacing"
+        }
+      ]
+    },
+    "globe-artichoke": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-vegetables-2024-summary",
+          "locator": "p. 7, Artichokes for Fresh Market and Processing table, Yield per acre, United States row, 2024",
+          "printed": "Artichokes for Fresh Market and Processing [...] United States [...] 155.0 180.0 160.0 759.5 774.0 672.0",
+          "value": 160,
+          "unit": "cwt per acre",
+          "note": "The 2024 figure, the third of the three years printed"
+        }
+      ]
+    },
+    "grape": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Grape [...] 899,000 891,000 923,000 6.63 6.62 5.85",
+          "value": 5.85,
+          "unit": "tons per acre",
+          "note": "The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "apple": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Apple, commercial [...] 302,300 300,000 299,500 16.50 19.12 18.12",
+          "value": 18.12,
+          "unit": "tons per acre",
+          "note": "The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "pear": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Pear [...] 40,700 40,300 41,000 15.90 17.20 12.50",
+          "value": 12.5,
+          "unit": "tons per acre",
+          "note": "The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "peach": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Nectarine (California) [...] 16,300 16,100 17,000 8.40 9.05 7.55",
+          "value": 7.55,
+          "unit": "tons per acre",
+          "note": "NASS surveys nectarines apart from peaches. The catalog has one crop for both. The 2024 figure, the last of the three yields printed"
+        },
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Peach [...] 76,100 73,800 73,800 8.50 7.99 9.61",
+          "value": 9.61,
+          "unit": "tons per acre",
+          "note": "The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "almond": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 63, Tree Nuts Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Almond (California) 1 [...] 1,350,000 1,380,000 1,380,000 1.53 1.40 1.60",
+          "value": 1.6,
+          "unit": "tons per acre",
+          "note": "Tree nuts are in tons in-shell equivalent. The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "pistachio": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 63, Tree Nuts Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Pistachio (California) [...] 428,000 462,000 489,000 1.03 1.61 1.12",
+          "value": 1.12,
+          "unit": "tons per acre",
+          "note": "Tree nuts are in tons in-shell equivalent. The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "plum": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Plum (California) [...] 10,100 9,800 9,600 7.01 9.14 9.51",
+          "value": 9.51,
+          "unit": "tons per acre",
+          "note": "The 2024 figure, the last of the three yields printed"
+        },
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Prune (California) [...] 37,000 36,000 37,000 5.67 7.41 6.33",
+          "value": 6.33,
+          "unit": "tons per acre",
+          "note": "Prunes are dried plums. The row is in tons fresh equivalent. The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "cherry-sweet": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Cherry, Sweet [...] 86,500 88,000 95,600 2.58 4.03 3.84",
+          "value": 3.84,
+          "unit": "tons per acre",
+          "note": "The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "cherry-sour": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Cherry, Tart [...] 34,600 33,700 28,900 3.49 2.93 3.72",
+          "value": 3.72,
+          "unit": "tons per acre",
+          "note": "The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "apricot": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Apricot [...] 6,290 5,940 5,750 4.62 6.03 5.97",
+          "value": 5.97,
+          "unit": "tons per acre",
+          "note": "The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "fig": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Figs, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"569\",\"'01315\",\"Figs\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"10582.400000\",\"E\",",
+          "value": 10582.4,
+          "unit": "kg per ha",
+          "note": "FAOSTAT flags the 2024 figure E, 'Estimated value'"
+        }
+      ]
+    },
+    "hazelnut": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 63, Tree Nuts Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Hazelnut (Oregon) [...] 68,000 76,000 88,000 1.14 1.24 1.10",
+          "value": 1.1,
+          "unit": "tons per acre",
+          "note": "Tree nuts are in tons in-shell equivalent. The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "walnut": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 63, Tree Nuts Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Walnut (California) [...] 400,000 385,000 370,000 1.89 2.15 1.63",
+          "value": 1.63,
+          "unit": "tons per acre",
+          "note": "Tree nuts are in tons in-shell equivalent. The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "pecan": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 63, Tree Nuts Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Pecan [...] 442,000 436,000 442,100 0.33 0.35 0.30",
+          "value": 0.3,
+          "unit": "tons per acre",
+          "note": "Tree nuts are in tons in-shell equivalent. The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "kiwifruit": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Kiwifruit (California) [...] 4,800 5,000 5,200 7.50 5.50 6.80",
+          "value": 6.8,
+          "unit": "tons per acre",
+          "note": "The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "hops": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Hop cones, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"677\",\"'01659\",\"Hop cones\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"2178.700000\",\"A\",",
+          "value": 2178.7,
+          "unit": "kg per ha"
+        }
+      ]
+    },
+    "taro": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Taro, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"136\",\"'01550\",\"Taro\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"11200.200000\",\"E\",",
+          "value": 11200.2,
+          "unit": "kg per ha",
+          "note": "FAOSTAT flags the 2024 figure E, 'Estimated value'"
+        }
+      ]
+    },
+    "sugarcane": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Sugar cane, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"156\",\"'01802\",\"Sugar cane\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"84205.600000\",\"A\",",
+          "value": 84205.6,
+          "unit": "kg per ha"
+        }
+      ]
+    },
+    "lemon": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Lemons and limes, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"497\",\"'01322\",\"Lemons and limes\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"40837.800000\",\"A\",",
+          "value": 40837.8,
+          "unit": "kg per ha",
+          "note": "One item, Lemons and limes, covers both crops"
+        }
+      ]
+    },
+    "orange": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Oranges, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"490\",\"'01323\",\"Oranges\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"16615.300000\",\"A\",",
+          "value": 16615.3,
+          "unit": "kg per ha"
+        }
+      ]
+    },
+    "grapefruit": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Pomelos and grapefruits, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"507\",\"'01321\",\"Pomelos and grapefruits\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"26051.400000\",\"A\",",
+          "value": 26051.4,
+          "unit": "kg per ha"
+        }
+      ]
+    },
+    "lime": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Lemons and limes, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"497\",\"'01322\",\"Lemons and limes\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"40837.800000\",\"A\",",
+          "value": 40837.8,
+          "unit": "kg per ha",
+          "note": "One item, Lemons and limes, covers both crops"
+        }
+      ]
+    },
+    "mandarin": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Tangerines, mandarins, clementines, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"495\",\"'01324\",\"Tangerines, mandarins, clementines\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"33520.700000\",\"A\",",
+          "value": 33520.7,
+          "unit": "kg per ha"
+        }
+      ]
+    },
+    "mango": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Mangoes, guavas and mangosteens, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"571\",\"'01316\",\"Mangoes, guavas and mangosteens\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"19531.800000\",\"E\",",
+          "value": 19531.8,
+          "unit": "kg per ha",
+          "note": "One item, Mangoes, guavas and mangosteens, covers both crops. FAOSTAT flags the 2024 figure E, 'Estimated value'"
+        }
+      ]
+    },
+    "guava": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Mangoes, guavas and mangosteens, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"571\",\"'01316\",\"Mangoes, guavas and mangosteens\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"19531.800000\",\"E\",",
+          "value": 19531.8,
+          "unit": "kg per ha",
+          "note": "One item, Mangoes, guavas and mangosteens, covers both crops. FAOSTAT flags the 2024 figure E, 'Estimated value'"
+        }
+      ]
+    },
+    "papaya": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Papaya (Hawaii) [...] 700 650 640 8.36 7.88 8.59",
+          "value": 8.59,
+          "unit": "tons per acre",
+          "note": "The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "sorghum-grain": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Sorghum, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"83\",\"'0114\",\"Sorghum\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"3850.600000\",\"A\",",
+          "value": 3850.6,
+          "unit": "kg per ha"
+        }
+      ]
+    },
+    "olive": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Olive (California) [...] 42,000 40,000 43,000 2.05 3.04 3.78",
+          "value": 3.78,
+          "unit": "tons per acre",
+          "note": "The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "avocado": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Avocado [...] 51,730 52,180 53,010 3.03 2.47 3.72",
+          "value": 3.72,
+          "unit": "tons per acre",
+          "note": "The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "macadamia": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 63, Tree Nuts Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Macadamia (Hawaii) [...] 16,200 16,000 16,400 1.16 1.15 1.09",
+          "value": 1.09,
+          "unit": "tons per acre",
+          "note": "Tree nuts are in tons in-shell equivalent. The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "coffee": {
+      "figures": [
+        {
+          "citation": "usda-nass-2025-noncitrus-2024-summary",
+          "locator": "p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre",
+          "printed": "Coffee (Hawaii) [...] 7,500 7,400 7,000 1.58 1.58 1.81",
+          "value": 1.81,
+          "unit": "tons per acre",
+          "note": "Hawaii coffee, on a cherry basis: the fruit as picked. The 2024 figure, the last of the three yields printed"
+        }
+      ]
+    },
+    "banana": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Bananas, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"486\",\"'01312\",\"Bananas\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"10658.700000\",\"E\",",
+          "value": 10658.7,
+          "unit": "kg per ha",
+          "note": "FAOSTAT flags the 2024 figure E, 'Estimated value'"
+        }
+      ]
+    },
+    "pineapple": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Pineapples, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"574\",\"'01318\",\"Pineapples\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"29473.400000\",\"E\",",
+          "value": 29473.4,
+          "unit": "kg per ha",
+          "note": "FAOSTAT flags the 2024 figure E, 'Estimated value'"
+        }
+      ]
+    },
+    "sunflower": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Sunflower seed, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"267\",\"'01445\",\"Sunflower seed\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"1871.500000\",\"A\",",
+          "value": 1871.5,
+          "unit": "kg per ha"
+        }
+      ]
+    },
+    "buckwheat": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Buckwheat, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"89\",\"'01192\",\"Buckwheat\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"1059.300000\",\"E\",",
+          "value": 1059.3,
+          "unit": "kg per ha",
+          "note": "FAOSTAT flags the 2024 figure E, 'Estimated value'"
+        }
+      ]
+    },
+    "field-pea": {
+      "figures": [
+        {
+          "citation": "faostat-2025-qcl-crop-production",
+          "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Peas, dry, Yield, 2024",
+          "printed": "\"231\",\"'840\",\"United States of America\",\"187\",\"'01705\",\"Peas, dry\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"1989.000000\",\"A\",",
+          "value": 1989,
+          "unit": "kg per ha"
+        }
+      ]
+    }
+  }
+}

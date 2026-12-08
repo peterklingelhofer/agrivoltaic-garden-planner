@@ -7,7 +7,7 @@ import {
   contributionFigure,
   cropResponseLabel,
   formatBandPercent,
-  formatBandRange,
+  formatKgBand,
 } from './format'
 
 export interface YieldBandProps {
@@ -47,7 +47,7 @@ export const YieldBand = ({ estimate }: YieldBandProps): ReactElement => {
       </p>
       {estimate.absoluteYieldKgPerM2Season ? (
         <p className="yield-absolute" data-testid={`readout-yield-absolute-${estimate.cropId}`}>
-          {formatBandRange(estimate.absoluteYieldKgPerM2Season, 'kg/m² season')}
+          {formatKgBand(estimate.absoluteYieldKgPerM2Season)}
         </p>
       ) : null}
       <ul className="yield-contributions">

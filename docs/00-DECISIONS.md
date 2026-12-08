@@ -1458,3 +1458,28 @@ soil stage to read as physiology. Garden arugula grows nearer neutral, so its ro
 Extension's 6 to 6.8 as its own optimum, and the counts stand. ECOCROP starts the optimum of 83
 crops at pH 5.5, where blueberry's ends, so the compatibility rule now reads two optimum bands
 that meet at one pH as sharing no band (record 10b), and 33 crops share blueberry's.
+
+## 31. A crop's kilograms come from published full-sun yields
+
+A harvest was a share of full yield and nothing more: the yield curves give a relative figure, and
+the kilogram field of every estimate stayed empty. A crop now carries a full-sun yield per square
+meter where a published figure exists for it, and the estimate multiplies its relative band by that
+figure's interval, lower by lower and upper by upper, into a kilogram band. A surveyed statistic,
+USDA NASS's yield per acre or FAOSTAT's kilograms per hectare, is Tier A. A published guidance
+figure is Tier B: a state extension planting guide's approximate yield per 10 ft of row with the
+between-row spacing printed beside it, a crop profile's pounds per acre, a handbook entry's tons
+per hectare, a field trial's yield. Each figure is read from the source's own text, the row's words
+are a quote in the ledger with a receipt, and the conversion to kilograms per square meter happens
+in one generator and nowhere else: a per-row figure by the spacing the same table prints (or the
+catalog's between-row spacing, recorded as such), a per-plant figure by the table's own density, a
+per-area figure by the area. A few figures are dry leaf or seed weights, all their sources print,
+and the figure's note says so.
+
+**A crop's band runs from its lowest figure to its highest.** Sources disagree, and the spread
+between them is the band's width. A crop with one figure has no spread of its own, so its band is
+that figure plus or minus the median half-width over the midpoint among the crops with two or more
+figures, this app's own allowance, named in the crop's derivation. The kilogram band keeps the
+relative band's confidence, is labeled a range, adds the full-sun spread as a term of its own, and
+names the widest term. A crop with no figure shows no kilograms.
+`docs/crop-yields.json` records each figure, its source and its locator, and
+`scripts/generate-yields.mjs` writes the table the catalog reads from it.

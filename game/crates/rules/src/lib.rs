@@ -1,7 +1,8 @@
-//! The game's rules: the planner's science run one real day at a time over one place, six beds and
-//! one panel row (DESIGN.md 4.1 and 4.2). The garden is a plain value and the verbs change it, with
-//! no Bevy types, so a test or a bot plays it with no engine, and a shell only draws it and turns
-//! its own keys into the rules' `Key`.
+//! The game's rules: the planner's science run one real day at a time over one place, six beds to
+//! start and up to nine, eight beside the row, and one panel row of 2 to 10 module columns
+//! (DESIGN.md 4.1 and 4.2). The garden is a plain value and the verbs change it, with no Bevy
+//! types, so a test or a bot plays it with no engine, and a shell only draws it and turns its own
+//! keys into the rules' `Key`.
 //!
 //! Every number is `agv-agro`'s or `agv-sim`'s: the season's year and its draw (Decision Record
 //! 14), the daily light from the coarse driver, heat, the FAO-56 water balance, frost, the harvest
@@ -15,13 +16,21 @@
 //! The field guide is here too: a card for each crop, earned at its first harvest in the garden,
 //! from the catalog's figures and the citation ledger's quotes (`card`, `citations`), and the
 //! sprites the plot draws each planting with, as plain shapes (`sprite`). A garden saves as JSON
-//! and restores onto its place and catalog (`save`). The screen over the garden and what its keys
-//! do (`screen`) and every line it shows (`text`) are here as well, so the Bevy app and the web
-//! page show the same words.
+//! and restores onto its place and catalog (`save`). The minutes each verb takes, and the garden's
+//! own sowings and picks at the same figures, are tallied over a season and said at its close, with
+//! no budget to spend (`labor`), and a harvest is graded in stars beside its share
+//! (`text::stars`), both on the game's own design figures, unsourced, as their doc comments say. A
+//! harvest has a weight where its crop has a published full-sun yield, and a season's close says
+//! what its harvest and its row were worth in days of one person's vegetables and fruit and of a US
+//! home's electricity, by the WHO's and EIA's figures, with no money (`worth`). The rain the row
+//! catches fills a barrel at a manual's runoff coefficient, and the water verb and the drip on a
+//! bed draw on it (`barrel`). The screen over the garden and what its keys do (`screen`) and every
+//! line it shows (`text`) are here as well, so the Bevy app and the web page show the same words.
 //!
 //! The planner's types and its day label that the garden's values carry are re-exported here, so
 //! a crate that draws the garden depends on `rules` alone
 
+pub mod barrel;
 pub mod bots;
 mod boundary;
 mod card;
@@ -29,6 +38,7 @@ mod citations;
 mod day;
 mod footprint;
 mod garden;
+pub mod labor;
 mod library;
 mod light;
 mod plan;
@@ -39,6 +49,7 @@ pub mod text;
 mod verbs;
 mod water;
 mod weather;
+pub mod worth;
 
 pub use boundary::{PestLoss, SeasonBoundary};
 pub use card::{
@@ -47,7 +58,10 @@ pub use card::{
 pub use citations::{LedgerQuote, Source, Tier};
 pub use day::{DayReport, Event, Need};
 pub use footprint::Footprint;
-pub use garden::{DAYS_PER_SEASON, GameBed, GamePlanting, Garden, ROW_MODULE_COLUMNS, SEASON_YEAR};
+pub use garden::{
+    DAYS_PER_SEASON, GameBed, GamePlanting, Garden, MAX_BEDS, ROW_COLUMNS_MAX, ROW_COLUMNS_MIN,
+    ROW_MODULE_COLUMNS, SEASON_YEAR,
+};
 pub use library::{GameError, Library};
 pub use light::{BACK_STRIP, FRONT_STRIP, PanelRow, Shares, Tiles, bed_light, daily_light};
 pub use plan::{BedPlan, OFFERS_PER_BED, Offer, Plan, harvest_days_from, plant_count};

@@ -4,6 +4,7 @@ import { keyOf } from '../play/keys'
 import { installGameCore } from './core'
 import { rustAgroCore } from './rust-core'
 import {
+  type GameBarrel,
   type GameBed,
   type GameBedPlan,
   type GameBoundary,
@@ -132,6 +133,7 @@ const BED = {
   label: 'string',
   footprint: 'object',
   irrigated: 'boolean',
+  drip: 'boolean',
   watered_mm: 'number',
   status_word: 'string',
   planting: 'object|null',
@@ -153,6 +155,7 @@ const ROW = {
   front_strip: 'object',
   back_strip: 'object',
   span: 'array',
+  columns: 'number',
   collector_width_m: 'number',
   pitch_m: 'number',
   tilt_deg: 'number',
@@ -161,6 +164,8 @@ const ROW = {
   surface_azimuth_deg: 'number',
   transmittance: 'number',
 } as const satisfies Shape<GameRow>
+
+const BARREL = { liters: 'number', capacity_l: 'number' } as const satisfies Shape<GameBarrel>
 
 const BED_PLAN = {
   bed_id: 'string',
@@ -184,6 +189,12 @@ const BOUNDARY = {
   advice: 'string',
   pests: 'array',
   pest_note: 'string|null',
+  harvest_kg: 'number|null',
+  grain_kg: 'number|null',
+  person_days: 'number|null',
+  home_days: 'number|null',
+  labor_minutes: 'number|null',
+  kg_per_hour: 'number|null',
 } as const satisfies Shape<GameBoundary>
 
 const PEST_LOSS = {
@@ -228,11 +239,17 @@ const EVENTS = {
     crop_id: 'string',
     outcome: 'string',
     realized: 'number',
+    stars: 'number',
+    kg: 'number|null',
+    words: 'string|null',
     explanation: 'string',
   },
   row_moved: { kind: 'string', x_m: 'number' },
+  row_resized: { kind: 'string', columns: 'number' },
   offer_chosen: { kind: 'string', bed_id: 'string', crop_id: 'string' },
   dug_up: { kind: 'string', bed_id: 'string', crop_id: 'string' },
+  drip: { kind: 'string', bed: 'number', on: 'boolean' },
+  bed_built: { kind: 'string', bed: 'number' },
   plan_accepted: { kind: 'string' },
   card_earned: { kind: 'string', crop_id: 'string' },
 } as const satisfies { [K in GameEvent['kind']]: Shape<Extract<GameEvent, { kind: K }>> }
@@ -260,6 +277,7 @@ const LINES = {
   prompt: 'string',
   guide: 'string|null',
   keys: 'string',
+  barrel: 'string',
   card: 'object|null',
 } as const satisfies Shape<GameLines>
 
@@ -274,6 +292,7 @@ const VIEW = {
   needs: 'array',
   beds: 'array',
   row: 'object',
+  barrel: 'object',
   plot: 'object',
   plan: 'array',
   boundary: 'object|null',
@@ -317,6 +336,8 @@ const expectView = (view: GameView, where: string) => {
     expectShape(strip, FOOTPRINT, `${where}.row`)
   }
   expect(view.row.span).toHaveLength(2)
+  expectShape(view.barrel, BARREL, `${where}.barrel`)
+  expect(view.barrel.liters).toBeLessThanOrEqual(view.barrel.capacity_l)
   for (const [index, bed] of view.beds.entries()) {
     expectShape(bed, BED, `${where}.beds[${String(index)}]`)
     expectShape(bed.footprint, FOOTPRINT, `${where}.beds[${String(index)}].footprint`)
@@ -353,9 +374,17 @@ const expectView = (view: GameView, where: string) => {
   }
 }
 
-/** The Caretaker's verb over a view: water a thirsty bed, pick a ripe planting, else end the day */
+/**
+ * The Caretaker's verb over a view, as the rules' own bot picks it: water a thirsty bed where the
+ * barrel holds its water, which the legal verbs say, pick a ripe planting, else end the day
+ */
 const caretaker = (view: GameView): GameVerb => {
-  const need = view.needs.find((each) => each.kind === 'water' || each.kind === 'harvest')
+  const legal = gameLegalVerbs()
+  const waterable = (bed: number): boolean =>
+    legal.some((verb) => verb.kind === 'water' && verb.bed === bed)
+  const need = view.needs.find(
+    (each) => each.kind === 'harvest' || (each.kind === 'water' && waterable(each.bed)),
+  )
   if (need?.kind === 'water') return { kind: 'water', bed: need.bed }
   if (need?.kind === 'harvest') return { kind: 'harvest', bed: need.bed }
   return { kind: 'end_day' }
@@ -376,6 +405,8 @@ describe('the game core', () => {
     expect([first.season, first.day, first.date]).toEqual([1, 1, 'Jan 1'])
     expect(first.between_seasons).toBe(true)
     expect(first.boundary).toBeNull()
+    // a new garden's barrel starts full
+    expect(first.barrel).toEqual({ liters: 1000, capacity_l: 1000 })
     expect(gameView()).toEqual(first)
 
     // the rules' sentence, word for word, and the garden as it was
@@ -397,6 +428,8 @@ describe('the game core', () => {
     let view = accepted.view
     let growing: GameView | null = null
     let close: GameSeasonClose | null = null
+    // each harvest's weight, from every planting's end the season's answers carry
+    const weights: number[] = []
     for (let verbs = 0; close === null; verbs += 1) {
       expect(verbs, 'a season ends within a few hundred verbs').toBeLessThan(600)
       const { outcome, view: next } = gameApply(caretaker(view))
@@ -407,9 +440,19 @@ describe('the game core', () => {
         expect(outcome.kind, JSON.stringify(outcome)).toBe('day')
         if (outcome.kind === 'day') {
           expectShape(outcome.report, DAY_REPORT, 'a day report')
+          expectEvents(outcome.report.events, 'a day report')
           for (const line of outcome.report.skipped) expectShape(line, DAY_LINE, 'a skipped day')
         }
         if (growing === null && view.beds.every((bed) => bed.planting !== null)) growing = view
+      }
+      const events =
+        outcome.kind === 'season'
+          ? outcome.boundary.events
+          : outcome.kind === 'day'
+            ? outcome.report.events
+            : []
+      for (const event of events) {
+        if (event.kind === 'ended' && event.kg !== null) weights.push(event.kg)
       }
     }
 
@@ -427,8 +470,28 @@ describe('the game core', () => {
       advice: close.advice,
       pests: close.pests,
       pest_note: close.pest_note,
+      harvest_kg: close.harvest_kg,
+      grain_kg: close.grain_kg,
+      person_days: close.person_days,
+      home_days: close.home_days,
+      labor_minutes: close.labor_minutes,
+      kg_per_hour: close.kg_per_hour,
     })
     expect(close.line.length).toBeGreaterThan(0)
+    // what the season was worth: its harvests' weights summed, where any had one, the vegetables
+    // and fruit among them as days of one person's at 400 g and the grain, seed and dried herb as their own
+    // weight, the row's electricity as days of a home's, and the kilograms an hour of its work
+    // brought in
+    const { harvest_kg: kg, grain_kg: grain, labor_minutes: minutes } = close
+    const weighed = weights.reduce((sum, each) => sum + each, 0)
+    if (weights.length === 0) expect(kg).toBeNull()
+    else expect(kg ?? Number.NaN).toBeCloseTo(weighed, 9)
+    if (kg === null) expect(grain).toBeNull()
+    const produce = kg === null ? null : grain === null ? kg : kg > grain ? kg - grain : null
+    expect(close.person_days).toBe(produce === null ? null : produce / 0.4)
+    expect(close.home_days ?? 0).toBeGreaterThan(0)
+    const hours = (minutes ?? 0) / 60
+    expect(close.kg_per_hour).toBe(kg !== null && kg > 0 && hours > 0 ? kg / hours : null)
     // the close names the year the season ran on, the one the view carried all season
     expect(close.year_label).toBe(first.year.label)
     expect(growing?.year).toEqual(first.year)
@@ -516,11 +579,16 @@ describe('the game core', () => {
     expectView(view, 'the next season by the keys')
     expect(view.screen.page).toBe('plan')
     expect(view.screen.boundary).toEqual(view.boundary)
-    expect(view.lines.season).toEqual([
-      `Season 1 (${close.year_label}): ${close.line}.`,
-      close.verdict,
-      close.advice,
-    ])
+    // the first line wraps the close's own line in the season's stars, then says what the season
+    // and its row were worth, the minutes last, with what an hour brought in where it has a figure
+    const [season, verdict, advice] = view.lines.season ?? ['', '', '']
+    expect(season).toStartWith(`Season 1 (${close.year_label}): `)
+    expect(season).toContain(`${close.line}.`)
+    expect(season).toContain(" The row's electricity would run an average US home for ")
+    expect(season).toEndWith(
+      close.kg_per_hour === null ? ' in the garden this season.' : ' kg an hour.',
+    )
+    expect([verdict, advice]).toEqual([close.verdict, close.advice])
     const earned = close.events.flatMap((event) =>
       event.kind === 'card_earned' ? [event.crop_id] : [],
     )
@@ -582,6 +650,90 @@ describe('the game core', () => {
       reason: 'Bed 1 has nothing to dig up',
     })
   }, 60_000)
+
+  it("lays drip on a chosen bed with the page's i on the plan page, which the save keeps", () => {
+    const first = gameNew(amherst(1))
+    expect(first.beds.every((bed) => !bed.drip)).toBe(true)
+    gamePress('3')
+    const i = keyOf({ key: 'i', code: 'KeyI', altKey: false, ctrlKey: false, metaKey: false })
+    expect(i).toBe('I')
+    const laid = gamePress(i ?? 'I')
+    expect(laid.outcome?.kind).toBe('day')
+    expect(laid.view.events).toEqual([{ kind: 'drip', bed: 2, on: true }])
+    expectView(laid.view, 'the plan page after drip')
+    expect(laid.view.beds.map((bed) => bed.drip)).toEqual([false, false, true, false, false, false])
+    expect(laid.view.lines.keys).toContain(', I lays drip on it or takes it off, ')
+    expect(laid.view.lines.plan[2]).toStartWith('Bed 3 on drip: sow ')
+    expect(gameLegalVerbs()).toContainEqual({ kind: 'drip', bed: 2 })
+    // the save keeps it, and I again takes it off
+    expect(gameRestore(gameSave()).beds[2]?.drip).toBe(true)
+    gamePress('3')
+    expect(gamePress('I').view.beds[2]?.drip).toBe(false)
+    // laid again on the bed still chosen, it stays through the season, where I is refused in the
+    // rules' words
+    gamePress('I')
+    for (const key of ['Enter', 'Enter', 'Space', '3'] as const) gamePress(key)
+    expect(gamePress('I').outcome).toEqual({
+      kind: 'refused',
+      reason: 'Drip goes on or comes off a bed between seasons',
+    })
+    expect(gameView().beds[2]?.drip).toBe(true)
+  })
+
+  it("builds a seventh bed with the page's b on the plan page, which the plot and the save keep", () => {
+    const first = gameNew(amherst(1))
+    expect(first.beds).toHaveLength(6)
+    expect(first.lines.keys).toContain(', B builds a bed, ')
+    expect(gameLegalVerbs()).toContainEqual({ kind: 'build_bed' })
+    const b = keyOf({ key: 'b', code: 'KeyB', altKey: false, ctrlKey: false, metaKey: false })
+    expect(b).toBe('B')
+    const built = gamePress(b ?? 'B')
+    expect(built.outcome?.kind).toBe('day')
+    expectView(built.view, 'the plan page after a bed is built')
+    expect(built.view.events).toEqual([{ kind: 'bed_built', bed: 6 }])
+    expect(built.view.beds).toHaveLength(7)
+    expect(built.view.beds[6]?.footprint).toEqual({ x: 8, y: 4.4, width: 3, length: 1.2 })
+    expect(built.view.plan).toHaveLength(7)
+    expect(built.view.plan[6]?.offers.length).toBeGreaterThan(0)
+    expect(built.view.lines.keys).toStartWith('1 to 7 chooses a bed, ')
+    expect(gamePlot().beds).toHaveLength(7)
+    expect(gameRestore(gameSave()).beds).toHaveLength(7)
+    // the row stands over the rest of the middle band, and the rules say so
+    expect(gamePress('B').outcome).toEqual({
+      kind: 'refused',
+      reason: 'The row stands over the ground left for a bed. Move it or shorten it first',
+    })
+  })
+
+  it("lengthens and shortens the row with the page's up and down arrows on the plan page", () => {
+    const first = gameNew(amherst(1))
+    expect(first.row.columns).toBe(6)
+    expect(first.lines.keys).toContain(', the up and down arrows lengthen or shorten it, ')
+    expect(gameLegalVerbs()).toContainEqual({ kind: 'resize_row', columns: 7 })
+    const arrow = (key: string) =>
+      keyOf({ key, code: key, altKey: false, ctrlKey: false, metaKey: false })
+    expect([arrow('ArrowUp'), arrow('ArrowDown')]).toEqual(['Up', 'Down'])
+    const longer = gamePress('Up')
+    expect(longer.outcome?.kind).toBe('day')
+    expectView(longer.view, 'the plan page after the up arrow')
+    expect(longer.view.events).toEqual([{ kind: 'row_resized', columns: 7 }])
+    expect(longer.view.row.columns).toBe(7)
+    expect(longer.view.row.footprint.x).toBe(first.row.footprint.x)
+    expect(longer.view.row.footprint.width).toBeGreaterThan(first.row.footprint.width)
+    // a seventh column reaches over bed 3's ground, south of the row's east end
+    const stripEnd = (view: GameView) => view.row.front_strip.x + view.row.front_strip.width
+    const bed3 = first.beds[2]?.footprint.x ?? 0
+    expect(stripEnd(first)).toBeLessThanOrEqual(bed3)
+    expect(stripEnd(longer.view)).toBeGreaterThan(bed3)
+    expect(gamePlot().arrays[0]?.geometry.modulesPerRow).toBe(7)
+    expect(gameRestore(gameSave()).row.columns).toBe(7)
+    expect(gamePress('Down').view.row.columns).toBe(6)
+    for (const _ of [5, 4, 3, 2]) gamePress('Down')
+    expect(gamePress('Down').outcome).toEqual({
+      kind: 'refused',
+      reason: 'The row is 2 module columns at its shortest',
+    })
+  })
 
   it("refuses what can't run, with the Rust's own words", () => {
     expect(() => gameCard('no-such-crop')).toThrow(

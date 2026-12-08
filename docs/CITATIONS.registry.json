@@ -1,5 +1,5 @@
 {
-  "checked": "2026-11-01T03:33:17.318Z",
+  "checked": "2026-11-08T04:46:51.696Z",
   "dois": {
     "adhikary2025-clubroot-review": {
       "agrees": {
@@ -1226,14 +1226,29 @@
         "volume": true,
         "year": true
       },
-      "checked": "2026-10-17T22:23:10.443Z",
+      "checked": "2026-11-08T03:28:18.720Z",
       "doi": "10.1002/ppp3.10576",
       "ledger": {
         "authors": [
           "Cryan",
           "Musselman",
           "Baumgardner",
-          "Osborn"
+          "Osborn",
+          "Beuscher",
+          "Stehn",
+          "Burt",
+          "Chaaban",
+          "Lopez",
+          "Lewis",
+          "Mata",
+          "Rothenberg",
+          "Plascencia-Marquez",
+          "Greer",
+          "Stremlau",
+          "Murphy",
+          "Newman",
+          "Merrill",
+          "Wadgymar"
         ],
         "containerTitle": "Plants, People, Planet",
         "issue": "1",
@@ -6891,6 +6906,55 @@
       "registry": "crossref",
       "status": 200
     },
+    "perez2019-bitter-melon-texas": {
+      "agrees": {
+        "authors": true,
+        "containerTitle": true,
+        "page": true,
+        "title": true,
+        "volume": true,
+        "year": true
+      },
+      "checked": "2026-11-08T04:46:52.227Z",
+      "doi": "10.1002/jsfa.9199",
+      "ledger": {
+        "authors": [
+          "Perez",
+          "Jayaprakasha",
+          "Crosby",
+          "Patil"
+        ],
+        "containerTitle": "Journal of the Science of Food and Agriculture",
+        "issue": "1",
+        "page": "379",
+        "title": "Evaluation of bitter melon (Momordica charantia) cultivars grown in Texas and levels of various phytonutrients",
+        "volume": "99",
+        "year": 2019,
+        "years": [
+          2019
+        ]
+      },
+      "record": {
+        "authors": [
+          "Perez",
+          "Jayaprakasha",
+          "Crosby",
+          "Patil"
+        ],
+        "containerTitle": "Journal of the Science of Food and Agriculture",
+        "issue": "1",
+        "page": "379-390",
+        "title": "Evaluation of bitter melon (Momordica charantia) cultivars grown in Texas and levels of various phytonutrients",
+        "volume": "99",
+        "year": 2018,
+        "years": [
+          2018,
+          2019
+        ]
+      },
+      "registry": "crossref",
+      "status": 200
+    },
     "peyre2006-kerala-homegardens": {
       "agrees": {
         "authors": true,
@@ -7356,6 +7420,52 @@
         "year": 1974,
         "years": [
           1974
+        ]
+      },
+      "registry": "crossref",
+      "status": 200
+    },
+    "rinchen2018-ladakh-leafy-vegetables": {
+      "agrees": {
+        "authors": true,
+        "containerTitle": true,
+        "page": true,
+        "title": true,
+        "volume": true,
+        "year": true
+      },
+      "checked": "2026-11-08T04:46:51.827Z",
+      "doi": "10.14429/dlsj.3.12567",
+      "ledger": {
+        "authors": [
+          "Rinchen",
+          "Singh",
+          "Maurya"
+        ],
+        "containerTitle": "Defence Life Science Journal",
+        "issue": "2",
+        "page": "136",
+        "title": "Yield and Palatability of Potential Indigenous Leafy Vegetable of Cold Arid trans-Himalayan Ladakh, India",
+        "volume": "3",
+        "year": 2018,
+        "years": [
+          2018
+        ]
+      },
+      "record": {
+        "authors": [
+          "Rinchen",
+          "Singh",
+          "Maurya"
+        ],
+        "containerTitle": "Defence Life Science Journal",
+        "issue": "2",
+        "page": "136",
+        "title": "Yield and Palatability of Potential Indigenous Leafy Vegetable of Cold Arid trans-Himalayan Ladakh, India",
+        "volume": "3",
+        "year": 2018,
+        "years": [
+          2018
         ]
       },
       "registry": "crossref",
@@ -9540,6 +9650,13 @@
       "status": 200,
       "url": "https://accs.uaa.alaska.edu/invasive-species/non-native-plant-species-list/"
     },
+    "alberta2016-agdex-147-20-4-caraway": {
+      "bodySha256": "f8f3da9991f88505a352ea8507adbf07f7b68b2e381d088c4dd4e49930d00a43",
+      "checked": "2026-11-08T04:46:54.009Z",
+      "finalUrl": "https://www1.agric.gov.ab.ca/$department/deptdocs.nsf/all/agdex123/$file/147_20-4.pdf",
+      "status": 200,
+      "url": "https://www1.agric.gov.ab.ca/$department/deptdocs.nsf/all/agdex123/$file/147_20-4.pdf"
+    },
     "allen1998-fao56": {
       "bodySha256": "b1d40d80cdc2e95ad5f4761b7708a42f353283251e942efda92a5af236a049d7",
       "checked": "2026-10-17T22:24:32.605Z",
@@ -9567,6 +9684,13 @@
       "finalUrl": "https://webftp.blr.arkansas.gov/Home/FTPDocument?path=CAR%2FParts%2F2CARpt50.pdf",
       "status": 200,
       "url": "https://webftp.blr.arkansas.gov/Home/FTPDocument?path=CAR%2FParts%2F2CARpt50.pdf"
+    },
+    "baldwin2011-cefs-vegetable-planting-guide": {
+      "bodySha256": "6095aa241fcc08657e94cb2505b630aa1ae460106c2c2b51e99c8c94e7718d37",
+      "checked": "2026-11-08T03:28:22.123Z",
+      "finalUrl": "https://cefs.ncsu.edu/wp-content/uploads/sfu-vegetable-planting-guide.pdf",
+      "status": 200,
+      "url": "https://cefs.ncsu.edu/wp-content/uploads/sfu-vegetable-planting-guide.pdf"
     },
     "brechner2013-cornell-lettuce-handbook": {
       "bodySha256": "40be195e0ccb09f9d4781046c19aba03cfd52ce0c794cbf0ebdb5cc1a5e00e3d",
@@ -9637,6 +9761,13 @@
       "finalUrl": "http://www.hort.cornell.edu/fruit/mfruit/quince.html",
       "status": 200,
       "url": "http://www.hort.cornell.edu/fruit/mfruit/quince.html"
+    },
+    "courtens2025-sare-ne-manual-tatsoi": {
+      "bodySha256": "1758af1f6ae36f8b20fcbcd477a4278961fc943548aaed8f75dea644563b276f",
+      "checked": "2026-11-08T04:46:57.844Z",
+      "finalUrl": "https://www.sare.org/publications/northeast-crop-production-harvest-manual/tatsoi/",
+      "status": 200,
+      "url": "https://www.sare.org/publications/northeast-crop-production-harvest-manual/tatsoi/"
     },
     "crane-ifas-lemon-hs1153": {
       "bodySha256": "15801f6dc90c756b97102f8e2cd347ff30d9cb41b87fec4ba69bfeebb8246ea5",
@@ -9785,6 +9916,13 @@
       "status": 200,
       "url": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a"
     },
+    "eia-faq-home-electricity-use": {
+      "bodySha256": "f0474d2fbcd5d92c83db367116a24cc5e4546d80c7811f0e5b05aff61c69be5b",
+      "checked": "2026-11-08T03:28:23.696Z",
+      "finalUrl": "https://www.eia.gov/tools/faqs/faq.php?id=97&t=3",
+      "status": 200,
+      "url": "https://www.eia.gov/tools/faqs/faq.php?id=97&t=3"
+    },
     "elevitch-manner-2006-jackfruit-species-profile": {
       "bodySha256": "640f8264dab9acd7004238346044babf9efd3d59b7652a7ed4b37fface695f54",
       "checked": "2026-10-17T22:26:43.206Z",
@@ -9812,6 +9950,13 @@
       "finalUrl": "https://www.fao.org/4/x5043e/x5043E06.htm",
       "status": 200,
       "url": "https://www.fao.org/4/x5043e/x5043E06.htm"
+    },
+    "faostat-2025-qcl-crop-production": {
+      "bodySha256": "e7d6c678671ba94e79217f3ed76de34cf93d3414d9677cedecb66c84089846af",
+      "checked": "2026-11-08T03:28:22.803Z",
+      "finalUrl": "https://www.fao.org/faostat/en/#data/QCL",
+      "status": 200,
+      "url": "https://www.fao.org/faostat/en/#data/QCL"
     },
     "fda-import-alert-54-10": {
       "bodySha256": null,
@@ -9848,12 +9993,26 @@
       "status": 200,
       "url": "https://www.floridainvasives.org/wp-content/uploads/2026/07/FISC-2026-Plant-List-Cat-I-II_April2026.pdf"
     },
+    "fontenot2007-lsu-garden-yields": {
+      "bodySha256": "972c705bf3d2e12322354c40168fe9873366358fc8f7d30153cc352a00dd2524",
+      "checked": "2026-11-08T03:28:21.039Z",
+      "finalUrl": "https://www.lsuagcenter.com/topics/lawn_garden/home_gardening/vegetables/expected-vegetable-garden-yields",
+      "status": 200,
+      "url": "https://www.lsuagcenter.com/topics/lawn_garden/home_gardening/vegetables/expected-vegetable-garden-yields"
+    },
     "france-decret-2024-318": {
       "bodySha256": null,
       "checked": "2026-10-17T22:24:36.697Z",
       "finalUrl": "https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000049386027",
       "status": 403,
       "url": "https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000049386027"
+    },
+    "garfield2015-sare-fne15-828-ground-cherry": {
+      "bodySha256": "fdb9604a49ec3836a35d964cb65f4b278cf12de4bc2e8329a30e5de73b67fbb1",
+      "checked": "2026-11-08T04:46:57.242Z",
+      "finalUrl": "https://projects.sare.org/project-reports/fne15-828/",
+      "status": 200,
+      "url": "https://projects.sare.org/project-reports/fne15-828/"
     },
     "harrington-soil-temperature-germination": {
       "bodySha256": "303a86eabf846fa814c7de3b79da688e6144c7014e3693cbee32020657c5db6b",
@@ -10058,12 +10217,26 @@
       "status": 200,
       "url": "https://www.mase.gov.it/portale/documents/d/guest/dec-436-2023-pdf"
     },
+    "jadrnicek2025-vce-426-331-planting-guide": {
+      "bodySha256": "685901858347b6decf4f03d9d24009824f1bb14ef3cfc2baba46eab20b70de58",
+      "checked": "2026-11-08T03:28:19.695Z",
+      "finalUrl": "https://www.pubs.ext.vt.edu/content/dam/pubs_ext_vt_edu/426/426-331/SPES-673.pdf",
+      "status": 200,
+      "url": "https://www.pubs.ext.vt.edu/content/dam/pubs_ext_vt_edu/426/426-331/SPES-673.pdf"
+    },
     "japan-maff-solar-sharing": {
       "bodySha256": "2952e8e825f016f141036698748eb53fcbc27a6878d130204f9b41d51bec7a70",
       "checked": "2026-10-17T22:24:38.916Z",
       "finalUrl": "https://www.maff.go.jp/j/nousin/noukei/totiriyo/attach/pdf/einogata-57.pdf",
       "status": 200,
       "url": "https://www.maff.go.jp/j/nousin/noukei/totiriyo/attach/pdf/einogata-57.pdf"
+    },
+    "jauron2013-isu-pm819-home-garden": {
+      "bodySha256": "ae69c65983a3819abb997610c5e2aafca11484a1caffd4ed355f9ce6e23a8f13",
+      "checked": "2026-11-08T03:28:20.544Z",
+      "finalUrl": "https://shop.iastate.edu/extension/home-garden/yard-and-garden/gardening/pm819.html",
+      "status": 200,
+      "url": "https://shop.iastate.edu/extension/home-garden/yard-and-garden/gardening/pm819.html"
     },
     "kau-2016-package-of-practices-crops": {
       "bodySha256": null,
@@ -10723,12 +10896,75 @@
       "status": 200,
       "url": "https://plantpono.org/hpwra/tragopogon-porrifolius/"
     },
+    "prosea-arctium-lappa": {
+      "bodySha256": "9cbd9e0355077f64fbfa5f08b81eb4180e9cf70cdf53a13084c87fcc4fe2c15e",
+      "checked": "2026-11-08T04:46:55.959Z",
+      "finalUrl": "https://plantuse.plantnet.org/en/Arctium_lappa_(PROSEA)",
+      "status": 200,
+      "url": "https://plantuse.plantnet.org/en/Arctium_lappa_(PROSEA)"
+    },
+    "prosea-artemisia-dracunculus": {
+      "bodySha256": "9ee4361d3434e589f5f0869a9e675d5a1e4106e76292e92f87c51a75ae554983",
+      "checked": "2026-11-08T04:46:59.458Z",
+      "finalUrl": "https://plantuse.plantnet.org/en/Artemisia_dracunculus_(PROSEA)",
+      "status": 200,
+      "url": "https://plantuse.plantnet.org/en/Artemisia_dracunculus_(PROSEA)"
+    },
+    "prosea-basella-alba": {
+      "bodySha256": "d8b2d3c6e2185e62016b646b94eaf2209c3ba3216c5b5aa34d8bf332309dbcfe",
+      "checked": "2026-11-08T04:46:54.350Z",
+      "finalUrl": "https://plantuse.plantnet.org/en/Basella_alba_(PROSEA)",
+      "status": 200,
+      "url": "https://plantuse.plantnet.org/en/Basella_alba_(PROSEA)"
+    },
+    "prosea-carum-carvi": {
+      "bodySha256": "2c6e2f29c30d777921d4e12eef2fc0dce845886730189732fbf4e8e6c589fa39",
+      "checked": "2026-11-08T04:46:56.364Z",
+      "finalUrl": "https://plantuse.plantnet.org/en/Carum_carvi_(PROSEA)",
+      "status": 200,
+      "url": "https://plantuse.plantnet.org/en/Carum_carvi_(PROSEA)"
+    },
     "prosea-chrysanthemum-coronarium": {
       "bodySha256": "03059b1a20098a873379c47197f35ed1438f725ba8da12985528629bd087b7a2",
       "checked": "2026-10-17T22:27:04.180Z",
       "finalUrl": "https://plantuse.plantnet.org/en/Chrysanthemum_coronarium_(PROSEA)",
       "status": 200,
       "url": "https://uses.plantnet-project.org/en/Chrysanthemum_coronarium_(PROSEA)"
+    },
+    "prosea-origanum": {
+      "bodySha256": "53d613cfedb712c8a5427f19b83a37f9bcc0683146a51a5d7afeac5e9835872b",
+      "checked": "2026-11-08T04:46:58.964Z",
+      "finalUrl": "https://plantuse.plantnet.org/en/Origanum_(PROSEA)",
+      "status": 200,
+      "url": "https://plantuse.plantnet.org/en/Origanum_(PROSEA)"
+    },
+    "prosea-perilla-frutescens": {
+      "bodySha256": "38beff2dc3f63e0eb7e74e247f931735ccaa129e4933afd81e26a89c4dcedba2",
+      "checked": "2026-11-08T04:46:55.460Z",
+      "finalUrl": "https://plantuse.plantnet.org/en/Perilla_frutescens_(PROSEA)",
+      "status": 200,
+      "url": "https://plantuse.plantnet.org/en/Perilla_frutescens_(PROSEA)"
+    },
+    "prosea-phaseolus-coccineus": {
+      "bodySha256": "a250bee395cc5999dfdc6412ce1ba578546717baf04b3330813a4dd83ca54646",
+      "checked": "2026-11-08T04:46:54.080Z",
+      "finalUrl": "https://plantuse.plantnet.org/en/Phaseolus_coccineus_(PROSEA)",
+      "status": 200,
+      "url": "https://plantuse.plantnet.org/en/Phaseolus_coccineus_(PROSEA)"
+    },
+    "prosea-portulaca-oleracea": {
+      "bodySha256": "53ade104eea68b53476ca7a9dc04fb7bde31979098cc7cb568012e633e5aa87f",
+      "checked": "2026-11-08T04:46:54.853Z",
+      "finalUrl": "https://plantuse.plantnet.org/en/Portulaca_(PROSEA)",
+      "status": 200,
+      "url": "https://plantuse.plantnet.org/en/Portulaca_(PROSEA)"
+    },
+    "prosea-tetragonia-tetragonioides": {
+      "bodySha256": "deb01798b07dff41415cf61adcf58e1f476e973496588c6f82445595156a41eb",
+      "checked": "2026-11-08T04:46:58.358Z",
+      "finalUrl": "https://plantuse.plantnet.org/en/Tetragonia_tetragonioides_(PROSEA)",
+      "status": 200,
+      "url": "https://plantuse.plantnet.org/en/Tetragonia_tetragonioides_(PROSEA)"
     },
     "prota-2004-lagenaria-siceraria": {
       "bodySha256": "08ab86aa78eea8b813a860c084aa461a8fa06791c16deca9746ee7818002397c",
@@ -11626,6 +11862,13 @@
       "status": 200,
       "url": "https://www.uog.edu/_resources/files/wptrc/Bread_Fruit_Final2.pdf"
     },
+    "upham2023-ksu-mf315-planting-guide": {
+      "bodySha256": "b528c3743edc8b1c73154efe6542b24e9266efb740321b21af44f0b8ccdfa19b",
+      "checked": "2026-11-08T03:28:20.793Z",
+      "finalUrl": "https://bookstore.ksre.ksu.edu/pubs/vegetable-garden-planting-guide-revised_MF315.pdf",
+      "status": 200,
+      "url": "https://bookstore.ksre.ksu.edu/pubs/mf315.pdf"
+    },
     "uprm-2001-recao-culantro-publicacion-162": {
       "bodySha256": "cd632f5b9a33ce314356801adada8b27ba40aeecde89b602405fb8f891d02e21",
       "checked": "2026-10-17T22:26:59.408Z",
@@ -11646,6 +11889,20 @@
       "finalUrl": "https://archive.org/details/CAT31289489",
       "status": 200,
       "url": "https://archive.org/details/CAT31289489"
+    },
+    "usda-nass-2025-noncitrus-2024-summary": {
+      "bodySha256": "f9a7aeb0421b09b24e8409e8069d550647059747c19e88cd7348c3c726ddcd71",
+      "checked": "2026-11-08T03:28:22.172Z",
+      "finalUrl": "https://esmis.nal.usda.gov/sites/default/release-files/zs25x846c/mc87rn20c/w37656321/ncit0525.pdf",
+      "status": 200,
+      "url": "https://esmis.nal.usda.gov/sites/default/release-files/zs25x846c/mc87rn20c/w37656321/ncit0525.pdf"
+    },
+    "usda-nass-2025-vegetables-2024-summary": {
+      "bodySha256": "2e8336ff1a12eb5ec19bc561c74b829b76c6618aa599a6d9ea97893fc4ee7391",
+      "checked": "2026-11-08T03:28:21.864Z",
+      "finalUrl": "https://esmis.nal.usda.gov/sites/default/release-files/02870v86p/v405v633x/sq87dp937/vegean25.pdf",
+      "status": 200,
+      "url": "https://esmis.nal.usda.gov/sites/default/release-files/02870v86p/v405v633x/sq87dp937/vegean25.pdf"
     },
     "usda-nrcs-2000-plant-guide-echinacea-purpurea": {
       "bodySha256": "7df4718544702021cf5539fe130831ccfa4e510f6b2e1d02d75aa31dc6b1a161",
@@ -11864,6 +12121,27 @@
       "status": 200,
       "url": "https://www.pubs.ext.vt.edu/content/dam/pubs_ext_vt_edu/426/426-420/426-420.pdf"
     },
+    "waterfall2006-harvesting-rainwater-landscape": {
+      "bodySha256": "abcf689a2bd6c490fdcb7986897dbb86e0c66ac3969192534e5c1888a05f9c69",
+      "checked": "2026-11-08T04:12:50.520Z",
+      "finalUrl": "https://extension.arizona.edu/sites/extension.arizona.edu/files/pubs/az1344.pdf",
+      "status": 200,
+      "url": "https://extension.arizona.edu/sites/extension.arizona.edu/files/pubs/az1344.pdf"
+    },
+    "who-healthy-diet-fact-sheet": {
+      "bodySha256": "6ef5d76c3779e8f719b3f089bc73e66082ddfe38cdf43668e7a172aa8a09d2a9",
+      "checked": "2026-11-08T03:28:23.151Z",
+      "finalUrl": "https://www.who.int/news-room/fact-sheets/detail/healthy-diet",
+      "status": 200,
+      "url": "https://www.who.int/news-room/fact-sheets/detail/healthy-diet"
+    },
+    "wieme2021-wsu-fs355e-quinoa": {
+      "bodySha256": "5e5643bec22435559a75c72869b32dade8fd8605c23fa1ce2433bde756d8dcf5",
+      "checked": "2026-11-08T04:46:52.913Z",
+      "finalUrl": "https://wpcdn.web.wsu.edu/wp-ecommerce/uploads/sites/2/product-4639-sku-FS355E.pdf",
+      "status": 200,
+      "url": "https://wpcdn.web.wsu.edu/wp-ecommerce/uploads/sites/2/product-4639-sku-FS355E.pdf"
+    },
     "wilson1988-ireta-yams": {
       "bodySha256": "027af13430402dd3c79f96306f0dead5a0157fc0dca88f5815f931ac3775a3b7",
       "checked": "2026-10-17T22:24:59.391Z",
@@ -11905,6 +12183,13 @@
       "finalUrl": "https://ucanr.edu/sites/default/files/2020-07/329403.pdf",
       "status": 200,
       "url": "https://ucanr.edu/sites/default/files/2020-07/329403.pdf"
+    },
+    "ziombra2008-summer-savory-sowing-harvest": {
+      "bodySha256": "62d9c12a6dc108b34ed25ac943284ce38dcd5598e60e293e80e2a4e88ae1fd2d",
+      "checked": "2026-11-08T04:46:57.334Z",
+      "finalUrl": "https://npt.up-poznan.net/pub/art_2_1.pdf",
+      "status": 200,
+      "url": "https://npt.up-poznan.net/pub/art_2_1.pdf"
     }
   }
 }

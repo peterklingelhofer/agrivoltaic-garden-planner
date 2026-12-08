@@ -2,10 +2,13 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { Color, Quaternion, Shape, Vector3, type Ray } from 'three'
 import { edgeReachM } from '../sim/geometry'
 import { clamp } from '../sim/math'
-import { HARVEST_S } from '../state/scene-effects'
+import type { BedLook } from '../state/bed-look'
+import { HARVEST_S, PLANTING_S } from '../state/scene-effects'
 import { pointInPolygon, polygonOf, rectangleRing } from '../state/geom'
 import { seasonalScale } from '../state/season'
 import type { Cutter } from './csg'
+import { driedBy, WET_SHARE } from './materials'
+import type { Rgb } from './textures'
 import type { Crop } from '../types/crop'
 import type { Bed, GardenPlot, Planting } from '../types/garden'
 import type { Polygon2D, Ring2D } from '../types/geo'
@@ -298,8 +301,18 @@ export const advanceDrops = (positions: Float32Array, fallM: number, ceilingM: n
   }
 }
 
-/** How long each plant takes to go, or to dip, within a harvest */
+/** How long each plant takes to go, to dip or to grow in, within a harvest or a planting */
 const PLANT_S = 0.35
+
+/**
+ * How far through its own moment plant `index` of `count` is, 0 to 1, `elapsedS` into a moment
+ * `lengthS` long: the plants take their turns one after another, the last finishing as the
+ * moment ends
+ */
+const plantAlong = (index: number, count: number, elapsedS: number, lengthS: number): number => {
+  const start = count <= 1 ? 0 : (index / (count - 1)) * (lengthS - PLANT_S)
+  return clamp((elapsedS - start) / PLANT_S, 0, 1)
+}
 
 /**
  * How much of plant `index` of `count` stands `elapsedS` into a harvest: the plants go one after
@@ -313,9 +326,47 @@ export const harvestScale = (
   elapsedS: number,
   kept: boolean,
 ): number => {
-  const start = count <= 1 ? 0 : (index / (count - 1)) * (HARVEST_S - PLANT_S)
-  const along = clamp((elapsedS - start) / PLANT_S, 0, 1)
+  const along = plantAlong(index, count, elapsedS, HARVEST_S)
   return kept ? 1 - 0.2 * Math.sin(along * Math.PI) : 1 - along
+}
+
+/**
+ * How much of plant `index` of `count` stands `elapsedS` into a planting, the way `harvestScale`
+ * takes a harvest's plants away: the plants grow in one after another across the planting's
+ * length (`PLANTING_S`), each from nothing to its drawn size on the smoothstep `seasonalScale`
+ * grows a planting on
+ */
+export const plantingScale = (index: number, count: number, elapsedS: number): number => {
+  const along = plantAlong(index, count, elapsedS, PLANTING_S)
+  return along * along * (3 - 2 * along)
+}
+
+/**
+ * A wetted soil's reflectance as a share of the same soil dry: the one cut `bedSoilAlbedo` in
+ * `materials.ts` gives a surface its irrigation leaves wet, a design figure with no source
+ */
+export const WETTED_SHARE = WET_SHARE
+
+/**
+ * Soil watered this morning, or rained on: darker by one cut to every channel, so its hue holds.
+ * The size of the cut is ours, the direction is what wet soil does
+ */
+export const wettedBy = (rgb: Rgb): Rgb => [
+  rgb[0] * WETTED_SHARE,
+  rgb[1] * WETTED_SHARE,
+  rgb[2] * WETTED_SHARE,
+]
+
+/**
+ * A bed's soil color under the game's look of it this morning, where the game's page gave one, and
+ * under the last season's thirst otherwise. The look wins, since the game's beds never had a
+ * season the planner ran: a thirsty bed is as pale as one that ran short all season, and a wet
+ * one darker. A bed that's both is drawn thirsty, the rules' word for it this morning
+ */
+export const soilColorOf = (rgb: Rgb, thirst: number, look: BedLook | undefined): Rgb => {
+  if (look === undefined) return driedBy(rgb, thirst)
+  if (look.thirsty) return driedBy(rgb, 1)
+  return look.wet ? wettedBy(rgb) : rgb
 }
 
 /** Nothing is drawn: bare soil, which is what a bed the ground refused looks like */

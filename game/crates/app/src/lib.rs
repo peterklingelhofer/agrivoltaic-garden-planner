@@ -178,6 +178,13 @@ pub const CLEAR: Color = Color::srgb_u8(24, 26, 23);
 pub const TEXT: Color = Color::srgb_u8(232, 229, 220);
 const GROUND: Color = Color::srgb_u8(150, 128, 98);
 const SOIL: Color = Color::srgb_u8(66, 45, 30);
+/// A thirsty bed's soil, paler and warmer than `SOIL` as the browser draws it, and still darker
+/// than any sprite's leaves while their bed wants water. A design figure, apart from `SOIL` and
+/// `SOIL_WET` in lightness, so a bed's state never rests on hue alone (DESIGN.md decision 19)
+const SOIL_DRY: Color = Color::srgb_u8(89, 58, 33);
+/// A bed's soil watered this morning or rained on, darker than `SOIL` at its hue as the browser
+/// draws it. A design figure
+const SOIL_WET: Color = Color::srgb_u8(44, 29, 18);
 const ROW: Color = Color::srgb_u8(18, 18, 20);
 /// The chosen bed's border, as light as the text
 const BORDER: Color = TEXT;
@@ -190,6 +197,15 @@ const FROSTED: Color = Color::srgb_u8(150, 150, 146);
 const WOOD_SHADE: f32 = 0.6;
 /// Leaves and wood while the bed wants water
 const THIRSTY_SHADE: f32 = 0.6;
+/// Rain on the day that wets every bed's soil, in millimeters: a design threshold, the browser's
+/// `WETTING_RAIN_MM` in `src/play/session.ts`
+const WETTING_RAIN_MM: f64 = 2.0;
+/// The marker on a bed whose crop is ripe: the planner's harvest color at its dark theme's value,
+/// which the browser's ripe marker wears too
+const RIPE: Color = Color::srgb_u8(232, 180, 100);
+/// The ripe marker's side in meters, a design figure: a square in the bed's corner that keeps
+/// clear of a ripe sprite's oval
+const RIPE_M: f64 = 0.3;
 
 /// The layer the text camera alone draws
 const TEXT_LAYER: usize = 1;
@@ -530,10 +546,12 @@ fn viewport(area: Area, window: &Window) -> Option<Viewport> {
     })
 }
 
-/// The plot's ground, its beds with the chosen one bordered, a sprite for each planting in the
-/// ground and for one a frost took, and the row
+/// The plot's ground, its beds with the chosen one bordered, each bed's soil pale while it's
+/// thirsty and dark once watered or rained on, a sprite for each planting in the ground and for
+/// one a frost took, a marker on a bed whose crop is ripe, and the row
 fn draw_plot(commands: &mut Commands, garden: &Garden, screen: &Screen, canvas: &mut Canvas) {
     commands.spawn((Drawn, rectangle(garden.plot, GROUND, 0.0)));
+    let rained = garden.weather.day(garden.day).rain_mm >= WETTING_RAIN_MM;
     for (index, bed) in garden.beds.iter().enumerate() {
         if Some(index) == screen.bed {
             let around = Footprint {
@@ -544,8 +562,24 @@ fn draw_plot(commands: &mut Commands, garden: &Garden, screen: &Screen, canvas: 
             };
             commands.spawn((Drawn, rectangle(around, BORDER, 1.0)));
         }
-        commands.spawn((Drawn, rectangle(bed.footprint, SOIL, 2.0)));
-        let shown = match garden.status_word(index) {
+        let word = garden.status_word(index);
+        // a bed the day's rain left thirsty stays pale, as the browser draws it
+        let soil = match word {
+            "thirsty" => SOIL_DRY,
+            _ if bed.watered_mm > 0.0 || rained => SOIL_WET,
+            _ => SOIL,
+        };
+        commands.spawn((Drawn, rectangle(bed.footprint, soil, 2.0)));
+        if word == "ready" {
+            // the near corner, southwest with north up, over the sprite's marks and under the row
+            let corner = Footprint {
+                width: RIPE_M,
+                length: RIPE_M,
+                ..bed.footprint
+            };
+            commands.spawn((Drawn, rectangle(corner, RIPE, 3.5)));
+        }
+        let shown = match word {
             "frosted" => bed
                 .plantings
                 .last()
@@ -665,6 +699,36 @@ mod tests {
         let plot = garden.plot;
         let off = Vec2::new(plot.x as f32 - 1.0, plot.y as f32 - 1.0);
         assert_eq!(bed_under(&garden, off), None);
+    }
+
+    #[test]
+    fn the_three_soils_step_apart_in_lightness_from_wet_to_dry() {
+        // CIE lightness, 0 for black and 100 for white
+        let lightness = |color: Color| Laba::from(color).lightness * 100.0;
+        // the least step in lightness the palette keeps, a design floor
+        let step = 5.0;
+        let [wet, soil, dry] = [SOIL_WET, SOIL, SOIL_DRY].map(lightness);
+        assert!(
+            soil - wet >= step && dry - soil >= step,
+            "wet {wet:.1}, soil {soil:.1}, dry {dry:.1}"
+        );
+        // a thirsty plant's leaves stay lighter than its pale soil
+        for group in [
+            HabitGroup::Leaves,
+            HabitGroup::Upright,
+            HabitGroup::Bush,
+            HabitGroup::Vine,
+            HabitGroup::Tree,
+        ] {
+            let leaves = lightness(paint_color(group, Paint::Leaf, Tone::Thirsty));
+            assert!(
+                leaves - dry >= step,
+                "{group:?} at {leaves:.1}, dry {dry:.1}"
+            );
+        }
+        // the ground and the ripe marker stand out from the palest soil, and so from all three
+        assert!(lightness(GROUND) - dry >= step);
+        assert!(lightness(RIPE) - dry >= step);
     }
 
     #[test]

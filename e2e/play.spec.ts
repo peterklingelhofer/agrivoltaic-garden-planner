@@ -32,9 +32,15 @@ const plain = (line: string | null): string => (line ?? '').replace(/\s/g, ' ')
 const dateOf = (line: string | null): string | null =>
   /^([A-Z][a-z]{2} \d{1,2})/.exec(plain(line))?.[1] ?? null
 
-/** The beds a morning's line says are ripe: "Beds 2 and 5 are ready to pick." is 2 and 5 */
+/** The beds a morning's line says are ripe: "Beds 2 and 5 are ready to harvest." is 2 and 5 */
 const ripeIn = (line: string): number[] => {
-  const named = /Beds? ([\d, and]+?) (?:is|are) ready to pick\./.exec(plain(line))?.[1] ?? ''
+  const named = /Beds? ([\d, and]+?) (?:is|are) ready to harvest\./.exec(plain(line))?.[1] ?? ''
+  return [...named.matchAll(/\d+/g)].map(([digits]) => Number(digits))
+}
+
+/** The beds a morning's line says want water: "Beds 1 and 3 want water." is 1 and 3 */
+const thirstyIn = (line: string): number[] => {
+  const named = /Beds? ([\d, and]+?) wants? water\./.exec(plain(line))?.[1] ?? ''
   return [...named.matchAll(/\d+/g)].map(([digits]) => Number(digits))
 }
 
@@ -200,9 +206,10 @@ test('draws the garden, reads its mornings, answers the keys and comes back on a
   // a verb the rules refuse shows their sentence as they word it
   await page.keyboard.press('h')
   await expect(top).toHaveText('Bed 1 has nothing growing in it')
-  // the next key clears it, and Space ends the day on a later morning
+  // the next key clears it, and the morning's line goes on to tomorrow's weather, as it does on
+  // every day but the season's last. Space ends the day on a later morning
   await page.keyboard.press('Escape')
-  await expect(top).toHaveText(/ Nothing needs you this morning\.$/)
+  await expect(top).toHaveText(/ Nothing needs you this morning\. Tomorrow, by the year's record: /)
   const first = await top.textContent()
   await page.keyboard.press('Space')
   await expect(top).not.toHaveText(first ?? '')
@@ -235,7 +242,7 @@ test('draws the garden, reads its mornings, answers the keys and comes back on a
       await page.keyboard.press('h')
       await expect(top).not.toHaveText(before ?? '')
       // a bed seen to this morning: whatever else the line says, it isn't that nothing needs you
-      await expect(top).not.toHaveText(/ Nothing needs you this morning\.$/)
+      await expect(top).not.toHaveText(/ Nothing needs you this morning\./)
     }
     const before = await top.textContent()
     await page.keyboard.press('Space')
@@ -277,5 +284,132 @@ test('draws the garden, reads its mornings, answers the keys and comes back on a
   await expect(placed).toHaveText(`The garden is in ${LABEL}`)
   await expect(search).toHaveCount(0)
   expect(await page.evaluate((key) => localStorage.getItem(key), PLANNER_KEY)).toBe(PLANNER_GARDEN)
+  expect(errors).toEqual([])
+})
+
+/**
+ * The verb in hand, as Stardew's hotbar holds a watering can: W clicked while no bed is chosen is
+ * held, a click on a thirsty bed chooses the bed and waters it, the can stays in hand for the next
+ * bed, and Escape puts it down
+ */
+test('holds W, and a click on a thirsty bed waters it', async ({ page }) => {
+  test.setTimeout(SITE_TIMEOUT_MS + 240_000)
+  await stubUpstreams(page)
+  const errors = watchConsole(page)
+  await page.goto('/play/')
+  const top = page.getByTestId('readout-play-top')
+  await expect(top).toBeVisible({ timeout: SITE_TIMEOUT_MS })
+  await waitForCanvas(page)
+
+  // the plan accepted and the season begun, the camera held over the whole plot, so each bed
+  // stays where the pointer first finds it
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('readout-play-prompt')).toHaveText(
+    /^Enter again starts the season\./,
+  )
+  await page.keyboard.press('Enter')
+  const rows = page.getByTestId('list-play-beds').locator('li')
+  await expect(rows).toHaveCount(6)
+  const follow = page.getByTestId('control-play-follow')
+  await follow.click()
+  await expect(follow).toHaveAttribute('aria-pressed', 'false')
+
+  // where each bed lies, by the name its tip gives it, from the first point the pointer finds it at
+  const tooltip = page.getByTestId('scene-tooltip')
+  const stage = await page.getByTestId('canvas-root').boundingBox()
+  if (stage === null) throw new Error('the garden has no box')
+  const beds = new Map<string, { readonly x: number; readonly y: number }>()
+  for (let row = 0.15; row <= 0.85 && beds.size < 6; row += 0.04) {
+    for (let column = 0.1; column <= 0.9; column += 0.035) {
+      const x = stage.x + stage.width * column
+      const y = stage.y + stage.height * row
+      await page.mouse.move(x, y)
+      await page.waitForTimeout(25)
+      if ((await tooltip.getAttribute('data-visible')) !== 'true') continue
+      const name = await tooltip.locator('strong').textContent()
+      if (name?.startsWith('Bed ') && !beds.has(name)) beds.set(name, { x, y })
+    }
+  }
+
+  // a day at a time until a morning says a bed the pointer found wants water
+  let thirsty: string | null = null
+  for (let day = 0; day < 150; day += 1) {
+    const line = plain(await top.textContent())
+    thirsty =
+      thirstyIn(line)
+        .map((bed) => `Bed ${String(bed)}`)
+        .find((name) => beds.has(name)) ?? null
+    if (thirsty !== null) break
+    await page.keyboard.press('Space')
+    await expect(top).not.toHaveText(line)
+  }
+  if (thirsty === null)
+    throw new Error(`no thirsty bed among those in view: ${[...beds.keys()].join(', ')}`)
+  const at = beds.get(thirsty)
+  const row = rows.nth(Number(thirsty.slice('Bed '.length)) - 1)
+  if (at === undefined) throw new Error(`${thirsty} isn't in view`)
+  await expect(row).toHaveText(/\sthirsty$/)
+
+  // a morning chose no bed, so W picks up the can and sends the rules nothing: the morning's
+  // line stays, with no word that a bed must be chosen first
+  await expect(page.getByTestId('list-play-beds').locator('li[aria-current="true"]')).toHaveCount(0)
+  const can = page
+    .getByTestId('readout-play-legend')
+    .getByRole('button', { name: 'W', exact: true })
+  const morning = await top.textContent()
+  await can.click()
+  await expect(can).toHaveAttribute('aria-pressed', 'true')
+  await expect(top).toHaveText(morning ?? '')
+
+  // a click on the bed chooses it, and the can waters it: its row says it's growing, or sown
+  // where the plan sowed it this very morning, and the can is still in hand
+  await page.mouse.click(at.x, at.y)
+  await expect(row).toHaveText(new RegExp(`^>\\s${thirsty}\\s.*\\s(?:growing|sown)$`))
+  await expect(can).toHaveAttribute('aria-pressed', 'true')
+
+  // Escape puts the can down and leaves the bed chosen
+  await page.keyboard.press('Escape')
+  await expect(can).not.toHaveAttribute('aria-pressed', 'true')
+  await expect(row).toHaveText(new RegExp(`^>\\s${thirsty}\\s`))
+
+  // the page's sound switch is on, and with no track of the owner's served there's no music switch
+  await expect(page.getByTestId('control-play-sound')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('control-play-music')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test("B builds a seventh bed the row can't grow over, and a reload keeps the bed", async ({
+  page,
+}) => {
+  test.setTimeout(SITE_TIMEOUT_MS + 120_000)
+  await stubUpstreams(page)
+  const errors = watchConsole(page)
+  await page.goto('/play/')
+  const top = page.getByTestId('readout-play-top')
+  await expect(top).toBeVisible({ timeout: SITE_TIMEOUT_MS })
+  await waitForCanvas(page)
+
+  // the plan page's key line names B and the up and down arrows, and B has a key on the screen
+  const keys = page.getByTestId('readout-play-legend')
+  await expect(keys).toContainText('B builds a bed')
+  await expect(keys).toContainText('the up and down arrows lengthen or shorten it')
+  await expect(keys.getByRole('button', { name: 'B', exact: true })).toBeVisible()
+
+  // B builds Bed 7, east of the row on the middle band, and the plan offers it crops
+  await page.keyboard.press('b')
+  const plan = page.getByTestId('list-play-plan').locator('li')
+  await expect(plan.nth(6)).toHaveText(/^Bed\s7:\ssow\s/)
+  await expect(keys).toContainText('1 to 7 chooses a bed')
+  // the row can't grow over the new bed, and the top line says so in the rules' words
+  await page.keyboard.press('ArrowUp')
+  await expect(top).toHaveText(/^The\srow\swould\sstand\sover\sBed\s7$/)
+
+  // the save keeps the seventh bed
+  await page.waitForTimeout(1_000)
+  await page.reload()
+  await expect(top).toBeVisible({ timeout: SITE_TIMEOUT_MS })
+  await expect(page.getByTestId('list-play-plan').locator('li').nth(6)).toHaveText(
+    /^Bed\s7:\ssow\s/,
+  )
   expect(errors).toEqual([])
 })

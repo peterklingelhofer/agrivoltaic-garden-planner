@@ -2,20 +2,26 @@
 //! one status word, the plan on offer and its prompt, the last season's close, the field guide's
 //! list and the keys that work right now. Where each line goes is the shell's.
 //!
-//! Every figure comes from the rules: the date, the weather, the needs, the standing, the advice
-//! and the plan's dates. The lines keep the rules' own characters, the degree sign and the curly
-//! quotes among them, and a shell whose font lacks one folds it
+//! Every figure comes from the rules: the date, the weather today and tomorrow, the needs, the
+//! barrel's level, the standing, the advice and the plan's dates. Two are the game's own design
+//! figures, unsourced: a harvest's stars (`stars`) and the season's minutes (`labor`). A harvest's
+//! weight rests on the crop's published full-sun yield (`day::kilograms`), and the season's close
+//! says it and the row's electricity in days by the WHO's and EIA's figures (`worth`). The lines
+//! keep the rules' own characters, the degree sign and the curly quotes among them, and a shell
+//! whose font lacks one folds it
 
-use agv_agro::clock::day_label;
-use agv_agro::simulation::{season_line, standing_of};
+use agv_agro::clock::{day_label, math_round};
+use agv_agro::simulation::{nearest_five_percent, percent, season_line, standing_of};
 use agv_agro::stages::is_perennial;
-use agv_agro::types::Crop;
+use agv_agro::types::{Crop, OutcomeKind};
 
 use crate::day::Need;
-use crate::garden::Garden;
+use crate::garden::{DAYS_PER_SEASON, GameBed, Garden};
 use crate::plan::Offer;
 use crate::screen::{GUIDE_PAGE, Guide, Page, Screen, label};
 use crate::verbs::morning;
+use crate::weather::DayWeather;
+use crate::worth::{Basis, Worth, basis};
 
 /// The top line: the chosen bed's crops while P waits for a digit, the field guide's list while
 /// it's open, a refusal until the next key, and the morning's line otherwise
@@ -102,29 +108,22 @@ pub fn earned_words(garden: &Garden, earned: &[String]) -> String {
 }
 
 /// The morning's line: the date, the quiet days passed over to reach it, the day's three weather
-/// facts, the cards the morning brings and the needs. The day page says when nothing needs the
-/// player, and the plan page leaves that to its prompts
+/// facts, the cards the morning brings, the needs, the barrel's level where it's low and tomorrow's
+/// weather. The day page says when nothing needs the player, and the plan page leaves that to its
+/// prompts. The level reads to the liter below, as the water verb's refusal reads it. Tomorrow's
+/// weather is the next day of the season's year, which the game plays as recorded, so it's always
+/// right, and the line says it comes from the record. The season's last day has no tomorrow
 pub fn day_line(garden: &Garden, screen: &Screen) -> String {
     let report = morning(garden);
-    let weather = report.weather;
     let quiet = match screen.quiet_days {
         0 => String::new(),
         1 => ", after a quiet day".to_owned(),
         days => format!(", after {days} quiet days"),
     };
-    // rain that rounds to 0.0 mm at one decimal reads as none
-    let rain = if weather.rain_mm < 0.05 {
-        "no rain".to_owned()
-    } else if weather.rain_measured {
-        format!("{:.1} mm of rain", weather.rain_mm)
-    } else {
-        format!("{:.1} mm of rain by the monthly normal", weather.rain_mm)
-    };
     let mut line = format!(
-        "{}{quiet}: high {} \u{b0}C, low {} \u{b0}C, {rain}.",
+        "{}{quiet}: {}.",
         report.date,
-        whole(weather.high_c),
-        whole(weather.low_c),
+        weather_words(&report.weather)
     );
     let cards = earned_words(garden, &screen.earned);
     if !cards.is_empty() {
@@ -142,7 +141,52 @@ pub fn day_line(garden: &Garden, screen: &Screen) -> String {
             " Nothing needs you this morning."
         });
     }
+    if garden.barrel.low() {
+        line.push_str(&format!(
+            " The barrel is down to {}.",
+            liters_words(garden.barrel.liters.floor())
+        ));
+    }
+    if report.day < DAYS_PER_SEASON {
+        let tomorrow = garden.weather.day(report.day + 1);
+        let (temperatures, rain) = weather_parts(&tomorrow);
+        line.push_str(&if tomorrow.rain_measured {
+            format!(" Tomorrow, by the year's record: {temperatures}, {rain}.")
+        } else {
+            // the year's record holds the temperatures alone, so the rain names its own source
+            format!(
+                " Tomorrow, by the year's record: {temperatures}. By the monthly normal, {rain}."
+            )
+        });
+    }
     line
+}
+
+/// A day's three weather facts, "high 24 °C, low 12 °C, 3.2 mm of rain", with the monthly normal
+/// named where it stands in for rain the year doesn't carry
+fn weather_words(weather: &DayWeather) -> String {
+    let (temperatures, rain) = weather_parts(weather);
+    if weather.rain_measured {
+        format!("{temperatures}, {rain}")
+    } else {
+        format!("{temperatures}, {rain} by the monthly normal")
+    }
+}
+
+/// A day's high and low, "high 24 °C, low 12 °C", and its rain, "3.2 mm of rain"
+fn weather_parts(weather: &DayWeather) -> (String, String) {
+    // rain that rounds to 0.0 mm at one decimal reads as none
+    let rain = if weather.rain_mm < 0.05 {
+        "no rain".to_owned()
+    } else {
+        format!("{:.1} mm of rain", weather.rain_mm)
+    };
+    let temperatures = format!(
+        "high {} \u{b0}C, low {} \u{b0}C",
+        whole(weather.high_c),
+        whole(weather.low_c),
+    );
+    (temperatures, rain)
 }
 
 /// A temperature to the whole degree, with no negative zero
@@ -176,7 +220,7 @@ pub fn needs_words(needs: &[Need]) -> String {
     });
     let mut sentences = Vec::new();
     if !ripe.is_empty() {
-        sentences.push(format!("{} ready to pick.", subject(&ripe, "is", "are")));
+        sentences.push(format!("{} ready to harvest.", subject(&ripe, "is", "are")));
     }
     if !dry.is_empty() {
         sentences.push(format!("{} water.", subject(&dry, "wants", "want")));
@@ -216,8 +260,136 @@ fn beds_named(beds: &[usize]) -> String {
     }
 }
 
-/// A row per bed: the chosen one marked, its crop, and the rules' one word for it
+/// A harvest's stars, none to three, by the share of full yield it brought in: three at 90% and
+/// above, two at 70%, one at 50% and none below, as Stardew grades a harvest silver, gold or
+/// iridium. The cut points are design figures with no source. The share is graded as the whole
+/// percent `percent` prints beside the stars, so the two always agree, and the percent stays
+/// beside the stars wherever they show, since the record forbids a figure sharper than its
+/// evidence
+pub fn stars(realized: f64) -> u8 {
+    let whole = math_round(realized * 100.0);
+    if whole >= 90.0 {
+        3
+    } else if whole >= 70.0 {
+        2
+    } else if whole >= 50.0 {
+        1
+    } else {
+        0
+    }
+}
+
+/// "three stars", "two stars", "one star" or "no stars"
+fn stars_word(stars: u8) -> &'static str {
+    match stars {
+        0 => "no stars",
+        1 => "one star",
+        2 => "two stars",
+        _ => "three stars",
+    }
+}
+
+/// A harvest's stars as a word, its share beside them, and its weight where it has one, as
+/// `weight_words` says it for its crop's basis: "two stars, 84% of full yield, 4.2 kg"
+pub fn harvest_words(realized: f64, kg: Option<f64>, basis: Basis) -> String {
+    format!(
+        "{}, {}",
+        stars_word(stars(realized)),
+        yield_words(realized, kg, basis)
+    )
+}
+
+/// `harvest_words` after its stars, the share and the weight, which the browser prints beside the
+/// stars it draws as glyphs: "84% of full yield, 0.9 kg dry"
+pub fn yield_words(realized: f64, kg: Option<f64>, basis: Basis) -> String {
+    let mut words = format!("{} of full yield", percent(realized));
+    if let Some(kg) = kg {
+        words.push_str(", ");
+        words.push_str(&weight_words(kg, basis));
+    }
+    words
+}
+
+/// A harvest's weight as `kg_words` says it, with the basis of its crop's figure on record where
+/// that isn't a fresh weight (`worth::basis`): "4.2 kg", "0.9 kg dry" for a dried herb, and "0.2 kg
+/// of seed" for caraway
+pub fn weight_words(kg: f64, basis: Basis) -> String {
+    match basis {
+        Basis::Fresh => kg_words(kg),
+        Basis::DryLeaf => format!("{} dry", kg_words(kg)),
+        Basis::Seed => format!("{} of seed", kg_words(kg)),
+    }
+}
+
+/// A weight as the rules say it: to a tenth of a kilogram under 10 kg, "4.2 kg", and in whole
+/// kilograms from 10 kg on, "38 kg"
+pub fn kg_words(kg: f64) -> String {
+    let tenths = math_round(kg * 10.0) / 10.0;
+    if tenths < 10.0 {
+        format!("{tenths:.1} kg")
+    } else {
+        format!("{} kg", grouped(kg))
+    }
+}
+
+/// A figure to the whole, with commas between the thousands, as the season line writes "8,100
+/// kWh"
+pub fn grouped(value: f64) -> String {
+    let digits = format!("{}", math_round(value).abs());
+    let mut text = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index) % 3 == 0 {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
+}
+
+/// Liters to the whole, with commas between the thousands, "1,000 L"
+pub fn liters_words(liters: f64) -> String {
+    format!("{} L", grouped(liters))
+}
+
+/// A count of days to the whole, "95 days", or "1 day"
+fn days_words(days: f64) -> String {
+    match grouped(days).as_str() {
+        "1" => "1 day".to_owned(),
+        count => format!("{count} days"),
+    }
+}
+
+/// The rules' word for a bed, and after it the harvest a done bed brought in, as in "done: two
+/// stars, 84% of full yield, 4.2 kg". A bed's row and its tip both end with it
+fn bed_word(garden: &Garden, index: usize) -> String {
+    let word = garden.status_word(index);
+    let picked = garden
+        .beds
+        .get(index)
+        .filter(|bed| bed.is_empty())
+        .and_then(|bed| bed.plantings.last())
+        .and_then(|planting| {
+            let outcome = planting.outcome.as_ref()?;
+            Some((outcome, planting.kg, basis(&planting.planting.crop_id)))
+        })
+        .filter(|(outcome, _, _)| outcome.kind == OutcomeKind::Harvested);
+    match picked {
+        Some((outcome, kg, weighed)) => {
+            format!("{word}: {}", harvest_words(outcome.realized, kg, weighed))
+        }
+        None => word.to_owned(),
+    }
+}
+
+/// A row per bed: the chosen one marked, its name, "on drip" after it where drip is laid, its crop,
+/// and the rules' one word for it, with a done bed's harvest after it
 pub fn bed_rows(garden: &Garden, screen: &Screen) -> Vec<String> {
+    let names: Vec<String> = garden.beds.iter().map(GameBed::name).collect();
+    let name_width = names
+        .iter()
+        .map(|name| name.chars().count())
+        .max()
+        .unwrap_or(0);
     let crops: Vec<String> = (0..garden.beds.len())
         .map(|index| shown_crop(garden, index))
         .collect();
@@ -235,13 +407,13 @@ pub fn bed_rows(garden: &Garden, screen: &Screen) -> Vec<String> {
         .beds
         .iter()
         .enumerate()
-        .map(|(index, bed)| {
+        .map(|(index, _)| {
             let mark = if Some(index) == screen.bed { '>' } else { ' ' };
             format!(
-                "{mark} {}  {:<width$}  {}",
-                bed.label,
+                "{mark} {:<name_width$}  {:<width$}  {}",
+                names[index],
                 crops[index],
-                garden.status_word(index)
+                bed_word(garden, index)
             )
         })
         .collect()
@@ -267,13 +439,14 @@ fn shown_crop(garden: &Garden, index: usize) -> String {
 }
 
 /// A bed's crop and the rules' word for it, for a tip over the bed under the pointer: "tomato,
-/// thirsty", or the word alone where the row names no crop, "empty". The same words as the bed's
-/// row, so a player reads one thing in both places
+/// thirsty", "tomato, done: two stars, 84% of full yield, 4.2 kg" once it's picked, or the word
+/// alone where the row names no crop, "empty". The same words as the bed's row, so a player reads
+/// one thing in both places
 pub fn bed_tip(garden: &Garden, index: usize) -> String {
     let crop = shown_crop(garden, index);
-    let word = garden.status_word(index);
+    let word = bed_word(garden, index);
     if crop.is_empty() {
-        word.to_owned()
+        word
     } else {
         format!("{crop}, {word}")
     }
@@ -301,7 +474,7 @@ pub fn plan_lines(garden: &Garden) -> Vec<String> {
                 .get(index)
                 .filter(|plan| !plan.offers.is_empty())
             else {
-                return format!("{}: nothing on offer", bed.label);
+                return format!("{}: nothing on offer", bed.name());
             };
             let (sown, chosen_only): (Vec<&Offer>, Vec<&Offer>) = plan
                 .offers
@@ -322,7 +495,7 @@ pub fn plan_lines(garden: &Garden) -> Vec<String> {
                     .and_then(|first| garden.library.crop(&first.crop_id))
                     .is_some_and(is_perennial);
             let (sown, later) = sown.split_at(if held { 1 } else { sown.len() });
-            let mut line = format!("{}: sow {}", bed.label, dated(sown, ", "));
+            let mut line = format!("{}: sow {}", bed.name(), dated(sown, ", "));
             if !later.is_empty() {
                 line.push_str(&format!(
                     ", then {} if the bed comes free",
@@ -345,76 +518,191 @@ pub fn plan_lines(garden: &Garden) -> Vec<String> {
 }
 
 /// The last season's close: its line, the standing over every season so far, and the advice. A
-/// screen put up over a restored garden has seen no close, so the garden's last report says them
+/// screen put up over a restored garden has seen no close, so the garden's last report says them.
+/// The line's share of full yield leads with its stars, and what the season's harvest and its row
+/// were worth and the minutes it took follow the line (`worth_words`), where the garden kept them
 pub fn season_lines(garden: &Garden, screen: &Screen) -> Option<[String; 3]> {
-    let (report, line, verdict) = match &screen.boundary {
+    let (report, line, verdict, worth) = match &screen.boundary {
         Some(boundary) => (
             &boundary.report,
             boundary.line.clone(),
             boundary.standing.verdict.clone(),
+            boundary.worth,
         ),
         None => {
             let report = garden.reports.last()?;
             let verdict = standing_of(&garden.reports).verdict;
-            (report, season_line(report), verdict)
+            (
+                report,
+                season_line(report),
+                verdict,
+                Worth::closed(garden, report),
+            )
         }
     };
-    Some([
-        format!("Season {} ({}): {line}.", report.season, report.year.label),
-        verdict,
-        report.advice.text.clone(),
-    ])
+    // graded on the share as the line says it, to the nearest five, so the two agree
+    let graded = report.harvest_index.map_or(String::new(), |index| {
+        format!(
+            "{}, ",
+            stars_word(stars(nearest_five_percent(index) / 100.0))
+        )
+    });
+    let mut close = format!(
+        "Season {} ({}): {graded}{line}.",
+        report.season, report.year.label
+    );
+    let worth = worth_words(&worth);
+    if !worth.is_empty() {
+        close.push(' ');
+        close.push_str(&worth);
+    }
+    Some([close, verdict, report.advice.text.clone()])
+}
+
+/// What a season's close says its harvest and its row were worth, a sentence for each figure it
+/// has, in this order: "Your beds gave 38 kg this season, 95 days of one person's vegetables and
+/// fruit at the WHO's 400 g a day, and 3 kg of grain, seed and dried herb. The row's electricity
+/// would run an average US home for 71 days (EIA). You spent 6.5 hours in the garden, 5.8 kg an
+/// hour." The grain, pulses, seed and dried herb are their own weight, with no days
+/// (`worth::weighed_apart`), and the row's kWh is the line's own, so its sentence says the days
+/// alone. Where a harvest had no weight, the kilograms are those of the crops with a published
+/// yield, as the first sentence says, and the rate is a floor, "at least 1.4 kg an hour", since the
+/// unweighed crops' minutes count and their kilograms don't. With no kilograms, the minutes read as
+/// `labor_words` says them
+pub fn worth_words(worth: &Worth) -> String {
+    let gave = if worth.every_harvest_weighed {
+        "Your beds"
+    } else {
+        "The crops with a published yield"
+    };
+    let grain = worth
+        .grain_kg
+        .map(|kg| format!("{} of grain, seed and dried herb", kg_words(kg)));
+    let harvest = match (worth.produce_kg.zip(worth.person_days), grain) {
+        (Some((kg, days)), grain) => Some(format!(
+            "{gave} gave {} this season, {} of one person's vegetables and fruit at the WHO's 400 g a day{}.",
+            kg_words(kg),
+            days_words(days),
+            grain.map_or_else(String::new, |grain| format!(", and {grain}")),
+        )),
+        (None, Some(grain)) => Some(format!("{gave} gave {grain} this season.")),
+        (None, None) => None,
+    };
+    let row = worth.home_days.map(|days| {
+        format!(
+            "The row's electricity would run an average US home for {} (EIA).",
+            days_words(days),
+        )
+    });
+    let floor = if worth.every_harvest_weighed {
+        ""
+    } else {
+        "at least "
+    };
+    let labor = worth.labor_minutes.map(|minutes| match worth.kg_per_hour {
+        Some(rate) => format!(
+            "You spent {} in the garden, {floor}{} an hour.",
+            spent_words(minutes),
+            kg_words(rate),
+        ),
+        None => labor_words(minutes),
+    });
+    [harvest, row, labor]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<String>>()
+        .join(" ")
+}
+
+/// The minutes a season took, as its close says them: in minutes under an hour, "You spent 45
+/// minutes in the garden this season.", and from an hour on in hours to a tenth, "You spent 4.2
+/// hours in the garden this season."
+pub fn labor_words(minutes: f64) -> String {
+    format!(
+        "You spent {} in the garden this season.",
+        spent_words(minutes)
+    )
+}
+
+/// "45 minutes" under an hour, and from an hour on "4.2 hours", to a tenth
+fn spent_words(minutes: f64) -> String {
+    if math_round(minutes) < 60.0 {
+        format!("{} minutes", math_round(minutes))
+    } else {
+        // six minutes a tenth of an hour, rounded as the planner rounds
+        format!("{:.1} hours", math_round(minutes / 6.0) / 10.0)
+    }
 }
 
 /// The plan page's prompt, before and after the plan is accepted
 pub fn prompt(garden: &Garden) -> String {
+    let beds = garden.beds.len();
     if garden.accepted {
-        "Enter again starts the season. Then 1 to 6 chooses a bed, W waters it, H harvests it, P \
-         plants it, and Space ends the day. N twice starts a new garden."
-            .to_owned()
+        format!(
+            "Enter again starts the season. Then 1 to {beds} chooses a bed, W waters it, H \
+             harvests it, P plants it, and Space ends the day. N twice starts a new garden."
+        )
     } else {
-        "Enter accepts the plan. 1 to 6 chooses a bed, and P chooses its first crop. The left and \
-         right arrows move the row by one meter. N twice starts a new garden."
-            .to_owned()
+        format!(
+            "Enter accepts the plan. 1 to {beds} chooses a bed, and P chooses its first crop. B \
+             builds a bed. The left and right arrows move the row by one meter, and the up and down \
+             arrows add a module column to it or take one off. N twice starts a new garden."
+        )
     }
 }
 
 /// The keys that do something on the screen as it stands, for a line a shell keeps under
 /// everything: P's list's, the field guide's, a day's or the plan page's, before and after the
 /// plan is accepted. Before, a chosen bed with a plant standing in it has D where P would be,
-/// since the plan offers that bed nothing
+/// since the plan offers that bed nothing. I lays drip on the plan page before and after the plan
+/// is accepted
 pub fn keys_line(garden: &Garden, screen: &Screen) -> String {
-    let line = if screen.choosing {
+    let beds = garden.beds.len();
+    // the plan page's keys for the plot itself, before and after the plan is accepted
+    let plot = "B builds a bed, the left and right arrows move the row, the up and down arrows \
+                lengthen or shorten it";
+    if screen.choosing {
         match screen.page {
             Page::Plan => {
                 "A crop's number makes it the bed's first crop, and Escape puts the list away."
             }
             Page::Day => "A crop's number plants it, and Escape puts the list away.",
         }
+        .to_owned()
     } else if screen.guide.is_some() {
         if garden.unlocked_cards().len() > GUIDE_PAGE {
             "A card's number opens it, G turns the page, and Escape closes the field guide."
         } else {
             "A card's number opens it, and Escape closes the field guide."
         }
+        .to_owned()
     } else if screen.page == Page::Day {
-        "1 to 6 chooses a bed, W waters it, H harvests it, P plants it, Space ends the day, and G \
-         opens the field guide."
+        format!(
+            "1 to {beds} chooses a bed or puts it down, W waters it, H harvests it, P plants it, \
+             Space ends the day, and G opens the field guide."
+        )
     } else if garden.accepted {
-        "Enter starts the season, the left and right arrows move the row, G opens the field guide, \
-         and N twice starts a new garden."
+        format!(
+            "Enter starts the season, 1 to {beds} chooses a bed, I lays drip on it or takes it off, \
+             {plot}, G opens the field guide, and N twice starts a new garden."
+        )
     } else if screen
         .bed
         .and_then(|bed| garden.beds.get(bed))
         .is_some_and(|bed| !bed.is_empty())
     {
-        "1 to 6 chooses a bed, D digs up its plant, the left and right arrows move the row, Enter \
-         accepts the plan, G opens the field guide, and N twice starts a new garden."
+        format!(
+            "1 to {beds} chooses a bed, D digs up its plant, I lays drip on it or takes it off, \
+             {plot}, Enter accepts the plan, G opens the field guide, and N twice starts a new \
+             garden."
+        )
     } else {
-        "1 to 6 chooses a bed, P chooses its first crop, the left and right arrows move the row, \
-         Enter accepts the plan, G opens the field guide, and N twice starts a new garden."
-    };
-    line.to_owned()
+        format!(
+            "1 to {beds} chooses a bed, P chooses its first crop, I lays drip on it or takes it off, \
+             {plot}, Enter accepts the plan, G opens the field guide, and N twice starts a new \
+             garden."
+        )
+    }
 }
 
 #[cfg(test)]
@@ -448,7 +736,7 @@ mod tests {
         ];
         assert_eq!(
             needs_words(&needs),
-            "Bed 5 is ready to pick. Beds 1 and 3 want water. Frost tonight at -1.5 \u{b0}C in \
+            "Bed 5 is ready to harvest. Beds 1 and 3 want water. Frost tonight at -1.5 \u{b0}C in \
              Beds 2 and 6. Bed 4 can be planted."
         );
         assert_eq!(
@@ -498,10 +786,16 @@ mod tests {
         assert!(top_line(&garden, &quiet).starts_with("Jan 1, after a quiet day: high "));
         quiet.quiet_days = 4;
         assert!(top_line(&garden, &quiet).starts_with("Jan 1, after 4 quiet days: high "));
-        assert!(top_line(&garden, &quiet).ends_with(" Nothing needs you this morning."));
+        assert!(
+            top_line(&garden, &quiet)
+                .contains(" Nothing needs you this morning. Tomorrow, by the year's record: ")
+        );
         // once a bed has been seen to this morning, nothing else
         quiet.acted = true;
-        assert!(top_line(&garden, &quiet).ends_with(" Nothing else needs you this morning."));
+        assert!(
+            top_line(&garden, &quiet)
+                .contains(" Nothing else needs you this morning. Tomorrow, by the year's record: ")
+        );
         quiet.acted = false;
         quiet.message = Some("Bed 1 has nothing growing in it".to_owned());
         assert_eq!(top_line(&garden, &quiet), "Bed 1 has nothing growing in it");
@@ -674,9 +968,10 @@ mod tests {
     fn the_keys_line_names_d_while_a_bed_with_a_plant_standing_in_it_is_chosen() {
         let mut garden = crate::plan::a_perennial_standing();
         let mut screen = Screen::new(&garden);
-        let dig = "1 to 6 chooses a bed, D digs up its plant, the left and right arrows move the \
-                   row, Enter accepts the plan, G opens the field guide, and N twice starts a new \
-                   garden.";
+        let dig = "1 to 6 chooses a bed, D digs up its plant, I lays drip on it or takes it off, \
+                   B builds a bed, the left and right arrows move the row, the up and down arrows \
+                   lengthen or shorten it, Enter accepts the plan, G opens the field guide, and N \
+                   twice starts a new garden.";
         // bed 1 chosen, where the perennial stands
         press(Key::Digit(1), &mut garden, &mut screen);
         assert_eq!(keys_line(&garden, &screen), dig);
@@ -696,6 +991,9 @@ mod tests {
         for key in [Key::Enter, Key::Enter] {
             press(key, &mut garden, &mut screen);
         }
+        // four hours and twelve minutes of the season's work by hand, which the plan's sowings and
+        // the garden's own picks add to as Space plays the season
+        garden.labor_minutes = 252.0;
         while garden.season == 1 {
             press(Key::Space, &mut garden, &mut screen);
         }
@@ -705,6 +1003,36 @@ mod tests {
                 .as_ref()
                 .is_some_and(|lines| lines[0].starts_with("Season 1 ("))
         );
+        // the season's share leads with its stars, and its minutes close the line
+        let report = garden.reports.last().expect("the season's report");
+        let index = report.harvest_index.expect("the plan sowed the beds");
+        let graded = stars_word(stars(nearest_five_percent(index) / 100.0));
+        let close = lines.as_ref().map_or("", |lines| lines[0].as_str());
+        assert!(
+            close.starts_with(&format!(
+                "Season 1 ({}): {graded}, about ",
+                report.year.label
+            )),
+            "{close}"
+        );
+        // then what the season and its row were worth, the minutes last
+        let worth = Worth::closed(&garden, report);
+        let minutes = worth.labor_minutes.unwrap_or_default();
+        assert!(minutes > 252.0, "{minutes} minutes");
+        assert_eq!(garden.closed_labor_minutes, Some(minutes));
+        assert!(
+            close.ends_with(&format!(". {}", worth_words(&worth))),
+            "{close}"
+        );
+        assert!(
+            close.contains(" The row's electricity would run an average US home for ")
+                && close.contains(&format!(
+                    " You spent {} in the garden",
+                    spent_words(minutes)
+                )),
+            "{close}"
+        );
+        assert_eq!(garden.labor_minutes, 0.0);
         // the screen isn't saved, so the restored garden's new screen has seen no close
         let restored =
             Garden::restore(&garden.save(), garden.place.clone(), garden.library.clone())
@@ -740,5 +1068,351 @@ mod tests {
         assert!(keys_line(&garden, &screen).contains(" Space ends the day, "));
         press(Key::P, &mut garden, &mut screen);
         assert!(keys_line(&garden, &screen).starts_with("A crop's number plants it, "));
+    }
+
+    #[test]
+    fn tomorrows_weather_ends_the_morning_line_by_the_years_record() {
+        let mut garden = garden();
+        let mut screen = Screen::new(&garden);
+        screen.page = Page::Day;
+        // Jan 2 as the record has it
+        garden.weather.temperature.max_c[1] = 24.0;
+        garden.weather.temperature.min_c[1] = 12.0;
+        garden.weather.rain_mm[1] = 3.2;
+        let line = top_line(&garden, &screen);
+        assert!(line.starts_with("Jan 1: high "), "{line}");
+        assert!(
+            line.ends_with(
+                " Nothing needs you this morning. Tomorrow, by the year's record: high 24 \u{b0}C, \
+                 low 12 \u{b0}C, 3.2 mm of rain."
+            ),
+            "{line}"
+        );
+        // rain the year doesn't carry is the monthly normal's, which says so apart from the
+        // year's temperatures
+        garden.weather.rain_measured = false;
+        assert!(top_line(&garden, &screen).ends_with(
+            " Tomorrow, by the year's record: high 24 \u{b0}C, low 12 \u{b0}C. By the monthly \
+             normal, 3.2 mm of rain."
+        ));
+        garden.weather.rain_mm[1] = 0.04;
+        assert!(
+            top_line(&garden, &screen)
+                .ends_with(" low 12 \u{b0}C. By the monthly normal, no rain.")
+        );
+        // and today names the normal after its rain, none included
+        garden.weather.rain_mm[0] = 0.04;
+        let line = top_line(&garden, &screen);
+        assert!(
+            line.starts_with("Jan 1: high ") && line.contains(", no rain by the monthly normal. "),
+            "{line}"
+        );
+        garden.weather.rain_measured = true;
+        assert!(top_line(&garden, &screen).ends_with(" low 12 \u{b0}C, no rain."));
+        // the cards and the needs come first, so the line opens with today
+        screen.earned = vec!["tomato".to_owned()];
+        let line = top_line(&garden, &screen);
+        let cards = line.find(" Tomato joined your field guide.");
+        assert!(
+            cards.is_some() && cards < line.find(" Tomorrow, "),
+            "{line}"
+        );
+    }
+
+    #[test]
+    fn the_morning_line_says_the_barrels_level_under_a_quarter() {
+        let mut garden = garden();
+        let mut screen = Screen::new(&garden);
+        screen.page = Page::Day;
+        assert!(!top_line(&garden, &screen).contains("barrel"));
+        // to the liter below, after what needs the player and before tomorrow
+        garden.barrel.liters = 120.9;
+        let line = top_line(&garden, &screen);
+        assert!(
+            line.contains(
+                " Nothing needs you this morning. The barrel is down to 120 L. Tomorrow, by the \
+                 year's record: "
+            ),
+            "{line}"
+        );
+        // a quarter full isn't low
+        garden.barrel.liters = 250.0;
+        assert!(!top_line(&garden, &screen).contains("barrel"));
+        assert_eq!(liters_words(1_000.0), "1,000 L");
+    }
+
+    #[test]
+    fn a_bed_on_drip_says_so_in_its_row_and_its_plan_line() {
+        let mut garden = garden();
+        let screen = Screen::new(&garden);
+        let rows = bed_rows(&garden, &screen);
+        crate::apply(&mut garden, crate::Verb::Drip { bed: 2 });
+        let dripped = bed_rows(&garden, &screen);
+        assert!(
+            dripped[2].starts_with("  Bed 3 on drip  "),
+            "{}",
+            dripped[2]
+        );
+        // the names share one width, so the crops and words still line up
+        let padded = format!("{:<13}", "Bed 1");
+        assert_eq!(dripped[0], rows[0].replacen("Bed 1", &padded, 1));
+        assert!(dripped.iter().all(|row| row.len() == dripped[0].len()));
+        // the plan names it as the row does
+        let plan = plan_lines(&garden);
+        assert!(plan[2].starts_with("Bed 3 on drip: sow "), "{}", plan[2]);
+        assert!(plan[0].starts_with("Bed 1: sow "), "{}", plan[0]);
+        // taken off, the rows are as they were
+        crate::apply(&mut garden, crate::Verb::Drip { bed: 2 });
+        assert_eq!(bed_rows(&garden, &screen), rows);
+    }
+
+    #[test]
+    fn the_seasons_last_morning_names_no_tomorrow() {
+        let mut garden = garden();
+        let mut screen = Screen::new(&garden);
+        screen.page = Page::Day;
+        garden.between_seasons = false;
+        garden.day = DAYS_PER_SEASON - 1;
+        assert!(top_line(&garden, &screen).contains(" Tomorrow, by the year's record: high "));
+        garden.day = DAYS_PER_SEASON;
+        let line = top_line(&garden, &screen);
+        assert!(line.starts_with("Dec 31: high "), "{line}");
+        assert!(!line.contains("Tomorrow"), "{line}");
+    }
+
+    #[test]
+    fn a_harvests_stars_grade_its_share_at_the_cut_points_as_its_percent_prints() {
+        for (realized, graded) in [
+            (1.0, 3),
+            (0.9, 3),
+            (0.894, 2),
+            (0.7, 2),
+            (0.694, 1),
+            (0.5, 1),
+            (0.494, 0),
+            (0.0, 0),
+            (f64::NAN, 0),
+        ] {
+            assert_eq!(stars(realized), graded, "{realized}");
+        }
+        // the whole percent printed beside the stars decides, so a harvest that prints as 90% has
+        // three
+        assert_eq!(percent(0.895), "90%");
+        assert_eq!(stars(0.895), 3);
+        let fresh = Basis::Fresh;
+        assert_eq!(
+            harvest_words(0.92, None, fresh),
+            "three stars, 92% of full yield"
+        );
+        assert_eq!(
+            harvest_words(0.84, None, fresh),
+            "two stars, 84% of full yield"
+        );
+        assert_eq!(
+            harvest_words(0.5, None, fresh),
+            "one star, 50% of full yield"
+        );
+        assert_eq!(
+            harvest_words(0.3, None, fresh),
+            "no stars, 30% of full yield"
+        );
+        // and its weight after the share, where the harvest has one
+        assert_eq!(
+            harvest_words(0.84, Some(4.24), fresh),
+            "two stars, 84% of full yield, 4.2 kg"
+        );
+        assert_eq!(
+            harvest_words(0.92, Some(38.4), fresh),
+            "three stars, 92% of full yield, 38 kg"
+        );
+        // a stevia harvest weighs dry leaf and a caraway one seed, as their figures on record do
+        assert_eq!(
+            harvest_words(0.8, Some(0.94), basis("stevia")),
+            "two stars, 80% of full yield, 0.9 kg dry"
+        );
+        assert_eq!(
+            harvest_words(0.8, Some(0.16), basis("caraway")),
+            "two stars, 80% of full yield, 0.2 kg of seed"
+        );
+        // the browser draws the stars as glyphs and prints the rest of the words after them
+        assert_eq!(yield_words(0.84, None, fresh), "84% of full yield");
+        assert_eq!(
+            yield_words(0.84, Some(4.24), fresh),
+            "84% of full yield, 4.2 kg"
+        );
+        assert_eq!(
+            yield_words(0.8, Some(0.94), basis("stevia")),
+            "80% of full yield, 0.9 kg dry"
+        );
+    }
+
+    #[test]
+    fn a_weight_reads_to_a_tenth_under_ten_kilograms_and_whole_above() {
+        let weights = [0.0, 0.04, 4.24, 4.25, 9.94, 9.96, 10.0, 38.4, 1_234.5];
+        assert_eq!(
+            weights.map(kg_words),
+            [
+                "0.0 kg", "0.0 kg", "4.2 kg", "4.3 kg", "9.9 kg", "10 kg", "10 kg", "38 kg",
+                "1,235 kg",
+            ]
+        );
+        assert_eq!(
+            [0.4, 1.0, 1.4, 95.0, 1_080.0].map(days_words),
+            ["0 days", "1 day", "1 day", "95 days", "1,080 days"]
+        );
+    }
+
+    #[test]
+    fn a_seasons_worth_says_each_figure_it_has_and_leaves_out_the_rest() {
+        let harvest = "Your beds gave 38 kg this season, 95 days of one person's vegetables and \
+                       fruit at the WHO's 400 g a day.";
+        let row = "The row's electricity would run an average US home for 71 days (EIA).";
+        let hours = "You spent 6.5 hours in the garden, 5.8 kg an hour.";
+        let all = Worth::of(Some(38.0), None, true, Some(2_100.0), Some(390.0));
+        assert_eq!(worth_words(&all), format!("{harvest} {row} {hours}"));
+        // a harvest with no weight leaves the kilograms to the crops with a published yield
+        let some = Worth::of(Some(12.0), None, false, None, None);
+        assert_eq!(
+            worth_words(&some),
+            "The crops with a published yield gave 12 kg this season, 30 days of one person's \
+             vegetables and fruit at the WHO's 400 g a day."
+        );
+        // and an hour's return is a floor, the unweighed crops' minutes counted and their
+        // kilograms not
+        assert_eq!(
+            worth_words(&Worth::of(Some(14.0), None, false, None, Some(618.0))),
+            "The crops with a published yield gave 14 kg this season, 35 days of one person's \
+             vegetables and fruit at the WHO's 400 g a day. You spent 10.3 hours in the garden, at \
+             least 1.4 kg an hour."
+        );
+        // with no kilograms, the minutes read as they did before harvests had a weight
+        let unweighed = Worth::of(None, None, false, Some(2_100.0), Some(390.0));
+        assert_eq!(
+            worth_words(&unweighed),
+            format!("{row} You spent 6.5 hours in the garden this season.")
+        );
+        assert_eq!(
+            worth_words(&Worth::of(Some(38.0), None, true, None, Some(45.0))),
+            format!("{harvest} You spent 45 minutes in the garden, 51 kg an hour.")
+        );
+        // each part alone, and none
+        assert_eq!(
+            worth_words(&Worth::of(Some(38.0), None, true, None, None)),
+            harvest
+        );
+        assert_eq!(
+            worth_words(&Worth::of(None, None, true, Some(2_100.0), None)),
+            row
+        );
+        assert_eq!(
+            worth_words(&Worth::of(None, None, true, None, Some(390.0))),
+            labor_words(390.0)
+        );
+        assert_eq!(worth_words(&Worth::of(None, None, true, None, None)), "");
+        // a day's worth is one day, of the home's electricity too
+        assert!(
+            worth_words(&Worth::of(Some(0.4), None, true, None, None))
+                .starts_with("Your beds gave 0.4 kg this season, 1 day of one person's ")
+        );
+        assert_eq!(
+            worth_words(&Worth::of(None, None, true, Some(10_791.0 / 365.0), None)),
+            "The row's electricity would run an average US home for 1 day (EIA)."
+        );
+    }
+
+    #[test]
+    fn a_seasons_grain_and_pulses_are_their_own_weight_with_no_days() {
+        // 41 kg, 3 of them grain and pulses: the days are the other 38 kg's
+        assert_eq!(
+            worth_words(&Worth::of(Some(41.0), Some(3.0), true, None, Some(390.0))),
+            "Your beds gave 38 kg this season, 95 days of one person's vegetables and fruit at \
+             the WHO's 400 g a day, and 3.0 kg of grain, seed and dried herb. You spent 6.5 hours \
+             in the garden, 6.3 kg an hour."
+        );
+        // all of it grain and pulses, and some harvest unweighed
+        assert_eq!(
+            worth_words(&Worth::of(Some(3.0), Some(3.0), false, None, None)),
+            "The crops with a published yield gave 3.0 kg of grain, seed and dried herb this \
+             season."
+        );
+    }
+
+    #[test]
+    fn a_done_beds_row_and_tip_grade_its_harvest() {
+        let mut garden = garden();
+        crate::apply(&mut garden, crate::Verb::AcceptPlan);
+        while garden.beds.iter().all(|bed| bed.is_empty()) {
+            crate::apply(&mut garden, crate::Verb::EndDay);
+        }
+        let index = garden
+            .beds
+            .iter()
+            .position(|bed| !bed.is_empty())
+            .expect("a bed was sown");
+        let planting = garden.beds[index].plantings[0].planting.clone();
+        let crop = crop_label(&garden, &planting.crop_id).to_owned();
+        // picked at 84% of full yield
+        let mut outcome = agv_agro::simulation::outcome_of(
+            &garden.planner_bed(index, true),
+            &planting,
+            OutcomeKind::Harvested,
+            String::new(),
+        );
+        outcome.realized = 0.84;
+        garden.beds[index].plantings[0].outcome = Some(outcome.clone());
+        garden.beds[index].plantings[0].ended_on = Some(garden.day);
+        let graded = "done: two stars, 84% of full yield";
+        assert_eq!(bed_tip(&garden, index), format!("{crop}, {graded}"));
+        let row = &bed_rows(&garden, &Screen::new(&garden))[index];
+        assert!(
+            row.contains(&crop) && row.ends_with(&format!("  {graded}")),
+            "{row}"
+        );
+        // a harvest with a weight says it after the share
+        garden.beds[index].plantings[0].kg = Some(4.2);
+        let weighed = format!("{graded}, 4.2 kg");
+        assert_eq!(bed_tip(&garden, index), format!("{crop}, {weighed}"));
+        let row = &bed_rows(&garden, &Screen::new(&garden))[index];
+        assert!(row.ends_with(&format!("  {weighed}")), "{row}");
+        // a stevia harvest's weight is dry leaf, as its figure on record is
+        garden.beds[index].plantings[0].planting.crop_id = "stevia".to_owned();
+        garden.beds[index].plantings[0].kg = Some(0.9);
+        let stevia = crop_label(&garden, "stevia").to_owned();
+        assert_eq!(
+            bed_tip(&garden, index),
+            format!("{stevia}, {graded}, 0.9 kg dry")
+        );
+        garden.beds[index].plantings[0].planting.crop_id = planting.crop_id.clone();
+        garden.beds[index].plantings[0].kg = None;
+        // a bed done with no harvest, and a frosted one, keep their word alone
+        for (kind, word) in [
+            (OutcomeKind::Unripe, "done"),
+            (OutcomeKind::Frosted, "frosted"),
+        ] {
+            outcome.kind = kind;
+            garden.beds[index].plantings[0].outcome = Some(outcome.clone());
+            assert_eq!(bed_tip(&garden, index), format!("{crop}, {word}"));
+        }
+    }
+
+    #[test]
+    fn the_seasons_minutes_read_in_minutes_under_an_hour_and_in_hours_from_one() {
+        let spent = [0.0, 45.0, 59.0, 60.0, 252.0, 75.0].map(labor_words);
+        assert_eq!(
+            spent.map(|line| line.replace(" in the garden this season.", "")),
+            [
+                "You spent 0 minutes",
+                "You spent 45 minutes",
+                "You spent 59 minutes",
+                "You spent 1.0 hours",
+                "You spent 4.2 hours",
+                // 75 minutes is 1.25 hours, a tie, which goes up as the planner's figures round
+                "You spent 1.3 hours",
+            ]
+        );
+        assert_eq!(
+            labor_words(252.0),
+            "You spent 4.2 hours in the garden this season."
+        );
     }
 }

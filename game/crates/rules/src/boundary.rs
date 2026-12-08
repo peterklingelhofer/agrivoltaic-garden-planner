@@ -10,7 +10,9 @@
 //! the ground remembers it every season it stands, as the planner's history does.
 //!
 //! What the pests took of each harvest is read off the report's outcomes, where the harvest left
-//! it, so a shell can say "Pests took 14% of the kale" without the season's figures
+//! it, so a shell can say "Pests took 14% of the kale" without the season's figures. What the
+//! harvest weighed, what it and the row's electricity were worth in days, and what an hour of the
+//! season's labor brought in are the game's own, read once the season is closed (`worth`)
 
 use agv_agro::energy::{chain_options_for, pv_energy_report};
 use agv_agro::simulation::{
@@ -25,6 +27,7 @@ use crate::day::{Event, PESTS_SAID_ABOVE, Picked, end, pick, unripe};
 use crate::garden::{DAYS_PER_SEASON, Garden};
 use crate::plan::Plan;
 use crate::weather::DayLine;
+use crate::worth::Worth;
 
 /// What a season left, and what the next one offers
 #[derive(Debug, Clone, PartialEq)]
@@ -46,6 +49,9 @@ pub struct SeasonBoundary {
     /// Each harvest whose explanation says what the pests took, in the report's order. Empty in a
     /// season they took nothing from, which says nothing of pests
     pub pests: Vec<PestLoss>,
+    /// What the season's harvest weighed, what it and the row's electricity were worth in days,
+    /// and what an hour of its labor brought in, `Worth::closed` as the season closed
+    pub worth: Worth,
 }
 
 /// What the pests took of one planting's harvest, as its explanation says it
@@ -233,6 +239,8 @@ pub(crate) fn close_season(
     let line = season_line(&report);
     let pests = PestLoss::of(garden, &report);
     garden.open_season(garden.season + 1, &mut events);
+    // once the next season has opened, which keeps the closed season's kilograms and minutes
+    let worth = Worth::closed(garden, &report);
     SeasonBoundary {
         report,
         standing,
@@ -242,5 +250,6 @@ pub(crate) fn close_season(
         events,
         skipped,
         pests,
+        worth,
     }
 }

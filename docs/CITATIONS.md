@@ -1,6 +1,6 @@
 # Citation corpus
 
-531 sources (177 crossref-verified, 1 datacite-verified, 16 unverified, 337 url-verified). Machine-readable companion: [`CITATIONS.csl.json`](./CITATIONS.csl.json) (CSL-JSON).
+558 sources (179 crossref-verified, 1 datacite-verified, 16 unverified, 362 url-verified). Machine-readable companion: [`CITATIONS.csl.json`](./CITATIONS.csl.json) (CSL-JSON).
 A record enters this corpus verified against the Crossref REST API, against the DataCite REST API,
 or by a fetch of the authoritative publisher, standards-body or government URL, with an Internet
 Archive snapshot standing in where a live page withholds its text.
@@ -69,22 +69,22 @@ lookup folds the spellings together.
 
 | Verification | n |
 |---|---|
-| crossref-verified | 177 |
+| crossref-verified | 179 |
 | datacite-verified | 1 |
 | unverified | 16 |
-| url-verified | 337 |
-| **total** | **531** |
+| url-verified | 362 |
+| **total** | **558** |
 
 | Access level | n |
 |---|---|
-| open-access | 81 |
-| paywalled | 116 |
-| public-domain | 334 |
+| open-access | 104 |
+| paywalled | 117 |
+| public-domain | 337 |
 
 | Evidence tier | n |
 |---|---|
-| A | 40 |
-| B | 76 |
+| A | 44 |
+| B | 99 |
 | C | 320 |
 | null (not applicable) | 95 |
 
@@ -582,7 +582,7 @@ Zhang, Yuxin; Hendriks, Chantal; Uchanski, Mark; Page, Ellie. (2025). *Climatic 
 
 ## Solar engineering
 
-50 sources.
+51 sources.
 
 #### `arena2024-vertical-bifacial`
 
@@ -653,6 +653,18 @@ Dobos, Aron P. (2014). *PVWatts Version 5 Manual*. National Renewable Energy Lab
   - the inverter part-load efficiency curve
   - the default loss stack: soiling, mismatch, wiring, connections, light-induced degradation, nameplate, availability
 - **Caveat:** An NREL technical report with no DOI. Its default loss percentages are generic industry values and weren't measured for any particular installation.
+
+#### `eia-faq-home-electricity-use`
+
+U.S. Energy Information Administration. (2024). *How much electricity does an American home use?* U.S. Energy Information Administration
+
+- URL: <https://www.eia.gov/tools/faqs/faq.php?id=97&t=3>
+- Archived: <https://web.archive.org/web/20261025062509/https://www.eia.gov/tools/faqs/faq.php?id=97&t=3>
+- Verification: URL-verified | Access: public-domain, evidence tier **A**
+- Backs:
+  - a U.S. home's yearly electricity use, 10,791 kWh in 2022, the amount that turns an array's yearly output into homes powered
+    - "In 2022, the average annual amount of electricity sold to (purchased by) a U.S. residential electric-utility customer was 10,791 kilowatthours (kWh), an average of about 899 kWh per month." (answer, first paragraph)
+- **Caveat:** Electricity sold to (purchased by) residential customers. The page says net-metered rooftop PV lowers those purchases, so a home with panels can use a lot more than it buys.
 
 #### `engerer2015-engerer2`
 
@@ -1085,7 +1097,7 @@ Yavari, Rouhangiz; Zaliwciw, Demetrius; Cibin, Raj; McPhillips, Lauren. (2022). 
 
 ## Horticulture & crop physiology
 
-370 sources.
+396 sources.
 
 #### `adhikary2025-clubroot-review`
 
@@ -1131,6 +1143,17 @@ Alaska Center for Conservation Science, University of Alaska Anchorage. (n.d.). 
     - "Taraxacum officinale F.H. Wigg. TAOF common dandelion 58 Asteraceae 1916 Alaska" (AKEPIC 'Non-Native Plant Species List' table (Alaska Center for Conservation Science), columns Scientific Name, Symbol,)
 - **Caveat:** Published outside a peer-reviewed journal.
 
+#### `alberta2016-agdex-147-20-4-caraway`
+
+Laflamme, Paul; Spencer, Robert. (2016). *Caraway*. Alberta Agriculture and Forestry Agdex 147/20-4
+
+- URL: <https://www1.agric.gov.ab.ca/$department/deptdocs.nsf/all/agdex123/$file/147_20-4.pdf>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun caraway seed yield in lb per acre for caraway in docs/crop-yields.json
+    - "Seed yields range from a 100 or so kilograms per acre the first year to over 500 kg (1,000 lb) per acre (1,120 kg/ha) for the next year or two over all the growing areas of Alberta." (p. 3)
+- **Caveat:** Biennial caraway in Alberta, which sets its seed in the second and third years. The sentence's 500 kg and 1,000 lb per acre disagree, and its 1,120 kg/ha matches the 1,000 lb.
+
 #### `allen1998-fao56`
 
 Allen, Richard G.; Pereira, Luis S.; Raes, Dirk; Smith, Martin. (1998). *Crop evapotranspiration: Guidelines for computing crop water requirements*. Food and Agriculture Organization of the United Nations FAO Irrigation and Drainage Paper 56
@@ -1169,6 +1192,58 @@ Arkansas State Plant Board, Arkansas Department of Agriculture. (2025). *Code of
   - sunn-hemp invasiveStatus
     - "(23) Crotalaria (Crotalaria spp.);" (2 CAR 50-101, subsection (d) Noxious weeds listed, item (23), page 5 of the PDF)
 - **Caveat:** Published outside a peer-reviewed journal.
+
+#### `baldwin2011-cefs-vegetable-planting-guide`
+
+Baldwin, Keith. (2011). *Vegetable Planting Guide*. Center for Environmental Farming Systems
+
+- URL: <https://cefs.ncsu.edu/wp-content/uploads/sfu-vegetable-planting-guide.pdf>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun yields per 100 ft bed for 44 catalog crops in docs/crop-yields.json, each converted at the table's bed spacing of 60 in
+    - "Arugula 0.33 7,000 27 80 60 3 2 12 26,136 156,816 1,800" (p. 1, Production data)
+    - "Basil 0.01 12,000 46 138 60 3 12 12 26,136 26,136 300" (p. 1, Production data)
+    - "Beets 0.75 25,000 96 287 60 3 4 12 26,136 78,408 900" (p. 1, Production data)
+    - "Broccoli 0.25 8,000 46 92 60 2 18 18 17,424 11,616 133" (p. 1, Production data)
+    - "Cabbage 0.25 35,000 201 402 60 2 18 18 17,424 11,616 133" (p. 1, Production data)
+    - "Cantaloupes 0.25 15,000 172 172 60 1 36 60 8,712 2,904 33" (p. 1, Production data)
+    - "Carrots 0.17 26,000 99 298 60 3 2 12 26,136 156,816 1,800" (p. 1, Production data)
+    - "Cauliflower 0.17 13,000 75 149 60 2 18 18 17,424 11,616 133" (p. 1, Production data)
+    - "Cilantro 0.25 18,000 52 207 60 4 6 8 34,848 69,696 800" (p. 1, Production data)
+    - "Collards 0.50 15,000 86 172 60 2 18 18 17,424 11,616 133" (p. 1, Production data)
+    - "Cucumbers 1.00 20,000 230 230 60 1 12 60 8,712 8,712 100" (p. 1, Production data)
+    - "Dill 0.25 20,000 57 230 60 4 4 8 34,848 104,544 1,200" (p. 1, Production data)
+    - "Edamame 16.00 5,000 19 57 60 3 3 12 26,136 104,544 1,200" (p. 1, Production data)
+    - "Eggplant 0.02 20,000 115 230 60 2 24 60 17,424 8,712 100" (p. 1, Production data)
+    - "Fennel 0.25 25,000 96 287 60 3 12 12 26,136 26,136 300" (p. 1, Production data)
+    - "Garlic 160.00 5,000 11 57 60 5 6 12 43,560 87,120 1,000" (p. 1, Production data)
+    - "Green onions 0.50 9,000 34 103 60 3 4 12 26,136 78,408 900" (p. 1, Production data)
+    - "Kale 0.50 30,000 172 344 60 2 12 18 17,424 17,424 200" (p. 1, Production data)
+    - "Kohlrabi 0.50 12,000 46 138 60 3 60 12 26,136 5,227 60" (p. 1, Production data)
+    - "Lettuce 0.13 25,000 96 287 60 3 9 12 26,136 34,848 400" (p. 1, Production data)
+    - "Mizuna 0.33 7,000 27 80 60 3 2 12 26,136 156,816 1,800" (p. 1, Production data)
+    - "Mustard greens 0.25 12,000 69 138 60 2 12 18 17,424 17,424 200" (p. 1, Production data)
+    - "Okra 1.00 8,000 31 92 60 3 12 60 26,136 26,136 300" (p. 1, Production data)
+    - "Pac choi 0.13 22,500 129 258 60 2 12 18 17,424 17,424 200" (p. 1, Production data)
+    - "Parsley 0.10 8,000 31 92 60 3 6 12 26,136 52,272 600" (p. 1, Production data)
+    - "Snap Peas 24.00 6,000 34 69 60 2 2 30 17,424 104,544 1,200" (p. 1, Production data)
+    - "Peppers 0.02 20,000 115 230 60 2 18 18 17,424 11,616 133" (p. 1, Production data)
+    - "Potatoes 200.00 26,000 298 298 60 1 12 60 8,712 8,712 100" (p. 1, Production data)
+    - "Snap beans 16.00 6,000 23 69 60 3 3 30 26,136 104,544 1,200" (p. 1, Production data)
+    - "Southern peas 24.00 5,000 19 57 60 3 4 30 26,136 78,408 900" (p. 1, Production data)
+    - "Spinach 1.00 8,000 23 92 60 4 4 12 34,848 104,544 1,200" (p. 1, Production data)
+    - "Storage onions 0.50 35,000 80 402 60 5 6 12 43,560 87,120 1,000" (p. 1, Production data)
+    - "Summer squash 2.00 20,000 115 230 60 2 24 18 17,424 8,712 100" (p. 1, Production data)
+    - "Sweet corn 3.00 11,000 63 126 60 2 12 30 17,424 17,424 200" (p. 1, Production data)
+    - "Sweet potatoes 100.00 19,000 218 218 60 1 12 60 8,712 8,712 100" (p. 1, Production data)
+    - "Swiss chard 0.33 20,000 115 230 60 2 12 24 17,424 17,424 200" (p. 1, Production data)
+    - "Tomatoes 0.25 20,000 115 230 60 2 24 30 17,424 8,712 100" (p. 1, Production data)
+    - "Tomatillos 0.10 12,000 69 138 60 2 24 18 17,424 8,712 100" (p. 1, Production data)
+    - "Turnips 0.33 8,000 31 92 60 3 4 12 26,136 78,408 900" (p. 1, Production data)
+    - "Winter squash 1.50 10,000 115 115 60 1 24 60 8,712 4,356 50" (p. 1, Production data)
+    - "Watermelons 0.66 20,000 230 230 60 1 36 60 8,712 2,904 33" (p. 1, Production data)
+    - "*beds are spaced five feet apart, center to center." (p. 2, footnote to the Vegtable Planting Guide table)
+- **Caveat:** A small-farm planning table for North Carolina, on beds five feet apart center to center. Its per-acre yields are round figures, and its per-row and per-bed columns spread them over that bed layout.
 
 #### `bassal-2020-winged-bean-underused`
 
@@ -1359,6 +1434,18 @@ Cornell University, Department of Horticulture. (n.d.). *Quinces (Cydonia oblong
     - "Quinces prefer a fertile site in full sun." (Cornell Fruit Resources, Quinces page, Growing quinces paragraph)
 - **Caveat:** Published outside a peer-reviewed journal.
 
+#### `courtens2025-sare-ne-manual-tatsoi`
+
+Courtens, Jean-Paul. (2025). *Tatsoi*. The Northeast Crop Production and Harvest Manual
+
+- URL: <https://www.sare.org/publications/northeast-crop-production-harvest-manual/tatsoi/>
+- Archived: <https://web.archive.org/web/20260514013131/https://www.sare.org/publications/northeast-crop-production-harvest-manual/tatsoi/>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun tatsoi yield per foot of row for tatsoi in docs/crop-yields.json
+    - "An average of 0.2 lbs. per row foot" (Harvest, Yield)
+- **Caveat:** An average from a Northeast grower’s manual. The page sets 3 rows a bed at 5 inches in the row and prints no between-row spacing.
+
 #### `crane-ifas-lemon-hs1153`
 
 Crane, Jonathan H. (n.d.). *Lemon Growing in the Florida Home Landscape*. University of Florida IFAS Extension HS1153/HS402
@@ -1421,7 +1508,7 @@ Crane, Jonathan H. (n.d.). *Papaya Growing in the Florida Home Landscape*. Unive
 
 #### `cryan2024-three-sisters-labor`
 
-Cryan, Jessica; Musselman, Erin; Baumgardner, Ann; Osborn, Sara. (2024). *Yield, growth, and labor demands of growing maize, beans, and squash in monoculture versus the Three Sisters*. Plants, People, Planet 7: 204-214
+Cryan, Ty; Musselman, Olivia; Baumgardner, Aaron W.; Osborn, Sadie; Beuscher, Caroline J.; Stehn, Caitlin; Burt, Ariane; Chaaban, Ramsey; Lopez, Alexis; Lewis, Giles; Mata, Gabriela; Rothenberg, Milo; Plascencia-Marquez, Ayelen; Greer, Rani; Stremlau, Rose; Murphy, Halle; Newman, Lia Rose; Merrill, Annie; Wadgymar, Susana M. (2024). *Yield, growth, and labor demands of growing maize, beans, and squash in monoculture versus the Three Sisters*. Plants, People, Planet 7: 204-214
 
 - DOI: [10.1002/ppp3.10576](https://doi.org/10.1002/ppp3.10576)
 - Verification: Crossref-verified | Access: open-access, evidence tier **B**
@@ -1701,6 +1788,49 @@ Food and Agriculture Organization of the United Nations. (n.d.). *Minor oil crop
     - "In India the main crop is ready for harvest between March and April. Some trees may produce an additional light crop between October and November (Woodroof)." (Section 'HARVESTING PERIODS' of the Cashew nut monograph)
 - **Caveat:** Published outside a peer-reviewed journal.
 
+#### `faostat-2025-qcl-crop-production`
+
+FAO. (2025). *Production: Crops and livestock products*. Food and Agriculture Organization of the United Nations
+
+- URL: <https://www.fao.org/faostat/en/#data/QCL>
+- Archived: <https://web.archive.org/web/20261106140742/https://www.fao.org/faostat/en/>
+- Verification: URL-verified | Access: open-access, evidence tier **A**
+- Backs:
+  - full-sun yields in kg per ha for 35 catalog crops in docs/crop-yields.json: grains, pulses, oilseeds, citrus and other crops NASS prints no per-acre yield for
+    - ""231","'840","United States of America","15","'0111","Wheat","5412","Yield","2024","2024","kg/ha","3446.200000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Wheat, Yield, 2024)
+    - ""231","'840","United States of America","44","'0115","Barley","5412","Yield","2024","2024","kg/ha","4127.200000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Barley, Yield, 2024)
+    - ""231","'840","United States of America","75","'0117","Oats","5412","Yield","2024","2024","kg/ha","2744.300000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Oats, Yield, 2024)
+    - ""231","'840","United States of America","71","'0116","Rye","5412","Yield","2024","2024","kg/ha","2299.600000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Rye, Yield, 2024)
+    - ""231","'840","United States of America","83","'0114","Sorghum","5412","Yield","2024","2024","kg/ha","3850.600000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Sorghum, Yield, 2024)
+    - ""231","'840","United States of America","56","'0112","Maize (corn)","5412","Yield","2024","2024","kg/ha","11256.800000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Maize (corn), Yield, 2024)
+    - ""231","'840","United States of America","89","'01192","Buckwheat","5412","Yield","2024","2024","kg/ha","1059.300000","E"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Buckwheat, Yield, 2024)
+    - ""231","'840","United States of America","201","'01704","Lentils, dry","5412","Yield","2024","2024","kg/ha","1123.200000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Lentils, dry, Yield, 2024)
+    - ""231","'840","United States of America","187","'01705","Peas, dry","5412","Yield","2024","2024","kg/ha","1989.000000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Peas, dry, Yield, 2024)
+    - ""231","'840","United States of America","420","'01243","Broad beans and horse beans, green","5412","Yield","2024","2024","kg/ha","2636.600000","E"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Broad beans and horse beans, green, Yield, 2024)
+    - ""231","'840","United States of America","191","'01703","Chick peas, dry","5412","Yield","2024","2024","kg/ha","1282.000000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Chick peas, dry, Yield, 2024)
+    - ""231","'840","United States of America","333","'01441","Linseed","5412","Yield","2024","2024","kg/ha","1084.900000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Linseed, Yield, 2024)
+    - ""231","'840","United States of America","270","'01443","Rape or colza seed","5412","Yield","2024","2024","kg/ha","2000.900000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Rape or colza seed, Yield, 2024)
+    - ""231","'840","United States of America","267","'01445","Sunflower seed","5412","Yield","2024","2024","kg/ha","1871.500000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Sunflower seed, Yield, 2024)
+    - ""231","'840","United States of America","280","'01446","Safflower seed","5412","Yield","2024","2024","kg/ha","1344.800000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Safflower seed, Yield, 2024)
+    - ""231","'840","United States of America","236","'0141","Soya beans","5412","Yield","2024","2024","kg/ha","3412.500000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Soya beans, Yield, 2024)
+    - ""231","'840","United States of America","242","'0142","Groundnuts, excluding shelled","5412","Yield","2024","2024","kg/ha","4111.000000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Groundnuts, excluding shelled, Yield, 2024)
+    - ""231","'840","United States of America","677","'01659","Hop cones","5412","Yield","2024","2024","kg/ha","2178.700000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Hop cones, Yield, 2024)
+    - ""231","'840","United States of America","156","'01802","Sugar cane","5412","Yield","2024","2024","kg/ha","84205.600000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Sugar cane, Yield, 2024)
+    - ""231","'840","United States of America","720","'01657","Ginger, raw","5412","Yield","2024","2024","kg/ha","32399.200000","E"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Ginger, raw, Yield, 2024)
+    - ""231","'840","United States of America","136","'01550","Taro","5412","Yield","2024","2024","kg/ha","11200.200000","E"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Taro, Yield, 2024)
+    - ""231","'840","United States of America","490","'01323","Oranges","5412","Yield","2024","2024","kg/ha","16615.300000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Oranges, Yield, 2024)
+    - ""231","'840","United States of America","497","'01322","Lemons and limes","5412","Yield","2024","2024","kg/ha","40837.800000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Lemons and limes, Yield, 2024)
+    - ""231","'840","United States of America","507","'01321","Pomelos and grapefruits","5412","Yield","2024","2024","kg/ha","26051.400000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Pomelos and grapefruits, Yield, 2024)
+    - ""231","'840","United States of America","495","'01324","Tangerines, mandarins, clementines","5412","Yield","2024","2024","kg/ha","33520.700000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Tangerines, mandarins, clementines, Yield, 2024)
+    - ""231","'840","United States of America","486","'01312","Bananas","5412","Yield","2024","2024","kg/ha","10658.700000","E"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Bananas, Yield, 2024)
+    - ""231","'840","United States of America","574","'01318","Pineapples","5412","Yield","2024","2024","kg/ha","29473.400000","E"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Pineapples, Yield, 2024)
+    - ""231","'840","United States of America","571","'01316","Mangoes, guavas and mangosteens","5412","Yield","2024","2024","kg/ha","19531.800000","E"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Mangoes, guavas and mangosteens, Yield, 2024)
+    - ""231","'840","United States of America","569","'01315","Figs","5412","Yield","2024","2024","kg/ha","10582.400000","E"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Figs, Yield, 2024)
+    - ""231","'840","United States of America","372","'01214","Lettuce and chicory","5412","Yield","2024","2024","kg/ha","36063.100000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Lettuce and chicory, Yield, 2024)
+    - ""231","'840","United States of America","393","'01213","Cauliflowers and broccoli","5412","Yield","2024","2024","kg/ha","17521.100000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Cauliflowers and broccoli, Yield, 2024)
+    - ""231","'840","United States of America","403","'01253.02","Onions and shallots, dry (excluding dehydrated)","5412","Yield","2024","2024","kg/ha","64092.700000","A"," (Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Onions and shallots, dry (excluding dehydrated), Yield, 2024)
+- **Caveat:** National averages from official figures (flag A) or FAO's own estimates (flag E). Grain, pulse and oilseed yields are dry seed. An item that joins crops (lettuce and chicory, carrots and turnips, lemons and limes) gives each of its crops the same figure, and that figure is mostly the larger crop's.
+
 #### `farazdaghi1968-competition-yield`
 
 Farazdaghi, H.; Harris, P. M. (1968). *Plant Competition and Crop Yield*. Nature 217: 289-290
@@ -1723,6 +1853,8 @@ Ferguson, J.M.; Weeks, W.W.; Fike, W.T. (1990). *Production of catnip in North C
     - "Seeds are sown into warm plantbeds 60-65 days prior to transplanting, which in North Carolina is generally between March 1 and April 1 [...] Catnip is usually ready to harvest in August a time when the weather is too humid in North Carolina for proper curing." (Sections 'TRANSPLANT PRODUCTION' and 'CURING')
   - catnip harvestSeason
     - "Catnip is usually ready to harvest in August a time when the weather is too humid in North Carolina for proper curing." (Section 'CURING')
+  - catnip full-sun dry herb yield in t per ha in docs/crop-yields.json
+    - "Yields of 4.4 to 6.7 tonnes/ha dry weight can be expected in years when growing conditions are good." (Section 'FIELD PRODUCTION')
 - **Caveat:** Read in full for the sentences quoted. The catalog row comments say which figure each sentence gives.
 
 #### `fernandez-2006-yacon-central-europe`
@@ -1792,6 +1924,44 @@ Florida Invasive Species Council (formerly Florida Exotic Pest Plant Council). (
     - "Psidium guajava guava C, S" (FISC List of Invasive Plant Species, table 'FISC Category I', row Psidium guajava (columns Scientific Name, Common Name,))
 - **Caveat:** Published outside a peer-reviewed journal.
 
+#### `fontenot2007-lsu-garden-yields`
+
+Fontenot, Kathryn; Koske, Thomas J. (2007). *Expected Vegetable Garden Yields*. LSU AgCenter
+
+- URL: <https://www.lsuagcenter.com/topics/lawn_garden/home_gardening/vegetables/expected-vegetable-garden-yields>
+- Archived: <https://web.archive.org/web/20261025043826/https://www.lsuagcenter.com/topics/lawn_garden/home_gardening/vegetables/expected-vegetable-garden-yields>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun yields per 100 ft of row for 22 catalog crops in docs/crop-yields.json
+    - "Lima Bean – Bush: 1 bushel shelled (32 lbs.)" (Expected Crop Yields per 100 feet of row)
+    - "Beets: 100 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Carrots: 150 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Collards: 175 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Cucumber: 170 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Eggplants: 150 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Kohlrabi: 75 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Okra: 175 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Onions (dry): 220 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Peas (southern): 20 lbs. shelled" (Expected Crop Yields per 100 feet of row)
+    - "Peas (English): 40 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Pea (snow): 65 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Pepper (bell): 125 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Pepper (cubanelle): 200 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Potato, Irish: 200 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Potato, sweet: 200 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Pumpkin: 150 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Radish: 30 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Rutabaga: 90 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Spinach: 40 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Squash (summer): 80 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Squash (winter): 150 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Strawberries: 170 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Tomatoes: 250 lbs." (Expected Crop Yields per 100 feet of row)
+    - "Tomatoes (cherry): 450 lbs." (Expected Crop Yields per 100 feet of row)
+  - the row spacing those yields are converted at, rows 36 to 42 inches apart
+    - "Rows are expected to be at least from 36 to 42 inches apart" (introduction, before Expected Crop Yields per 100 feet of row)
+- **Caveat:** Round guidance figures for Louisiana and the Deep South. The page says some rest on historic yield data or commercial averages and some are 'based on average recommended plant populations less 10% loss of stand'. Rows counted in heads, ears, melons or bunches have no weight and aren't used, and neither are the snap bean and pole lima rows, whose bushel counts and weights can be read two ways.
+
 #### `gao2020-spinach-dli`
 
 Gao, Wei; He, Dongxian; Ji, Fang; Zhang, Sen; Zheng, Jianfeng. (2020). *Effects of Daily Light Integral and LED Spectrum on Growth and Nutritional Quality of Hydroponic Spinach*. Agronomy 10: 1082
@@ -1812,6 +1982,19 @@ Garbuzov, Mihail; Ratnieks, Francis L. W. (2014). *Quantifying variation among g
 - Backs:
   - that garden plants differ by more than an order of magnitude in the flower visitors they attract, and that the difference is a property of the plant
 - **Caveat:** Counts are of 32 summer-flowering garden varieties in southern England. The ranking isn't a global one and doesn't cover most food crops.
+
+#### `garfield2015-sare-fne15-828-ground-cherry`
+
+Garfield, Lisa. (2015). *Methods for improving quality and conditions of ground cherry production*. Northeast Sustainable Agriculture Research and Education (SARE) FNE15-828
+
+- URL: <https://projects.sare.org/project-reports/fne15-828/>
+- Archived: <https://web.archive.org/web/20260510144931/https://projects.sare.org/project-reports/fne15-828/>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun ground cherry yields per 100 ft of row for ground-cherry in docs/crop-yields.json
+    - "Totals are per 100 foot row (50 plants per row). [...] Calliope control planting: Total hours-20.2, Yield- 158.15 lbs" (Summary, and Research results and discussion)
+    - "Totals are per 100 foot row (50 plants per row). [...] LESREC control planting: Total hours-37.06, Yield- 242.9 lbs" (Summary, and Research results and discussion)
+- **Caveat:** A farmer's trial of pruning and netting at two Maryland sites. The record takes the unpruned control rows, and the pruned and netted rows yielded 40 to 74% of them. The report prints no between-row spacing.
 
 #### `gimsing2006-glucosinolate-soil`
 
@@ -2236,6 +2419,94 @@ University of Illinois Extension. (n.d.). *Lemon Verbena (Herb Gardening)*. Univ
   - lemon-verbena light
     - "Outdoors, place the plant in a full sun location." (Growing: Tender Perennial paragraph)
 - **Caveat:** Published outside a peer-reviewed journal.
+
+#### `jadrnicek2025-vce-426-331-planting-guide`
+
+Jadrnicek, Shawn; Hessler, Alex. (2025). *Virginia’s Home Garden Vegetable Planting Guide: Recommended Planting Dates and Amounts to Plant*. Virginia Cooperative Extension 426-331 (SPES-673P)
+
+- URL: <https://www.pubs.ext.vt.edu/content/dam/pubs_ext_vt_edu/426/426-331/SPES-673.pdf>
+- Archived: <https://web.archive.org/web/20261012023815/https://www.pubs.ext.vt.edu/content/dam/pubs_ext_vt_edu/426/426-331/SPES-673.pdf>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun yields per 10 ft of row for 40 catalog crops in docs/crop-yields.json, each converted at the distance between rows the same table prints
+    - "Asparagus 12-18 in 36-48 in 10 crowns 3-4 lbs" (p. 7, Table 5)
+    - "Beans, bush 1-3 in 24-36 in 1 oz seed 3-5 lbs" (p. 7, Table 5)
+    - "Beans, lima 3-6 in 24-36 in 1 oz seed 4-6 lbs" (p. 7, Table 5)
+    - "Beans, pole 4-12 in 36-48 in 1 oz seed 6-10 lbs" (p. 7, Table 5)
+    - "Beets 2-3 in 12-18 in 1/8 oz seed 8-10 lbs" (p. 7, Table 5)
+    - "Broccoli 12-24 in 18-36 in 10 transplants 4-6 lbs" (p. 7, Table 5)
+    - "Brussels sprouts 18-24 in 30-36 in 7 transplants 3-5 lbs" (p. 7, Table 5)
+    - "Cabbage 12-18 in 18-36 in 10 transplants 10-25 lbs" (p. 7, Table 5)
+    - "Cabbage, Chinese 4-30 in 18-36 in 10 transplants 20-30 lbs" (p. 7, Table 5)
+    - "Carrots Thin to 1.5-2 in 6-12 in 1/20 oz seed 7-10 lbs" (p. 7, Table 5)
+    - "Cauliflower 12-24 in 24-36 in 10 transplants 8-10 lbs" (p. 7, Table 5)
+    - "Chard, Swiss 6-12 in 18-30 in 1/5 oz seed 8-12 lbs" (p. 7, Table 5)
+    - "Collards, kale 12-24 in 18-36 in 10 transplants 4-8 lbs" (p. 7, Table 5)
+    - "Corn, sweet 6-12 in 24-36 in 1/2 oz seed 7-10 lbs" (p. 7, Table 5)
+    - "Cucumbers 12-18 in 48-72 in 10 transplants 8-10 lbs" (p. 7, Table 5)
+    - "Eggplant 18-24 in 30-42 in 7 transplants 10-12 lbs" (p. 7, Table 5)
+    - "Kohlrabi 4-6 in 12-36 in 30 transplants 4-8 lbs" (p. 7, Table 5)
+    - "Leeks 4-6 in 12-30 in 1/10 oz seed 5-10 lbs" (p. 7, Table 5)
+    - "Lettuce, head 6-10 in 10-18 in 20 transplants 2-4 lbs" (p. 7, Table 5)
+    - "Lettuce, baby salad 0.2-0.4 in 6-12 in 1/4 oz seed 2-4 lbs" (p. 7, Table 5)
+    - "Muskmelon 24-36 in 60-90 in 5 transplants 15-25 lbs" (p. 7, Table 5)
+    - "Mustard 1-2 in thin-6 in 18-30 in 1/10 oz seed 3-6 lbs" (p. 7, Table 5)
+    - "Okra 12-18 in 36-48 in 15 transplants 5-10 lbs" (p. 7, Table 5)
+    - "Onions (bulbing) 2-4 in 12-18 in 60 transplants 7-10 lbs" (p. 7, Table 5)
+    - "Peas, garden 2-3 in 12-30 in 1/2 oz seed 2-6 lbs" (p. 7, Table 5)
+    - "Peas, southern (cowpeas) 3-4 in 24-36 in 1 oz seed 5-18 lbs" (p. 7, Table 5)
+    - "Peppers 12-24 in 30-36 in 10 transplants 5-18 lbs" (p. 7, Table 5)
+    - "Potatoes 10-18 in 24-42 in 1 lb 10-20 lbs" (p. 7, Table 5)
+    - "Pumpkin 2-4’ 5-8’ 1/20 oz seed 10-20 lbs" (p. 7, Table 5)
+    - "Radish 3/4-1 in 6-12 in 1/8 oz seed 3-5 lbs" (p. 7, Table 5)
+    - "Rutabaga 3-6 in 12-30 in 1/8 oz seed 8-12 lbs" (p. 7, Table 5)
+    - "Spinach 0.5-1 in thin to 4 in 6-12 in 1/8 oz seed 4-6 lbs" (p. 7, Table 5)
+    - "Squash, summer 18-36 in 36-60 in 1/10 oz seed 20-80 lbs" (p. 7, Table 5)
+    - "Squash, winter 2-4 ft 3-10 ft 1/10 oz seed 10-80 lbs" (p. 7, Table 5)
+    - "Sweet potato 9-12 in 30-48 in 15 slips 8-12 lbs" (p. 7, Table 5)
+    - "Tomatoes 18-36 in 36-50 in 7 transplants 15-45 lbs" (p. 7, Table 5)
+    - "Turnips 2-3 in 12-24 in 1/8 oz seed 8-12 lbs" (p. 7, Table 5)
+    - "Watermelon 3-4 ft 5-10 ft 3 transplants 8-40 lbs" (p. 7, Table 5)
+- **Caveat:** Round guidance figures for Virginia home gardens. Table 5 prints the yield and the distance between rows as ranges, and the record reads the low yield at the narrow spacing and the high yield at the wide one. Pumpkin, winter squash and watermelon print their row distance in feet.
+
+#### `jauron2013-isu-pm819-home-garden`
+
+Jauron, Richard. (2013). *Planting a Home Vegetable Garden*. Iowa State University Extension PM 819
+
+- URL: <https://shop.iastate.edu/extension/home-garden/yard-and-garden/gardening/pm819.html>
+- Archived: <https://web.archive.org/web/20130703192626/http://www.extension.iastate.edu/Publications/PM819.pdf>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun yields per 10 ft of row for 29 catalog crops in docs/crop-yields.json, each converted at the inches between rows the same table prints
+    - "Asparagus 7 crowns 1, 2, 3 12–18 36–48 2 years 3–4 lb." (p. 4, Vegetable planting guide)
+    - "Beans, bush 1½ oz. 4, 5 2–3 24 50–60 6 lb." (p. 4, Vegetable planting guide)
+    - "Beans, lima 1½ oz. 4 4–6 24 65–90 2 lb." (p. 4, Vegetable planting guide)
+    - "Beans, pole 1 oz. 4 4–6 24 60-70 3–4 lb." (p. 4, Vegetable planting guide)
+    - "Beets ½ packet 1, 2, 3, 4 2–3 12–18 55–65 10 lb." (p. 4, Vegetable planting guide)
+    - "Broccoli 5–7 plants 1, 2, 5 18–24 24–36 60–80 10 lb." (p. 4, Vegetable planting guide)
+    - "Carrots ½ packet 1, 2, 3, 4, 5 2–3 12–18 60–80 10 lb." (p. 4, Vegetable planting guide)
+    - "Cauliflower 5–10 plants 1, 2, 5 18–24 24–36 60–80 10 lb." (p. 4, Vegetable planting guide)
+    - "Celery 20 plants 2, 5 6–8 24–30 120–150 8–13 lb." (p. 4, Vegetable planting guide)
+    - "Cucumbers ½ packet 4, 5 15–18 48–60 50–70 10 lb." (p. 4, Vegetable planting guide)
+    - "Endive 1 packet 1 8–12 12–18 65–85 6 lb." (p. 4, Vegetable planting guide)
+    - "Kale 1 packet 1, 6 8–12 18–24 60–70 2–5 lb." (p. 4, Vegetable planting guide)
+    - "Kohlrabi 1⁄8 packet 1, 2, 3 4–6 15–18 50–60 8 lb." (p. 4, Vegetable planting guide)
+    - "Lettuce (leaf) 1 packet 1, 2, 3, 6 2–3 12–15 40–60 5 lb." (p. 4, Vegetable planting guide)
+    - "Mustard 1 packet 1, 2, 3, 6 6–8 12–18 40–60 4–8 lb." (p. 4, Vegetable planting guide)
+    - "Okra ¼ oz. 4 18–24 30–36 60–70 5 lb." (p. 4, Vegetable planting guide)
+    - "Onion sets 60 sets 1, 2, 3 2–3 12–18 90–100 10 lb." (p. 4, Vegetable planting guide)
+    - "Parsley 1 packet 1, 2, 3 4–6 12–18 75–90 1⁄2–1 lb." (p. 4, Vegetable planting guide)
+    - "Parsnips 1 packet 1, 2 3–4 18–24 120–140 10–12 lb." (p. 4, Vegetable planting guide)
+    - "Peas 1½ oz. 1, 2 2–3 18–24 50–75 3 lb." (p. 4, Vegetable planting guide)
+    - "Potatoes (Irish) 10 pieces 1, 2, 3 12 24–36 100–140 30 lb." (p. 4, Vegetable planting guide)
+    - "Potatoes (sweet) 10 sprouts 4 12–18 36–48 120–140 12 lb." (p. 4, Vegetable planting guide)
+    - "Pumpkins (winter squash) 1–2 hills 4 24–36 72–84 90–120 40 lb." (p. 4, Vegetable planting guide)
+    - "Rhubarb 3 crowns 1, 2, 3 24–36 48–60 2 year 12 lb." (p. 4, Vegetable planting guide)
+    - "Spinach 1 packet 1, 2, 3, 6 3 12–18 50–60 5 lb." (p. 4, Vegetable planting guide)
+    - "Swiss chard 8 plants 1, 2, 3 6–8 15–18 60–75 12 lb." (p. 4, Vegetable planting guide)
+    - "Tomatoes 2–5 plants 4 24–36 36–48 70–90 60 lb." (p. 4, Vegetable planting guide)
+    - "Turnips 1⁄8 packet 5, 6 2–3 15–18 60–90 10 lb." (p. 4, Vegetable planting guide)
+- **Caveat:** Round guidance figures for Iowa home gardens. Rows counted in heads, ears, fruits, melons or bunches have no weight and aren’t used.
 
 #### `jose-juglone`
 
@@ -3615,6 +3886,17 @@ Pennisi, Giuseppina; Pistillo, Alessandro; Orsini, Francesco; Cellini, Antonio; 
     - "a PPFD of 250 umol m-2 s-1 seems suitable for optimizing yield and resource use efficiency in red and blue LED lighting for indoor cultivation of lettuce and basil under the prevailing conditions of the used indoor farming set-up" (the abstract)
 - **Caveat:** The full text is paywalled, and this entry rests on the abstract and the Crossref record. The abstract doesn't name the cultivars. Both crops still yielded at the lowest level, 5.8 mol/m2/d, with the least biomass. The paper finds an optimum (14.4) and places no failure point. It's indoor sole-source LED culture.
 
+#### `perez2019-bitter-melon-texas`
+
+Perez, Jose L; Jayaprakasha, Guddadarangavvanahally K; Crosby, Kevin; Patil, Bhimanagouda S. (2019). *Evaluation of bitter melon (Momordica charantia) cultivars grown in Texas and levels of various phytonutrients*. Journal of the Science of Food and Agriculture 99: 379-390
+
+- DOI: [10.1002/jsfa.9199](https://doi.org/10.1002/jsfa.9199)
+- Verification: Crossref-verified | Access: paywalled, evidence tier **B**
+- Backs:
+  - full-sun bitter melon fruit yields in kg per ha for bitter-melon in docs/crop-yields.json
+    - "The yield of the first year of evaluation was comparable to other bitter melon growing regions, ranging from 9371.5 kg ha-1 for the Japanese Spindle cultivar to 20 839.1 kg ha-1 for the Hong Kong Green cultivar." (Abstract, Results)
+- **Caveat:** First-year yields of five cultivars in field plots at College Station, Texas, as the abstract gives them. The paper's spacing and later years weren't read.
+
 #### `plantpono-hpwra-burdock`
 
 Plant Pono (Coordinating Group on Alien Pest Species). (n.d.). *Arctium lappa (great burdock, greater burdock, gobo), Hawaii-Pacific Weed Risk Assessment result*. Plant Pono, publishing the Hawaii-Pacific Weed Risk Assessment
@@ -3649,6 +3931,53 @@ Postma, Johannes A.; Lynch, Jonathan P. (2012). *Complementarity in root archite
   - simulation basis for root complementarity in Three Sisters polyculture
 - **Caveat:** No PLOS ONE 2015 root-foraging Three Sisters study was located, and the reference 'PMC4416130 (PLOS ONE 2015 root-foraging LER study)' that circulates for one is unresolved. The root-foraging LER work is the Annals of Botany pair, this record and zhang2014-three-sisters-roots.
 
+#### `prosea-arctium-lappa`
+
+Schmelzer, G.H.; Horsten, S.F.A.J. (n.d.). *Arctium lappa L. (PROSEA)*. Plant Resources of South-East Asia (PROSEA), hosted by Pl@ntUse
+
+- URL: <https://plantuse.plantnet.org/en/Arctium_lappa_(PROSEA)>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun burdock root yields in t per ha for burdock in docs/crop-yields.json
+    - "Under experimental conditions in Germany, a 1-year old crop yielded 6 t of roots per hectare, giving 450 kg of inulin, and 7.5 t of dry stems, yielding 3 t of good quality cellulose." (Section 'Yield')
+    - "This is considerably higher than yields obtained in Japan, which are 13 t/ha." (Section 'Yield')
+    - "In New Zealand, yields of A. lappa roots are as high as 39 t/ha under experimental conditions." (Section 'Yield')
+- **Caveat:** Two of the three root yields come from experimental conditions. The entry doesn't say whether its root yields are fresh or dry.
+
+#### `prosea-artemisia-dracunculus`
+
+de Guzman, C.C.; Reglos, R.A. (n.d.). *Artemisia dracunculus L. (PROSEA)*. Plant Resources of South-East Asia (PROSEA), hosted by Pl@ntUse
+
+- URL: <https://plantuse.plantnet.org/en/Artemisia_dracunculus_(PROSEA)>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun fresh herb yields in t per ha for tarragon in docs/crop-yields.json
+    - "Commercial plantations outside South-East Asia show an average fresh herb yield of 2.5-3.7 t/ha in the first year and 5-6 t/ha in the second year of planting." (Section 'Yield')
+- **Caveat:** Yields of commercial plantations outside South-East Asia, where the entry says no reliable information is available.
+
+#### `prosea-basella-alba`
+
+Rahmansyah, M. (n.d.). *Basella alba L. (PROSEA)*. Plant Resources of South-East Asia (PROSEA), hosted by Pl@ntUse
+
+- URL: <https://plantuse.plantnet.org/en/Basella_alba_(PROSEA)>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun yield of cut shoots in t per ha a year for malabar-spinach in docs/crop-yields.json
+    - "Commercially grown crops may yield approximately 50 t/ha per year." (Section 'Agronomy')
+- **Caveat:** A yearly yield of a commercial crop cut over months, with no place given.
+
+#### `prosea-carum-carvi`
+
+Toxopeus, H.; Lubberts, J.H. (n.d.). *Carum carvi L. (PROSEA)*. Plant Resources of South-East Asia (PROSEA), hosted by Pl@ntUse
+
+- URL: <https://plantuse.plantnet.org/en/Carum_carvi_(PROSEA)>
+- Archived: <https://web.archive.org/web/20260212041846/https://plantuse.plantnet.org/en/Carum_carvi_(PROSEA)>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun caraway seed yields in t per ha for caraway in docs/crop-yields.json
+    - "Yields in the Netherlands are in the order of 1.0-1.8 t/ha." (Section 'Yield')
+- **Caveat:** Yields in the Netherlands, with no year given.
+
 #### `prosea-chrysanthemum-coronarium`
 
 Dasuki, U.A.; van den Bergh, M.H. (n.d.). *Chrysanthemum coronarium L. (PROSEA)*. Plant Resources of South-East Asia (PROSEA), hosted by Pl@ntUse
@@ -3668,6 +3997,63 @@ Dasuki, U.A.; van den Bergh, M.H. (n.d.). *Chrysanthemum coronarium L. (PROSEA)*
   - shungiku light
     - "It grows relatively well at low light levels. [...] Tangho is suitable for intercropping because it is shade-tolerant." (Sections 'Ecology' and 'Agronomy')
 - **Caveat:** Published outside a peer-reviewed journal.
+
+#### `prosea-origanum`
+
+de Guzman, C.C.; Jansen, P.C.M. (n.d.). *Origanum L. (PROSEA)*. Plant Resources of South-East Asia (PROSEA), hosted by Pl@ntUse
+
+- URL: <https://plantuse.plantnet.org/en/Origanum_(PROSEA)>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun dried leaf yields in t per ha for marjoram and oregano in docs/crop-yields.json
+    - "In a 2-year cycle the yield of dried leaves of marjoram varies from 1.4-3.4 t/ha for the first year and 2.8-5.2 t/ha for the second year of cultivation." (Section 'Yield')
+    - "In oregano, yield of dried leaves may range from 2.6-3.2 t/ha and 3.8-5.0 t/ha for the first and second year of cultivation, respectively." (Section 'Yield')
+- **Caveat:** The genus entry, which the address Origanum_majorana_(PROSEA) shows. Its Yield section says the figures 'greatly depend on method of cultivation (annual or perennial, plant density)'.
+
+#### `prosea-perilla-frutescens`
+
+de Guzman, C.C.; Siemonsma, J.S. (n.d.). *Perilla frutescens (L.) Britton (PROSEA)*. Plant Resources of South-East Asia (PROSEA), hosted by Pl@ntUse
+
+- URL: <https://plantuse.plantnet.org/en/Perilla_frutescens_(PROSEA)>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun fresh perilla leaf yields in t per ha for shiso in docs/crop-yields.json
+    - "Yields of fresh perilla leaves may reach 20-30 t/ha, or 2-3 t/ha dry weight." (Section 'Yield')
+- **Caveat:** An upper range, what fresh leaf yields may reach, with no place given.
+
+#### `prosea-phaseolus-coccineus`
+
+Smartt, J. (n.d.). *Phaseolus coccineus L. (PROSEA)*. Plant Resources of South-East Asia (PROSEA), hosted by Pl@ntUse
+
+- URL: <https://plantuse.plantnet.org/en/Phaseolus_coccineus_(PROSEA)>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun runner bean green pod yield in t per ha for bean-runner in docs/crop-yields.json
+    - "Green pod yields of 10 t/ha and seed yields of 1.5 t/ha are possible." (Section 'Agronomy')
+- **Caveat:** A handbook figure for what is possible, with no place or season given.
+
+#### `prosea-portulaca-oleracea`
+
+Susiarti, S. (n.d.). *Portulaca L. (PROSEA)*. Plant Resources of South-East Asia (PROSEA), hosted by Pl@ntUse
+
+- URL: <https://plantuse.plantnet.org/en/Portulaca_(PROSEA)>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun purslane yields in t per ha for purslane in docs/crop-yields.json
+    - "In the tropics yields of 12-17 t/ha have been reported." (Section 'Agronomy')
+    - "Top yields in Europe are about 50 t/ha per crop" (Section 'Agronomy')
+- **Caveat:** The genus entry, Portulaca oleracea and P. quadrifida, which the address Portulaca_oleracea_(PROSEA) redirects to. Top yields in Europe and reported yields in the tropics, with no trials named.
+
+#### `prosea-tetragonia-tetragonioides`
+
+Siemonsma, J.S. (n.d.). *Tetragonia tetragonioides (Pallas) O. Kuntze (PROSEA)*. Plant Resources of South-East Asia (PROSEA), hosted by Pl@ntUse
+
+- URL: <https://plantuse.plantnet.org/en/Tetragonia_tetragonioides_(PROSEA)>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun yield of harvested shoots in t per ha for nz-spinach in docs/crop-yields.json
+    - "Yield can be 1.5 kg/plant or 30 t/ha." (Section 'Yield')
+- **Caveat:** A handbook figure with no place or season given. The same sentence gives 1.5 kg a plant.
 
 #### `prota-2004-lagenaria-siceraria`
 
@@ -3816,6 +4202,8 @@ Ampim, Peter A. Y.; Rivera-Ocasio, Dania. (n.d.). *Epazote (specialty crops fact
     - "Annual or short-lived erect perennial plant that grows up to 1 m (3 ft.) or taller and strongly odorous." (Page 2, block 'PLANT DESCRIPTION')
   - epazote daysToMaturity
     - "About 50 days after planting" (Page 1, block 'DAYS TO MATURITY')
+  - epazote full-sun leaf yield in t per ha in docs/crop-yields.json
+    - "It can produce 60 g. (2 oz.) per plant with a yield potential of 11.2 ton/ha (4.5 ton/A)." (Page 1, block 'HARVEST / YIELD POTENTIAL')
 - **Caveat:** Published outside a peer-reviewed journal.
 
 #### `ragone-2006-breadfruit-species-profile`
@@ -3831,6 +4219,18 @@ Ragone, Diane. (2006). *Artocarpus altilis (breadfruit), Species Profiles for Pa
   - breadfruit light
     - "The tree does best in full sun and forms the overstory canopy in traditional mixed agroforests." (p. 7 of 17, entry 'Full sun' under Tolerances)
 - **Caveat:** Published outside a peer-reviewed journal.
+
+#### `rinchen2018-ladakh-leafy-vegetables`
+
+Rinchen, Tsewang; Singh, Narendra; Maurya, Samar Bahadur. (2018). *Yield and Palatability of Potential Indigenous Leafy Vegetable of Cold Arid trans-Himalayan Ladakh, India*. Defence Life Science Journal 3: 136-139
+
+- DOI: [10.14429/dlsj.3.12567](https://doi.org/10.14429/dlsj.3.12567)
+- Archived: <https://web.archive.org/web/20240912222657/https://publications.drdo.gov.in/ojs/index.php/dlsj/article/download/12567/6148/>
+- Verification: Crossref-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun orach leaf yield in kg per m2 for orach in docs/crop-yields.json
+    - "The highest yield was recorded for A. hortensis (1.80±0.06 kg/m2)." (p. 136, Abstract)
+- **Caveat:** A trial of seven leafy vegetables on beds 2 m square at Leh, Ladakh, sown in rows 20 cm apart. The results text gives the orache yield as 1.86 kg.m2, where the abstract and Table 1 give 1.80.
 
 #### `rodrigues-2022-eryngium-foetidum-review`
 
@@ -4203,6 +4603,8 @@ Tamil Nadu Agricultural University. (n.d.). *Horticulture :: Medicinal Crops :: 
 - Backs:
   - stevia spacing
     - "Rooted cuttings are planted at a spacing of 45X45 cm, with a total plant density in the order of 30,000 plants per ha." (Planting section)
+  - stevia full-sun dry leaf yield in t per ha in docs/crop-yields.json
+    - "An estimated 3-3.5t/ha dry green leaves are obtained from three-four cutting of every year." (Yield section)
 - **Caveat:** Published outside a peer-reviewed journal.
 
 #### `tribhuvan2026-winged-bean-photoperiod`
@@ -5181,7 +5583,9 @@ Ernst, Matt. (2017). *Malabar Spinach*. Center for Crop Diversification, Univers
 - Verification: URL-verified | Access: public-domain, evidence tier **C**
 - Backs:
   - malabar-spinach spacing
-    - "Malabar spinach may be direct seeded in rows spaced 1 foot apart, with seeds spaced 1 to 2 inches and thinned to 6 inches between plants." ("Production considerations > Site selection and planting" section, p. 2)
+    - "Malabar spinach may be [...] direct seeded in rows spaced 1 foot apart, with seeds [...] spaced 1 to 2 inches and thinned to 6 inches between plants." ("Production considerations > Site selection and planting" section, p. 2)
+  - malabar-spinach full-sun yield per 100 ft of row in docs/crop-yields.json, read at the spacing of claim 0
+    - "A small-scale (100-foot row) production budget estimate was developed for Malabar spinach using 2017 input costs. [...] A total production value of $300 (50 to 75 marketable pounds at $4 to $6 per pound)" (p. 3, 'Economic considerations' section)
 - **Caveat:** Published outside a peer-reviewed journal.
 
 #### `uky-2018-foxtail-millet`
@@ -5459,6 +5863,84 @@ Bevacqua, Robert F.; Miller, Ross H. (2020). *Agroforestry on Guam: Breadfruit C
     - "‘Ma’afala’ is a relatively compact variety. A recommended spacing is 25 feet between trees in the rows and 50 feet between rows." (p. 5 of 12, section 'Spacing' under Planting)
 - **Caveat:** Published outside a peer-reviewed journal.
 
+#### `upham2023-ksu-mf315-planting-guide`
+
+Upham, Ward; McMahon, Rebecca. (2023). *Vegetable Garden Planting Guide*. Kansas State University Agricultural Experiment Station and Cooperative Extension Service MF315
+
+- URL: <https://bookstore.ksre.ksu.edu/pubs/mf315.pdf>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun yields per 10 ft of row for 37 catalog crops in docs/crop-yields.json
+    - "Asparagus 3 lb." (p. 1, Vegetable Yields)
+    - "Beans, snap bush 12 lb." (p. 1, Vegetable Yields)
+    - "Beans, snap pole 15 lb." (p. 1, Vegetable Yields)
+    - "Beans, lima bush 2.5 lb. shelled" (p. 1, Vegetable Yields)
+    - "Beans, lima pole 5 lb. shelled" (p. 1, Vegetable Yields)
+    - "Beets 15 lb." (p. 1, Vegetable Yields)
+    - "Broccoli 10 lb." (p. 1, Vegetable Yields)
+    - "Brussels sprouts 7.5 lb." (p. 1, Vegetable Yields)
+    - "Cabbage 15 lb." (p. 1, Vegetable Yields)
+    - "Carrots 10 lb." (p. 1, Vegetable Yields)
+    - "Cauliflower 10 lb." (p. 1, Vegetable Yields)
+    - "Celeriac 6 lb." (p. 1, Vegetable Yields)
+    - "Chard, Swiss 7.5 lb." (p. 1, Vegetable Yields)
+    - "Collards and kale 10 lb." (p. 1, Vegetable Yields)
+    - "Cucumbers 12 lb." (p. 1, Vegetable Yields)
+    - "Eggplant 10 lb." (p. 1, Vegetable Yields)
+    - "Garlic 4 lb." (p. 1, Vegetable Yields)
+    - "Kohlrabi 7.5 lb." (p. 1, Vegetable Yields)
+    - "Lettuce, leaf 5 lb." (p. 1, Vegetable Yields)
+    - "Mustard 10 lb." (p. 1, Vegetable Yields)
+    - "Okra 10 lb." (p. 1, Vegetable Yields)
+    - "Onions (plants or sets) 10 lb." (p. 1, Vegetable Yields)
+    - "Parsley 3 lb." (p. 1, Vegetable Yields)
+    - "Parsnips 10 lb." (p. 1, Vegetable Yields)
+    - "Peas, English 2 lb." (p. 1, Vegetable Yields)
+    - "Peas, southern 4 lb." (p. 1, Vegetable Yields)
+    - "Peppers 6 lb." (p. 1, Vegetable Yields)
+    - "Potatoes, Irish 10 lb." (p. 1, Vegetable Yields)
+    - "Potatoes, sweet 10 lb." (p. 1, Vegetable Yields)
+    - "Pumpkins 10 lb." (p. 1, Vegetable Yields)
+    - "Salsify 10 lb." (p. 1, Vegetable Yields)
+    - "Spinach 4–5 lb." (p. 1, Vegetable Yields)
+    - "Squash, summer 15 lb." (p. 1, Vegetable Yields)
+    - "Squash, winter 10 lb." (p. 1, Vegetable Yields)
+    - "Tomatoes 10 lb." (p. 1, Vegetable Yields)
+    - "Turnip roots 5–10 lb." (p. 1, Vegetable Yields)
+  - the between-row spacing those yields are converted at, from the guide's Vegetable Crop Information table
+    - "Asparagus Perennial: 2nd 5-7 - — 8 18-24 48 Hardy" (p. 3, Vegetable Crop Information)
+    - "Beans, Bush Seeded 50-60 30 5-8 70–85 2 3-5 36 Tender" (p. 3, Vegetable Crop Information)
+    - "Beans, Pole Seeded 55-70 10-20 5-8 70-85 2 6-12 48-60 Tender" (p. 3, Vegetable Crop Information)
+    - "Beets Seeded 50-65 40 7-10 50–60 ½ 2-3 18 Half-Hardy" (p. 3, Vegetable Crop Information)
+    - "Broccoli Transplant (60-80) 5-7 (6-8) (50–60) (½) 18–24 36 Hardy" (p. 3, Vegetable Crop Information)
+    - "Brussels Sprouts Transplant (85-110) 5-7 (6-8) (50–60) (½) 18-24 36 Hardy" (p. 3, Vegetable Crop Information)
+    - "Cabbage Transplant (65-100) 7-10 (6-8) (50–60) (½) 12-18 36 Hardy" (p. 3, Vegetable Crop Information)
+    - "Carrots Seeded 54-80 60 10-12 55–70 ½ 1-2 18 Half-Hardy" (p. 3, Vegetable Crop Information)
+    - "Cauliflower Transplant (45-80) 5-7 (6-8) (55–70) (½) 18–24 36 Half-Hardy" (p. 3, Vegetable Crop Information)
+    - "Swiss Chard Seed or 40-65 15-20 7-12 55–70 ½–1 6–8 18–24 Half-Tender" (p. 4, Vegetable Crop Information)
+    - "Collards Seed or Trans­ (50-60) 5-7 6-8 55-70 1/2 18-24 36 Hardy" (p. 3, Vegetable Crop Information)
+    - "Kale Seed or 55-65 10-15 6-8 50–60 ½ 8-12 36 Hardy" (p. 3, Vegetable Crop Information)
+    - "Cucumbers Seed or Trans­ 45-65 5 5-8 75–85 ½ –1 24 48–72 Very Tender" (p. 3, Vegetable Crop Information)
+    - "Eggplant Transplants (50-75) 5-7 (8-12) (75–85) — 18–24 36 Very Tender" (p. 3, Vegetable Crop Information)
+    - "Garlic Sets 140-160 20 -- — 1 6 18–36 Hardy" (p. 3, Vegetable Crop Information)
+    - "Kohlrabi Seed or 40-80 20-30 6-8 (50–60) (½) 4-6 18–24 Hardy" (p. 3, Vegetable Crop Information)
+    - "Lettuce Seed or 45-65 10-30 6-8 50–70 ¼ 4-12 18–24 Half-Hardy" (p. 3, Vegetable Crop Information)
+    - "Mustard Seeded 40-60 30 6-8 50–60 ½ 2–4 18–24 Hardy" (p. 3, Vegetable Crop Information)
+    - "Okra Seeded 50-60 7-10 6-12 75–85 ½ 12-18 36 Very Tender" (p. 3, Vegetable Crop Information)
+    - "Onion (Sets) Sets 90-120 30 -- — 1½ –2 3–4 12–24 Hardy" (p. 3, Vegetable Crop Information)
+    - "Parsnip Seeded 100-120 30 10-21 55–70 ¼–½ 2-4 18–24 Hardy" (p. 4, Vegetable Crop Information)
+    - "Peas Seeded 50-80 30 7-10 50–65 2 2-4 12–24 Hardy" (p. 4, Vegetable Crop Information)
+    - "Peppers Transplants (50-110) 6-10 (10-14) (75–85) (½) 12-24 36 Tender" (p. 4, Vegetable Crop Information)
+    - "Potatoes Tuber Pieces 70-90 10 -- 50–60 2–3 12 36 Half-Hardy" (p. 4, Vegetable Crop Information)
+    - "Sweet Potatoes Slips 90-105 10 -- — — 12 36–48 Very Tender" (p. 4, Vegetable Crop Information)
+    - "Pumpkin Seeded 85-130 2 7-10 75–85 1 48-60 72–90 Half-Tender" (p. 4, Vegetable Crop Information)
+    - "Spinach Seeded 25-40 20-40 7-12 55–70 1 3-6 12–18 Hardy" (p. 4, Vegetable Crop Information)
+    - "Squash—Sum­ Seeded 45-55 5 7-10 75–85 1 24 48–72 Very Tender" (p. 4, Vegetable Crop Information)
+    - "Squash—Winter Seeded 80-105 2 7-10 75–85 1 48-60 96 Very Tender" (p. 4, Vegetable Crop Information)
+    - "Tomato Transplants (52-120) 3-5 (7-10) (75–85) (½) 24-36 36–48 Tender" (p. 4, Vegetable Crop Information)
+    - "Turnips Seeded 40-50 30-60 5-10 60–70 ½ 2-4 12–18 Hardy" (p. 4, Vegetable Crop Information)
+- **Caveat:** Round guidance figures for Kansas home gardens, one figure a crop. The yield table prints no spacing, so each yield is converted at the between-row spacing of the guide's own Vegetable Crop Information table. Where that table has no row for the crop (celeriac, parsley, salsify, southern peas), the catalog's spacing stands in. Rows counted in heads, stalks, dozens, fruits or bunches have no weight and aren't used.
+
 #### `uprm-2001-recao-culantro-publicacion-162`
 
 Santiago Santos, Luis Reinaldo. (2001). *La producción de recao o culantro (Eryngium foetidum L.) en Puerto Rico (Publicación 162)*. Universidad de Puerto Rico, Recinto Universitario de Mayagüez, Colegio de Ciencias Agrícolas, Estación Experimental Agrícola
@@ -5501,6 +5983,57 @@ Childers, Norman F. (1948). *Vanilla Culture in Puerto Rico (Circular No. 28, Fe
   - vanilla light
     - "Vanilla appears to grow and fruit best under shade admitting from one-third to one-half full sunlight." (p. 76 (PDF p. 82 of 100), RECOMMENDATIONS, item 4)
 - **Caveat:** Published outside a peer-reviewed journal.
+
+#### `usda-nass-2025-noncitrus-2024-summary`
+
+USDA National Agricultural Statistics Service. (2025). *Noncitrus Fruits and Nuts 2024 Summary*. United States Department of Agriculture, National Agricultural Statistics Service
+
+- URL: <https://esmis.nal.usda.gov/sites/default/release-files/zs25x846c/mc87rn20c/w37656321/ncit0525.pdf>
+- Archived: <https://web.archive.org/web/20261002080016/https://esmis.nal.usda.gov/sites/default/release-files/zs25x846c/mc87rn20c/w37656321/ncit0525.pdf>
+- Verification: URL-verified | Access: public-domain, evidence tier **A**
+- Backs:
+  - full-sun yields in tons per acre for 24 catalog fruit and nut crops in docs/crop-yields.json
+    - "Apple, commercial [...] 302,300 300,000 299,500 16.50 19.12 18.12" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Apricot [...] 6,290 5,940 5,750 4.62 6.03 5.97" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Avocado [...] 51,730 52,180 53,010 3.03 2.47 3.72" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Blueberry, Cultivated [...] 104,900 102,400 104,800 3.24 3.17 3.79" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Blueberry, Wild (Maine) [...] 24,300 22,500 19,100 1.97 1.84 2.38" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Cherry, Sweet [...] 86,500 88,000 95,600 2.58 4.03 3.84" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Cherry, Tart [...] 34,600 33,700 28,900 3.49 2.93 3.72" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Coffee (Hawaii) [...] 7,500 7,400 7,000 1.58 1.58 1.81" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Cranberry [...] 36,500 35,700 37,000 11.01 11.36 12.09" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Grape [...] 899,000 891,000 923,000 6.63 6.62 5.85" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Kiwifruit (California) [...] 4,800 5,000 5,200 7.50 5.50 6.80" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Nectarine (California) [...] 16,300 16,100 17,000 8.40 9.05 7.55" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Olive (California) [...] 42,000 40,000 43,000 2.05 3.04 3.78" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Papaya (Hawaii) [...] 700 650 640 8.36 7.88 8.59" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Peach [...] 76,100 73,800 73,800 8.50 7.99 9.61" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Pear [...] 40,700 40,300 41,000 15.90 17.20 12.50" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Plum (California) [...] 10,100 9,800 9,600 7.01 9.14 9.51" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Prune (California) [...] 37,000 36,000 37,000 5.67 7.41 6.33" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Raspberry [...] 15,700 14,800 16,800 5.13 4.67 5.39" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Strawberry [...] 56,300 56,800 61,200 25.35 25.30 26.41" (p. 8, Noncitrus Fruits Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Almond (California) 1 [...] 1,350,000 1,380,000 1,380,000 1.53 1.40 1.60" (p. 63, Tree Nuts Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Hazelnut (Oregon) [...] 68,000 76,000 88,000 1.14 1.24 1.10" (p. 63, Tree Nuts Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Macadamia (Hawaii) [...] 16,200 16,000 16,400 1.16 1.15 1.09" (p. 63, Tree Nuts Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Pecan [...] 442,000 436,000 442,100 0.33 0.35 0.30" (p. 63, Tree Nuts Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Pistachio (California) [...] 428,000 462,000 489,000 1.03 1.61 1.12" (p. 63, Tree Nuts Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+    - "Walnut (California) [...] 400,000 385,000 370,000 1.89 2.15 1.63" (p. 63, Tree Nuts Bearing Acreage, Yield, Production, Price, and Value by Crop, 2024 yield per acre)
+- **Caveat:** Commercial yields per bearing acre, in tons fresh equivalent for fruit and tons in-shell equivalent for tree nuts. A row named for a state covers that state alone. Coffee is on a cherry basis.
+
+#### `usda-nass-2025-vegetables-2024-summary`
+
+USDA National Agricultural Statistics Service. (2025). *Vegetables 2024 Summary*. United States Department of Agriculture, National Agricultural Statistics Service
+
+- URL: <https://esmis.nal.usda.gov/sites/default/release-files/02870v86p/v405v633x/sq87dp937/vegean25.pdf>
+- Archived: <https://web.archive.org/web/20261011214918/https://esmis.nal.usda.gov/sites/default/release-files/02870v86p/v405v633x/sq87dp937/vegean25.pdf>
+- Verification: URL-verified | Access: public-domain, evidence tier **A**
+- Backs:
+  - full-sun yields in cwt per acre for 2 catalog crops in docs/crop-yields.json, where the extension tables give fewer than two figures
+    - "Artichokes for Fresh Market and Processing [...] United States [...] 155.0 180.0 160.0 759.5 774.0 672.0" (p. 7, Artichokes for Fresh Market and Processing table, Yield per acre, United States row, 2024)
+    - "Celery for Fresh Market and Processing [...] United States [...] 535.0 520.0 565.0 14,712.5 14,196.0 14,916.0" (p. 29, Celery for Fresh Market and Processing table, Yield per acre, United States row, 2024)
+    - "Yield per acre: Total production divided by area harvested." (p. 82, Definition of Terms)
+- **Caveat:** Commercial yields per harvested acre for the whole United States, fresh market and processing together. The record takes them only where the extension tables give a crop fewer than two figures.
 
 #### `usda-nrcs-2000-plant-guide-echinacea-purpurea`
 
@@ -5949,6 +6482,19 @@ Walters, Kellie J.; Currey, Christopher J. (2018). *Effects of Nutrient Solution
   - DLI had little effect on tissue nutrient concentration, where nutrient solution concentration did
 - **Caveat:** This entry rests on the abstract and the Crossref record. It's a greenhouse hydroponic trial of several basil species, and its two DLI levels bracket the response and fix no threshold.
 
+#### `waterfall2006-harvesting-rainwater-landscape`
+
+Waterfall, Patricia H. (2006). *Harvesting Rainwater for Landscape Use*. The University of Arizona Cooperative Extension AZ1344
+
+- URL: <https://extension.arizona.edu/sites/extension.arizona.edu/files/pubs/az1344.pdf>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - a runoff coefficient of 0.95, the high figure of the table's roof row (metal, gravel, asphalt, shingle, fiber glass and mineral paper), which the game takes for a panel's glass face and, with the row's area seen from above and the day's rain, gives the rain barrel its inflow
+    - "RUNOFF COEFFICIENTS HIGH LOW ROOF Metal, gravel, asphalt, 0.95 0.90 shingle, fiber glass, mineral paper" (p. 14, Table 2, Runoff coefficients, the Roof row)
+    - "The runoff coefficient tells what percent of the rainfall can be harvested from specific surfaces (TABLE-2). The higher numbers represent a smoother, less absorbent surface, therefore, greater rainwater collection potential than the lower numbers." (p. 19, Calculate supply)
+    - "SUPPLY (in Gallons ) = RAINFALL (inches) x 0.623 x CATCHMENT AREA ( FT2 ) x RUNOFF COEFFICIENT" (p. 20, the supply equation)
+- **Caveat:** The table gives one row for every roof, 0.95 high and 0.90 low, and no row for glass. The game takes the high figure for a panel row's glass, by the text's reading that the higher numbers are the smoother, less absorbent surfaces. The supply equation takes no loss but the coefficient, so a first flush, splash-out from the gutters and a full tank's overflow aren't in it, and the game counts the overflow alone, at the barrel's capacity.
+
 #### `weston2013-sorghum-allelopathy`
 
 Weston, Leslie A.; Alsaadawi, Ibrahim S.; Baerson, Scott R. (2013). *Sorghum Allelopathy-From Ecosystem to Molecule*. Journal of Chemical Ecology 39: 142-153
@@ -5963,6 +6509,31 @@ Weston, Leslie A.; Alsaadawi, Ibrahim S.; Baerson, Scott R. (2013). *Sorghum All
   - allelochemical content varies with plant part, plant age and cultivar, and sorgoleone production is influenced by both genetics and environment
   - the authors' framing of sorghum cover crops as suppressing germinating weed seedlings in a manner similar to a soil-applied preemergent herbicide such as trifluralin
 - **Caveat:** It's a review and isn't a trial. Springer paywalls the full text, and this entry rests on the abstract and the Crossref record. The mechanism is well characterized, but the field outcome varies by cultivar, plant part and age, which the review states directly. The abstract quotes no effect size, no percentage weed reduction and no garden-scale trial. This entry supports the existence and mechanism of sorghum residue weed suppression and gives no magnitude. The herbicide analogy cuts both ways: allelopathy that suppresses germinating weeds also suppresses germinating vegetable seed. So the paper can't back a rule that lacks a planting-interval precondition.
+
+#### `who-healthy-diet-fact-sheet`
+
+World Health Organization. (2026). *Healthy diet*. World Health Organization
+
+- URL: <https://www.who.int/news-room/fact-sheets/detail/healthy-diet>
+- Archived: <https://web.archive.org/web/20261028102442/https://www.who.int/news-room/fact-sheets/detail/healthy-diet>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - at least 400 grams of fruit and vegetables a day for everyone older than 10, the amount that turns a harvest in kilograms into days of produce for one person
+    - "Everyone older than 10 years of age should aim for at least 400 grams of fruits and vegetables per day" (WHO guidance on healthy diets, Carbohydrates)
+  - whole grains and pulses named as foods of their own beside vegetables and fruits, so the game's season close weighs its grain and pulses apart from the 400 grams
+    - "Carbohydrates in the diet should come primarily from whole grains, vegetables, fruits and pulses." (WHO guidance on healthy diets, Carbohydrates)
+- **Caveat:** A population guideline. The same sentence sets at least 250 grams for children 2 to 5 and at least 350 grams for children 6 to 9. This version names no starchy root apart from the vegetables.
+
+#### `wieme2021-wsu-fs355e-quinoa`
+
+Wieme, Rachel; Packer, Daniel; Murphy, Kevin; Reganold, John. (2021). *Growing Quinoa in Washington State*. Washington State University Extension FS355E
+
+- URL: <https://wpcdn.web.wsu.edu/wp-ecommerce/uploads/sites/2/product-4639-sku-FS355E.pdf>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun quinoa seed yields in lb per acre for quinoa in docs/crop-yields.json
+    - "The quinoa production in Colorado, southeastern Idaho, and California averaged yields of 1,500–1,800 lb/acre in 2018." (p. 3, Expected Yield)
+- **Caveat:** Production averages for 2018 in three states. The same section reports trial lines over 3,500 lb/acre, and yields under 900 lb/acre or crop failures in U.S. trials.
 
 #### `wilson1988-ireta-yams`
 
@@ -6086,6 +6657,17 @@ Zimmerman, Cynthia. (2020). *Helpline Hot Topic for June 2020: Moringa Oleifera*
   - moringa rainfall
     - "rainfall is limited to between 9 to 60 inches" (p. 1)
 - **Caveat:** A Master Gardener helpline note, compiled from secondary sources for the Fresno area.
+
+#### `ziombra2008-summer-savory-sowing-harvest`
+
+Ziombra, Mirosława; Frąszczak, Barbara. (2008). *Effect of sowing and harvest date on yielding in summer savory (Satureja hortensis L.) herbage*. Nauka Przyroda Technologie 2
+
+- URL: <https://npt.up-poznan.net/pub/art_2_1.pdf>
+- Verification: URL-verified | Access: open-access, evidence tier **B**
+- Backs:
+  - full-sun summer savory fresh herb yield in t per ha for summer-savory in docs/crop-yields.json
+    - "It is a Polish cultivar with the average of fresh herbage yield 9 t/ha" (p. 2, Material and methods)
+- **Caveat:** The 9 t/ha is the 'Saturn' cultivar's average fresh herb yield, which the paper credits to Seidler-Łośykowska and Kaźmierczak (2005). The paper's own two-year trial at the Marcelin research station reports fresh herb in kg/m2 in Table 1.
 
 ## Climate & geodata
 
