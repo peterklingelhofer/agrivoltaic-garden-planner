@@ -30,6 +30,7 @@ pub use phenology::{
     GSI_VPD_MIN_PA, GSI_WINDOW_DAYS,
 };
 pub use window::growing_window_for;
+pub(crate) use year::at;
 pub use year::{
     day_label, first_day_of_month, forward_days, math_round, month_of_day, months_in_window,
     signed_days, wrap_day, wrap_day_of_year, DAYS_PER_YEAR, MONTH_LENGTH_DAYS, MONTH_MID_DAY,

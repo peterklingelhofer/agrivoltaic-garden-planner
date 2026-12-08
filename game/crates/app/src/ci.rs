@@ -4,7 +4,7 @@
 use bevy::dev_tools::ci_testing::CiTestingCustomEvent;
 use bevy::prelude::*;
 
-use crate::{GardenState, Play, Screen, script};
+use crate::{GardenState, Play, ScreenState, script};
 
 pub struct ScriptPlugin;
 
@@ -17,10 +17,10 @@ impl Plugin for ScriptPlugin {
 fn run_scripts(
     mut events: MessageReader<CiTestingCustomEvent>,
     mut garden: ResMut<GardenState>,
-    mut screen: ResMut<Screen>,
+    mut screen: ResMut<ScreenState>,
 ) {
     for event in events.read() {
         info!("Running the {} script", event.0);
-        script::run(&event.0, &mut garden.0, &mut screen);
+        script::run(&event.0, &mut garden.0, &mut screen.0);
     }
 }

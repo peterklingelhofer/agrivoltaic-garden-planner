@@ -10,6 +10,8 @@ description = "The game's Bevy shell: draws the garden from `rules` and reads th
 # the garden, its verbs and the planner's types and day label its values carry
 rules = { workspace = true }
 bevy = { workspace = true, features = ["2d"] }
+# the platform's data folder, where the garden is saved by default
+dirs = "6"
 
 [features]
 # Bevy's CI testing hook, which runs the frame-scheduled events in the RON file that

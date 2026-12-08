@@ -8,19 +8,12 @@ use super::notes::SOIL_PROXY_NOTE;
 use super::types::{
     CalendarBasis, DatedBy, FrostAnchor, HarvestWindow, PlantingMethod, PlantingWindow,
 };
-use crate::cited::Cited;
 use crate::clock::{
-    first_day_at_or_above, first_day_of_month, forward_days, months_in_window, wrap_day_of_year,
-    SeasonAnchors, MIN_SEASON_GDD_PER_DAY, MONTH_LENGTH_DAYS, MONTH_START_DAY,
+    at, first_day_at_or_above, first_day_of_month, forward_days, months_in_window,
+    wrap_day_of_year, SeasonAnchors, MIN_SEASON_GDD_PER_DAY, MONTH_LENGTH_DAYS, MONTH_START_DAY,
 };
 use crate::stages::{growing_window_for, season_gdd_available, short_days_from};
 use crate::types::{BedLight, Crop, ExceedancePercentile, PerennialHarvest, Site};
-
-/// `at` of `src/data/util.ts`: the value at `index`, or 0 past the end, where the TypeScript reads
-/// `undefined ?? 0`
-pub(super) fn at(values: &[f64], index: usize) -> f64 {
-    values.get(index).copied().unwrap_or(0.0)
-}
 
 /// The bed's mean DLI in a month numbered 1 to 12, and 0 for any other number
 pub(super) fn month_dli(light: &BedLight, month: u32) -> f64 {
@@ -136,17 +129,6 @@ pub(super) fn frost_citations() -> Vec<String> {
     vec![FROST_CITATION.to_owned()]
 }
 
-/// The citations any provenance of a cited record holds, `cited.citations` in the TypeScript
-fn cited_citations<T>(cited: &Cited<T>) -> &[String] {
-    match cited {
-        Cited::Verbatim { citations, .. }
-        | Cited::Derived { citations, .. }
-        | Cited::Inferred { citations, .. }
-        | Cited::Computed { citations, .. }
-        | Cited::Unsourced { citations, .. } => citations,
-    }
-}
-
 /// The citations of either kind of extension harvest calendar
 fn harvest_citations(harvest: &PerennialHarvest) -> &[String] {
     match harvest {
@@ -165,9 +147,7 @@ pub fn citations_for(basis: &CalendarBasis, crop: &Crop) -> Vec<String> {
         CalendarBasis::FrostOffset { .. }
         | CalendarBasis::SoilTemperature { .. }
         | CalendarBasis::DaysToMaturity { .. } => frost_citations(),
-        CalendarBasis::LightWindow { .. } => {
-            cited_citations(&crop.light.dli_min_mol_m2_day).to_vec()
-        }
+        CalendarBasis::LightWindow { .. } => crop.light.dli_min_mol_m2_day.citations().to_vec(),
         CalendarBasis::HarvestCalendar { .. } => {
             let mut citations = crop
                 .perennial_harvest

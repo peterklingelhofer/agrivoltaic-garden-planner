@@ -1,5 +1,6 @@
 /**
- * Which implementation of the physics this module graph is running, and which crop-science core.
+ * Which implementation of the physics this module graph is running, and which crop-science and
+ * game cores.
  *
  * Module state, which is normally a smell, and here it is the only design that works. The
  * simulation runs inside a Web Worker, and a `RustCore` is a set of closures over a
@@ -7,13 +8,15 @@
  * from the page that decided to use it. Each module graph that wants one has to instantiate its
  * own and install it here.
  *
- * Two slots, one per wasm file. The physics (`public/agv-sim.wasm`) is what the first paint waits
- * on, and `src/main.tsx` awaits its install before the first render. The crop science
+ * Three slots, one per wasm file. The physics (`public/agv-sim.wasm`) is what the first paint
+ * waits on, and `src/main.tsx` awaits its install before the first render. The crop science
  * (`public/agv-agro.wasm`) loads after that paint, and the bake's worker never installs one: it
- * computes light, and the light needs nothing from the crop science.
+ * computes light, and the light needs nothing from the crop science. The game's rules
+ * (`public/agv-game.wasm`) load only on the game's page, and the planner never installs them.
  *
- * The default is null in both. Until a core is installed there is no implementation of what it
- * computes at all: `requirePhysicsCore` and `requireAgroCore` refuse when theirs is missing
+ * The default is null in all three. Until a core is installed there is no implementation of what
+ * it computes at all: `requirePhysicsCore`, `requireAgroCore` and `requireGameCore` refuse when
+ * theirs is missing
  */
 
 import type { AgroCore, RustCore } from './rust-core'
@@ -28,8 +31,15 @@ import type { AgroCore, RustCore } from './rust-core'
  */
 export type PhysicsImplementation = 'typescript' | 'rust'
 
+/**
+ * The game's rules, `public/agv-game.wasm`. Its exports are the crop science's three, so the crop
+ * science's JavaScript side reads it, and `src/sim/rust-game.ts` is the typed side
+ */
+export type GameCore = AgroCore
+
 let installed: RustCore | null = null
 let installedAgro: AgroCore | null = null
+let installedGame: GameCore | null = null
 
 /**
  * Install a core, or pass null to remove it.
@@ -88,4 +98,24 @@ export const requireAgroCore = (): AgroCore => {
     )
   }
   return installedAgro
+}
+
+/** The game's twin of `installAgroCore`, with the same rules */
+export const installGameCore = (core: GameCore | null): void => {
+  installedGame = core
+}
+
+export const gameCore = (): GameCore | null => installedGame
+
+/**
+ * The game core, or a refusal, for the reason `requirePhysicsCore` gives. Every call in
+ * `src/sim/rust-game.ts` goes through this
+ */
+export const requireGameCore = (): GameCore => {
+  if (installedGame === null) {
+    throw new Error(
+      "the game core isn't loaded: run `bun run rust:wasm` to build it, and make sure ensureGameCore() has resolved before playing",
+    )
+  }
+  return installedGame
 }

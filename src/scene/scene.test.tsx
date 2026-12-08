@@ -18,7 +18,7 @@ import { polygonOf, rectangleRing, vec2 } from '../state/geom'
 import { ready } from '../state/slices'
 import { resetAppStore, useAppStore } from '../state/store'
 import { sunVector } from '../state/sun'
-import type { Bed } from '../types/garden'
+import type { Bed, Planting } from '../types/garden'
 import { bedId, cropId, plantingId } from '../types/ids'
 import type { DliRaster } from '../types/light'
 import {
@@ -27,6 +27,7 @@ import {
   meters,
   type ByMonth,
   type Celsius,
+  type DayOfYear,
   type EpochMillis,
   type Millimeters,
 } from '../types/units'
@@ -621,7 +622,9 @@ describe('BedMesh', () => {
 })
 
 describe('PlantInstances', () => {
-  const plantedBed = (): Bed =>
+  const plantedBed = (
+    days: Partial<Pick<Planting, 'sowDay' | 'harvestStartDay' | 'harvestEndDay'>> = {},
+  ): Bed =>
     makeBed(2, {
       id: bedId('bed-planted'),
       footprint: polygonOf(rectangleRing(vec2(0, 0), 4, 2)),
@@ -637,11 +640,12 @@ describe('PlantInstances', () => {
           harvestStartDay: 150 as never,
           harvestEndDay: 180 as never,
           plantCount: 24,
+          ...days,
         },
       ],
     })
 
-  /** Day of year 166 and 46: inside the planting's window and well outside it */
+  /** Day of year 165 and 46: inside the planting's window and well outside it */
   const IN_SEASON = epochMillis(Date.UTC(2024, 5, 14, 16, 0, 0))
   const OUT_OF_SEASON = epochMillis(Date.UTC(2024, 1, 15, 16, 0, 0))
 
@@ -728,6 +732,36 @@ describe('PlantInstances', () => {
     const sown = await widthAt(epochMillis(Date.UTC(2024, 3, 12, 16, 0, 0)))
     expect(sown).toBeGreaterThan(0)
     expect(sown).toBeLessThan(await widthAt(IN_SEASON))
+  })
+
+  /**
+   * A planting's days are a year's without February 29, so March 1 of a leap year grows it as
+   * March 1 of a common year does. The calendar's own count makes March 1, 2024 day 61, a day's
+   * growth ahead
+   */
+  it('grows a planting as far by March 1 of a leap year as by March 1 of a common one', async () => {
+    const bed = plantedBed({
+      sowDay: 40 as DayOfYear,
+      harvestStartDay: 100 as DayOfYear,
+      harvestEndDay: 150 as DayOfYear,
+    })
+    useAppStore.getState().upsertBed(bed)
+    const drawnOn = async (year: number): Promise<readonly [unknown, number]> => {
+      useAppStore.getState().setTime(epochMillis(Date.UTC(year, 2, 1, 16, 0, 0)))
+      const renderer = await ReactThreeTestRenderer.create(
+        <PlantInstances bedId={bed.id} atYear={1} />,
+      )
+      const day: unknown = named(renderer.scene, `plants-${bed.id}`)?.userData.dayOfYear
+      const mesh = named(renderer.scene, `plants-${bed.id}-sphere`) as InstancedMesh | null
+      const matrix = new Matrix4()
+      mesh?.getMatrixAt(0, matrix)
+      await renderer.unmount()
+      return [day, new Vector3().setFromMatrixScale(matrix).x]
+    }
+    const common = await drawnOn(2023)
+    expect(common[0]).toBe(60)
+    expect(common[1]).toBeGreaterThan(0)
+    expect(await drawnOn(2024)).toEqual(common)
   })
 })
 

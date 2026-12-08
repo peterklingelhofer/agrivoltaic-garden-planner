@@ -1,0 +1,18 @@
+[package]
+name = "agv-game-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The game's browser boundary: the JSON exports over the game's rules, in a wasm only the game's page loads"
+
+[lib]
+crate-type = ["cdylib"]
+
+# `rules` is the game's Bevy-free crate, by path into the game's own workspace, which it takes its
+# edition from. The root workspace excludes `game/` so cargo leaves it there
+[dependencies]
+agv-agro = { workspace = true }
+rules = { path = "../../game/crates/rules" }
+serde = { workspace = true }
+serde_json = { workspace = true }

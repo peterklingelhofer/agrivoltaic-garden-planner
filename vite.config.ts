@@ -6,6 +6,7 @@ import { createReadStream } from 'node:fs'
 import { join, normalize } from 'node:path'
 import type { Plugin } from 'vite'
 import { agentEnabled } from './src/agent/flag.ts'
+import { gameEnabled } from './src/play/flag.ts'
 import { rustCoreEnabled } from './src/sim/rust-core-flag.ts'
 import { DEV_PROXY } from './dev-proxy.ts'
 
@@ -132,12 +133,40 @@ const rustCore = (enabled: boolean): Plugin => ({
   },
 })
 
+/** The game's rules, the third file `bun run rust:wasm` writes, which only the game's page fetches */
+const GAME_CORE_FILE = join('public', 'agv-game.wasm')
+const GAME_CORE_SHIPPED = join('dist', 'agv-game.wasm')
+
+/**
+ * The game's wasm, shipped only with the game's page and the other two cores. `public/` goes into
+ * every build whole, so a build without `VITE_GAME=on`, or with `VITE_RUST_CORE=off`, takes the
+ * file back out, and one that carries the game fails without the file, for the reasons `rustCore`
+ * gives above
+ */
+const gameCore = (enabled: boolean): Plugin => ({
+  name: 'game-core',
+  apply: 'build',
+  closeBundle: async () => {
+    if (!enabled) {
+      await rm(GAME_CORE_SHIPPED, { force: true })
+      return
+    }
+    await access(GAME_CORE_FILE).catch((cause: unknown) => {
+      throw new Error(
+        `[game-core] this build carries the game but there's no ${GAME_CORE_FILE} to ship. Run \`bun run rust:wasm\` first, or build without VITE_GAME=on`,
+        { cause },
+      )
+    })
+  },
+})
+
 // https://vite.dev/config/
 export default defineConfig(({ command }) => {
   const agent = agentEnabled({ VITE_AGENT: process.env.VITE_AGENT, DEV: command === 'serve' })
   const rust = rustCoreEnabled({ VITE_RUST_CORE: process.env.VITE_RUST_CORE })
+  const game = gameEnabled({ VITE_GAME: process.env.VITE_GAME })
   return {
-    plugins: [react(), agentModels(agent), rustCore(rust)],
+    plugins: [react(), agentModels(agent), rustCore(rust), gameCore(game && rust)],
     /*
     The agent flag, computed here and injected as a literal so the bundler can fold it and drop
     the whole feature. `agentEnabled` is imported: the rule has one
@@ -155,13 +184,18 @@ export default defineConfig(({ command }) => {
       Two pages from one build: the planner, and the crop finder at /crops/, which shares the
       planner's components and rules and none of its scene, store or physics core, and loads the
       crop-science core alone. The planner's key stays `index`, since its entry chunk is named after
-      the key and `verify-deploy` reads the served page for `assets/index-*.js`
+      the key and `verify-deploy` reads the served page for `assets/index-*.js`.
+
+      A third, the game at /play/, only where `VITE_GAME=on` asks for it: the planner's scene and
+      store over the game's rules. Without the flag the build has no entry for it, so none of its
+      code is bundled and nothing links to it
     */
     build: {
       rolldownOptions: {
         input: {
           index: fileURLToPath(new URL('./index.html', import.meta.url)),
           crops: fileURLToPath(new URL('./crops/index.html', import.meta.url)),
+          ...(game ? { play: fileURLToPath(new URL('./play/index.html', import.meta.url)) } : {}),
         },
       },
     },

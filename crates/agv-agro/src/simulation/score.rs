@@ -3,8 +3,8 @@
 //! et al. 2011, and the verdict, which names the largest cause of the loss when the beds fall
 //! below the floor (Decision Records 12 and 14).
 //!
-//! Every sentence is the TypeScript's word for word. Means fold from 0 in order, as `reduce`
-//! folds, and the mean of no value is `None`
+//! No sentence names an interface, so the planner and the game print the same words. Means fold
+//! from 0 in order, as `reduce` folds, and the mean of no value is `None`
 
 use serde::{Deserialize, Serialize};
 
@@ -12,9 +12,8 @@ use super::coach::approx_percent;
 use super::pests::pest_yield_loss;
 use crate::band::{banded, interval, Banded, IntervalKind, UncertaintySource};
 use crate::clock::math_round;
-use crate::text::percent;
+use crate::text::{percent, to_fixed};
 use crate::types::{OutcomeKind, PlantingOutcome, SeasonReport};
-use crate::water::to_fixed;
 
 /// Seasons before a standing is read. Five, so one bad year can't be the verdict on a garden and
 /// one good one can't be either. A rule of the mode, a whole count with nothing measured behind
@@ -225,7 +224,7 @@ fn shortfall_verdict(reports: &[SeasonReport]) -> String {
 /// unshaded, an electricity partial against a sole-use solar plant on the same land, and their
 /// sum. The floor is what makes this a standing: without it a solar farm wins by covering every
 /// bed. The verdict names the term a reader can search, the number beside it, the citation after
-/// the number, and the floor as a rule this app sets
+/// the number, and the yield floor by its figure
 pub fn standing_of(reports: &[SeasonReport]) -> Standing {
     let seasons = reports.len();
     let food = mean(
@@ -280,17 +279,17 @@ pub fn standing_of(reports: &[SeasonReport]) -> Standing {
     // that has just printed its harvest reads as the harvest not counting
     let verdict = if !complete {
         format!(
-            "{seasons} of {SEASONS_TO_STAND} seasons run. After {SEASONS_TO_STAND} the app says whether beds and panels together beat either one alone."
+            "{seasons} of {SEASONS_TO_STAND} seasons run. After {SEASONS_TO_STAND} seasons the standing says whether beds and panels together beat either one alone."
         )
     } else {
         match (food, energy, &ler) {
             (None, _, _) => format!(
-                "{seasons} seasons run with nothing in the ground. Plant something, then run them again."
+                "{seasons} seasons run with nothing in the ground. Plant something, then run another season."
             ),
             (Some(food), Some(energy), Some(ler)) => {
                 if food_floor_held {
                     format!(
-                        "Over {seasons} seasons the beds averaged {} of full yield. The panels made {} of the electricity a solar farm on this land would. Land equivalent ratio {} (Dupraz et al. 2011). Yield stayed above the {} floor this app sets, so the panels share the ground.",
+                        "Over {seasons} seasons the beds averaged {} of full yield. The panels made {} of the electricity a solar farm on this land would. Land equivalent ratio {} (Dupraz et al. 2011). The beds stayed above the {} yield floor, so the panels share the ground.",
                         approx_percent(food),
                         percent(energy),
                         ler_words(ler),
@@ -298,7 +297,7 @@ pub fn standing_of(reports: &[SeasonReport]) -> Standing {
                     )
                 } else {
                     format!(
-                        "Over {seasons} seasons the beds averaged {} of full yield, below the {} floor this app sets. The panels made {} of the electricity a solar farm on this land would. {}",
+                        "Over {seasons} seasons the beds averaged {} of full yield, below the {} yield floor. The panels made {} of the electricity a solar farm on this land would. {}",
                         approx_percent(food),
                         percent(FOOD_FLOOR),
                         percent(energy),

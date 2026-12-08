@@ -13,4 +13,6 @@ agv-sim = { path = "../../../crates/agv-sim" }
 # the resolved catalog, companions, native ranges and citations are JSON, and agv-agro already
 # locks both
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# `float_roundtrip`, as agv-agro asks for it, so a save reads every number back to the bit it was
+# written from
+serde_json = { version = "1", features = ["float_roundtrip"] }

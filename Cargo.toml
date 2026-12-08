@@ -3,11 +3,15 @@
 # `agv-sim` is the physics (zero dependencies, see its Cargo.toml) and `agv-agro` the crop
 # science. The browser loads each through a cdylib of its own: `agv-web` over the physics, which
 # the first paint waits on, and `agv-agro-web` over the crop science, which loads after it. Two
-# files, because the first paint waits on the physics and nothing else. The game links the first
-# two natively and never the cdylibs
+# files, because the first paint waits on the physics and nothing else. A third, `agv-game-web`,
+# carries the game's rules (`game/crates/rules`, a member of the game's own workspace under
+# `game/`) to the play page alone; the Bevy shell links the rules natively and never the cdylibs
 [workspace]
 resolver = "2"
-members = ["crates/agv-sim", "crates/agv-agro", "crates/agv-web", "crates/agv-agro-web"]
+members = ["crates/agv-sim", "crates/agv-agro", "crates/agv-web", "crates/agv-agro-web", "crates/agv-game-web"]
+# the game is a workspace of its own, which `agv-game-web` reaches by path. Without this, cargo
+# takes `game/crates/rules` in as a member here and hands it this workspace's edition
+exclude = ["game"]
 
 [workspace.package]
 version = "0.1.0"

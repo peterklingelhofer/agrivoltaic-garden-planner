@@ -11,11 +11,11 @@ use crate::band::{
     banded, interval, Banded, IntervalKind, UncertaintyContribution, UncertaintySource,
 };
 use crate::cited::{cited_derived, cited_verbatim, Cited, DataTier};
+use crate::text::to_fixed;
 use crate::types::{
     EconomyInputs, PaybackYears, PriceInUse, RetailPrice, TypedCost, TypedPayback, TypedPrice,
     UserSourceId,
 };
-use crate::water::to_fixed;
 
 /// The one citation every figure here carries
 const HOROWITZ_2020: &str = "horowitz2020-dual-use-capital-costs";
@@ -207,17 +207,6 @@ fn earned(value: Option<f64>) -> Option<f64> {
 
 pub const PAYBACK_CAVEAT: &str = "Simple payback: no discount rate, no panel degradation and no operations cost are applied, because no cited source gives any of the three. It uses this year’s electricity price for every year. It doesn’t count the ground the array needed";
 
-/// A record's citations, which `Cited` holds in every provenance and offers no accessor for
-fn citations_of<T>(record: &Cited<T>) -> &[String] {
-    match record {
-        Cited::Verbatim { citations, .. }
-        | Cited::Derived { citations, .. }
-        | Cited::Inferred { citations, .. }
-        | Cited::Computed { citations, .. }
-        | Cited::Unsourced { citations, .. } => citations,
-    }
-}
-
 /// How many years of electricity at this year's rate the build cost is worth.
 ///
 /// `None` when the year earned nothing: a garden with no priced region, no array or no sun has no
@@ -230,7 +219,7 @@ pub fn payback_years_band(cost: &Cited<Banded>, value_usd: f64) -> Option<Cited<
         band.interval.lower / value_usd,
         band.interval.upper / value_usd,
     );
-    let citations: Vec<&str> = citations_of(cost).iter().map(String::as_str).collect();
+    let citations: Vec<&str> = cost.citations().iter().map(String::as_str).collect();
     Some(cited_derived(
         banded(
             years,

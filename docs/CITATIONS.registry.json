@@ -1,5 +1,5 @@
 {
-  "checked": "2026-10-29T15:56:03.769Z",
+  "checked": "2026-11-01T03:33:17.318Z",
   "dois": {
     "adhikary2025-clubroot-review": {
       "agrees": {
@@ -8675,6 +8675,62 @@
         "years": [
           1984,
           2011
+        ]
+      },
+      "registry": "crossref",
+      "status": 200
+    },
+    "valle2017-controlled-tracking": {
+      "agrees": {
+        "authors": true,
+        "containerTitle": true,
+        "page": true,
+        "title": true,
+        "volume": true,
+        "year": true
+      },
+      "checked": "2026-11-01T03:33:17.392Z",
+      "doi": "10.1016/j.apenergy.2017.09.113",
+      "ledger": {
+        "authors": [
+          "Valle",
+          "Simonneau",
+          "Sourd",
+          "Pechier",
+          "Hamard",
+          "Frisson",
+          "Ryckewaert",
+          "Christophe"
+        ],
+        "containerTitle": "Applied Energy",
+        "issue": null,
+        "page": "1495",
+        "title": "Increasing the total productivity of a land by combining mobile photovoltaic panels and food crops",
+        "volume": "206",
+        "year": 2017,
+        "years": [
+          2017
+        ]
+      },
+      "record": {
+        "authors": [
+          "Valle",
+          "Simonneau",
+          "Sourd",
+          "Pechier",
+          "Hamard",
+          "Frisson",
+          "Ryckewaert",
+          "Christophe"
+        ],
+        "containerTitle": "Applied Energy",
+        "issue": null,
+        "page": "1495-1507",
+        "title": "Increasing the total productivity of a land by combining mobile photovoltaic panels and food crops",
+        "volume": "206",
+        "year": 2017,
+        "years": [
+          2017
         ]
       },
       "registry": "crossref",

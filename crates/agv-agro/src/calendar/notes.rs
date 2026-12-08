@@ -3,8 +3,7 @@
 //! its rains, and the notes built on them. Every sentence is the TypeScript's word for word, with
 //! each number printed as `String(number)` prints it
 
-use super::windows::at;
-use crate::clock::{first_day_of_month, math_round, MONTH_NAMES};
+use crate::clock::{at, first_day_of_month, math_round, MONTH_NAMES};
 use crate::text::js_number;
 use crate::types::{DliClass, Site};
 

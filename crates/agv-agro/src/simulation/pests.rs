@@ -180,8 +180,9 @@ pub fn pest_suppression(
                 peer.effect_metric == EffectMetric::PestDensityPct
                     && band_midpoint(&peer.effect) < 1.0
             });
-            measured_effect_like(untested, peers)
-                .map_or(1.0, |like| density_multiplier(band_midpoint(&like)))
+            measured_effect_like(untested, peers).map_or(1.0, |lender| {
+                density_multiplier(band_midpoint(&lender.effect))
+            })
         }
     }
 }

@@ -60,6 +60,10 @@ struct Tally {
     food: Option<f64>,
     ler_lower: Option<f64>,
     lines: Vec<String>,
+    /// The share of each harvest the pests took, as each boundary names it
+    pest_shares: Vec<f64>,
+    /// The seasons whose first morning puts the pests on the plan page
+    pest_lines: u32,
 }
 
 impl Tally {
@@ -75,13 +79,21 @@ fn verb_name(verb: &Verb) -> &'static str {
         Verb::Harvest { .. } => "harvest",
         Verb::EndDay => "end day",
         Verb::MoveRow { .. } => "move row",
+        Verb::ChooseOffer { .. } => "choose offer",
+        Verb::DigUp { .. } => "dig up",
         Verb::AcceptPlan => "accept plan",
     }
 }
 
 fn play(bot: Bot, seasons: u32) -> (Garden, Tally) {
+    play_and_look(bot, seasons, &mut |_, _| {})
+}
+
+/// `play`, showing `look` the garden after every verb the rules applied and every end of day
+fn play_and_look(bot: Bot, seasons: u32, look: &mut dyn FnMut(&Garden, &Verb)) -> (Garden, Tally) {
     let mut garden = Garden::amherst().expect("Amherst and the shipped tables load");
     let mut tally = Tally::default();
+    tally.pest_lines += u32::from(garden.pest_line().is_some());
     let mut today = morning(&garden);
     let mut step = 0;
     let mut mornings = 0;
@@ -97,8 +109,11 @@ fn play(bot: Bot, seasons: u32) -> (Garden, Tally) {
             );
             *tally.verbs.entry(verb_name(&verb)).or_default() += 1;
             watered |= matches!(verb, Verb::Water { .. });
-            match apply(&mut garden, verb) {
-                Outcome::Day(report) => today = report,
+            match apply(&mut garden, verb.clone()) {
+                Outcome::Day(report) => {
+                    today = report;
+                    look(&garden, &verb);
+                }
                 Outcome::Refused(_) => tally.refused_verbs += 1,
                 Outcome::Season(_) => unreachable!("only the end of a day closes a season"),
             }
@@ -122,6 +137,20 @@ fn play(bot: Bot, seasons: u32) -> (Garden, Tally) {
                 }
                 tally.food = boundary.standing.food;
                 tally.ler_lower = boundary.standing.ler.as_ref().map(|ler| ler.interval.lower);
+                // the boundary names each harvest whose explanation says what the pests took
+                let said = boundary
+                    .report
+                    .outcomes
+                    .iter()
+                    .filter(|outcome| outcome.explanation.contains("Pests took"))
+                    .count();
+                assert_eq!(boundary.pests.len(), said);
+                tally
+                    .pest_shares
+                    .extend(boundary.pests.iter().map(|loss| loss.share));
+                if garden.season <= seasons {
+                    tally.pest_lines += u32::from(garden.pest_line().is_some());
+                }
                 tally.lines.push(format!(
                     "season {:>2} ({}): {}, advice {}",
                     boundary.report.season,
@@ -133,6 +162,7 @@ fn play(bot: Bot, seasons: u32) -> (Garden, Tally) {
             }
             Outcome::Refused(reason) => panic!("the end of a day was refused: {reason}"),
         }
+        look(&garden, &Verb::EndDay);
     }
     (garden, tally)
 }
@@ -142,6 +172,19 @@ fn plain_value<T: Clone + PartialEq>() {}
 
 fn print(name: &str, tally: &Tally) {
     let per_season = |total: u32| f64::from(total) / f64::from(SEASONS);
+    let shares = &tally.pest_shares;
+    let (least, most) = shares
+        .iter()
+        .fold((f64::INFINITY, 0.0_f64), |(least, most), &share| {
+            (least.min(share), most.max(share))
+        });
+    println!(
+        "{name}: pests took {} harvests' shares, a mean of {:.3}, from {least:.3} to {most:.3}; \
+         the plan page named pests on {} first mornings",
+        shares.len(),
+        shares.iter().sum::<f64>() / shares.len().max(1) as f64,
+        tally.pest_lines,
+    );
     println!(
         "{name}: harvested {}, frosted {}, too dark {}, refused {}, unripe {}, climate {}; \
          watered {} bed-mornings on {} mornings; decisions a season {:?} (mean {:.1}); \
@@ -211,8 +254,9 @@ fn three_bots_play_twenty_seasons_and_replay_them_exactly() {
         caretaker_tally.kind(OutcomeKind::Harvested) > neglect_tally.kind(OutcomeKind::Harvested)
     );
 
-    // a season is a few dozen decisions
-    assert!(caretaker_tally.mornings.iter().all(|&count| count < 60));
+    // a season is a few dozen decisions. Six beds of different crops want water on different
+    // mornings, so the drawn plans stop the skip about fifty times a season
+    assert!(caretaker_tally.mornings.iter().all(|&count| count < 80));
 
     // every verb a bot sends is one the rules accept
     for tally in [&caretaker_tally, &neglect_tally, &random_tally] {
@@ -225,6 +269,8 @@ fn three_bots_play_twenty_seasons_and_replay_them_exactly() {
         "harvest",
         "end day",
         "move row",
+        "choose offer",
+        "dig up",
         "accept plan",
     ] {
         assert!(
@@ -262,6 +308,12 @@ fn earned(events: &[Event]) -> Vec<String> {
 #[test]
 fn the_caretaker_earns_its_first_seasons_cards_on_the_mornings_after_their_harvests() {
     let mut garden = Garden::amherst().expect("Amherst and the shipped tables load");
+    let offered: Vec<String> = garden
+        .plan
+        .beds
+        .iter()
+        .flat_map(|plan| plan.offers.iter().map(|offer| offer.crop_id.clone()))
+        .collect();
     let mut today = morning(&garden);
     // each crop's first harvest day, read off the beds after every verb
     let mut first_harvests: Vec<(String, u32)> = Vec::new();
@@ -337,10 +389,58 @@ fn the_caretaker_earns_its_first_seasons_cards_on_the_mornings_after_their_harve
              after day {shown_before}"
         );
     }
-    // a first season earns three to six
+    // a first season earns three or more, each a crop its plan offered
     assert!(
-        (3..=6).contains(&crops.len()),
+        crops.len() >= 3,
         "the Caretaker's first season earned {} cards",
         crops.len()
     );
+    assert!(crops.iter().all(|crop| offered.iter().any(|id| id == crop)));
+}
+
+#[test]
+fn a_saved_garden_restores_to_itself_through_the_bots_seasons() {
+    let restores = |garden: &Garden| {
+        let restored =
+            Garden::restore(&garden.save(), garden.place.clone(), garden.library.clone())
+                .expect("a garden's own save restores");
+        // a garden prints megabytes, so the message names the morning
+        assert!(
+            restored == *garden,
+            "season {}, day {}: the restored garden differs",
+            garden.season,
+            garden.day
+        );
+    };
+    restores(&Garden::amherst().expect("Amherst and the shipped tables load"));
+    for (name, bot) in [
+        ("Caretaker", caretaker as Bot),
+        ("Neglect", neglect),
+        ("Random", random),
+    ] {
+        // every season's first morning, its first morning on or after July 1, and its first plan
+        // edited by a chosen crop, which only Random chooses
+        let mut points: BTreeMap<&str, u32> = BTreeMap::new();
+        let mut last_looked = (0, "");
+        play_and_look(bot, SEASONS, &mut |garden, verb| {
+            let point = if matches!(verb, Verb::ChooseOffer { .. }) {
+                "edited plan"
+            } else if garden.between_seasons && *verb == Verb::EndDay {
+                "boundary"
+            } else if !garden.between_seasons && garden.day >= 182 {
+                "mid-season"
+            } else {
+                return;
+            };
+            if last_looked == (garden.season, point) {
+                return;
+            }
+            last_looked = (garden.season, point);
+            restores(garden);
+            *points.entry(point).or_default() += 1;
+        });
+        println!("{name}: restored at {points:?}");
+        assert_eq!(points.get("boundary"), Some(&SEASONS));
+        assert_eq!(points.get("mid-season"), Some(&SEASONS));
+    }
 }

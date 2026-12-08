@@ -3,23 +3,23 @@
 //! it accepts every plan, waters every bed that wants water and picks every ripe planting. Its verbs
 //! reach the garden only as the keys a player would press
 
-use bevy::prelude::KeyCode;
 use rules::bots::caretaker;
+use rules::screen::{Guide, Key, ROW_STEP_M, Screen, press};
 use rules::{Garden, Outcome, Verb};
 
-use crate::keys::{Guide, ROW_STEP_M, Screen, digit_key, press};
-
-/// The keys that send `verb`: a bed's digit before the verb's own key, and for a planting the
-/// offer's digit after P. `None` where no keys send it: a crop the plan doesn't offer the bed, or
-/// a move of the row that isn't a whole number of steps
-pub fn keys_for(verb: &Verb, garden: &Garden) -> Option<Vec<KeyCode>> {
-    let bed_key = |bed: usize| digit_key(bed + 1);
+/// The keys that send `verb`: a bed's digit before the verb's own key, and for a planting or a
+/// bed's first crop the offer's digit after P, pressed on the day page or the plan page. `None`
+/// where no keys send it: a crop the plan doesn't offer the bed, or a move of the row that isn't a
+/// whole number of steps
+pub fn keys_for(verb: &Verb, garden: &Garden) -> Option<Vec<Key>> {
+    let bed_key = |bed: usize| Key::digit(bed + 1);
     Some(match verb {
-        Verb::EndDay => vec![KeyCode::Space],
-        Verb::AcceptPlan => vec![KeyCode::Enter],
-        Verb::Water { bed } => vec![bed_key(*bed)?, KeyCode::KeyW],
-        Verb::Harvest { bed } => vec![bed_key(*bed)?, KeyCode::KeyH],
-        Verb::Plant { bed, crop_id } => {
+        Verb::EndDay => vec![Key::Space],
+        Verb::AcceptPlan => vec![Key::Enter],
+        Verb::Water { bed } => vec![bed_key(*bed)?, Key::W],
+        Verb::Harvest { bed } => vec![bed_key(*bed)?, Key::H],
+        Verb::DigUp { bed } => vec![bed_key(*bed)?, Key::D],
+        Verb::Plant { bed, crop_id } | Verb::ChooseOffer { bed, crop_id } => {
             let offer = garden
                 .plan
                 .beds
@@ -27,18 +27,14 @@ pub fn keys_for(verb: &Verb, garden: &Garden) -> Option<Vec<KeyCode>> {
                 .offers
                 .iter()
                 .position(|offer| offer.crop_id == *crop_id)?;
-            vec![bed_key(*bed)?, KeyCode::KeyP, digit_key(offer + 1)?]
+            vec![bed_key(*bed)?, Key::P, Key::digit(offer + 1)?]
         }
         Verb::MoveRow { x_m } => {
             let steps = (x_m - garden.row.footprint.x) / ROW_STEP_M;
             if steps.fract() != 0.0 {
                 return None;
             }
-            let arrow = if steps < 0.0 {
-                KeyCode::ArrowLeft
-            } else {
-                KeyCode::ArrowRight
-            };
+            let arrow = if steps < 0.0 { Key::Left } else { Key::Right };
             vec![arrow; steps.abs() as usize]
         }
     })
@@ -81,12 +77,12 @@ pub const FIRST_FRAME: &str = "first-morning";
 pub fn run(name: &str, garden: &mut Garden, screen: &mut Screen) {
     match name {
         "card" => {
-            press(KeyCode::KeyG, garden, screen);
+            press(Key::G, garden, screen);
             if garden.unlocked_cards().is_empty() {
                 screen.guide.get_or_insert_with(Guide::default).card =
                     Some(FALLBACK_CARD.to_owned());
             } else {
-                press(KeyCode::Digit1, garden, screen);
+                press(Key::Digit(1), garden, screen);
             }
         }
         "watercolor" => {
@@ -102,7 +98,7 @@ pub fn run(name: &str, garden: &mut Garden, screen: &mut Screen) {
             }
         }
         "first-boundary" => {
-            press(KeyCode::Escape, garden, screen);
+            press(Key::Escape, garden, screen);
             while !matches!(caretaker_step(garden, screen), Some(Outcome::Season(_))) {}
         }
         other => panic!("no CI script is named {other}"),

@@ -311,7 +311,7 @@ describe('simulation panel', () => {
     expect(harness.get('control-seasons-run').textContent).toBe('Run season 2')
     expect(harness.get('readout-seasons-standing').textContent).toMatch(/1 of 5 seasons/)
     expect(harness.get('readout-seasons-standing').textContent).toMatch(
-      /After 5 the app says whether beds and panels together beat either one alone/,
+      /After 5 seasons the standing says whether beds and panels together beat either one alone/,
     )
     expect(harness.get('readout-seasons-progress').textContent).toBe('Season 1 of 5')
     expect(harness.find('readout-seasons-ler')).toBeNull()

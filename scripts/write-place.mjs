@@ -2,8 +2,8 @@
  * Writes a real place for the game: the planner's own site lookup, run once from the shell and
  * saved where `crates/agv-agro/src/place.rs` reads it. Nothing here computes a figure.
  * `resolveSite` in `src/data/site.ts` fetches the weather, the soil and the normals and assembles
- * the site, `hourlySeriesOf` in `src/sim/rust-agro.ts` writes each year the way the app hands one
- * to the Rust, and every license is a string `src/data/tmy.ts` or `staticLayerLicenses` reports
+ * the site, and `placeFiles` in `src/data/place-files.ts` turns it into the four files, the bodies
+ * the game's page builds in the browser from the same lookup
  *
  *     bun scripts/write-place.mjs <lat> <lon> "<label>" <slug>
  *     bun scripts/write-place.mjs 42.3736 -72.5199 "Amherst, Massachusetts" amherst
@@ -37,16 +37,11 @@ import { relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 // bun, because the app's modules import without file extensions, which plain Node can't resolve
 import { UPSTREAM_LABEL, upstreamOrigin, WORKER_PROXY_BASE } from '../src/data/http.ts'
+import { placeFiles } from '../src/data/place-files.ts'
 import { resolveSite, SITE_PARTS } from '../src/data/site.ts'
-import {
-  decodeClassGrid,
-  KOPPEN_GRID_PATH,
-  sampleClassGrid,
-  staticLayerLicenses,
-} from '../src/data/static-layers.ts'
 import { loadStaticTables } from '../src/data/static-tables.ts'
 import { installAgroCore, installPhysicsCore } from '../src/sim/core.ts'
-import { hourlySeriesOf, rustInstallStatic } from '../src/sim/rust-agro.ts'
+import { rustInstallStatic } from '../src/sim/rust-agro.ts'
 import { rustAgroCore, rustCore } from '../src/sim/rust-core.ts'
 
 const ROOT = new URL('..', import.meta.url)
@@ -245,90 +240,7 @@ try {
   process.exit(1)
 }
 const { site, weather, years } = resolved
-
-/** A `TmySeries` as the crate's `WeatherYear`, the boundary's own columns and the three it adds */
-const weatherYear = (series) => {
-  const hourly = hourlySeriesOf(series)
-  return {
-    source: hourly.source,
-    utcOffsetHours: series.utcOffsetHours,
-    utcMillis: hourly.utcMillis,
-    ghiWM2: hourly.ghiWM2,
-    dniWM2: Array.from(series.dniWM2),
-    dhiWM2: Array.from(series.dhiWM2),
-    dryBulbC: hourly.dryBulbC,
-    dewPointC: hourly.dewPointC,
-    windSpeedMS: hourly.windSpeedMS,
-    pressureMb: hourly.pressureMb,
-    ...(series.precipMm === undefined ? {} : { precipMm: Array.from(series.precipMm) }),
-    offsetMinutes: hourly.offsetMinutes,
-  }
-}
-
-/**
- * The license and attribution of each source, as the attribution panel shows them: the weather's
- * from its own series, everything else from `staticLayerLicenses`, which credits Open-Meteo under
- * the id `open-meteo-era5`
- */
-const credits = new Map(
-  staticLayerLicenses().map(({ sourceId, license, attribution }) => [
-    sourceId,
-    { license, attribution },
-  ]),
-)
-credits.set('open-meteo', credits.get('open-meteo-era5'))
-credits.set(weather.source, {
-  license: weather.provenance.license,
-  attribution: weather.provenance.attribution,
-})
-const credit = (part, sourceId) => {
-  const known = credits.get(sourceId)
-  if (known === undefined) {
-    throw new Error(`the planner records no license for ${sourceId}, where the ${part} came from`)
-  }
-  return { part, sourceId, ...known }
-}
-
-// `koppenAt` reads the grid first and classifies the thirty-year normals only off its cells
-const koppenGrid = decodeClassGrid(await (await fetch(KOPPEN_GRID_PATH)).arrayBuffer())
-const koppenFromGrid = koppenGrid !== null && sampleClassGrid(koppenGrid, location) !== null
-// a temperature rating is the PRISM grid's or the daily normals' own, and NRCan's is its grid's
-const hardinessSource = (rating) =>
-  rating.scheme === 'nrcan'
-    ? 'nrcan-hardiness'
-    : rating.basis === 'grid'
-      ? 'usda-phzm-2023'
-      : site.normals.source
-
-const provenance = {
-  slug,
-  label: site.label,
-  location: site.location,
-  script: SCRIPT,
-  fetchedUtc: new Date(weather.provenance.retrievedUtcMillis).toISOString(),
-  weather: {
-    source: weather.source,
-    typical: {
-      datasetLabel: weather.provenance.datasetLabel,
-      yearsCovered: weather.provenance.yearsCovered,
-    },
-    years: years.map(({ year, weather: measured }) => ({
-      year,
-      datasetLabel: measured.provenance.datasetLabel,
-      yearsCovered: measured.provenance.yearsCovered,
-    })),
-  },
-  // only the upstreams the site holds an answer from: the assumed loam and an empty botanical
-  // area credit nobody
-  upstreams: [
-    credit('weather', weather.source),
-    credit('frost-normals', site.normals.source),
-    ...(site.soil.sourceId === 'soilgrids' ? [credit('soil', 'soilgrids')] : []),
-    ...site.hardiness.map((rating) => credit('hardiness', hardinessSource(rating))),
-    credit('koppen', koppenFromGrid ? 'koppen-beck-2018' : site.normals.source),
-    ...(site.botanicalArea === null ? [] : [credit('botanical-area', 'govaerts2021-wcvp')]),
-  ],
-}
+const files = await placeFiles(resolved, { slug, script: SCRIPT })
 
 const OUT = new URL(`game/assets/places/${slug}/`, ROOT)
 const YEARS = new URL('years/', OUT)
@@ -343,13 +255,13 @@ const write = (name, value, indent) => {
   writeFileSync(new URL(name, OUT), `${JSON.stringify(value, null, indent)}\n`)
   written.push(name)
 }
-write('site.json', site, 2)
+write('site.json', files.site, 2)
 // the hourly columns on one line each file, since nobody reads 8,760 numbers by eye
-write('typical.json', weatherYear(weather))
-for (const { year, weather: measured } of years) {
-  write(`years/${String(year)}.json`, weatherYear(measured))
+write('typical.json', files.typical)
+for (const { year, weather: measured } of files.years) {
+  write(`years/${String(year)}.json`, measured)
 }
-write('provenance.json', provenance, 2)
+write('provenance.json', files.provenance, 2)
 
 report(landed)
 const yearList = years.map(({ year }) => year)

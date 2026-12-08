@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { prefersReducedMotion } from '../state/motion'
 import { EMPTY_LIST } from '../state/slices'
 import { useAppStore } from '../state/store'
-import { atDayOfYear, dayOfYearUtc } from '../state/sun'
+import { atDayOfYear, weatherDayOfYear } from '../state/sun'
 import type { YearSummary } from '../types/simulation'
 import { cropName } from './format'
 
@@ -65,7 +65,7 @@ export const useSeasonSweep = (): { readonly run: () => void; readonly playing: 
     const report = state.simulation.reports[state.simulation.reports.length - 1]
     if (state.simulation.season === before || report === undefined || prefersReducedMotion()) return
     const from = report.year.lastSpringFreeze
-    const to = sweepEndDay(report.year, dayOfYearUtc(state.timeUtcMillis))
+    const to = sweepEndDay(report.year, weatherDayOfYear(state.timeUtcMillis))
     const span = (to - from + DAYS_PER_YEAR) % DAYS_PER_YEAR
     const steps = Math.max(1, Math.round(SWEEP_MS / SWEEP_STEP_MS))
     let step = 0
@@ -123,7 +123,7 @@ const HARVEST_EVENT_MS = 2000
  */
 export const useSeasonEvent = (): string | null => {
   const sweeping = useAppStore((s) => s.sweeping)
-  const day = useAppStore((s) => dayOfYearUtc(s.timeUtcMillis))
+  const day = useAppStore((s) => weatherDayOfYear(s.timeUtcMillis))
   const plot = useAppStore((s) => s.plot)
   const catalog = useAppStore((s) => (s.catalog.status === 'ready' ? s.catalog.value : EMPTY_LIST))
   const previousDay = useRef(day)

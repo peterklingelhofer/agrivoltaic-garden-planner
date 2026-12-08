@@ -33,6 +33,12 @@ declare global {
    */
   interface ImportMetaEnv {
     readonly VITE_RUST_CORE?: string
+    /**
+     * `on` builds the game's page at `/play/`, and anything else builds none of it: the rule is
+     * `gameEnabled` in `src/play/flag.ts`, which `vite.config.ts` reads to add the page's entry.
+     * The page reads it too, so `bun run dev` without the flag says where the game is
+     */
+    readonly VITE_GAME?: string
   }
 }
 

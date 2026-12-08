@@ -5,8 +5,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::membership::trapezoid_membership;
+use crate::text::to_fixed;
 use crate::types::{Bed, Crop, LimitingFactor, LimitingFactorKind, PipelineStage, Site};
-use crate::water::to_fixed;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

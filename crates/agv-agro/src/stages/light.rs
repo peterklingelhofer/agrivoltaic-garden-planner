@@ -15,11 +15,12 @@ use crate::clock::{
     forward_days, months_in_window, season_anchors, wrap_day_of_year, MONTH_LENGTH_DAYS,
     MONTH_NAMES, MONTH_START_DAY,
 };
+use crate::text::to_fixed;
 use crate::types::{
     BedLight, Crop, ExceedancePercentile, GrowingWindow, LimitingFactor, LimitingFactorKind,
     PipelineStage, SeasonLight, Site,
 };
-use crate::water::{shade_benefit_status_of, to_fixed};
+use crate::water::shade_benefit_status_of;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

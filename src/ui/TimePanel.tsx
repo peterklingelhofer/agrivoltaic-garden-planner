@@ -2,7 +2,7 @@ import { useMemo, type ReactElement } from 'react'
 import { utcOffsetHoursFor } from '../data/geocode'
 import { utcOffsetMinutesAt } from '../sim/timezone'
 import { useAppStore } from '../state/store'
-import { atDayOfYear, dayChrome, dayOfYearUtc, sunAt } from '../state/sun'
+import { atDayOfYear, dayChrome, sunAt, weatherDayOfYear } from '../state/sun'
 import { epochMillis } from '../types/units'
 import { SliderField } from './controls'
 import { formatDegrees } from './format'
@@ -46,7 +46,9 @@ export const TimePanel = (): ReactElement => {
         min={1}
         max={365}
         step={1}
-        value={dayOfYearUtc(timeUtcMillis)}
+        // a day of the 365-day year a planting is dated on, so 365 is December 31 in a leap
+        // year too. `atDayOfYear` puts it back on its date
+        value={weatherDayOfYear(timeUtcMillis)}
         display={dateLabel(timeUtcMillis, offsetHours)}
         onChange={(day) => setTime(atDayOfYear(timeUtcMillis, day))}
       />

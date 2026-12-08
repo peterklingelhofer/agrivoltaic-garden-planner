@@ -14,6 +14,7 @@ use agv_sim::{
 
 use super::ler::{energy_ratio, EnergyRatioResult};
 use super::provenance::pv_chain_provenance;
+use crate::clock::at;
 use crate::types::{ArrayEnergy, PvArray, PvChainOptions, PvEnergyReport, Site, WeatherYear};
 
 /// The elevation the observer stands at where the lookup returned none. The site readout calls
@@ -59,12 +60,6 @@ fn solar_position_series(utc_millis: &[f64], observer: &Observer) -> Vec<SolarPo
         .iter()
         .map(|&millis| spa_position(millis, observer))
         .collect()
-}
-
-/// `at`: a column's value at `index` widened to `f64`, as a typed array element is when read, or
-/// 0 past the end, where the TypeScript reads `undefined ?? 0`
-fn at<T: Copy + Into<f64>>(values: &[T], index: usize) -> f64 {
-    values.get(index).copied().map_or(0.0, Into::into)
 }
 
 /// The chain's hours as `runAnnualChain` builds them and `agv_annual_chain` reads them back, one

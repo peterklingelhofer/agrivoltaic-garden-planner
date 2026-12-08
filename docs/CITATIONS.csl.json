@@ -8010,6 +8010,114 @@
     }
   },
   {
+    "id": "valle2017-controlled-tracking",
+    "type": "article-journal",
+    "title": "Increasing the total productivity of a land by combining mobile photovoltaic panels and food crops",
+    "author": [
+      {
+        "family": "Valle",
+        "given": "B."
+      },
+      {
+        "family": "Simonneau",
+        "given": "T."
+      },
+      {
+        "family": "Sourd",
+        "given": "F."
+      },
+      {
+        "family": "Pechier",
+        "given": "P."
+      },
+      {
+        "family": "Hamard",
+        "given": "P."
+      },
+      {
+        "family": "Frisson",
+        "given": "T."
+      },
+      {
+        "family": "Ryckewaert",
+        "given": "M."
+      },
+      {
+        "family": "Christophe",
+        "given": "A."
+      }
+    ],
+    "container-title": "Applied Energy",
+    "volume": "206",
+    "page": "1495-1507",
+    "publisher": "Elsevier",
+    "issued": {
+      "date-parts": [
+        [
+          2017
+        ]
+      ]
+    },
+    "DOI": "10.1016/j.apenergy.2017.09.113",
+    "URL": "https://doi.org/10.1016/j.apenergy.2017.09.113",
+    "accessed": {
+      "date-parts": [
+        [
+          2026,
+          10,
+          30
+        ]
+      ]
+    },
+    "note": "Full text read in the publisher's typeset PDF as the AgriSolar Clearinghouse hosts it, https://www.agrisolarclearinghouse.org/wp-content/uploads/2022/02/Increasing-productivity-by-combining-mobile-pv-and-food-crops.pdf (13 pp). Four of the eight authors were with Sun'R, which supported the work.",
+    "custom": {
+      "group": "agrivoltaics",
+      "verification": "crossref-verified",
+      "accessLevel": "paywalled",
+      "evidenceTier": "B",
+      "backsClaims": [
+        "regular tracking turns the panels to face the sun all day, tilting at most 50 degrees either side of horizontal",
+        "controlled tracking holds the panels parallel to the sun's rays except from 11 a.m. to 3 p.m. solar time, when it tracks the sun",
+        "controlled tracking is meant to shade the crop least in the morning and late afternoon and most at solar noon",
+        "controlled tracking let about 30% more light reach the crop than regular tracking and about 40% more than half-density fixed panels, which raised lettuce biomass in the spring, while in summer a lower conversion of light into biomass offset the gain",
+        "the extra light cost electricity, and controlled tracking's land equivalent ratios stayed under 1.25, well below regular tracking's"
+      ],
+      "quotes": [
+        {
+          "text": "The ST mode corresponded to PVPs moving as usual during the whole day to keep facing the sun within the −50/+50° limit angles to the horizontal",
+          "locator": "p. 1496, section 2.2",
+          "claim": 0
+        },
+        {
+          "text": "The CT mode was achieved by moving PVPs parallel to sunrays (90° away from the position of PVPs in ST mode), excepting from 11 a.m. to 3 p.m. (solar time) when control of PVPs shifted to solar tracking for 4 h",
+          "locator": "p. 1496, section 2.2",
+          "claim": 1
+        },
+        {
+          "text": "The controlled tracking (CT) mode aimed at increasing solar radiation at plant level by minimizing the area shaded by panels in the morning and late afternoon whilst maximizing the shading of the plant just at solar noon when temperature, evaporative demand and light conditions peaked with possible limitation of plant growth",
+          "locator": "p. 1496, section 2.2",
+          "claim": 2
+        },
+        {
+          "text": "A large increase in transmitted radiation was achieved by restricting solar tracking around midday, which resulted in higher biomass in the spring but was counterbalanced by a lower conversion efficiency of transmitted radiation in summer",
+          "locator": "p. 1495, the abstract",
+          "claim": 3
+        },
+        {
+          "text": "Controlled tracking (CT) resulted in a substantially higher fraction of transmitted radiation by about 30% compared to ST and by about 40% compared to stationary HD system whatever the season",
+          "locator": "p. 1498, section 3.2.1",
+          "claim": 3
+        },
+        {
+          "text": "The increase in dry mass provided by CT compared to the ST mode was limited to the gain in transmitted radiation at plant level and was largely counterbalanced by a large decrease in photovoltaic production. As a consequence, the LERs of CT systems were less than 1.25, much lower than ST",
+          "locator": "p. 1505, section 4.2",
+          "claim": 4
+        }
+      ],
+      "caveat": "Lettuce, the oakleaf 'Kiribati' and the romaine 'Madelona', on drip irrigation near Montpellier, France, planted in autumn 2014 and in spring and summer 2015. Controlled tracking ran in the spring and summer only, on one Kiribati board and two Madelona boards. It ran on the eastern structure of three mobile strips and regular tracking on the western one of four (Fig. 1), and the paper doesn't separate the control law from the structure. The strips are 1.98 m wide on axes running about north-south, 6.4 m apart and 5 m above the ground. Light at the crop comes from a ray-tracing model checked against PPFD sensors, and electricity from the Sandia PV model, so the land equivalent ratios rest on simulated energy. Read off Fig. 3, controlled tracking passed about 82 to 83% of full sun, regular tracking about 62% and the half-density fixed panels 56 to 58%, so the 30% and 40% are relative gains. The tracking window, 11 a.m. to 3 p.m. solar time, is centered an hour after solar noon. With the 50-degree limit either side of horizontal, the panels can lie parallel to the rays only while the sun, seen along the tracker axis, stands at least 40 degrees from overhead, and the paper leaves the schedule's details to its supplementary information."
+    }
+  },
+  {
     "id": "weselek2019-apv-review",
     "type": "article-journal",
     "title": "Agrophotovoltaic systems: applications, challenges, and opportunities. A review",

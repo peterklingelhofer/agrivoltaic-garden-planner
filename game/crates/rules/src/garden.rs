@@ -5,21 +5,26 @@
 //! year, and its days run 1 to 365 from 1 January. A season starts between seasons, on the morning
 //! of its first day, where the row can move and the plan can be accepted
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 
 use agv_agro::clock::{SeasonAnchors, season_anchors};
-use agv_agro::place::{Place, load_place};
-use agv_agro::simulation::{
-    SeasonYear, choose_year, code_of, measured_season_year, typical_year, unit,
-};
+use agv_agro::place::Place;
+#[cfg(not(target_arch = "wasm32"))]
+use agv_agro::place::load_place;
+#[cfg(not(target_arch = "wasm32"))]
+use agv_agro::simulation::code_of;
+use agv_agro::simulation::{SeasonYear, choose_year, measured_season_year, typical_year, unit};
 use agv_agro::site::DEFAULT_FROST_PERCENTILE;
+use agv_agro::stages::is_perennial;
 use agv_agro::types::{
-    Bed, BedLight, GardenPlot, GroundCover, Irrigation, IrrigationMethod, OutcomeKind, Planting,
-    PlantingOutcome, SeasonRecord, SeasonReport, SoilProfile, Vec2M, YearChoice,
+    Bed, BedLight, Crop, GardenPlot, GroundCover, Irrigation, IrrigationMethod, OutcomeKind,
+    Planting, PlantingOutcome, SeasonRecord, SeasonReport, SoilProfile, Vec2M, YearChoice,
 };
 use agv_agro::water::BalanceDay;
+use serde::{Deserialize, Serialize};
 
-use crate::day::Need;
+use crate::day::{Event, Need, needs_of, winter};
 use crate::footprint::Footprint;
 use crate::library::{GameError, Library};
 use crate::light::{PanelRow, Tiles, bed_light};
@@ -40,7 +45,7 @@ const YEAR_DRAW: i32 = 11;
 pub const ROW_MODULE_COLUMNS: u32 = 6;
 
 /// One planting through its season
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GamePlanting {
     /// The planner's planting: its id, crop, dates and count
     pub planting: Planting,
@@ -49,6 +54,9 @@ pub struct GamePlanting {
     /// The day it goes into the bed: its sowing day for a crop sown in place, and the end of its
     /// raising days for one started indoors
     pub set_out_day: u32,
+    /// The seasons it stood in its bed before this one: 0 in the season it went in, and one more
+    /// for each season a perennial stands on. Its sowing days stay its first season's
+    pub seasons_stood: u32,
     /// Degree-days gathered since the day its catalog figure counts from
     pub gdd: f64,
     /// Its heat is in and its harvest window has opened
@@ -66,14 +74,15 @@ pub struct GamePlanting {
 }
 
 impl GamePlanting {
-    /// Standing in the bed on this day: set out and not yet ended
+    /// Standing in the bed on this day: set out and not yet ended. A perennial that stood on from
+    /// an earlier season is in the bed from the first day
     pub fn in_ground(&self, day: u32) -> bool {
-        self.outcome.is_none() && self.set_out_day <= day
+        self.outcome.is_none() && (self.seasons_stood > 0 || self.set_out_day <= day)
     }
 }
 
 /// A bed of soil and what grows in it this season
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GameBed {
     pub id: String,
     pub label: String,
@@ -83,7 +92,8 @@ pub struct GameBed {
     /// The season's year under the row where it stands now
     pub light: BedLight,
     /// This season's plantings in the order they went in, the ended ones kept with their
-    /// outcomes
+    /// outcomes. A perennial standing on from an earlier season is first, and its season's harvest
+    /// ends as a record of its own, with the plant standing on behind it
     pub plantings: Vec<GamePlanting>,
     /// The balance's days so far this season, one a day
     pub water: Vec<BalanceDay>,
@@ -112,6 +122,17 @@ impl GameBed {
 
     pub fn is_empty(&self) -> bool {
         self.standing().is_none()
+    }
+
+    /// Whether this season's harvest is over for the planting standing in the bed: a perennial
+    /// that was picked, or that its winter left nothing to bear, bears again next season. This
+    /// season's record of it has ended, and the plant stands on under the same id
+    pub(crate) fn harvest_over(&self) -> bool {
+        self.standing().is_some_and(|standing| {
+            self.plantings.iter().any(|planting| {
+                planting.outcome.is_some() && planting.planting.id == standing.planting.id
+            })
+        })
     }
 
     /// Whether the bed has water to give, as `irrigationOf` reads a method: any but `none`
@@ -151,16 +172,23 @@ pub struct Garden {
     /// The morning of a season's first day, before it has run: the row can move and the plan
     /// can be accepted
     pub between_seasons: bool,
-    /// This morning's needs
+    /// This morning's needs, `day::needs_of` the garden as it stands
     pub needs: Vec<Need>,
 }
 
+/// Amherst, Massachusetts, the example garden's site, from `game/assets/places/amherst`
+#[cfg(not(target_arch = "wasm32"))]
+pub fn amherst_place() -> Result<Place, GameError> {
+    Ok(load_place(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/places/amherst"),
+    )?)
+}
+
 impl Garden {
-    /// Amherst, Massachusetts, the example garden's site, from `game/assets/places/amherst`, seeded
-    /// as the planner seeds a garden on that site
+    /// A new garden on Amherst, seeded as the planner seeds a garden on that site
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn amherst() -> Result<Garden, GameError> {
-        let place =
-            load_place(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/places/amherst"))?;
+        let place = amherst_place()?;
         let seed = code_of(&place.site.id) as u32;
         Garden::new(place, Library::shipped()?, seed)
     }
@@ -175,12 +203,7 @@ impl Garden {
             width: 12.0,
             length: 10.0,
         };
-        let mut row = PanelRow::from_example(&library.example_array, ROW_MODULE_COLUMNS, 1.0, 0.0)?;
-        row.footprint.y = (plot.length - row.footprint.length) / 2.0;
-        row.array.geometry.origin_m = Vec2M {
-            x_m: row.footprint.x + row.footprint.width / 2.0,
-            y_m: row.footprint.y + row.footprint.length / 2.0,
-        };
+        let row = first_row(&plot, &library)?;
         let typical_tiles = Tiles::of(&typical_year(&place.site, &place.typical), &row.tile);
         let year = season_year(&place, seed, 1);
         let season_tiles = Tiles::of(&year, &row.tile);
@@ -242,38 +265,61 @@ impl Garden {
             needs: Vec::new(),
         };
         garden.plan = plan_for(&garden);
+        garden.needs = needs_of(&garden);
         Ok(garden)
     }
 
-    /// The year season `season` runs on, the beds cleared under its light, and its plan on offer
-    pub(crate) fn open_season(&mut self, season: u32) {
+    /// The year season `season` runs on, its light on the beds, each bed cleared of what ended, the
+    /// winter met by each perennial standing on, and the plan on offer
+    pub(crate) fn open_season(&mut self, season: u32, events: &mut Vec<Event>) {
         self.season = season;
         self.day = 1;
         self.year = season_year(&self.place, self.seed, season);
         self.weather = SeasonWeather::of(&self.year);
         self.season_tiles = Tiles::of(&self.year, &self.row.tile);
         for bed in &mut self.beds {
-            bed.plantings.clear();
+            bed.plantings.retain(|planting| planting.outcome.is_none());
             bed.water.clear();
             bed.watered_mm = 0.0;
             bed.free_since = 1;
             bed.tried.clear();
         }
-        self.relight();
+        // the beds' light before the winter, since a perennial's picking window reads it, and the
+        // plan after it, since a perennial the cold killed leaves its bed free
+        self.light_beds();
+        winter(self, events);
+        self.plan = plan_for(self);
         self.accepted = false;
         self.between_seasons = true;
-        self.needs = Vec::new();
+        self.needs = needs_of(self);
     }
 
     /// Each bed's light rebuilt from this season's tiles where the row stands, and the plan
     /// rebuilt from the typical year's
     pub(crate) fn relight(&mut self) {
+        self.light_beds();
+        self.replan();
+    }
+
+    /// The plan rebuilt for the beds as they stand now, each bed's chosen first crop kept where the
+    /// new plan still offers it for that bed, and dropped where it doesn't
+    pub(crate) fn replan(&mut self) {
+        let plan = plan_for(self);
+        let before = std::mem::replace(&mut self.plan, plan);
+        for (bed, before) in self.plan.beds.iter_mut().zip(&before.beds) {
+            if let Some(first) = before.offers.first().filter(|_| before.chosen) {
+                bed.choose(&first.crop_id);
+            }
+        }
+    }
+
+    /// Each bed's light rebuilt from this season's tiles where the row stands
+    fn light_beds(&mut self) {
         for index in 0..self.beds.len() {
             let shares = self.row.shares(&self.beds[index].footprint);
             let bed = &mut self.beds[index];
             bed.light = bed_light(&bed.id, &self.season_tiles, shares);
         }
-        self.plan = plan_for(self);
     }
 
     /// The season's frost pair and threshold on this year's site, at the planner's default 20
@@ -325,19 +371,29 @@ impl Garden {
         }
     }
 
-    /// The bed's one word this morning (DESIGN.md 4.1), one of seven. While a planting stands in
+    /// The bed's one word this morning (DESIGN.md 4.1), one of eight. While a planting stands in
     /// it: ready (ripe, its harvest window open), thirsty (the bed wants water this morning), sown
-    /// (under cover, or sown this morning) or growing, in that order. Once none does, by how the
-    /// last one ended: frosted, done (picked, too dark to crop or unripe at the year's end), or
-    /// empty (nothing sown yet, or the ground refused the sowing)
+    /// (under cover, or sown this morning), standing (a perennial that isn't ripe) or growing, in
+    /// that order. Once none does, by how the last one ended: frosted, done (picked, too dark to
+    /// crop or unripe at the year's end), or empty (nothing sown yet, a sowing refused, or a
+    /// perennial its winter killed)
     pub fn status_word(&self, bed: usize) -> &'static str {
         let this = &self.beds[bed];
+        let perennial = |planting: &GamePlanting| {
+            self.library
+                .crop(&planting.planting.crop_id)
+                .is_some_and(is_perennial)
+        };
         match this.standing() {
             Some(planting) if planting.ready => "ready",
             Some(_) if self.needs.contains(&Need::Water { bed }) => "thirsty",
-            Some(planting) if !planting.in_ground(self.day) || planting.sown_day == self.day => {
+            Some(planting)
+                if !planting.in_ground(self.day)
+                    || (planting.seasons_stood == 0 && planting.sown_day == self.day) =>
+            {
                 "sown"
             }
+            Some(planting) if perennial(planting) => "standing",
             Some(_) => "growing",
             None => match this
                 .plantings
@@ -350,6 +406,21 @@ impl Garden {
                 _ => "empty",
             },
         }
+    }
+
+    /// The plan's line for a bed something stands in, which the plan offers nothing: what stands
+    /// and which of its seasons this is, as in "Bed 3: strawberry stands, its second season".
+    /// `None` where nothing stands
+    pub fn standing_line(&self, bed: usize) -> Option<String> {
+        let this = self.beds.get(bed)?;
+        let planting = this.standing()?;
+        let id = planting.planting.crop_id.as_str();
+        Some(format!(
+            "{}: {} stands, its {} season",
+            this.label,
+            self.library.crop(id).map_or(id, Crop::label),
+            ordinal(planting.seasons_stood + 1),
+        ))
     }
 
     /// Where the row's west edge can stand and keep the row on the plot, the west end first
@@ -437,9 +508,42 @@ impl Garden {
     }
 }
 
+/// "second" or "12th": the word up to ninth, and the figure from 10th on
+fn ordinal(number: u32) -> String {
+    const WORDS: [&str; 9] = [
+        "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
+    ];
+    if let Some(word) = number
+        .checked_sub(1)
+        .and_then(|index| WORDS.get(index as usize))
+    {
+        return (*word).to_owned();
+    }
+    let suffix = match (number % 10, number % 100) {
+        (_, 11..=13) => "th",
+        (1, _) => "st",
+        (2, _) => "nd",
+        (3, _) => "rd",
+        _ => "th",
+    };
+    format!("{number}{suffix}")
+}
+
+/// The example garden's array as the row across the middle of the plot, its west edge 1 m east of
+/// the plot's corner, where a new garden puts it
+pub(crate) fn first_row(plot: &Footprint, library: &Library) -> Result<PanelRow, GameError> {
+    let mut row = PanelRow::from_example(&library.example_array, ROW_MODULE_COLUMNS, 1.0, 0.0)?;
+    row.footprint.y = (plot.length - row.footprint.length) / 2.0;
+    row.array.geometry.origin_m = Vec2M {
+        x_m: row.footprint.x + row.footprint.width / 2.0,
+        y_m: row.footprint.y + row.footprint.length / 2.0,
+    };
+    Ok(row)
+}
+
 /// The year a season runs on: one of the place's measured years, drawn by `choose_year` on
 /// `unit(seed, season, 11)` as the store draws a season's year
-fn season_year(place: &Place, seed: u32, season: u32) -> SeasonYear {
+pub(crate) fn season_year(place: &Place, seed: u32, season: u32) -> SeasonYear {
     let typical = typical_year(&place.site, &place.typical);
     let measured: Vec<SeasonYear> = place
         .years
@@ -609,7 +713,7 @@ mod tests {
     }
 
     #[test]
-    fn a_bed_reads_as_one_of_seven_words() {
+    fn a_bed_reads_as_one_of_eight_words() {
         let mut garden = garden();
         assert!((0..6).all(|bed| garden.status_word(bed) == "empty"));
         // sown this morning, then growing, thirsty while it wants water, and ready once ripe,
@@ -636,6 +740,10 @@ mod tests {
         garden.beds[0].plantings[0].set_out_day = day + 30;
         garden.needs.clear();
         assert_eq!(garden.status_word(0), "sown");
+        // a perennial that isn't ripe stands where an annual grows
+        garden.beds[0].plantings[0].set_out_day = day;
+        garden.beds[0].plantings[0].planting.crop_id = "strawberry".to_owned();
+        assert_eq!(garden.status_word(0), "standing");
         // once nothing stands, the last planting's end decides
         for (kind, word) in [
             (OutcomeKind::Harvested, "done"),

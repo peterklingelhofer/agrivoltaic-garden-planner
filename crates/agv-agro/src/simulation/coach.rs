@@ -3,15 +3,15 @@
 //! in the record, and the one sentence of advice read off the season just run (Decision Record
 //! 14).
 //!
-//! Every sentence is the TypeScript's word for word. `money` isn't ported: the TypeScript formats
-//! it with `Intl.NumberFormat` in the runtime's locale, which a Rust port can't reproduce, and no
-//! season sentence, line, advice or verdict calls it, so the panel formats money and the season
-//! never does. Its two figures and grouping are `approx_kwh`'s, which is ported
+//! No sentence names an interface, so the planner and the game print the same words. `money` isn't
+//! ported: the TypeScript formats it with `Intl.NumberFormat` in the runtime's locale, which a Rust
+//! port can't reproduce, and no season sentence, line, advice or verdict calls it, so the panel
+//! formats money and the season never does. Its two figures and grouping are `approx_kwh`'s, which
+//! is ported
 
 use crate::clock::math_round;
-use crate::text::{js_number, percent};
+use crate::text::{js_number, percent, to_fixed};
 use crate::types::{Advice, GardenPlot, OutcomeKind, PlantingOutcome, SeasonReport, YearSummary};
-use crate::water::to_fixed;
 
 /// `OUTCOME_LABEL`: what happened to a planting, in two or three words, for every surface that
 /// names it
@@ -194,8 +194,7 @@ pub fn advise(
     if outcomes.is_empty() {
         return Advice {
             id: "plant".to_owned(),
-            text: "Nothing is planted. Put a crop in a bed on the plants step, then run a season here."
-                .to_owned(),
+            text: "Nothing is planted. Put a crop in a bed, then run a season.".to_owned(),
             bed_id: None,
         };
     }
@@ -252,7 +251,7 @@ pub fn advise(
         return Advice {
             id: "too-dark".to_owned(),
             text: format!(
-                "{} planting{} under the panels fell below the crop's light minimum. The plants step ranks crops by shade tolerance, and the panels step can widen the rows.",
+                "{} planting{} under the panels fell below the crop's light minimum. Choose a more shade-tolerant crop, or space the panel rows wider.",
                 dark.len(),
                 plural(dark.len()),
             ),
@@ -282,7 +281,7 @@ pub fn advise(
                 // contradiction, because the shortfall is in the daily balance between rains, where
                 // the root zone holds only so much of a downpour and dries out before the next one
                 text: format!(
-                    "{} ran short of water in the dry spells between rains. Over the year {} mm ({} in) of rain fell against {} mm ({} in) of evaporative demand. The soil holds only so much of a downpour, so the bed dried out between rains. Water it on the ground step, or move it under the panels, which cut that demand.",
+                    "{} ran short of water in the dry spells between rains. Over the year {} mm ({} in) of rain fell against {} mm ({} in) of evaporative demand. The soil holds only so much of a downpour, so the bed dried out between rains. Water it, or move it under the panels, which cut that demand.",
                     bed_label(plot, &thirsty.bed_id),
                     js_number(math_round(year.rainfall_mm)),
                     inches(year.rainfall_mm),

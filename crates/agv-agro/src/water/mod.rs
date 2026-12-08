@@ -55,6 +55,8 @@ pub use soil::{
 use serde::{Deserialize, Serialize};
 
 use crate::band::{Banded, Interval};
+use crate::clock::at;
+use crate::text::to_fixed;
 
 /// Penman-Monteith is the FAO-56 primary method and needs humidity and wind. Hargreaves-Samani is
 /// the documented fallback for a weather source that ships neither, and reads temperature and
@@ -225,38 +227,10 @@ pub struct ShadeBenefitStatus {
 /// The clock's year length, in the index type the daily arrays here are sized with
 const DAYS_PER_YEAR: usize = crate::clock::DAYS_PER_YEAR as usize;
 
-/// `at` from `src/data/util.ts`: the value at `index`, or 0 past the end, where the TypeScript
-/// reads `undefined ?? 0`. An `f32` widens exactly, as a `Float32Array` element does when read
-fn at<T: Copy + Into<f64>>(values: &[T], index: usize) -> f64 {
-    values.get(index).copied().map_or(0.0, Into::into)
-}
-
 /// `monthOfDay(day) - 1` from `src/data/util.ts`: the zero-based month a zero-based day falls in,
 /// read off the clock's one month table
 fn month_index_of_day(day: f64) -> usize {
     crate::clock::month_of_day(day) as usize - 1
-}
-
-/// JavaScript's `value.toFixed(digits)`, for the sentences this crate writes. Both round the
-/// double's exact value and differ only on an exact tie, which `toFixed` takes away from zero and
-/// Rust's `{:.N}` takes to the even neighbor: 652.5 prints as 653 in JavaScript and as 652 from
-/// `{:.0}` alone, and 0.125 to two places as 0.13 against 0.12. A double sits on a tie only when
-/// the value times 2 to the `digits` has a fractional part of exactly one half. That product is
-/// exact, since it only moves the exponent, and the next double away from zero rounds the tie as
-/// JavaScript does. Adding 0.0 turns a negative zero into the `0` JavaScript prints, and a value
-/// just below zero keeps its sign, as `(-0.4).toFixed(0)` prints `-0`
-pub(crate) fn to_fixed(value: f64, digits: usize) -> String {
-    let scaled = value * 2f64.powi(digits as i32);
-    let stepped = if scaled.fract().abs() == 0.5 {
-        if value > 0.0 {
-            value.next_up()
-        } else {
-            value.next_down()
-        }
-    } else {
-        value
-    };
-    format!("{:.digits$}", stepped + 0.0)
 }
 
 /// `toFixed(0)`, the whole numbers the water sentences print

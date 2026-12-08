@@ -1,6 +1,6 @@
 # Citation corpus
 
-530 sources (176 crossref-verified, 1 datacite-verified, 16 unverified, 337 url-verified). Machine-readable companion: [`CITATIONS.csl.json`](./CITATIONS.csl.json) (CSL-JSON).
+531 sources (177 crossref-verified, 1 datacite-verified, 16 unverified, 337 url-verified). Machine-readable companion: [`CITATIONS.csl.json`](./CITATIONS.csl.json) (CSL-JSON).
 A record enters this corpus verified against the Crossref REST API, against the DataCite REST API,
 or by a fetch of the authoritative publisher, standards-body or government URL, with an Internet
 Archive snapshot standing in where a live page withholds its text.
@@ -69,22 +69,22 @@ lookup folds the spellings together.
 
 | Verification | n |
 |---|---|
-| crossref-verified | 176 |
+| crossref-verified | 177 |
 | datacite-verified | 1 |
 | unverified | 16 |
 | url-verified | 337 |
-| **total** | **530** |
+| **total** | **531** |
 
 | Access level | n |
 |---|---|
 | open-access | 81 |
-| paywalled | 115 |
+| paywalled | 116 |
 | public-domain | 334 |
 
 | Evidence tier | n |
 |---|---|
 | A | 40 |
-| B | 75 |
+| B | 76 |
 | C | 320 |
 | null (not applicable) | 95 |
 
@@ -92,7 +92,7 @@ lookup folds the spellings together.
 
 ## Agrivoltaics
 
-38 sources.
+39 sources.
 
 #### `allen2023-jacks-solar-garden`
 
@@ -477,6 +477,26 @@ Trommsdorff, Max; Kang, Jinsuk; Reise, Christian; Schindele, Stephan; Bopp, Geor
 - Verification: Crossref-verified | Access: paywalled, evidence tier **B**
 - Backs:
   - Heggelbach reference geometry: clearance height, row pitch and ground coverage ratio for a temperate arable APV system
+
+#### `valle2017-controlled-tracking`
+
+Valle, B.; Simonneau, T.; Sourd, F.; Pechier, P.; Hamard, P.; Frisson, T.; Ryckewaert, M.; Christophe, A. (2017). *Increasing the total productivity of a land by combining mobile photovoltaic panels and food crops*. Applied Energy 206: 1495-1507
+
+- DOI: [10.1016/j.apenergy.2017.09.113](https://doi.org/10.1016/j.apenergy.2017.09.113)
+- Verification: Crossref-verified | Access: paywalled, evidence tier **B**
+- Backs:
+  - regular tracking turns the panels to face the sun all day, tilting at most 50 degrees either side of horizontal
+    - "The ST mode corresponded to PVPs moving as usual during the whole day to keep facing the sun within the −50/+50° limit angles to the horizontal" (p. 1496, section 2.2)
+  - controlled tracking holds the panels parallel to the sun's rays except from 11 a.m. to 3 p.m. solar time, when it tracks the sun
+    - "The CT mode was achieved by moving PVPs parallel to sunrays (90° away from the position of PVPs in ST mode), excepting from 11 a.m. to 3 p.m. (solar time) when control of PVPs shifted to solar tracking for 4 h" (p. 1496, section 2.2)
+  - controlled tracking is meant to shade the crop least in the morning and late afternoon and most at solar noon
+    - "The controlled tracking (CT) mode aimed at increasing solar radiation at plant level by minimizing the area shaded by panels in the morning and late afternoon whilst maximizing the shading of the plant just at solar noon when temperature, evaporative demand and light conditions peaked with possible limitation of plant growth" (p. 1496, section 2.2)
+  - controlled tracking let about 30% more light reach the crop than regular tracking and about 40% more than half-density fixed panels, which raised lettuce biomass in the spring, while in summer a lower conversion of light into biomass offset the gain
+    - "A large increase in transmitted radiation was achieved by restricting solar tracking around midday, which resulted in higher biomass in the spring but was counterbalanced by a lower conversion efficiency of transmitted radiation in summer" (p. 1495, the abstract)
+    - "Controlled tracking (CT) resulted in a substantially higher fraction of transmitted radiation by about 30% compared to ST and by about 40% compared to stationary HD system whatever the season" (p. 1498, section 3.2.1)
+  - the extra light cost electricity, and controlled tracking's land equivalent ratios stayed under 1.25, well below regular tracking's
+    - "The increase in dry mass provided by CT compared to the ST mode was limited to the gain in transmitted radiation at plant level and was largely counterbalanced by a large decrease in photovoltaic production. As a consequence, the LERs of CT systems were less than 1.25, much lower than ST" (p. 1505, section 4.2)
+- **Caveat:** Lettuce, the oakleaf 'Kiribati' and the romaine 'Madelona', on drip irrigation near Montpellier, France, planted in autumn 2014 and in spring and summer 2015. Controlled tracking ran in the spring and summer only, on one Kiribati board and two Madelona boards. It ran on the eastern structure of three mobile strips and regular tracking on the western one of four (Fig. 1), and the paper doesn't separate the control law from the structure. The strips are 1.98 m wide on axes running about north-south, 6.4 m apart and 5 m above the ground. Light at the crop comes from a ray-tracing model checked against PPFD sensors, and electricity from the Sandia PV model, so the land equivalent ratios rest on simulated energy. Read off Fig. 3, controlled tracking passed about 82 to 83% of full sun, regular tracking about 62% and the half-density fixed panels 56 to 58%, so the 30% and 40% are relative gains. The tracking window, 11 a.m. to 3 p.m. solar time, is centered an hour after solar noon. With the 50-degree limit either side of horizontal, the panels can lie parallel to the rays only while the sun, seen along the tracker axis, stands at least 40 degrees from overhead, and the paper leaves the schedule's details to its supplementary information.
 
 #### `wang2024-desert-pv-ecology`
 

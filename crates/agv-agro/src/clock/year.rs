@@ -48,9 +48,9 @@ pub const MONTH_NAMES: [&str; 12] = [
 ];
 
 /// `at` from `src/data/util.ts`: the value at `index`, or 0 past the end, where the TypeScript
-/// reads `undefined ?? 0`
-pub(super) fn at(values: &[f64], index: usize) -> f64 {
-    values.get(index).copied().unwrap_or(0.0)
+/// reads `undefined ?? 0`. An `f32` widens exactly, as a `Float32Array` element does when read
+pub(crate) fn at<T: Copy + Into<f64>>(values: &[T], index: usize) -> f64 {
+    values.get(index).copied().map_or(0.0, Into::into)
 }
 
 /// JavaScript's `Math.round`: the nearest whole number, with a tie going toward positive

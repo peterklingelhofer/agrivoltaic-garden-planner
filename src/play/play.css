@@ -1,0 +1,321 @@
+/* The game's page in the Bevy shell's look (`game/crates/app/src/lib.rs` and `screen.rs`): its one
+   text color on its dark ground, 13.9 to 1, and one monospaced face at one size for every line,
+   Ubuntu Sans Mono here where the shell has FiraMono. The planner's tokens take the same two
+   colors on this page, so its search field, its notices and its error box come out the same.
+   The scene keeps its own sky */
+
+:root {
+  /* the shell's `CLEAR` and `TEXT` */
+  --clear: rgb(24 26 23);
+  --text: rgb(232 229 220);
+  --bg: var(--clear);
+  --panel: var(--clear);
+  --muted: var(--text);
+  --border: var(--text);
+  --control-border: var(--text);
+  --accent: var(--text);
+  --accent-text: var(--clear);
+  --accent-bg: var(--clear);
+  --warn: var(--text);
+  --warn-bg: var(--clear);
+  --error: var(--text);
+  --error-bg: var(--clear);
+  --ok: var(--text);
+  --sans: var(--mono);
+  color-scheme: dark;
+  /* the shell's `FONT_PX` and `LINE_EM` */
+  font: 18px / 1.2 var(--mono);
+}
+
+/* the planner holds its page still. This one scrolls as a whole where the parts stack, and the
+   window does the scrolling, so the keys can stay at its foot */
+html,
+body {
+  height: auto;
+}
+
+html {
+  overflow: auto;
+}
+
+body {
+  overflow: visible;
+  background: var(--clear);
+}
+
+/* one face at one size and weight for every line, as the shell's one font draws them, form
+   controls and the planner's components included */
+.play-page *,
+.play-page *::before,
+.play-page *::after {
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* the shell's `MARGIN_PX` around the window, `GAP_PX` between paragraphs */
+.play-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100svh;
+  padding: 16px;
+}
+
+.play-page p,
+.play-page h1,
+.play-page h2,
+.play-page ol,
+.play-page ul,
+.play-page dl,
+.play-page dd,
+.play-page figure {
+  margin: 0;
+}
+
+/* its links far enough apart for a finger where they wrap onto lines of their own */
+.play-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 3ch;
+}
+
+.play-page a {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.play-page :focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.play-main {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.play-status,
+.play-column {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  /* a run of words kept together that's longer than a whole line breaks inside it */
+  overflow-wrap: anywhere;
+}
+
+.play-body {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.play-column {
+  min-width: 0;
+}
+
+.play-lines {
+  padding: 0;
+  list-style: none;
+}
+
+/* a row per bed, padded into columns as the shell pads them, the chosen one marked with its ">".
+   Where a row is wider than the column, on a phone, its status goes under its crop, the nine
+   characters of "> Bed 1  " in */
+.play-rows {
+  padding-left: 9ch;
+  text-indent: -9ch;
+  white-space: pre-wrap;
+}
+
+/* the places at the start, each link tall enough for a finger to find it among the others */
+.play-places a {
+  display: inline-block;
+  padding: 6px 0;
+}
+
+/* the digits in a row over the key line */
+.play-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* a key the key line names, its own word underlined, which a tap or a click presses. The padding
+   reaches past the word so a finger finds it, and the margin takes it back out, so the line is
+   laid out as the rules wrote it. Lifted over the words beside it, which the padding overlaps */
+.play-key {
+  position: relative;
+  margin: -0.3em -0.4em;
+  padding: 0.3em 0.4em;
+  border: none;
+  background: none;
+  color: var(--text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* each digit a square two and a half lines on a side, for a finger */
+.play-digits {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.play-digits .play-key {
+  min-width: 2.5em;
+  min-height: 2.5em;
+  margin: 0;
+  padding: 0;
+}
+
+/* the place search while it shows: the planner's controls with its box and its tints taken off,
+   each control's edge drawn in the text color */
+.play-page .panel {
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.play-page .panel-head h2 {
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text);
+}
+
+.play-page .panel-body {
+  gap: 12px;
+}
+
+/* the field's example dimmer than what's typed into it, and still 8.25 to 1 on the ground */
+.play-page ::placeholder {
+  color: rgb(180 178 171);
+  opacity: 1;
+}
+
+.play-page input,
+.play-page select,
+.play-page .action,
+.play-page .picker,
+.play-page .picker-option {
+  border-radius: 0;
+}
+
+.play-page .action,
+.play-page .action-primary {
+  padding: 2px 1ch;
+  border-color: var(--text);
+  background: none;
+  color: var(--text);
+}
+
+.play-page .notice {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+}
+
+/* the words say a lookup is out, as the shell's lines would, with no spinner beside them */
+.play-page .notice-loading::before,
+.play-page .site-notice.notice-loading > p:first-child::before {
+  content: none;
+}
+
+.play-page .preflight-block .notice {
+  font: inherit;
+}
+
+.play-scene {
+  height: 60svh;
+  min-height: 320px;
+}
+
+/* a card takes the plot's place, as the shell draws it there: its words at the left and the
+   watercolor in a column at the right with the credit under it. The canvas stays under it */
+.play-card {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 24px;
+  overflow: auto;
+  background: var(--clear);
+}
+
+.play-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1 1 32ch;
+  min-width: 0;
+}
+
+/* each figure's label, padded to the longest, then its reading, as the shell lines them up */
+.play-card-figures {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 2ch;
+}
+
+.play-card-figures div {
+  display: contents;
+}
+
+.play-card-picture {
+  flex: 0 1 40%;
+}
+
+.play-card-picture img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.play-card-picture figcaption {
+  margin-top: 6px;
+}
+
+/* where the parts stack, the page scrolls under the keys, which stay at the foot of the window, so
+   a phone shows the morning and the keys that answer it in one view. Over the scene and a card */
+@media (max-width: 899.98px) {
+  .play-keys {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    padding: 12px 0 16px;
+    background: var(--clear);
+  }
+}
+
+/* the band across the top, the column at the left and the scene in what's left, as the shell
+   lays out its window, once there's room for both */
+@media (min-width: 900px) {
+  .play-page {
+    height: 100svh;
+  }
+
+  .play-body {
+    flex: 1 1 auto;
+    flex-direction: row;
+    min-height: 0;
+  }
+
+  .play-column {
+    flex: 0 1 56ch;
+    min-width: 40ch;
+    overflow: auto;
+  }
+
+  .play-scene {
+    flex: 1 1 0;
+    height: auto;
+    min-width: 0;
+  }
+}

@@ -14,7 +14,7 @@ import { rainFieldOf } from '../state/rain'
 import { outOfSeason } from '../state/season'
 import { EMPTY_LIST, MAX_PLANT_YEAR } from '../state/slices'
 import { scenePlot, selectedBedOf, useAppStore } from '../state/store'
-import { dayOfYearUtc } from '../state/sun'
+import { weatherDayOfYear } from '../state/sun'
 import type { BedCalendar } from '../types/calendar'
 import type { Crop } from '../types/crop'
 import type { Bed, CanopyTier, Planting, PlantingRole } from '../types/garden'
@@ -498,7 +498,7 @@ const PlantingSection = ({
   // The scene draws a planting at its growth stage, so an annual outside its own window is
   // absent from the scene. Without this the grower places a plant, sees the bed
   // stay empty and is told nothing at all
-  const dayOfYear = dayOfYearUtc(timeUtcMillis)
+  const dayOfYear = weatherDayOfYear(timeUtcMillis)
   const undrawn = outOfSeason(
     bed.plantings,
     (planting) => catalog.find((entry) => entry.id === planting.cropId),

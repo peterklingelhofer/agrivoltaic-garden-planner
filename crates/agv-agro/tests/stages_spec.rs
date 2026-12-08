@@ -902,6 +902,108 @@ fn a_rule_applies_only_beside_a_crop_at_its_providing_end() {
     ));
 }
 
+/// Sweet corn beside spring wheat is two cereals and no legume. A mutual rule pairs its two ends,
+/// so the cereal and legume LER rule doesn't fire, nothing else does, and the bed costs the shared
+/// family's tenth alone. Two legumes don't fire it either
+#[test]
+fn a_mutual_rule_never_fires_for_two_crops_at_the_same_end() {
+    let rules = partitioned();
+    let empty = history(&[]);
+    let ler = scorable("ler-cereal-legume");
+    let beside_wheat = [crop("wheat-spring")];
+    let corn_by_wheat = context(crop("sweet-corn"), &beside_wheat, &empty, &catalog_family);
+    assert!(!rule_applies_in_context(ler, &corn_by_wheat));
+    let outcome = interactions_stage(
+        &corn_by_wheat,
+        &rules.scorable,
+        &rules.experimental,
+        &rules.folklore,
+        &companions().rotation,
+    );
+    assert!(outcome.applied.is_empty());
+    assert_eq!((outcome.bonus, outcome.penalty), (0.0, 0.1));
+    let beside_lentil = [crop("lentil")];
+    assert!(!rule_applies_in_context(
+        ler,
+        &context(crop("bean-bush"), &beside_lentil, &empty, &no_family)
+    ));
+}
+
+/// Corn beside a bush bean has a crop at each end, so the LER rule fires with corn as the
+/// candidate and with the bean as the candidate. The bean draws nothing else, so its bonus and
+/// penalty are the rule's own, 0.27 and 0.25 at grade A
+#[test]
+fn a_mutual_rule_fires_for_a_crop_at_each_end() {
+    let rules = partitioned();
+    let empty = history(&[]);
+    let ler = scorable("ler-cereal-legume");
+    let corn = crop("sweet-corn");
+    let bean = crop("bean-bush");
+    let beside_bean = [bean];
+    let beside_corn = [corn];
+    let stage = |candidate: &Crop, selected: &[&Crop]| {
+        interactions_stage(
+            &context(candidate, selected, &empty, &catalog_family),
+            &rules.scorable,
+            &rules.experimental,
+            &rules.folklore,
+            &companions().rotation,
+        )
+    };
+
+    let corn_by_bean = stage(corn, &beside_bean);
+    assert!(corn_by_bean.applied.contains(&ler));
+    assert!(corn_by_bean.bonus > 0.0);
+    let bean_by_corn = stage(bean, &beside_corn);
+    assert_eq!(bean_by_corn.applied, [ler]);
+    let effect = rule_effect(ler);
+    assert_eq!(
+        (bean_by_corn.bonus, bean_by_corn.penalty),
+        (effect.bonus, effect.penalty)
+    );
+    assert_close(effect.bonus, 0.27);
+    assert_close(effect.penalty, 0.25);
+}
+
+/// Corn beside corn is one crop, and no crop partners itself. The LER rule asks for a legume
+/// beside it, and a copy of the rule whose two ends could both name a cereal still asks for a
+/// second crop: it fires for corn beside spring wheat and not for corn beside corn
+#[test]
+fn a_crop_is_never_its_own_partner_in_a_mutual_rule() {
+    let rules = partitioned();
+    let empty = history(&[]);
+    let corn = crop("sweet-corn");
+    let beside_itself = [corn];
+    let corn_by_corn = context(corn, &beside_itself, &empty, &catalog_family);
+    assert!(!rule_applies_in_context(
+        scorable("ler-cereal-legume"),
+        &corn_by_corn
+    ));
+    let outcome = interactions_stage(
+        &corn_by_corn,
+        &rules.scorable,
+        &rules.experimental,
+        &rules.folklore,
+        &companions().rotation,
+    );
+    assert!(outcome.applied.is_empty());
+    assert_eq!(
+        (outcome.bonus, outcome.penalty, outcome.limiting),
+        (0.0, 0.0, None)
+    );
+
+    // the cereals to the heavy feeders, and Poaceae is both
+    let mut cereal_and_feeder = scorable("ler-cereal-legume").clone();
+    cereal_and_feeder.subject_ref = "cereal".to_owned();
+    cereal_and_feeder.object_ref = "heavy-feeder".to_owned();
+    assert!(!rule_applies_in_context(&cereal_and_feeder, &corn_by_corn));
+    let beside_wheat = [crop("wheat-spring")];
+    assert!(rule_applies_in_context(
+        &cereal_and_feeder,
+        &context(corn, &beside_wheat, &empty, &catalog_family)
+    ));
+}
+
 /// A sweet pepper beside a tomato fires no scorable rule, so the penalty is the clash's 0.1
 /// alone. The candidate listed among the bed's own crops is no clash with itself
 #[test]

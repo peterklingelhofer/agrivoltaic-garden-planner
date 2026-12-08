@@ -507,6 +507,7 @@ export const CITATION_IDS = [
   'uwmadison-extension-dandelion',
   'uwmadison-extension-mahr-garlic-chives',
   'vaishnavi-2020-garden-cress-botanical-description',
+  'valle2017-controlled-tracking',
   'vce-2015-tree-fruit-home-garden',
   'vce-2024-herb-culture-and-use',
   'walters2018-basil-species-dli',

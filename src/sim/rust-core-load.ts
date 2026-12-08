@@ -1,10 +1,11 @@
 /**
  * Fetching and instantiating the compiled cores, in a browser or a worker.
  *
- * Two files: the physics (`/agv-sim.wasm`), which the page's first paint waits on, and the crop
- * science (`/agv-agro.wasm`), which the page loads after that paint. Two, because the first paint
- * waits on the physics and nothing else: a single file carried the crop science's JSON boundary
- * too, which is most of its bytes. The bake's worker loads the physics alone.
+ * Two files for the planner: the physics (`/agv-sim.wasm`), which the page's first paint waits on,
+ * and the crop science (`/agv-agro.wasm`), which the page loads after that paint. Two, because the
+ * first paint waits on the physics and nothing else: a single file carried the crop science's JSON
+ * boundary too, which is most of its bytes. The bake's worker loads the physics alone. A third,
+ * the game's rules (`/agv-game.wasm`), loads only when the game's page asks for it.
  *
  * On unless `VITE_RUST_CORE` is `off` (`rust-core-flag.ts`), which turns both off. Every loader
  * here resolves and never throws, and what a null means is the caller's decision. `awaitAgroCore`
@@ -23,7 +24,14 @@
  * Each promise is cached, so a worker that runs twenty simulations instantiates once
  */
 
-import { agroCore, installAgroCore, installPhysicsCore, requireAgroCore } from './core'
+import {
+  agroCore,
+  type GameCore,
+  installAgroCore,
+  installGameCore,
+  installPhysicsCore,
+  requireAgroCore,
+} from './core'
 import { rustInstallStatic, type StaticTables } from './rust-agro'
 import { type AgroCore, rustAgroCore, rustCore, type RustCore } from './rust-core'
 import { rustCoreEnabled, type RustCoreEnv } from './rust-core-flag'
@@ -36,8 +44,12 @@ export const RUST_CORE_URL = '/agv-sim.wasm'
 /** And the crop science, the file the page fetches after its first paint */
 export const RUST_AGRO_URL = '/agv-agro.wasm'
 
+/** And the game's rules, which only the game's page fetches */
+export const RUST_GAME_URL = '/agv-game.wasm'
+
 let pending: Promise<RustCore | null> | null = null
 let pendingAgro: Promise<AgroCore | null> | null = null
+let pendingGame: Promise<GameCore | null> | null = null
 /** The install of the tables an entry handed `ensureAgroCore`, which `awaitAgroCore` waits on too */
 let pendingTables: Promise<void> | null = null
 
@@ -168,4 +180,37 @@ export const awaitAgroCore = async (
   if (agroCore() === null) await ensureAgroCore(env, url)
   await pendingTables
   return requireAgroCore()
+}
+
+/**
+ * The game core, or null, on the same terms as `loadRustCore`. Its exports are the crop
+ * science's three, so `rustAgroCore` reads it
+ */
+export const loadGameCore = (
+  env: RustCoreEnv,
+  url: string = RUST_GAME_URL,
+): Promise<GameCore | null> => {
+  if (!rustCoreEnabled(env)) return Promise.resolve(null)
+  pendingGame ??= instantiate(url).then((instance) =>
+    instance === null ? null : rustAgroCore(instance),
+  )
+  return pendingGame
+}
+
+/** For tests, as `forgetRustCore` is */
+export const forgetGameCore = (): void => {
+  pendingGame = null
+}
+
+/**
+ * Load the game core if this build asks for one, and install it for the rest of this module graph,
+ * on the terms `ensurePhysicsCore` keeps. Only the game's page calls it, so the planner never
+ * fetches the file and its first paint waits on nothing here
+ */
+export const ensureGameCore = async (
+  env: RustCoreEnv,
+  url: string = RUST_GAME_URL,
+): Promise<void> => {
+  const core = await loadGameCore(env, url)
+  if (core !== null) installGameCore(core)
 }

@@ -25,8 +25,8 @@ use agv_agro::types::{
     partition_companion_rules, Advice, CompanionRule, EconomyInputs, EffectMetric,
     FolkloreCompanionRule, GardenPlot, InteractionKind, OutcomeKind, PartitionedCompanionRules,
     PaybackYears, PlantingOutcome, PriceInUse, ResolvedCompanions, ScorableCompanionRule,
-    ScorableGrade, SeasonEconomy, SeasonRecord, SeasonReport, SimulationState, Site, YearChoice,
-    YearSummary,
+    ScorableGrade, SeasonEconomy, SeasonRecord, SeasonReport, SimulationState, Site, Valence,
+    YearChoice, YearSummary,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -175,7 +175,10 @@ fn borrows_a_measured_effect_of_its_own_kind_where_one_exists_and_none_where_non
             .map(|rule| band_midpoint(&rule.effect))
             .collect();
         midpoints.sort_by(f64::total_cmp);
-        assert_eq!(band_midpoint(&like), midpoints[(midpoints.len() - 1) / 2]);
+        assert_eq!(
+            band_midpoint(&like.effect),
+            midpoints[(midpoints.len() - 1) / 2]
+        );
     }
     let mut orphan = nematode.clone();
     orphan.kind = InteractionKind::PhenologicalComplementarity;
@@ -718,21 +721,22 @@ fn every_grade_of_rule_acts_on_pests_as_the_typescript_has_it_act() {
 fn a_borrowed_effect_is_the_median_of_an_odd_count_and_the_lower_middle_of_an_even_one() {
     // three host-finding rules sort to 0.35, 0.5 and 0.6, and the middle one is undersown's
     let undersown = scorable_rule("undersown-cover-host-finding");
+    assert_eq!(measured_effect_like(undersown, scorable()), Some(undersown));
+    // two root-niche rules sort to 1.2 and 1.27, and the lower is the three sisters'. The acid
+    // guild's notes say it adds no bonus, so a copy of it without them asks
+    let mut root_niche = folklore("acid-guild-blueberry-lingonberry").clone();
+    root_niche.notes = None;
     assert_eq!(
-        measured_effect_like(undersown, scorable()).as_ref(),
-        Some(&undersown.effect)
+        measured_effect_like(&root_niche, scorable()),
+        Some(scorable_rule("three-sisters-root-foraging"))
     );
-    // two root-niche rules sort to 1.2 and 1.27, and the lower is the three sisters'
-    let acid_guild = folklore("acid-guild-blueberry-lingonberry");
-    assert_eq!(
-        measured_effect_like(acid_guild, scorable()).as_ref(),
-        Some(&scorable_rule("three-sisters-root-foraging").effect)
-    );
-    // one peer is its own median, and no peer is no median
+    // one peer is its own median, and no peer is no median. Handed every measured rule, the
+    // sweetfern claim finds the one legume transfer, which the season never hands it, since that
+    // figure isn't a harvest
     let sweetfern = folklore("sweetfern-nitrogen-to-blueberry");
     assert_eq!(
-        measured_effect_like(sweetfern, scorable()).as_ref(),
-        Some(&scorable_rule("legume-same-season-transfer").effect)
+        measured_effect_like(sweetfern, scorable()),
+        Some(scorable_rule("legume-same-season-transfer"))
     );
     assert_eq!(measured_effect_like(sweetfern, []), None);
 
@@ -746,12 +750,60 @@ fn a_borrowed_effect_is_the_median_of_an_odd_count_and_the_lower_middle_of_an_ev
     );
     assert_eq!(
         measured_effect_like(undersown, [&narrow, undersown]),
-        Some(narrow.effect.clone())
+        Some(&narrow)
     );
     assert_eq!(
         measured_effect_like(undersown, [undersown, &narrow]),
-        Some(undersown.effect.clone())
+        Some(undersown)
     );
+}
+
+/// The acid guild's notes say the soil its two shrubs share is already a pH term, so the rule adds
+/// no second bonus: a true claim of it borrows nothing, from every rule of its kind or any. A
+/// clause that says the same in other words does the same, and a note about a bonus that isn't
+/// one of its own doesn't
+#[test]
+fn a_claim_whose_notes_say_it_adds_no_bonus_borrows_nothing() {
+    let acid_guild = folklore("acid-guild-blueberry-lingonberry");
+    assert!(acid_guild
+        .notes
+        .as_deref()
+        .is_some_and(|notes| notes.contains("adds no second bonus")));
+    assert_eq!(measured_effect_like(acid_guild, scorable()), None);
+    let sisters = scorable_rule("three-sisters-root-foraging");
+    assert_eq!(measured_effect_like(acid_guild, [sisters]), None);
+
+    let mut reworded = acid_guild.clone();
+    reworded.notes = Some("Traditional, and the rule adds no bonus of its own".to_owned());
+    assert_eq!(measured_effect_like(&reworded, scorable()), None);
+    reworded.notes = Some(
+        "Corn is shade-susceptible, so the light gate runs before this bonus can apply".to_owned(),
+    );
+    assert_eq!(measured_effect_like(&reworded, scorable()), Some(sisters));
+    // the two words in different sentences say nothing about a bonus of its own
+    reworded.notes =
+        Some("Labor adds no more than a weeding. The bonus is the LER rule's".to_owned());
+    assert_eq!(measured_effect_like(&reworded, scorable()), Some(sisters));
+}
+
+/// A claim that states a valence borrows only from rules of that valence. A folklore claim states
+/// none, so its sign is kept by the rules the season hands over, and a measured rule passed as the
+/// claim keeps its own
+#[test]
+fn a_claim_that_states_a_sign_borrows_only_from_rules_of_that_sign() {
+    let undersown = scorable_rule("undersown-cover-host-finding");
+    let mut harmful = undersown.clone();
+    harmful.id = "harmful-host-finding".to_owned();
+    harmful.valence = Valence::Negative;
+    assert_eq!(
+        measured_effect_like(undersown, [&harmful, undersown]),
+        Some(undersown)
+    );
+    assert_eq!(
+        measured_effect_like(&harmful, [&harmful, undersown]),
+        Some(&harmful)
+    );
+    assert_eq!(measured_effect_like(&harmful, [undersown]), None);
 }
 
 // branches the shipped rules and the TypeScript's cases never reach
@@ -1059,7 +1111,7 @@ fn a_season_report_reads_and_writes_back_unchanged_with_and_without_its_economy(
         "energyShare": null,
         "advice": {
             "id": "plant",
-            "text": "Nothing is planted. Put a crop in a bed on the plants step, then run a season here.",
+            "text": "Nothing is planted. Put a crop in a bed, then run a season.",
             "bedId": null,
         },
     });

@@ -59,7 +59,7 @@ import type { PvArray } from '../types/pv'
 import type { RecommendationSet } from '../types/recommend'
 import { epochMillis, type DayOfYear, type EpochMillis, type Fraction } from '../types/units'
 
-import { atCalendarYear, dayOfYearUtc } from './sun'
+import { atCalendarYear, dayOfYearUtc, weatherDayOfYear } from './sun'
 import { bedLightSummary } from './bed-light'
 import { historyBeforeSeason, seasonYearOf, withoutPanels } from './counterfactual'
 import {
@@ -2694,7 +2694,7 @@ const sceneHour = (
   const date = new Date(state.timeUtcMillis)
   const index = Math.min(
     weather.ghiWM2.length - 1,
-    (dayOfYearUtc(state.timeUtcMillis) - 1) * 24 + date.getUTCHours(),
+    (weatherDayOfYear(state.timeUtcMillis) - 1) * 24 + date.getUTCHours(),
   )
   return {
     rainMm: weather.precipMm?.[index] ?? 0,
@@ -2718,7 +2718,7 @@ export const sceneCloud = (state: AppState): number => {
   return cloudOverDays(
     weather.ghiWM2,
     (day) => extraterrestrialRadiationMjM2Day(site.location.latitudeDeg, day) * WH_PER_MJ,
-    dayOfYearUtc(state.timeUtcMillis) - 1,
+    weatherDayOfYear(state.timeUtcMillis) - 1,
     CLOUD_WINDOW_HALF_DAYS,
   )
 }
@@ -2837,9 +2837,21 @@ const flushWrite = (): void => {
 
 const scheduleWrite = debounce(flushWrite, WRITE_DELAY_MS)
 
+/*
+  The game's page at /play/ draws its garden through this store on the planner's origin, so left
+  alone the store would write the game's plot over the garden a visitor keeps in the planner. That
+  page turns the writes off before its first edit, and nothing turns them back on there
+*/
+let persisting = true
+export const stopPersisting = (): void => {
+  persisting = false
+  scheduleWrite.cancel()
+}
+
 if (storage !== null) {
   lastSeen = snapshotDesign(useAppStore.getState())
   useAppStore.subscribe((state) => {
+    if (!persisting) return
     const next = snapshotDesign(state)
     // the derived slices move constantly during a bake and none of them is written, so the
     // comparison is what keeps a simulation from touching the store at all
@@ -2848,7 +2860,9 @@ if (storage !== null) {
     scheduleWrite()
   })
   // a reload during the debounce window would otherwise drop the last edit
-  globalThis.addEventListener?.('pagehide', () => scheduleWrite.flush())
+  globalThis.addEventListener?.('pagehide', () => {
+    if (persisting) scheduleWrite.flush()
+  })
 }
 
 // outside the storage check above: undo works in a browser that keeps nothing between visits

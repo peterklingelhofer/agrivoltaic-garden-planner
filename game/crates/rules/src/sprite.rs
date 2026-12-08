@@ -10,6 +10,8 @@
 
 use agv_agro::types::{CanopyShape, Crop, PlantHabit};
 
+use crate::garden::{GamePlanting, Garden};
+
 /// What a ripe sprite fills, across and tall, in meters: a 3 by 1.2 m bed with 0.1 m to spare
 pub const ROOM_M: [f64; 2] = [2.8, 1.0];
 
@@ -302,6 +304,49 @@ impl SpriteSpec {
                 )
             },
         )
+    }
+}
+
+/// How far a planting has come toward maturity, 0 to 1: its degree-days over the crop's figure,
+/// and 1 once it's ripe. A crop with no thermal figure ripens by its harvest window alone, so it
+/// reads 0 until its first window opens and 1 from then on, which keeps a perennial full-grown
+/// once picked. A perennial standing on from an earlier season is full-grown
+pub fn growth(garden: &Garden, planting: &GamePlanting) -> f32 {
+    if planting.ready || planting.seasons_stood > 0 {
+        return 1.0;
+    }
+    let window_opened = f64::from(garden.day) >= planting.planting.harvest_start_day;
+    garden
+        .library
+        .crop(&planting.planting.crop_id)
+        .and_then(|crop| crop.thermal)
+        .filter(|thermal| thermal.gdd_to_maturity > 0.0)
+        .map_or(if window_opened { 1.0 } else { 0.0 }, |thermal| {
+            (planting.gdd / thermal.gdd_to_maturity).clamp(0.0, 1.0) as f32
+        })
+}
+
+/// The five groups the plot's marks take their color from, out of the catalog's twelve habits
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HabitGroup {
+    Leaves,
+    Upright,
+    Bush,
+    Vine,
+    Tree,
+}
+
+pub fn habit_group(habit: PlantHabit) -> HabitGroup {
+    match habit {
+        PlantHabit::Rosette | PlantHabit::Groundcover => HabitGroup::Leaves,
+        PlantHabit::UprightHerb | PlantHabit::ClumpingGrass | PlantHabit::Rhizomatous => {
+            HabitGroup::Upright
+        }
+        PlantHabit::Bush | PlantHabit::Caned => HabitGroup::Bush,
+        PlantHabit::ViningGround | PlantHabit::ViningTrellised => HabitGroup::Vine,
+        PlantHabit::ColumnarTree | PlantHabit::VaseTree | PlantHabit::SpreadingTree => {
+            HabitGroup::Tree
+        }
     }
 }
 

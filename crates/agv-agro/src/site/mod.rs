@@ -23,7 +23,7 @@ pub use agronomy::{
 };
 pub use year::{normals_of_year, site_for_year, site_water_limitation, DEFAULT_FROST_PERCENTILE};
 
-use crate::clock::DAYS_PER_YEAR;
+use crate::clock::{at, DAYS_PER_YEAR};
 
 /// The clock's year length, in the index type the daily vectors are sized with
 const DAYS: usize = DAYS_PER_YEAR as usize;
@@ -32,12 +32,6 @@ const DAYS: usize = DAYS_PER_YEAR as usize;
 const YEAR_DAYS: f64 = DAYS_PER_YEAR as f64;
 
 const HOURS_PER_DAY: usize = 24;
-
-/// `at` from `src/data/util.ts` on a `Float32Array`: the stored value widened to a double, or 0
-/// past the end, where the TypeScript reads `undefined ?? 0`
-fn at(values: &[f32], index: usize) -> f64 {
-    values.get(index).copied().map_or(0.0, f64::from)
-}
 
 /// `at` with an index the TypeScript computes as a double. Only a whole number from 0 up names an
 /// element, so any other index reads 0, as `curve[-1]` and `curve[2.5]` read `undefined` from a

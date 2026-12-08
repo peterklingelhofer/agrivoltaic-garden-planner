@@ -5,15 +5,12 @@
 //! a card a digit opens takes the plot's place. All of it is plain values, so the screenshot check
 //! lays out the same boxes the app draws.
 //!
-//! Every figure comes from the rules: the date, the weather, the needs, the standing, the advice,
-//! the plan's dates and a card's every line. The app words the morning and the bed rows, and shows
-//! the rules' own sentences as they give them, folded to the ASCII that Bevy's embedded font holds
+//! Every line comes from the rules, `rules::text`'s and a card's, shown as they give them, folded
+//! to the ASCII that Bevy's embedded font holds
 
-use rules::{
-    Card, Crop, Footprint, GamePlanting, Garden, Need, PlantHabit, Watercolor, day_label, morning,
-};
-
-use crate::keys::{GUIDE_PAGE, Guide, Page, Screen, label};
+use rules::screen::{Page, Screen};
+use rules::text::{bed_rows, plan_lines, prompt, season_lines, top_line};
+use rules::{Card, Footprint, Garden, Watercolor};
 
 /// One size for all the text, in logical pixels
 pub const FONT_PX: f32 = 18.0;
@@ -158,11 +155,15 @@ pub fn layout(garden: &Garden, screen: &Screen, window: (f32, f32)) -> Layout {
         screen.page
     };
 
-    let mut band = vec![("top", top_line(garden, screen))];
+    let mut band = vec![("top", ascii(&top_line(garden, screen)))];
     if page == Page::Plan
-        && let Some(lines) = season_lines(screen)
+        && let Some(lines) = season_lines(garden, screen)
     {
-        band.extend(["season", "standing", "advice"].into_iter().zip(lines));
+        band.extend(
+            ["season", "standing", "advice"]
+                .into_iter()
+                .zip(lines.map(|line| ascii(&line))),
+        );
     }
     let mut y = MARGIN_PX;
     for (name, text) in band {
@@ -173,9 +174,9 @@ pub fn layout(garden: &Garden, screen: &Screen, window: (f32, f32)) -> Layout {
 
     let column_top = y.round();
     let column = match page {
-        Page::Day => vec![("beds", bed_rows(garden, screen))],
+        Page::Day => vec![("beds", folded(bed_rows(garden, screen)))],
         Page::Plan => {
-            let plan = plan_lines(garden);
+            let plan = folded(plan_lines(garden));
             let longest = plan
                 .iter()
                 .map(|line| line.chars().count())
@@ -187,7 +188,7 @@ pub fn layout(garden: &Garden, screen: &Screen, window: (f32, f32)) -> Layout {
                     "plan",
                     plan.iter().flat_map(|line| wrap(line, columns)).collect(),
                 ),
-                ("prompt", wrap(&prompt(garden), columns)),
+                ("prompt", wrap(&ascii(&prompt(garden)), columns)),
             ]
         }
     };
@@ -372,334 +373,9 @@ fn fit(plot: &Footprint, viewport: Area) -> Area {
     }
 }
 
-/// The top line: the chosen bed's crops while P waits for a digit, a refusal until the next key,
-/// and the morning's line otherwise
-fn top_line(garden: &Garden, screen: &Screen) -> String {
-    if screen.choosing {
-        let offers = garden
-            .plan
-            .beds
-            .get(screen.bed)
-            .map_or(&[][..], |plan| &plan.offers);
-        let listed: Vec<String> = offers
-            .iter()
-            .enumerate()
-            .map(|(index, offer)| format!("{} {}", index + 1, offer.label))
-            .collect();
-        return ascii(&format!(
-            "Plant in {}: {}. Escape cancels.",
-            label(garden, screen.bed),
-            listed.join(", ")
-        ));
-    }
-    if let Some(guide) = &screen.guide {
-        return guide_line(garden, guide);
-    }
-    if let Some(message) = &screen.message {
-        return ascii(message);
-    }
-    day_line(garden, screen)
-}
-
-/// The crop's label, or its id where the catalog has no such crop
-fn crop_label<'a>(garden: &'a Garden, id: &'a str) -> &'a str {
-    garden.library.crop(id).map_or(id, Crop::label)
-}
-
-/// The field guide's top line: its cards, nine to a page, each with the digit that opens it
-fn guide_line(garden: &Garden, guide: &Guide) -> String {
-    let cards = garden.unlocked_cards();
-    if cards.is_empty() {
-        return "No cards yet: a crop joins the field guide at its first harvest here. Escape \
-                closes."
-            .to_owned();
-    }
-    let page: Vec<String> = cards
-        .iter()
-        .skip(guide.first)
-        .take(GUIDE_PAGE)
-        .enumerate()
-        .map(|(index, crop)| format!("{} {}", index + 1, crop_label(garden, crop)))
-        .collect();
-    let line = if cards.len() <= GUIDE_PAGE {
-        format!("Field guide: {}. Escape closes.", page.join(", "))
-    } else {
-        format!(
-            "Field guide, {} to {} of {}: {}. G turns the page, and Escape closes.",
-            guide.first + 1,
-            guide.first + page.len(),
-            cards.len(),
-            page.join(", ")
-        )
-    };
-    ascii(&line)
-}
-
-/// The morning's new cards, "Tomato joined your field guide." or "Arugula and bok choy joined your
-/// field guide."
-fn earned_words(garden: &Garden, earned: &[String]) -> String {
-    let names: Vec<&str> = earned.iter().map(|crop| crop_label(garden, crop)).collect();
-    let listed = match names.as_slice() {
-        [] => return String::new(),
-        [one] => (*one).to_owned(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    };
-    let mut characters = listed.chars();
-    let capitalized: String = characters
-        .next()
-        .map(|first| first.to_uppercase().chain(characters).collect())
-        .unwrap_or_default();
-    format!("{capitalized} joined your field guide.")
-}
-
-/// The morning's line: the date, the quiet days passed over to reach it, the day's three weather
-/// facts, the cards the morning brings and the needs. The day page says when nothing needs the
-/// player, and the plan page leaves that to its prompts
-fn day_line(garden: &Garden, screen: &Screen) -> String {
-    let report = morning(garden);
-    let weather = report.weather;
-    let quiet = match screen.quiet_days {
-        0 => String::new(),
-        1 => ", after a quiet day".to_owned(),
-        days => format!(", after {days} quiet days"),
-    };
-    // rain that rounds to 0.0 mm at one decimal reads as none
-    let rain = if weather.rain_mm < 0.05 {
-        "no rain".to_owned()
-    } else if weather.rain_measured {
-        format!("{:.1} mm of rain", weather.rain_mm)
-    } else {
-        format!("{:.1} mm of rain by the monthly normal", weather.rain_mm)
-    };
-    let mut line = format!(
-        "{}{quiet}: high {} C, low {} C, {rain}.",
-        report.date,
-        whole(weather.high_c),
-        whole(weather.low_c),
-    );
-    let cards = earned_words(garden, &screen.earned);
-    if !cards.is_empty() {
-        line.push(' ');
-        line.push_str(&cards);
-    }
-    let needs = needs_words(&report.needs);
-    if !needs.is_empty() {
-        line.push(' ');
-        line.push_str(&needs);
-    } else if screen.page == Page::Day {
-        line.push_str(" Nothing needs you this morning.");
-    }
-    ascii(&line)
-}
-
-/// A temperature to the whole degree, with no negative zero
-fn whole(celsius: f64) -> String {
-    format!("{}", celsius.round() + 0.0)
-}
-
-/// The needs as plain words, one sentence for each kind, the beds of a kind together
-fn needs_words(needs: &[Need]) -> String {
-    let beds = |kind: fn(&Need) -> Option<usize>| {
-        let mut beds: Vec<usize> = needs.iter().filter_map(kind).collect();
-        beds.sort_unstable();
-        beds.dedup();
-        beds
-    };
-    let ripe = beds(|need| match need {
-        Need::Harvest { bed, .. } => Some(*bed),
-        _ => None,
-    });
-    let dry = beds(|need| match need {
-        Need::Water { bed } => Some(*bed),
-        _ => None,
-    });
-    let frost = beds(|need| match need {
-        Need::Frost { bed, .. } => Some(*bed),
-        _ => None,
-    });
-    let free = beds(|need| match need {
-        Need::Plant { bed } => Some(*bed),
-        _ => None,
-    });
-    let mut sentences = Vec::new();
-    if !ripe.is_empty() {
-        sentences.push(format!("{} ready to pick.", subject(&ripe, "is", "are")));
-    }
-    if !dry.is_empty() {
-        sentences.push(format!("{} water.", subject(&dry, "wants", "want")));
-    }
-    let low = needs.iter().find_map(|need| match need {
-        Need::Frost { low_c, .. } => Some(*low_c),
-        _ => None,
-    });
-    if let Some(low_c) = low {
-        let tenths = (low_c * 10.0).round() / 10.0 + 0.0;
-        sentences.push(format!(
-            "Frost tonight at {tenths:.1} C in {}.",
-            beds_named(&frost)
-        ));
-    }
-    if !free.is_empty() {
-        sentences.push(format!("{} planted.", subject(&free, "can be", "can be")));
-    }
-    sentences.join(" ")
-}
-
-/// "Bed 3 wants" or "Beds 3 and 5 want"
-fn subject(beds: &[usize], one: &str, many: &str) -> String {
-    match beds {
-        [_] => format!("{} {one}", beds_named(beds)),
-        _ => format!("{} {many}", beds_named(beds)),
-    }
-}
-
-/// "Bed 3", "Beds 3 and 5" or "Beds 1, 2 and 6", numbered as the keys that choose them
-fn beds_named(beds: &[usize]) -> String {
-    let numbers: Vec<String> = beds.iter().map(|bed| (bed + 1).to_string()).collect();
-    match numbers.as_slice() {
-        [] => String::new(),
-        [one] => format!("Bed {one}"),
-        [rest @ .., last] => format!("Beds {} and {last}", rest.join(", ")),
-    }
-}
-
-/// A row per bed: the chosen one marked, its crop, and the rules' one word for it
-fn bed_rows(garden: &Garden, screen: &Screen) -> Vec<String> {
-    let crops: Vec<String> = (0..garden.beds.len())
-        .map(|index| shown_crop(garden, index))
-        .collect();
-    // as wide as the longest crop this season's plan can put in, so the column holds still
-    let width = garden
-        .plan
-        .beds
-        .iter()
-        .flat_map(|plan| &plan.offers)
-        .map(|offer| offer.label.chars().count())
-        .chain(crops.iter().map(|crop| crop.chars().count()))
-        .max()
-        .unwrap_or(0);
-    garden
-        .beds
-        .iter()
-        .enumerate()
-        .map(|(index, bed)| {
-            let mark = if index == screen.bed { '>' } else { ' ' };
-            ascii(&format!(
-                "{mark} {}  {:<width$}  {}",
-                bed.label,
-                crops[index],
-                garden.status_word(index)
-            ))
-        })
-        .collect()
-}
-
-/// The crop a bed's row names: the one standing in it, or the last one if it was picked or lost
-/// to frost
-fn shown_crop(garden: &Garden, index: usize) -> String {
-    let bed = &garden.beds[index];
-    let planting = bed.standing().or_else(|| {
-        bed.plantings
-            .last()
-            .filter(|_| matches!(garden.status_word(index), "done" | "frosted"))
-    });
-    planting.map_or_else(String::new, |planting| {
-        let id = &planting.planting.crop_id;
-        garden
-            .library
-            .crop(id)
-            .map_or(id.as_str(), |crop| crop.label())
-            .to_owned()
-    })
-}
-
-/// The plan on offer, a line per bed: each crop with the calendar's sowing day
-fn plan_lines(garden: &Garden) -> Vec<String> {
-    garden
-        .beds
-        .iter()
-        .enumerate()
-        .map(|(index, bed)| {
-            let offers = garden
-                .plan
-                .beds
-                .get(index)
-                .map_or(&[][..], |plan| &plan.offers);
-            if offers.is_empty() {
-                return ascii(&format!("{}: nothing on offer", bed.label));
-            }
-            let sowings: Vec<String> = offers
-                .iter()
-                .map(|offer| format!("{} {}", offer.label, day_label(offer.sow_day)))
-                .collect();
-            ascii(&format!("{}: sow {}", bed.label, sowings.join(", ")))
-        })
-        .collect()
-}
-
-/// The last season's close: its line, the standing over every season so far, and the advice
-fn season_lines(screen: &Screen) -> Option<[String; 3]> {
-    let boundary = screen.boundary.as_ref()?;
-    Some([
-        ascii(&format!(
-            "Season {} ({}): {}.",
-            boundary.report.season, boundary.report.year.label, boundary.line
-        )),
-        ascii(&boundary.standing.verdict),
-        ascii(&boundary.advice.text),
-    ])
-}
-
-/// The plan page's prompt, before and after the plan is accepted
-fn prompt(garden: &Garden) -> String {
-    if garden.accepted {
-        "Enter again starts the season. Then 1 to 6 chooses a bed, W waters it, H picks it, P \
-         plants it, and Space ends the day."
-            .to_owned()
-    } else {
-        "Enter accepts the plan. The left and right arrows move the row by one meter.".to_owned()
-    }
-}
-
-/// How far a planting has come toward maturity, 0 to 1: its degree-days over the crop's figure,
-/// and 1 once it's ripe. A crop with no thermal figure ripens by its harvest window alone, so it
-/// reads 0 until then
-pub fn growth(garden: &Garden, planting: &GamePlanting) -> f32 {
-    if planting.ready {
-        return 1.0;
-    }
-    garden
-        .library
-        .crop(&planting.planting.crop_id)
-        .and_then(|crop| crop.thermal)
-        .filter(|thermal| thermal.gdd_to_maturity > 0.0)
-        .map_or(0.0, |thermal| {
-            (planting.gdd / thermal.gdd_to_maturity).clamp(0.0, 1.0) as f32
-        })
-}
-
-/// The five groups the plot's marks take their color from, out of the catalog's twelve habits
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HabitGroup {
-    Leaves,
-    Upright,
-    Bush,
-    Vine,
-    Tree,
-}
-
-pub fn habit_group(habit: PlantHabit) -> HabitGroup {
-    match habit {
-        PlantHabit::Rosette | PlantHabit::Groundcover => HabitGroup::Leaves,
-        PlantHabit::UprightHerb | PlantHabit::ClumpingGrass | PlantHabit::Rhizomatous => {
-            HabitGroup::Upright
-        }
-        PlantHabit::Bush | PlantHabit::Caned => HabitGroup::Bush,
-        PlantHabit::ViningGround | PlantHabit::ViningTrellised => HabitGroup::Vine,
-        PlantHabit::ColumnarTree | PlantHabit::VaseTree | PlantHabit::SpreadingTree => {
-            HabitGroup::Tree
-        }
-    }
+/// The rules' lines, each folded to the font's ASCII
+fn folded(lines: Vec<String>) -> Vec<String> {
+    lines.iter().map(|line| ascii(line)).collect()
 }
 
 /// Breaks text at spaces into lines of at most `columns` characters. A figure stays on one line
@@ -783,76 +459,11 @@ fn ascii(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::keys::press;
-    use bevy::prelude::KeyCode;
+    use rules::Crop;
+    use rules::screen::Guide;
 
     fn garden() -> Garden {
         Garden::amherst().expect("Amherst and the shipped tables load")
-    }
-
-    #[test]
-    fn the_needs_read_as_plain_words_a_sentence_a_kind() {
-        let needs = [
-            Need::Water { bed: 2 },
-            Need::Harvest {
-                bed: 4,
-                planting: "bed-5:arugula:99".to_owned(),
-            },
-            Need::Water { bed: 0 },
-            Need::Frost {
-                bed: 1,
-                low_c: -1.46,
-            },
-            Need::Frost {
-                bed: 5,
-                low_c: -1.46,
-            },
-            Need::Plant { bed: 3 },
-        ];
-        assert_eq!(
-            needs_words(&needs),
-            "Bed 5 is ready to pick. Beds 1 and 3 want water. Frost tonight at -1.5 C in Beds 2 \
-             and 6. Bed 4 can be planted."
-        );
-        assert_eq!(
-            needs_words(&[
-                Need::Water { bed: 0 },
-                Need::Water { bed: 1 },
-                Need::Water { bed: 5 }
-            ]),
-            "Beds 1, 2 and 6 want water."
-        );
-        assert_eq!(needs_words(&[]), "");
-    }
-
-    #[test]
-    fn the_first_morning_reads_its_date_and_weather_and_the_plan() {
-        let garden = garden();
-        let screen = Screen::new(&garden);
-        let line = top_line(&garden, &screen);
-        assert!(line.starts_with("Jan 1: high "), "{line}");
-        assert!(line.ends_with('.'));
-        assert_eq!(plan_lines(&garden).len(), 6);
-        assert!(
-            plan_lines(&garden)
-                .iter()
-                .all(|line| line.starts_with("Bed ") && line.contains(": sow "))
-        );
-        assert!(season_lines(&screen).is_none());
-        assert!(prompt(&garden).starts_with("Enter accepts the plan"));
-    }
-
-    #[test]
-    fn the_bed_rows_mark_the_chosen_bed_and_hold_one_width() {
-        let mut garden = garden();
-        let mut screen = Screen::new(&garden);
-        press(KeyCode::Digit3, &mut garden, &mut screen);
-        let rows = bed_rows(&garden, &screen);
-        assert_eq!(rows.len(), 6);
-        assert!(rows[2].starts_with("> Bed 3"));
-        assert!(rows[0].starts_with("  Bed 1"));
-        assert!(rows.iter().all(|row| row.ends_with("empty")));
-        assert!(rows.iter().all(|row| row.len() == rows[0].len()));
     }
 
     #[test]
@@ -932,44 +543,6 @@ mod tests {
             });
         }
         garden
-    }
-
-    #[test]
-    fn the_guide_lists_its_cards_by_digit_and_the_morning_announces_new_ones() {
-        let garden = with_cards(&["tomato", "basil", "arugula"]);
-        let mut screen = Screen::new(&garden);
-        press(KeyCode::KeyG, &mut garden.clone(), &mut screen);
-        assert_eq!(
-            top_line(&garden, &screen),
-            "Field guide: 1 tomato, 2 basil, 3 arugula. Escape closes."
-        );
-        let empty = Garden::amherst().expect("Amherst loads");
-        assert!(top_line(&empty, &screen).starts_with("No cards yet"));
-        // twelve cards make two pages
-        let crops: Vec<&str> = empty.library.crops[..12]
-            .iter()
-            .map(|crop| crop.id.as_str())
-            .collect();
-        let twelve = with_cards(&crops);
-        assert!(top_line(&twelve, &screen).starts_with("Field guide, 1 to 9 of 12: 1 "));
-        assert!(top_line(&twelve, &screen).ends_with(". G turns the page, and Escape closes."));
-        // the morning a card is earned, its line says so and the bed rows stay as they were
-        screen.guide = None;
-        screen.page = Page::Day;
-        let rows = bed_rows(&garden, &screen);
-        screen.earned = vec!["tomato".to_owned()];
-        let line = top_line(&garden, &screen);
-        assert!(line.contains(" C, ") && line.contains(". Tomato joined your field guide."));
-        assert_eq!(bed_rows(&garden, &screen), rows);
-        screen.earned = vec![
-            "arugula".to_owned(),
-            "bok-choy".to_owned(),
-            "kale".to_owned(),
-        ];
-        assert!(
-            top_line(&garden, &screen)
-                .contains("Arugula, bok choy and kale joined your field guide.")
-        );
     }
 
     #[test]

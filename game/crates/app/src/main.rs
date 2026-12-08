@@ -14,7 +14,15 @@ fn main() -> AppExit {
                 file_path: asset_folder().to_owned(),
                 ..default()
             }),
-        PlayPlugin,
+        // the CI run plays a new garden every time, so its frames are the scripts' own and a
+        // player's save is never read or written
+        PlayPlugin {
+            save: if cfg!(feature = "ci") {
+                None
+            } else {
+                app::save_file()
+            },
+        },
         DrawPlugin,
     ));
 

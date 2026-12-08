@@ -98,22 +98,33 @@ fn stands_at(reference: &str, ref_type: RefType, crop: &Crop, groups: &Functiona
     rule_endpoint_matches(reference, ref_type, &crop.id, &crop.taxonomy.family, groups)
 }
 
-fn touches_candidate(rule: &dyn CompanionRuleCore, crop: &Crop, groups: &FunctionalGroups) -> bool {
-    stands_at(rule.object_ref(), rule.object_ref_type(), crop, groups)
-        || (rule.direction() == InteractionDirection::Mutual
-            && stands_at(rule.subject_ref(), rule.subject_ref_type(), crop, groups))
-}
-
-fn provided_by_neighbor(
+/// Whether the candidate stands at one end of the rule and a crop in the bed at the other.
+///
+/// A one-way rule reads one way round: the candidate at its object, a neighbor at its subject. A
+/// mutual rule reads both ways round, and each way pairs the two ends, so two crops at the same
+/// end don't fire it: sweet corn beside spring wheat has no legume in the bed. Nor does a crop
+/// partner itself where both ends of a mutual rule could name it, as `family_clash` reads no crop
+/// as clashing with itself
+fn pairs_with_neighbor(
     rule: &dyn CompanionRuleCore,
+    candidate: &Crop,
     selected: &[&Crop],
     groups: &FunctionalGroups,
 ) -> bool {
-    selected.iter().any(|crop| {
-        stands_at(rule.subject_ref(), rule.subject_ref_type(), crop, groups)
-            || (rule.direction() == InteractionDirection::Mutual
-                && stands_at(rule.object_ref(), rule.object_ref_type(), crop, groups))
-    })
+    let at_subject =
+        |crop: &Crop| stands_at(rule.subject_ref(), rule.subject_ref_type(), crop, groups);
+    let at_object =
+        |crop: &Crop| stands_at(rule.object_ref(), rule.object_ref_type(), crop, groups);
+    match rule.direction() {
+        InteractionDirection::SubjectAffectsObject => {
+            at_object(candidate) && selected.iter().any(|crop| at_subject(crop))
+        }
+        InteractionDirection::Mutual => {
+            let partners = || selected.iter().filter(|crop| crop.id != candidate.id);
+            (at_object(candidate) && partners().any(|crop| at_subject(crop)))
+                || (at_subject(candidate) && partners().any(|crop| at_object(crop)))
+        }
+    }
 }
 
 /// Scope is a filter. A result from 1 ha corn plots in Kenya doesn't fire for a 2 square meter
@@ -133,10 +144,12 @@ pub fn rule_applies_in_context(rule: &dyn CompanionRuleCore, context: &Interacti
             return false;
         }
     }
-    if !touches_candidate(rule, context.candidate, context.functional_groups) {
-        return false;
-    }
-    provided_by_neighbor(rule, context.selected, context.functional_groups)
+    pairs_with_neighbor(
+        rule,
+        context.candidate,
+        context.selected,
+        context.functional_groups,
+    )
 }
 
 /// Rotation is a hard temporal constraint. Where rotation doesn't work at all, as with allium

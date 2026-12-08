@@ -1,9 +1,10 @@
 //! A rectangle on the plot, which is every bed, the row and the plot itself
 
 use agv_agro::types::{Polygon2D, Vec2M};
+use serde::{Deserialize, Serialize};
 
 /// A rectangle on the ground in meters, `x` east and `y` north of the plot's southwest corner
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Footprint {
     pub x: f64,
     pub y: f64,

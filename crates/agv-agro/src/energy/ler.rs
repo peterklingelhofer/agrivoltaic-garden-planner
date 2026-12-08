@@ -15,11 +15,11 @@ use super::report::run_annual_chain_for;
 use crate::band::{
     banded, interval, widen_band, Banded, IntervalKind, UncertaintyContribution, UncertaintySource,
 };
+use crate::text::to_fixed;
 use crate::types::{
     ArrayEnergy, CellTemperatureModel, PvArray, PvChainOptions, ReferenceSystem, TrackerConfig,
     WeatherYear,
 };
-use crate::water::to_fixed;
 
 /// Sole-use fixed-tilt plants are conventionally built at this ground cover ratio, and the
 /// ratio scales inversely with it

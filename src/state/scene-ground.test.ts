@@ -12,9 +12,10 @@ import {
   type GroundCover,
 } from '../types/ground'
 import { measuredYearFixture } from '../data/testkit'
+import { sceneTime } from '../play/session'
 import { measuredSeasonYear } from '../simulation/year'
 import type { SeasonReport } from '../types/simulation'
-import type { DayOfYear, Fraction } from '../types/units'
+import type { DayOfYear, EpochMillis, Fraction } from '../types/units'
 import {
   resetAppStore,
   sceneCloud,
@@ -241,5 +242,67 @@ describe('weather reaching the scene, from the year the season ran on', () => {
       simulation: { ...useAppStore.getState().simulation, reports: [report(2021)] },
     })
     expect(scenePrecipKind(useAppStore.getState())).toBe('rain')
+  })
+})
+
+/**
+ * The weather is a year with no February 29, so a date reads the day of it with the same month
+ * and date, in a leap year as in a common one. Each hour's rain here is its day of that year, so
+ * the rain the scene shows names the day it read
+ */
+describe('the day of the weather a date reads', () => {
+  const seed = (): void => {
+    const { weather } = measuredYearFixture({ year: 2018, meanC: 12, rainMmPerHour: 0 })
+    useAppStore.setState({
+      site: ready(amherst()),
+      weather: ready({
+        ...weather,
+        precipMm: Float32Array.from(weather.ghiWM2, (_, hour) => Math.floor(hour / 24) + 1),
+      }),
+      sidebarStep: 'seasons',
+      sweeping: true,
+    })
+  }
+
+  /** 10:00 at Amherst, on its winter clock */
+  const on = (year: number, month: number, date: number): EpochMillis =>
+    epochMillis(Date.UTC(year, month - 1, date, 15))
+
+  const stateAt = (millis: EpochMillis) => {
+    useAppStore.getState().setTime(millis)
+    return useAppStore.getState()
+  }
+
+  const dayRead = (millis: EpochMillis): number => sceneRainMmPerHour(stateAt(millis))
+
+  it('is the date’s own day of that year, and February 29 reads February 28', () => {
+    seed()
+    // 2023 has no February 29, so `Date.UTC` rolls it to March 1
+    expect([on(2023, 2, 28), on(2023, 2, 29), on(2023, 3, 1)].map(dayRead)).toEqual([59, 60, 60])
+    expect([on(2024, 2, 28), on(2024, 2, 29), on(2024, 3, 1)].map(dayRead)).toEqual([59, 59, 60])
+    expect([on(2023, 12, 31), on(2024, 12, 31)].map(dayRead)).toEqual([365, 365])
+  })
+
+  it('centers the fortnight’s cloud on that same day', () => {
+    seed()
+    const cloud = (millis: EpochMillis): number => sceneCloud(stateAt(millis))
+    expect(cloud(on(2024, 2, 28))).toBe(cloud(on(2023, 2, 28)))
+    expect(cloud(on(2024, 2, 29))).toBe(cloud(on(2023, 2, 28)))
+    expect(cloud(on(2024, 3, 1))).toBe(cloud(on(2023, 3, 1)))
+  })
+
+  it('is the season day the play page draws, every day of a leap year and a common one', () => {
+    seed()
+    const days = Array.from({ length: 365 }, (_, index) => index + 1)
+    const zones = [
+      { timezone: 'America/New_York', utcOffsetHours: -5 },
+      { timezone: 'Australia/Sydney', utcOffsetHours: 10 },
+    ]
+    for (const zone of zones) {
+      for (const year of [2023, 2024]) {
+        const read = days.map((day) => dayRead(sceneTime(day, year, zone)))
+        expect(read, `${zone.timezone} in ${String(year)}`).toEqual(days)
+      }
+    }
   })
 })

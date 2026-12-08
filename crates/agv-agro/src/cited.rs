@@ -89,6 +89,18 @@ impl<T> Cited<T> {
             Cited::Unsourced { .. } => None,
         }
     }
+
+    /// The citation ids behind the value, which TypeScript reads as `cited.citations`. Every
+    /// provenance holds the list, and `unsourced_claim` leaves an unsourced claim's empty
+    pub fn citations(&self) -> &[String] {
+        match self {
+            Cited::Verbatim { citations, .. }
+            | Cited::Derived { citations, .. }
+            | Cited::Inferred { citations, .. }
+            | Cited::Computed { citations, .. }
+            | Cited::Unsourced { citations, .. } => citations,
+        }
+    }
 }
 
 pub fn cited_verbatim<T>(

@@ -1,12 +1,13 @@
 //! The verbs (DESIGN.md decision 26): daily, plant, water, harvest and end day, and between
-//! seasons, move the row and accept the plan. `check` says why a verb won't do, `apply` does it,
-//! and `legal_verbs` lists what would succeed this morning
+//! seasons, move the row, choose a bed's first crop, dig up a plant and accept the plan. `check`
+//! says why a verb won't do, `apply` does it, and `legal_verbs` lists what would succeed this
+//! morning
 
 use agv_agro::clock::day_label;
 
 use crate::boundary::SeasonBoundary;
 use crate::day::{
-    DayReport, Event, Picked, Sowing, end, end_day, harvest, needs_of, record_sowing, report, sow,
+    DayReport, Event, Picked, Sowing, end_day, needs_of, pick, record_sowing, report, sow,
     sow_the_plan,
 };
 use crate::garden::Garden;
@@ -26,6 +27,13 @@ pub enum Verb {
     EndDay,
     /// Between seasons: the row's west edge to `x_m` east of the plot's corner
     MoveRow { x_m: f64 },
+    /// Between seasons, before the plan is accepted: the bed's offer of this crop moves to the
+    /// front of its offers, so it sows first, and the others follow it in their order
+    ChooseOffer { bed: usize, crop_id: String },
+    /// Between seasons, before the plan is accepted: the plant standing in the bed comes out, so
+    /// the bed is free from the season's first day and the plan offers it crops. The ground keeps
+    /// its memory of the seasons the plant stood
+    DigUp { bed: usize },
     /// Between seasons: the plan's crops go in on their sowing days as the season runs
     AcceptPlan,
 }
@@ -111,6 +119,9 @@ pub fn check(garden: &Garden, verb: &Verb) -> Result<(), String> {
                 return Ok(());
             }
             let label = crop_label(&standing.planting.crop_id);
+            if bed.harvest_over() {
+                return Err(format!("{label} bears nothing more this season"));
+            }
             let thermal = garden
                 .library
                 .crop(&standing.planting.crop_id)
@@ -143,6 +154,42 @@ pub fn check(garden: &Garden, verb: &Verb) -> Result<(), String> {
                 .find(|bed| bed.footprint.overlaps(&moved))
             {
                 return Err(format!("The row would stand over {}", bed.label));
+            }
+            Ok(())
+        }
+        Verb::ChooseOffer { bed, crop_id } => {
+            let bed_index = *bed;
+            let bed = bed_of(bed_index)?;
+            if !garden.between_seasons {
+                return Err("A bed's first crop is chosen between seasons".to_owned());
+            }
+            if garden.accepted {
+                return Err("An accepted plan keeps its crops".to_owned());
+            }
+            let offered = garden
+                .plan
+                .beds
+                .get(bed_index)
+                .is_some_and(|plan| plan.offers.iter().any(|offer| offer.crop_id == *crop_id));
+            if !offered {
+                return Err(format!(
+                    "{} isn't on offer for {}",
+                    crop_label(crop_id),
+                    bed.label
+                ));
+            }
+            Ok(())
+        }
+        Verb::DigUp { bed } => {
+            let bed = bed_of(*bed)?;
+            if !garden.between_seasons {
+                return Err("A plant is dug up between seasons".to_owned());
+            }
+            if garden.accepted {
+                return Err("A plant is dug up before the plan is accepted".to_owned());
+            }
+            if bed.is_empty() {
+                return Err(format!("{} has nothing to dig up", bed.label));
             }
             Ok(())
         }
@@ -188,15 +235,35 @@ pub fn apply(garden: &mut Garden, verb: Verb) -> Outcome {
             garden.beds[bed].watered_mm = mm;
             events.push(Event::Watered { bed, mm });
         }
-        Verb::Harvest { bed } => {
-            let outcome = harvest(garden, bed, Picked::ByHand);
-            end(garden, bed, outcome, day, &mut events);
-        }
+        Verb::Harvest { bed } => pick(garden, bed, Picked::ByHand, day, &mut events),
         Verb::MoveRow { x_m } => {
             garden.row = garden.row.moved_to(x_m);
             garden.relight();
             garden.accepted = false;
             events.push(Event::RowMoved { x_m });
+        }
+        Verb::ChooseOffer { bed, crop_id } => {
+            let plan = &mut garden.plan.beds[bed];
+            plan.choose(&crop_id);
+            events.push(Event::OfferChosen {
+                bed_id: plan.bed_id.clone(),
+                crop_id,
+            });
+        }
+        Verb::DigUp { bed } => {
+            // the plant goes, and so does the record of this season that a winter short of chill
+            // ended this morning, since the plant won't stand this season
+            let this = &mut garden.beds[bed];
+            if let Some(standing) = this.standing().map(|planting| planting.planting.clone()) {
+                this.plantings
+                    .retain(|planting| planting.planting.id != standing.id);
+                this.free_since = day;
+                events.push(Event::DugUp {
+                    bed_id: this.id.clone(),
+                    crop_id: standing.crop_id,
+                });
+            }
+            garden.replan();
         }
         Verb::AcceptPlan => {
             garden.accepted = true;
@@ -236,8 +303,13 @@ pub fn legal_verbs(garden: &Garden) -> Vec<Verb> {
                     bed: index,
                     crop_id: offer.crop_id.clone(),
                 });
+                candidates.push(Verb::ChooseOffer {
+                    bed: index,
+                    crop_id: offer.crop_id.clone(),
+                });
             }
         }
+        candidates.push(Verb::DigUp { bed: index });
     }
     candidates
         .into_iter()
@@ -352,12 +424,22 @@ mod tests {
     fn the_accepted_plan_sows_each_bed_on_its_first_offers_day() {
         let mut garden = garden();
         apply(&mut garden, Verb::AcceptPlan);
-        let offers = &garden.plan.beds[0].offers;
-        let first = offers
-            .iter()
-            .min_by(|a, b| a.sow_day.total_cmp(&b.sow_day))
-            .cloned()
-            .expect("bed 1 has offers");
+        let plan = &garden.plan.beds[0];
+        let earliest = |offers: &mut dyn Iterator<Item = &crate::plan::Offer>| {
+            offers
+                .min_by(|a, b| a.sow_day.total_cmp(&b.sow_day))
+                .cloned()
+                .expect("bed 1 has offers")
+        };
+        // the earliest the plan sows: bed 1's perennial opens first, and nobody chose it
+        let first = earliest(
+            &mut plan
+                .offers
+                .iter()
+                .filter(|offer| plan.sows(&garden.library, offer)),
+        );
+        let perennial = earliest(&mut plan.offers.iter());
+        assert!(perennial.sow_day < first.sow_day && !plan.sows(&garden.library, &perennial));
         while garden.day <= first.sow_day as u32 {
             apply(&mut garden, Verb::EndDay);
         }
@@ -365,6 +447,188 @@ mod tests {
         assert_eq!(sown.planting.crop_id, first.crop_id);
         assert_eq!(f64::from(sown.sown_day), first.sow_day);
         assert_eq!(sown.planting.harvest_start_day, first.harvest_start_day);
+    }
+
+    #[test]
+    fn a_chosen_offer_sows_first_and_its_refusals_say_why() {
+        let mut garden = garden();
+        // the plan sows the earliest sowing day first, so choose the offer a bed would sow last,
+        // in a bed whose offers don't all open on one day
+        let latest = |offers: &[crate::plan::Offer]| {
+            offers
+                .iter()
+                .max_by(|a, b| a.sow_day.total_cmp(&b.sow_day))
+                .cloned()
+                .expect("every bed has offers")
+        };
+        let bed = (0..garden.beds.len())
+            .find(|&bed| {
+                let offers = &garden.plan.beds[bed].offers;
+                offers
+                    .iter()
+                    .any(|offer| offer.sow_day < latest(offers).sow_day)
+            })
+            .expect("a bed whose offers open on different days");
+        let offers = garden.plan.beds[bed].offers.clone();
+        let last = latest(&offers);
+        let label = garden.beds[bed].label.clone();
+        let choose = |crop_id: &str| Verb::ChooseOffer {
+            bed,
+            crop_id: crop_id.to_owned(),
+        };
+        let refused = |garden: &mut Garden, verb: Verb| match apply(garden, verb) {
+            Outcome::Refused(why) => why,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            refused(&mut garden, choose("apple")),
+            format!("apple isn't on offer for {label}")
+        );
+        let chosen = apply(&mut garden, choose(&last.crop_id));
+        let event = Event::OfferChosen {
+            bed_id: garden.beds[bed].id.clone(),
+            crop_id: last.crop_id.clone(),
+        };
+        assert!(matches!(chosen, Outcome::Day(ref report) if report.events == [event]));
+        // it leads, and the others keep their order behind it as successions
+        let mut expected = vec![last.crop_id.clone()];
+        expected.extend(
+            offers
+                .iter()
+                .map(|offer| offer.crop_id.clone())
+                .filter(|id| *id != last.crop_id),
+        );
+        let order: Vec<String> = garden.plan.beds[bed]
+            .offers
+            .iter()
+            .map(|offer| offer.crop_id.clone())
+            .collect();
+        assert_eq!(order, expected);
+        apply(&mut garden, Verb::AcceptPlan);
+        assert_eq!(
+            refused(&mut garden, choose(&last.crop_id)),
+            "An accepted plan keeps its crops"
+        );
+        while garden.beds[bed].plantings.is_empty() {
+            apply(&mut garden, Verb::EndDay);
+        }
+        let first = &garden.beds[bed].plantings[0];
+        assert_eq!(first.planting.crop_id, last.crop_id);
+        assert_eq!(f64::from(first.sown_day), last.sow_day);
+        assert_eq!(
+            refused(&mut garden, choose(&last.crop_id)),
+            "A bed's first crop is chosen between seasons"
+        );
+    }
+
+    #[test]
+    fn a_chosen_first_crop_survives_a_row_move_where_the_new_plan_still_offers_it() {
+        let mut garden = garden();
+        for bed in 0..garden.beds.len() {
+            let crop_id = garden.plan.beds[bed].offers[1].crop_id.clone();
+            apply(&mut garden, Verb::ChooseOffer { bed, crop_id });
+        }
+        let chosen: Vec<String> = garden
+            .plan
+            .beds
+            .iter()
+            .map(|plan| plan.offers[0].crop_id.clone())
+            .collect();
+        // to the east end, which puts the back beds' strip over the east column
+        let (_, east) = garden.row_span();
+        apply(&mut garden, Verb::MoveRow { x_m: east });
+        let kept: Vec<bool> = garden
+            .plan
+            .beds
+            .iter()
+            .zip(&chosen)
+            .map(|(plan, crop_id)| {
+                let offered = plan.offers.iter().any(|offer| offer.crop_id == *crop_id);
+                assert_eq!(plan.chosen, offered, "{}", plan.bed_id);
+                assert_eq!(
+                    plan.offers[0].crop_id == *crop_id,
+                    offered,
+                    "{}",
+                    plan.bed_id
+                );
+                offered
+            })
+            .collect();
+        assert!(kept.contains(&true) && kept.contains(&false), "{kept:?}");
+    }
+
+    #[test]
+    fn a_plant_dug_up_between_seasons_frees_its_bed_for_this_seasons_plan() {
+        let mut garden = crate::plan::a_perennial_standing();
+        let crop_id = garden.beds[0]
+            .standing()
+            .expect("a perennial stands in bed 1")
+            .planting
+            .crop_id
+            .clone();
+        assert!(garden.plan.beds[0].offers.is_empty());
+        // bed 2's second crop chosen first, which the plan rebuilt for bed 1 keeps
+        let second = garden.plan.beds[1].offers[1].crop_id.clone();
+        apply(
+            &mut garden,
+            Verb::ChooseOffer {
+                bed: 1,
+                crop_id: second.clone(),
+            },
+        );
+        let verbs = legal_verbs(&garden);
+        assert!(verbs.contains(&Verb::DigUp { bed: 0 }));
+        assert!(!verbs.contains(&Verb::DigUp { bed: 1 }));
+        let before = garden.clone();
+        let event = Event::DugUp {
+            bed_id: "bed-1".to_owned(),
+            crop_id,
+        };
+        let dug = apply(&mut garden, Verb::DigUp { bed: 0 });
+        assert!(matches!(dug, Outcome::Day(ref report) if report.events == [event]));
+        assert!(garden.beds[0].plantings.is_empty());
+        assert_eq!(garden.beds[0].free_since, 1);
+        assert_eq!(garden.status_word(0), "empty");
+        assert_eq!(garden.standing_line(0), None);
+        assert_eq!(garden.plan.beds[0].offers.len(), crate::OFFERS_PER_BED);
+        assert_eq!(garden.plan.beds[1..], before.plan.beds[1..]);
+        assert_eq!(garden.plan.beds[1].offers[0].crop_id, second);
+        // the ground remembers the season it stood, and the save holds the dug-up bed
+        assert_eq!(garden.history, before.history);
+        let restored =
+            Garden::restore(&garden.save(), garden.place.clone(), garden.library.clone())
+                .expect("a garden's own save restores");
+        assert!(restored == garden);
+        // and the plan sows the bed this season
+        apply(&mut garden, Verb::AcceptPlan);
+        while garden.beds[0].plantings.is_empty() {
+            assert_eq!(garden.season, 2, "bed 1 was never sown");
+            apply(&mut garden, Verb::EndDay);
+        }
+    }
+
+    #[test]
+    fn a_dig_up_is_refused_on_an_empty_bed_after_acceptance_and_during_a_season() {
+        let mut garden = crate::plan::a_perennial_standing();
+        let refused = |garden: &mut Garden, verb: Verb| match apply(garden, verb) {
+            Outcome::Refused(why) => why,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            refused(&mut garden, Verb::DigUp { bed: 1 }),
+            "Bed 2 has nothing to dig up"
+        );
+        apply(&mut garden, Verb::AcceptPlan);
+        assert_eq!(
+            refused(&mut garden, Verb::DigUp { bed: 0 }),
+            "A plant is dug up before the plan is accepted"
+        );
+        apply(&mut garden, Verb::EndDay);
+        assert_eq!(
+            refused(&mut garden, Verb::DigUp { bed: 0 }),
+            "A plant is dug up between seasons"
+        );
+        assert!(garden.beds[0].standing().is_some());
     }
 
     #[test]
@@ -421,6 +685,11 @@ mod tests {
             verbs
                 .iter()
                 .any(|verb| matches!(verb, Verb::MoveRow { .. }))
+        );
+        assert!(
+            verbs
+                .iter()
+                .any(|verb| matches!(verb, Verb::ChooseOffer { .. }))
         );
         assert!(verbs.iter().all(|verb| check(&garden, verb).is_ok()));
         assert_eq!(morning(&garden).needs, garden.needs);

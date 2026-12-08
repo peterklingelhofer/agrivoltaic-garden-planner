@@ -86,6 +86,10 @@ pub enum GameError {
     NoArray,
     /// The example garden's array tracks the sun, and the coarse driver takes a fixed tilt
     TrackingArray,
+    /// A save didn't read as a garden
+    Save(serde_json::Error),
+    /// A save another version of the game wrote
+    SaveVersion { found: u32, reads: u32 },
 }
 
 impl fmt::Display for GameError {
@@ -100,6 +104,11 @@ impl fmt::Display for GameError {
                     "the example garden's array tracks the sun, and the row needs a fixed tilt"
                 )
             }
+            Self::Save(error) => write!(f, "the save didn't read as a garden: {error}"),
+            Self::SaveVersion { found, reads } => write!(
+                f,
+                "the save is version {found}, and this game reads version {reads}"
+            ),
         }
     }
 }

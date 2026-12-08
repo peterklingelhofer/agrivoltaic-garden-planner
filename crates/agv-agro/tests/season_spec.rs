@@ -26,18 +26,18 @@ use std::f64::consts::PI;
 use std::sync::OnceLock;
 
 use agv_agro::simulation::{
-    advise, approx_kwh, approx_percent, choose_year, default_economy_inputs, ler_words,
-    measured_season_year, season_line, shortfall_of, simulate_season, standing_of, typical_year,
-    unit, SeasonInput, SeasonResult, SeasonYear, Shortfall, FOOD_FLOOR, SEASONS_TO_STAND,
-    YEAR_CHOICES,
+    advise, approx_kwh, approx_percent, choose_year, default_economy_inputs, hidden_truth,
+    ler_words, measured_season_year, season_line, shortfall_of, simulate_season, standing_of,
+    typical_year, unit, SeasonInput, SeasonResult, SeasonYear, Shortfall, FOOD_FLOOR,
+    SEASONS_TO_STAND, YEAR_CHOICES,
 };
 use agv_agro::types::partition_companion_rules;
 use agv_agro::types::{
-    Bed, BedLight, Crop, EconomyInputs, ExceedancePercentile, GardenPlot, LightHomogeneity,
-    OutcomeKind, PartitionedCompanionRules, PaybackYears, Planting, PlantingOutcome, PriceInUse,
-    PvArray, RasterQuality, ResolvedCompanions, RetailPrice, SeasonEconomy, SeasonRecord,
-    SeasonReport, SimulationState, Site, SkySubdivision, TypedCost, TypedPrice, UserSourceId,
-    WeatherSourceId, WeatherYear, YearChoice, YearSummary,
+    Bed, BedLight, Crop, EconomyInputs, ExceedancePercentile, FolkloreCompanionRule, GardenPlot,
+    LightHomogeneity, OutcomeKind, PartitionedCompanionRules, PaybackYears, Planting,
+    PlantingOutcome, PriceInUse, PvArray, RasterQuality, ResolvedCompanions, RetailPrice,
+    SeasonEconomy, SeasonRecord, SeasonReport, SimulationState, Site, SkySubdivision, TypedCost,
+    TypedPrice, UserSourceId, WeatherSourceId, WeatherYear, YearChoice, YearSummary,
 };
 use agv_agro::{
     banded, cited_verbatim, interval, Banded, DataTier, IntervalKind, UncertaintySource,
@@ -1825,7 +1825,7 @@ fn replays_twelve_seasons_of_the_example_plot_on_its_saved_seed_as_the_typescrip
             assert_eq!(report.advice.id, "too-dark");
             assert_eq!(
                 report.advice.text,
-                "2 plantings under the panels fell below the crop's light minimum. The plants step ranks crops by shade tolerance, and the panels step can widen the rows."
+                "2 plantings under the panels fell below the crop's light minimum. Choose a more shade-tolerant crop, or space the panel rows wider."
             );
         } else {
             assert!(tasks.is_empty(), "season {season}");
@@ -1978,7 +1978,7 @@ fn says_the_line_and_the_advice_of_three_reports_byte_for_byte_as_the_typescript
             ),
             "about 90% of full yield",
             "thirsty",
-            "North bed ran short of water in the dry spells between rains. Over the year 1098 mm (43 in) of rain fell against 230 mm (9.1 in) of evaporative demand. The soil holds only so much of a downpour, so the bed dried out between rains. Water it on the ground step, or move it under the panels, which cut that demand.",
+            "North bed ran short of water in the dry spells between rains. Over the year 1098 mm (43 in) of rain fell against 230 mm (9.1 in) of evaporative demand. The soil holds only so much of a downpour, so the bed dried out between rains. Water it, or move it under the panels, which cut that demand.",
             Some("bed-b"),
         ),
         (
@@ -2108,7 +2108,7 @@ fn says_what_the_typescripts_season_said_on_these_fixtures_word_for_word() {
         ])),
         (
             "too-dark".to_owned(),
-            "1 planting under the panels fell below the crop's light minimum. The plants step ranks crops by shade tolerance, and the panels step can widen the rows.".to_owned(),
+            "1 planting under the panels fell below the crop's light minimum. Choose a more shade-tolerant crop, or space the panel rows wider.".to_owned(),
             Some("c".to_owned()),
         )
     );
@@ -2128,9 +2128,153 @@ fn says_what_the_typescripts_season_said_on_these_fixtures_word_for_word() {
         advice_of(&one_bed(Vec::new())),
         (
             "plant".to_owned(),
-            "Nothing is planted. Put a crop in a bed on the plants step, then run a season here."
-                .to_owned(),
+            "Nothing is planted. Put a crop in a bed, then run a season.".to_owned(),
             None,
         )
     );
+}
+
+/// The standing's four verdicts whole: before the fifth season, after five with nothing planted,
+/// and with the yield floor held and missed. None names an interface, so the planner and the game
+/// print the same words
+#[test]
+fn says_the_standing_in_words_that_name_no_interface() {
+    let verdict = |food: Option<f64>, energy: Option<f64>, count: u32| {
+        standing_of(&seasons(food, energy, count)).verdict
+    };
+    assert_eq!(
+        verdict(Some(0.8), Some(0.6), SEASONS_TO_STAND - 1),
+        "4 of 5 seasons run. After 5 seasons the standing says whether beds and panels together beat either one alone."
+    );
+    assert_eq!(
+        verdict(None, Some(0.9), SEASONS_TO_STAND),
+        "5 seasons run with nothing in the ground. Plant something, then run another season."
+    );
+    assert_eq!(
+        verdict(Some(0.7), Some(0.8), SEASONS_TO_STAND),
+        "Over 5 seasons the beds averaged about 70% of full yield. The panels made 80% of the electricity a solar farm on this land would. Land equivalent ratio 1.4 to 1.6 (Dupraz et al. 2011). The beds stayed above the 50% yield floor, so the panels share the ground."
+    );
+    assert_eq!(
+        verdict(Some(FOOD_FLOOR - 0.1), Some(1.3), SEASONS_TO_STAND),
+        "Over 5 seasons the beds averaged about 40% of full yield, below the 50% yield floor. The panels made 130% of the electricity a solar farm on this land would. The panels shade the beds too much: open the rows, or move the beds out from under them."
+    );
+}
+
+// what a true folklore claim borrows: a size only from a measured rule that moves a harvest the way
+// its valence says, no more than that rule does to a harvest, and nothing where the claim's notes
+// say it adds no bonus
+
+fn folklore(id: &str) -> &'static FolkloreCompanionRule {
+    rules()
+        .folklore
+        .iter()
+        .find(|rule| rule.id == id)
+        .unwrap_or_else(|| panic!("no folklore rule {id}"))
+}
+
+/// The shipped rules with one claim changed by `edit`
+fn rules_with(
+    claim_id: &str,
+    edit: impl Fn(&mut FolkloreCompanionRule),
+) -> PartitionedCompanionRules {
+    let mut edited = rules().clone();
+    let claim = edited
+        .folklore
+        .iter_mut()
+        .find(|rule| rule.id == claim_id)
+        .unwrap_or_else(|| panic!("no folklore rule {claim_id}"));
+    edit(claim);
+    edited
+}
+
+/// A claim a paper contradicts, which is false in every garden
+fn contradicted(rule: &mut FolkloreCompanionRule) {
+    rule.contradicted_by = vec!["a-paper".to_owned()];
+}
+
+/// The blueberry's outcome in one bed of acid soil, which it needs, beside `neighbor`, under these
+/// rules at seed 0, where both blueberry claims are true
+fn blueberry_beside(neighbor: &str, rules: &PartitionedCompanionRules) -> PlantingOutcome {
+    let mut bed = bed_fixture("a", vec![sown("a", "blueberry"), sown("a", neighbor)]);
+    bed.soil.ph_units = 5.0;
+    let plot = plot_fixture(vec![bed]);
+    let bed_light = vec![bed_light_fixture("a", 0.1)];
+    let result = simulate_season(&SeasonInput {
+        site: site(),
+        year: typical(),
+        plot: &plot,
+        bed_light: &bed_light,
+        catalog: catalog(),
+        rules,
+        rotation: &companions().rotation,
+        history: &[],
+        season: 1,
+        seed: 0,
+        frost_percentile: ExceedancePercentile::P20,
+        retail_price: None,
+        economy_inputs: &default_economy_inputs(),
+        functional_groups: &companions().functional_groups,
+    });
+    let blueberry = result
+        .report
+        .outcomes
+        .into_iter()
+        .find(|outcome| outcome.crop_id == "blueberry")
+        .expect("the blueberry has an outcome");
+    assert_eq!(blueberry.kind, OutcomeKind::Harvested);
+    blueberry
+}
+
+/// Sweetfern fixes nitrogen, and the one measured rule of its kind measures the share of a legume's
+/// nitrogen a neighbor takes up, 0.05 to 0.15. That isn't a harvest, and read as one it would cut
+/// the blueberry by nine tenths, so it lends nothing. The true claim is a trial that changes no
+/// number, and the harvest is the one a garden where a paper contradicts the claim gets
+#[test]
+fn a_true_sweetfern_claim_leaves_the_blueberry_harvest_as_it_is() {
+    let claim = "sweetfern-nitrogen-to-blueberry";
+    assert!(hidden_truth(folklore(claim), 0));
+    let true_here = blueberry_beside("sweetfern", rules());
+    let false_here = blueberry_beside("sweetfern", &rules_with(claim, contradicted));
+    assert!(true_here.tried.iter().any(|id| id == claim));
+    assert_eq!(true_here.realized, false_here.realized);
+    assert_eq!(true_here.explanation, false_here.explanation);
+    assert!(!true_here.explanation.contains("multiplied the yield"));
+}
+
+/// The acid guild's notes say the acid soil its two shrubs share is already a pH term, so the rule
+/// adds no second bonus, and a true claim borrows nothing. Its median peer is the three sisters'
+/// LER of 1.2, which would beat the 0.9 that rule nets in a bed. The harvest is the one a garden
+/// where a paper contradicts the claim gets
+#[test]
+fn a_true_acid_guild_claim_adds_nothing_to_the_blueberry_harvest() {
+    let claim = "acid-guild-blueberry-lingonberry";
+    assert!(hidden_truth(folklore(claim), 0));
+    let true_here = blueberry_beside("lingonberry", rules());
+    let false_here = blueberry_beside("lingonberry", &rules_with(claim, contradicted));
+    assert!(true_here.tried.iter().any(|id| id == claim));
+    assert_eq!(true_here.realized, false_here.realized);
+    assert_eq!(true_here.explanation, false_here.explanation);
+    assert!(!true_here.explanation.contains("multiplied the yield"));
+}
+
+/// Without the acid guild's notes the claim borrows, from the measured rules of its kind that raise
+/// a harvest once their competition is paid. The cereal and legume LER nets 1.27 less 0.25, which
+/// is 1.02, and the three sisters' nets 1.2 less 0.3, which cuts a harvest and can't lend. So a
+/// true claim multiplies the blueberry by 1.02, what the rule it borrows from does in a bed
+#[test]
+fn a_true_claim_does_to_a_harvest_what_the_rule_it_borrows_from_does() {
+    let claim = "acid-guild-blueberry-lingonberry";
+    let unnoted = |rule: &mut FolkloreCompanionRule| rule.notes = None;
+    let true_here = blueberry_beside("lingonberry", &rules_with(claim, unnoted));
+    let false_here = blueberry_beside(
+        "lingonberry",
+        &rules_with(claim, |rule| {
+            unnoted(rule);
+            contradicted(rule);
+        }),
+    );
+    assert!(true_here
+        .explanation
+        .contains("The companion rules that applied multiplied the yield by 1.02"));
+    assert_close_to(true_here.realized / false_here.realized, 1.27 - 0.25, 12);
 }

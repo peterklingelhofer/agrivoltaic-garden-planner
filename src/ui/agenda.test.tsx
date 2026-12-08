@@ -17,7 +17,7 @@ import type { Bed } from '../types/garden'
 import { plantingId } from '../types/ids'
 import type { Site } from '../types/site'
 import { epochMillis, type DayOfYear, type SquareMeters } from '../types/units'
-import { dayOfYearUtc } from '../state/sun'
+import { dayOfYearAt } from '../state/sun'
 import {
   actionLabel,
   groupLabel,
@@ -97,9 +97,10 @@ describe('agenda labels', () => {
     expect(supplyUnit('perennial-stock')).toBe('plants')
   })
 
-  it('reads the app clock as a day of year', () => {
-    expect(dayOfYearUtc(Date.UTC(2024, 0, 1))).toBe(1 as DayOfYear)
-    expect(dayOfYearUtc(JUNE_21)).toBe(173 as DayOfYear)
+  it('reads the app clock as a day of the 365-day year the jobs are dated on', () => {
+    expect(dayOfYearAt(epochMillis(Date.UTC(2024, 0, 1)), null)).toBe(1 as DayOfYear)
+    // 2024 is a leap year, so June 21 is day 173 of its calendar and day 172 of the jobs' year
+    expect(dayOfYearAt(epochMillis(JUNE_21), null)).toBe(172 as DayOfYear)
   })
 
   it('reads a window as spanning the year only when it wraps almost all the way round', () => {
@@ -158,8 +159,8 @@ describe('agenda panel', () => {
     expect(harness.get('readout-agenda-percentile').textContent).toMatch(
       /In 20% of years, a frost falls outside these dates/,
     )
-    // the product dates a 365 day circle, so the clock's day 173 is read on a common year
-    expect(harness.get('readout-agenda-reference').textContent).toMatch(/Jun 22/)
+    // today is a day of the jobs' 365-day year, so June 21 of a leap year is dated June 21
+    expect(harness.get('readout-agenda-reference').textContent).toMatch(/Jun 21/)
     await harness.unmount()
   })
 
@@ -175,6 +176,26 @@ describe('agenda panel', () => {
     const harness = await mount(<AgendaPanel />)
     expect(harness.get('readout-agenda-reference').textContent).toMatch(/Sep 28/)
     await harness.unmount()
+  })
+
+  /**
+   * The calendar's own count makes March 1, 2024 day 61, which on the jobs' 365-day year is
+   * March 2. Today is read on the jobs' year, so a leap year's March 1 dates every job as a
+   * common year's does
+   */
+  it('dates the jobs from March 1 of a leap year as from March 1 of a common year', async () => {
+    const agendaOn = async (year: number): Promise<string | null> => {
+      await seed(['lettuce-leaf', 'tomato'])
+      useAppStore.setState({ todayUtcMillis: epochMillis(Date.UTC(year, 2, 1, 16)) })
+      const harness = await mount(<AgendaPanel />)
+      expect(harness.find('list-agenda')).not.toBeNull()
+      const text = harness.get('panel-agenda').textContent
+      await harness.unmount()
+      return text
+    }
+    const common = await agendaOn(2023)
+    expect(common).toContain('Dated from today, Mar 1, for one year')
+    expect(await agendaOn(2024)).toBe(common)
   })
 
   it("lists what to buy, separated by how it's sold", async () => {

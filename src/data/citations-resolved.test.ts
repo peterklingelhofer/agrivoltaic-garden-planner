@@ -82,7 +82,7 @@ describe('the resolved citations', () => {
   })
 
   /**
-   * Every field of every entry. The ledger is 530 works with 677 quotes, and the one that drifts
+   * Every field of every entry. The ledger is 531 works with 683 quotes, and the one that drifts
    * will be the one nobody sampled
    */
   it('matches a fresh reading of the ledger entry for entry', () => {

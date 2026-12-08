@@ -13,10 +13,10 @@ use agv_sim::geometry::{self as sim, edge_reach_m};
 use serde::{Deserialize, Serialize};
 
 use crate::cited::{unsourced_claim, Cited};
+use crate::text::to_fixed;
 use crate::types::{
     Bed, CanopyTier, Crop, LimitingFactor, LimitingFactorKind, PipelineStage, PvArray,
 };
-use crate::water::to_fixed;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -4,15 +4,15 @@
 //!
 //! Decision Record 14.3 makes the simulation the one place a grade D or E claim acts. Whether it's
 //! true in a garden is a seeded draw at even odds, made once and never shown, and where it's true
-//! its size is the median measured effect of the A and B rules of its kind, so no effect size is
-//! invented
+//! its size is the median measured effect of the A and B rules of its kind that move what it acts
+//! on the way their valence says, so no effect size is invented
 
 use serde::{Deserialize, Serialize};
 
-use crate::band::{band_midpoint, Banded};
+use crate::band::band_midpoint;
 use crate::types::{
     CompanionRuleCore, FolkloreCompanionRule, OutcomeKind, PlantingOutcome, ScorableCompanionRule,
-    SeasonReport,
+    SeasonReport, Valence,
 };
 
 // the four multipliers as JavaScript writes them. `Math.imul` reads each as an `i32`, so the one
@@ -64,30 +64,54 @@ pub fn hidden_truth(rule: &FolkloreCompanionRule, seed: u32) -> bool {
     rule.contradicted_by.is_empty() && unit(seed as i32, code_of(&rule.id), 7) < 0.5
 }
 
-/// What a folklore claim does where it happens to be true: the median measured effect of the
-/// grade A and B rules of the same kind. The corpus measured nothing about the claim itself, and
-/// the only alternative to borrowing a measured size is inventing one. `None` where the corpus has
-/// no measured rule of that kind, so a true claim does nothing the numbers can see.
+/// Whether a rule's notes say it adds no bonus, as the acid guild's do: the acid soil its two
+/// shrubs share is already a pH term, so a true claim of it borrows nothing. The notes are the one
+/// place the corpus says so, and a clause that says "adds no" and then "bonus" says it
+fn adds_no_bonus(rule: &dyn CompanionRuleCore) -> bool {
+    rule.notes().is_some_and(|notes| {
+        notes.split(['.', ',']).any(|clause| {
+            clause
+                .find("adds no")
+                .is_some_and(|at| clause[at..].contains("bonus"))
+        })
+    })
+}
+
+/// The measured rule a folklore claim borrows its size from where it happens to be true: the
+/// median of the grade A and B rules it's handed of the claim's kind, and of its valence where it
+/// states one. The corpus measured nothing about the claim itself, and the only alternative to
+/// borrowing a measured size is inventing one.
+///
+/// The caller hands over the rules that can lend where the claim acts: those whose figure acts on
+/// what the claim does and moves it the way their own valence says, since a folklore claim states
+/// no sign of its own. A claim whose notes say it adds no bonus borrows nothing. `None` there, and
+/// where no rule of its kind can lend, so a true claim does nothing the numbers can see.
 ///
 /// The peers are put in order by `band_midpoint`, the twin of the TypeScript's
 /// `unsafeBandMidpoint`, which Decision Record 7 keeps away from anything a grower reads. The sort
 /// is stable, and an even count takes the lower of the middle two, as `Math.floor((length - 1) /
-/// 2)` does. `rule` is read for its kind alone, so a rule of any grade will do
+/// 2)` does. `rule` is read for its kind, valence and notes alone, so a rule of any grade will do
 pub fn measured_effect_like<'a>(
     rule: &dyn CompanionRuleCore,
     scorable: impl IntoIterator<Item = &'a ScorableCompanionRule>,
-) -> Option<Banded> {
+) -> Option<&'a ScorableCompanionRule> {
+    if adds_no_bonus(rule) {
+        return None;
+    }
     let kind = rule.kind();
+    let valence = rule.valence();
     let mut peers: Vec<&ScorableCompanionRule> = scorable
         .into_iter()
-        .filter(|peer| peer.kind == kind)
+        .filter(|peer| {
+            peer.kind == kind && (valence == Valence::Neutral || peer.valence == valence)
+        })
         .collect();
     // the TypeScript sorts by `a - b`, which reads -0 and +0 as equal, so adding 0.0 folds the two.
     // `total_cmp` is a total order, so no NaN can make the sort panic
     let midpoint = |peer: &ScorableCompanionRule| band_midpoint(&peer.effect) + 0.0;
     peers.sort_by(|a, b| midpoint(a).total_cmp(&midpoint(b)));
     let median = peers.len().checked_sub(1)? / 2;
-    Some(peers[median].effect.clone())
+    Some(peers[median])
 }
 
 /// Seasons of a trial before the literature is offered. Three, because a season is a year here and

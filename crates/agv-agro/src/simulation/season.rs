@@ -37,14 +37,13 @@ use crate::stages::{
     climate_gate, crowding_yield_penalty, is_perennial, light_gate, rotation_violation,
     rule_applies_in_context, soil_water_stage, space_stage, InteractionContext,
 };
-use crate::text::{js_number, percent};
+use crate::text::{js_number, percent, to_fixed};
 use crate::types::{
     Bed, BedLight, CompanionRule, Crop, DtmReference, EconomyInputs, EffectMetric,
     ExceedancePercentile, FunctionalGroups, GardenPlot, OutcomeKind, PartitionedCompanionRules,
     Planting, PlantingOutcome, PlantingScale, RetailPrice, RotationConstraint,
-    ScorableCompanionRule, SeasonEconomy, SeasonRecord, SeasonReport, Site,
+    ScorableCompanionRule, SeasonEconomy, SeasonRecord, SeasonReport, Site, Valence,
 };
-use crate::water::to_fixed;
 
 /// What a season is run on, the TypeScript's `SeasonInput` field for field, plus the functional
 /// groups the TypeScript reads as a module constant
@@ -116,6 +115,27 @@ fn measures_yield(rule: &ScorableCompanionRule) -> bool {
         rule.effect_metric,
         EffectMetric::Ler | EffectMetric::YieldPct
     )
+}
+
+/// What a measured rule multiplies a harvest by: its figure as measured, minus what the companion
+/// costs the bed, since an intercrop that is pure upside is the one thing a land equivalent ratio
+/// isn't. `None` for a rule whose figure isn't a harvest
+fn harvest_multiplier(rule: &ScorableCompanionRule) -> Option<f64> {
+    measures_yield(rule)
+        .then(|| f64::max(0.0, band_midpoint(&rule.effect) - rule.competition_penalty))
+}
+
+/// Whether a measured rule can lend a true folklore claim its effect on a harvest: its figure is a
+/// harvest, and it moves the harvest the way the rule's valence says, up for a rule that helps and
+/// down for one that harms. A folklore claim states no sign of its own, so this is where the sign
+/// is kept: a nitrogen transfer that helps can't lend a figure that cuts a harvest, and neither
+/// can the three sisters' LER, which nets 0.9 once its competition is paid
+fn lends_to_a_harvest(rule: &ScorableCompanionRule) -> bool {
+    harvest_multiplier(rule).is_some_and(|multiplier| match rule.valence {
+        Valence::Positive => multiplier >= 1.0,
+        Valence::Negative => multiplier <= 1.0,
+        Valence::Neutral => false,
+    })
 }
 
 /// An outcome with nothing grown, which a harvest fills in. `simulate_season` builds every
@@ -489,13 +509,8 @@ pub fn simulate_season(input: &SeasonInput) -> SeasonResult {
                     // grade A or B, the TypeScript's `measured`
                     CompanionRule::Scorable(measured) => {
                         companions.push(measured.id.clone());
-                        if measures_yield(measured) {
-                            // as measured, minus what the companion costs the bed: an intercrop
-                            // that is pure upside is the one thing a land equivalent ratio isn't
-                            companion_yield *= f64::max(
-                                0.0,
-                                band_midpoint(&measured.effect) - measured.competition_penalty,
-                            );
+                        if let Some(multiplier) = harvest_multiplier(measured) {
+                            companion_yield *= multiplier;
                         }
                         suppression *= pest_suppression(rule, &rules.scorable, seed);
                     }
@@ -508,8 +523,17 @@ pub fn simulate_season(input: &SeasonInput) -> SeasonResult {
                         if is_pest_kind(untested.kind) {
                             suppression *= pest_suppression(rule, &rules.scorable, seed);
                         } else if hidden_truth(untested, seed) {
-                            if let Some(like) = measured_effect_like(untested, &rules.scorable) {
-                                companion_yield *= f64::max(0.0, band_midpoint(&like));
+                            // a true claim does to a harvest what the measured rule it borrows
+                            // from does, its figure net of its competition, so it never does more
+                            // than the most a rule that can lend does here
+                            let lenders = rules
+                                .scorable
+                                .iter()
+                                .filter(|peer| lends_to_a_harvest(peer));
+                            if let Some(multiplier) =
+                                measured_effect_like(untested, lenders).and_then(harvest_multiplier)
+                            {
+                                companion_yield *= multiplier;
                             }
                         }
                     }

@@ -21,13 +21,12 @@ use crate::clock::{
     day_label, day_length_hours, forward_days, math_round, months_in_window, wrap_day,
     DAYS_PER_YEAR,
 };
-use crate::text::js_number;
+use crate::text::{js_number, to_fixed};
 use crate::types::{
     ChillMetric, Crop, ExceedancePercentile, GrowingWindow, HardinessRating, LifeCycle,
     LimitingFactor, LimitingFactorKind, PhotoperiodRefusal, PhotoperiodResponse,
     PhotoperiodTrigger, PipelineStage, Site,
 };
-use crate::water::to_fixed;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

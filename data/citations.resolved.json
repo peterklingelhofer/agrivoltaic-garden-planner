@@ -2607,6 +2607,56 @@
       "quotes": []
     },
     {
+      "id": "valle2017-controlled-tracking",
+      "authors": [
+        "Valle",
+        "Simonneau",
+        "Sourd",
+        "Pechier",
+        "Hamard",
+        "Frisson",
+        "Ryckewaert",
+        "Christophe"
+      ],
+      "year": 2017,
+      "title": "Increasing the total productivity of a land by combining mobile photovoltaic panels and food crops",
+      "container": "Applied Energy",
+      "doi": "10.1016/j.apenergy.2017.09.113",
+      "tier": "B",
+      "quotes": [
+        {
+          "text": "The ST mode corresponded to PVPs moving as usual during the whole day to keep facing the sun within the −50/+50° limit angles to the horizontal",
+          "locator": "p. 1496, section 2.2",
+          "claim": 0
+        },
+        {
+          "text": "The CT mode was achieved by moving PVPs parallel to sunrays (90° away from the position of PVPs in ST mode), excepting from 11 a.m. to 3 p.m. (solar time) when control of PVPs shifted to solar tracking for 4 h",
+          "locator": "p. 1496, section 2.2",
+          "claim": 1
+        },
+        {
+          "text": "The controlled tracking (CT) mode aimed at increasing solar radiation at plant level by minimizing the area shaded by panels in the morning and late afternoon whilst maximizing the shading of the plant just at solar noon when temperature, evaporative demand and light conditions peaked with possible limitation of plant growth",
+          "locator": "p. 1496, section 2.2",
+          "claim": 2
+        },
+        {
+          "text": "A large increase in transmitted radiation was achieved by restricting solar tracking around midday, which resulted in higher biomass in the spring but was counterbalanced by a lower conversion efficiency of transmitted radiation in summer",
+          "locator": "p. 1495, the abstract",
+          "claim": 3
+        },
+        {
+          "text": "Controlled tracking (CT) resulted in a substantially higher fraction of transmitted radiation by about 30% compared to ST and by about 40% compared to stationary HD system whatever the season",
+          "locator": "p. 1498, section 3.2.1",
+          "claim": 3
+        },
+        {
+          "text": "The increase in dry mass provided by CT compared to the ST mode was limited to the gain in transmitted radiation at plant level and was largely counterbalanced by a large decrease in photovoltaic production. As a consequence, the LERs of CT systems were less than 1.25, much lower than ST",
+          "locator": "p. 1505, section 4.2",
+          "claim": 4
+        }
+      ]
+    },
+    {
       "id": "weselek2019-apv-review",
       "authors": [
         "Weselek",
