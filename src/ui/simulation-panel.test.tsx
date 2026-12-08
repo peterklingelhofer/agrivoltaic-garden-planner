@@ -16,7 +16,7 @@ import {
 } from '../recommend/testkit'
 import { measuredYearFixture } from '../data/testkit'
 import { TRIALS_TO_REVEAL } from '../simulation/evidence'
-import { lerWords, SEASONS_TO_STAND, standingOf } from '../simulation/score'
+import { lerWords, seasonsToStand, standingOf } from '../simulation/score'
 import { measuredSeasonYear, typicalYear } from '../simulation/year'
 import { makeArray } from '../state/defaults'
 import { lightGeometryKey } from '../state/light-freshness'
@@ -311,7 +311,7 @@ describe('simulation panel', () => {
     expect(harness.get('control-seasons-run').textContent).toBe('Run season 2')
     expect(harness.get('readout-seasons-standing').textContent).toMatch(/1 of 5 seasons/)
     expect(harness.get('readout-seasons-standing').textContent).toMatch(
-      /After 5 seasons the standing says whether beds and panels together beat either one alone/,
+      /After 5 the app says whether beds and panels together beat either one alone/,
     )
     expect(harness.get('readout-seasons-progress').textContent).toBe('Season 1 of 5')
     expect(harness.find('readout-seasons-ler')).toBeNull()
@@ -321,7 +321,7 @@ describe('simulation panel', () => {
   it('adds up the land equivalent ratio once five seasons have run, and glosses it in the real figure', async () => {
     seedGarden(defaultBeds(), [makeArray(1)])
     const harness = await mount(<SimulationPanel />)
-    for (let season = 0; season < SEASONS_TO_STAND; season += 1) {
+    for (let season = 0; season < seasonsToStand(); season += 1) {
       await harness.click('control-seasons-run')
     }
     expect(harness.get('readout-seasons-progress').textContent).toBe('Season 5 of 5')

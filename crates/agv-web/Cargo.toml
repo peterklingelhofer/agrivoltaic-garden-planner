@@ -1,0 +1,15 @@
+[package]
+name = "agv-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The physics' browser boundary: the extern C exports over agv-sim, in the wasm the first paint waits on"
+
+[lib]
+crate-type = ["cdylib"]
+
+# the physics alone. The crop science has a cdylib of its own, agv-agro-web, so the file the first
+# paint waits on carries none of it
+[dependencies]
+agv-sim = { workspace = true }

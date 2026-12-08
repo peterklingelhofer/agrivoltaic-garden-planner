@@ -1,0 +1,27 @@
+# The game, as a Cargo workspace of its own, so the planner's `cargo test --workspace` at the
+# repository root never compiles Bevy. `rules` is the garden and its verbs with no Bevy types,
+# and `app` is the Bevy shell that draws the garden and reads the keys
+[workspace]
+resolver = "3"
+members = ["crates/rules", "crates/app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+# Pinned to the patch release: Bevy breaks its API every release, and an upgrade is one task
+# with the screenshot as its check
+bevy = { version = "=0.20.1", default-features = false }
+agv-agro = { path = "../crates/agv-agro" }
+rules = { path = "crates/rules" }
+
+# The game's own code at opt-level 1 for quick rebuilds, its dependencies at 3, because Bevy is
+# slow unoptimized
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

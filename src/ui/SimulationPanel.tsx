@@ -7,16 +7,16 @@ import {
   paybackBlocker,
 } from '../data/economy'
 import { EXPORT_CAVEAT, RETAIL_PRICE_CAVEAT } from '../data/retail-price'
-import { shadeBenefitScale, WATER_LIMITED_INDEX } from '../data/water'
+import { shadeBenefitScale, waterLimitedIndex } from '../data/water'
 import { approxKwh, money, OUTCOME_LABEL, percent, seasonLine } from '../simulation/coach'
 import { trialComparison, type TrialComparison, TRIALS_TO_REVEAL } from '../simulation/evidence'
 import { pestYieldLoss } from '../simulation/pests'
-import { lerWords, SEASONS_TO_STAND, standingOf } from '../simulation/score'
+import { lerWords, seasonsToStand, standingOf } from '../simulation/score'
 import {
   chooseYear,
   type SeasonYear,
   typicalYear,
-  YEAR_CHOICE_LABEL,
+  yearChoiceLabel,
   YEAR_CHOICES,
 } from '../simulation/year'
 import type { NoPanelsOutcome } from '../state/counterfactual'
@@ -126,12 +126,12 @@ const versusTypical = (value: number, typical: number | null): string => {
  * and a card promising the thirstiest year promises a thirst that never comes. Decision Record 6 is
  * why: the 2 to 3 times gains measured in Arizona come from relieved water stress, and a well
  * watered garden has none to relieve. Where the line falls is `shadeBenefitScale`'s to say and
- * never a comparison written here, and the line itself is `WATER_LIMITED_INDEX`
+ * never a comparison written here, and the line itself is `waterLimitedIndex`
  */
 const thirstLine = (year: YearSummary, subject: string): string =>
   shadeBenefitScale({ index: year.waterIndex }) > 0
     ? 'Dry enough here for panel shade to raise yield.'
-    : `${subject} wasn't dry enough for shade to raise yield. Rain left about ${percent(year.waterIndex)} of the season's water demand unmet. Shade raises yield only past ${percent(WATER_LIMITED_INDEX)}.`
+    : `${subject} wasn't dry enough for shade to raise yield. Rain left about ${percent(year.waterIndex)} of the season's water demand unmet. Shade raises yield only past ${percent(waterLimitedIndex())}.`
 
 const describeYear = (year: YearSummary, typical: YearSummary | null): string => {
   const usual = year.year === null ? null : typical
@@ -181,7 +181,7 @@ const cardHelp = (
   const alsoThe = EXTREMES.filter(
     (other) =>
       other !== choice && chooseYear(other, typical, years, 0).summary.year === chosen.summary.year,
-  ).map((other) => YEAR_CHOICE_LABEL[other].toLowerCase())
+  ).map((other) => yearChoiceLabel()[other].toLowerCase())
   const named = `${String(chosen.summary.year)}: ${plural(chosen.summary.heatDaysAbove30C, 'day', 'days')} above ${formatCelsius(30)}, ${formatRainMm(chosen.summary.rainfallMm)} of rain.${alsoThe.length > 0 ? ` Also the ${alsoThe.join(' and the ')}.` : ''}`
   // only the driest card: it's the one whose promise the ramp can quietly fail to keep
   return choice === 'driest' ? `${named} ${thirstLine(chosen.summary, 'Even this year')}` : named
@@ -364,7 +364,7 @@ const TrialRow = ({
 
 /** "● ● ○ ○ ○", the five seasons a standing is read after, drawn as a track */
 const slots = (run: number): string =>
-  Array.from({ length: SEASONS_TO_STAND }, (_, index) => (index < run ? '●' : '○')).join(' ')
+  Array.from({ length: seasonsToStand() }, (_, index) => (index < run ? '●' : '○')).join(' ')
 
 const countOf = (report: SeasonReport) => ({
   harvested: report.outcomes.filter((outcome) => outcome.kind === 'harvested').length,
@@ -619,7 +619,7 @@ export const SimulationPanel = (): ReactElement => {
         legend="Year to run next"
         options={YEAR_CHOICES.map((choice) => ({
           value: choice,
-          label: YEAR_CHOICE_LABEL[choice],
+          label: yearChoiceLabel()[choice],
           help: cardHelp(choice, typical, seasonYears ?? EMPTY_LIST),
         }))}
         value={simulation.yearChoice}
@@ -813,13 +813,13 @@ export const SimulationPanel = (): ReactElement => {
             <span
               role="img"
               data-testid="readout-seasons-slots"
-              aria-label={`${String(Math.min(simulation.season, SEASONS_TO_STAND))} of ${String(SEASONS_TO_STAND)} seasons run`}
+              aria-label={`${String(Math.min(simulation.season, seasonsToStand()))} of ${String(seasonsToStand())} seasons run`}
             >
               {slots(simulation.season)}
             </span>{' '}
             <span data-testid="readout-seasons-progress">
-              Season {String(Math.min(simulation.season, SEASONS_TO_STAND))} of{' '}
-              {String(SEASONS_TO_STAND)}
+              Season {String(Math.min(simulation.season, seasonsToStand()))} of{' '}
+              {String(seasonsToStand())}
             </span>
           </p>
           <p

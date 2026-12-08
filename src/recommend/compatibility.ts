@@ -2,6 +2,7 @@ import { rotationConstraintFor, ruleEndpointMatches } from '../data/companions'
 import { tekRule } from '../data/tek'
 import { clamp } from '../data/util'
 import { canopyCoverFromLai } from '../data/water'
+import { keptPerCore } from '../sim/rust-agro'
 import type { CitationId } from '../types/citation-ids.generated'
 import type {
   CompanionRule,
@@ -28,7 +29,7 @@ import type { ExceedancePercentile, Site } from '../types/site'
 import type { TekDesignRule } from '../types/tek'
 import type { Fraction, PhUnits } from '../types/units'
 import { trapezoidMembership } from './membership'
-import { ruleAppliesInContext, ruleEffect } from './stages/interactions'
+import { ruleEffect, rulesApply } from './stages/interactions'
 import { seasonLightFor } from './stages/light-gate'
 import { droughtPenaltyFor, hardPhEnvelope } from './stages/soil-water'
 import { assignCanopyTier } from './stages/space'
@@ -382,6 +383,15 @@ export const canopyTierTerm = (
 }
 
 /**
+ * Each crop's canopy cover, asked of the crop-science core once per crop record, because the
+ * suggester reads the same crops' cover thousands of times a pass. A crop built with the same id
+ * and another footprint is another record with its own answer
+ */
+const canopyCoverOf = keptPerCore((crop: Crop): number =>
+  canopyCoverFromLai(crop.footprint.leafAreaIndex, crop.footprint.lightExtinctionK),
+)
+
+/**
  * The differentiator. Under an array the bed already has a DLI budget, so a
  * crop that overtops another spends part of it. Transmission through the taller
  * canopy is Beer-Lambert on the catalog's own leaf area index and extinction
@@ -413,8 +423,7 @@ export const lightOvertoppingTerm = (
     )
   }
   const share = context.canopyShareByCropId.get(taller.id) ?? 0.5
-  const cover =
-    share * canopyCoverFromLai(taller.footprint.leafAreaIndex, taller.footprint.lightExtinctionK)
+  const cover = share * canopyCoverOf(taller)
   const open = seasonLightFor(
     shorter,
     context.light,
@@ -504,23 +513,40 @@ export const ruleJoinsPair = (rule: CompanionRule, a: Crop, b: Crop): boolean =>
   (matchesCrop(rule.subjectRef, rule.subjectRefType, b) &&
     matchesCrop(rule.objectRef, rule.objectRefType, a))
 
-const appliesBetween = (
-  rule: ScorableCompanionRule,
+/** Each rule's answer for one pair at one climate, as far as it has been asked */
+const scopesOf = keptPerCore(
+  (_a: Crop, _b: Crop, _koppenCode: string): Map<ScorableCompanionRule, boolean> => new Map(),
+)
+
+/**
+ * The rules whose scope admits a pair either way round in a bed at this climate. The rules not yet
+ * asked about this pair are asked in one crossing, and every answer is kept per pair, climate and
+ * rule record, because the suggester weighs the same pair in many combinations and builds its rule
+ * lists afresh for every bed, and a scope reads nothing a combination changes
+ */
+const appliedBetween = (
+  rules: readonly ScorableCompanionRule[],
   a: Crop,
   b: Crop,
-  context: PairContext,
-): boolean => {
-  const scope = {
-    historyByYear: new Map(),
-    // an empty history has no families to look up
-    familyOf: () => null,
-    koppenCode: context.site.koppenCode,
-    scale: 'bed' as const,
+  koppenCode: string,
+): readonly ScorableCompanionRule[] => {
+  const known = scopesOf(a, b, koppenCode)
+  const unasked = rules.filter((rule) => !known.has(rule))
+  if (unasked.length > 0) {
+    const [forward, back] = rulesApply(
+      unasked,
+      [
+        { candidate: a, selected: [b] },
+        { candidate: b, selected: [a] },
+      ],
+      koppenCode,
+      'bed',
+    )
+    unasked.forEach((rule, index) => {
+      known.set(rule, forward?.[index] === true || back?.[index] === true)
+    })
   }
-  return (
-    ruleAppliesInContext(rule, { candidate: a, selected: [b], ...scope }) ||
-    ruleAppliesInContext(rule, { candidate: b, selected: [a], ...scope })
-  )
+  return rules.filter((rule) => known.get(rule) === true)
 }
 
 const ALLELOPATHY_KINDS = ['allelopathy-inhibitory', 'allelopathy-stimulatory']
@@ -529,9 +555,7 @@ export const evaluatePair = (a: Crop, b: Crop, context: PairContext): PairCompat
   const [left, right] = (a.id as string).localeCompare(b.id as string) <= 0 ? [a, b] : [b, a]
   const weights = context.weights
 
-  const applied = context.rules.scorable.filter((rule) =>
-    appliesBetween(rule, left, right, context),
-  )
+  const applied = appliedBetween(context.rules.scorable, left, right, context.site.koppenCode)
   const experimental = context.rules.experimental.filter((rule) => ruleJoinsPair(rule, left, right))
   const folklore = context.rules.folklore.filter((rule) => ruleJoinsPair(rule, left, right))
 

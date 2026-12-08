@@ -69,6 +69,14 @@ export interface SimulationResult {
   readonly physics: PhysicsImplementation
 }
 
+/**
+ * The seasonal PAR band's half width the raster's quality record carries for the compliance
+ * estimate, `SEASONAL_PAR_HALF_WIDTH` in `crates/agv-agro/src/shade_response.rs`.
+ *
+ * A copy, because the bake runs in a worker that loads the physics and nothing else, and asking
+ * the crop-science core for one number would mean fetching that core into the worker.
+ * `src/recommend/yield-parity.test.ts` holds it to the Rust's `yield_constants` answer
+ */
 export const SEASONAL_PAR_HALF_WIDTH = 0.1
 
 const SCENE_MARGIN_M = 5 as Meters

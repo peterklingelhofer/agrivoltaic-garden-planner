@@ -172,7 +172,6 @@ export const CropFinder = (): ReactElement => {
         : attempt(() =>
             cropsForConditions({
               site,
-              catalog: loaded.crops,
               shade: fraction(shade),
               soil: ownPh ? { kind: 'own', phUnits: ph } : { kind: 'map' },
               irrigation,

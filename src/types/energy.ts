@@ -13,9 +13,9 @@ import type {
 } from './units'
 
 /**
- * Faiman is the default, and the Sandia/King form stays available. Neither primary
- * reference is in the citation corpus yet, so both carry their provenance as
- * data, in the form a caller such as `EnergyPanel` can read and print
+ * Faiman is the default, and the Sandia/King form stays available: the energy ratio measures the
+ * spread between the two by running both. Each carries its provenance as data, in the form a
+ * caller such as `EnergyPanel` can read and print (`src/sim/pv/provenance.ts`)
  */
 export type CellTemperatureModel = 'faiman' | 'sapm'
 

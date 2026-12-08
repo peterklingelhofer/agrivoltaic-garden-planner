@@ -5,6 +5,7 @@ import { dayOfYearAt } from '../state/sun'
 import { Action } from './controls'
 import { Panel } from './Panel'
 import { buildPrintSheet } from './print-plan'
+import { useAgroCore } from './useAgroCore'
 
 /**
  * The press, on the checks step, and the sheet it prints.
@@ -48,6 +49,9 @@ export const PrintPlan = (): ReactElement => {
   )
   const reports = useAppStore((s) => s.simulation.reports)
   const todayUtcMillis = useAppStore((s) => s.todayUtcMillis)
+  // the standing is the crop science's, and the sheet is mounted before that core lands on a
+  // returning visitor's first paint, so the seasons join the sheet once it's in
+  const landed = useAgroCore()
   const sheet = useMemo(
     () =>
       buildPrintSheet({
@@ -57,10 +61,20 @@ export const PrintPlan = (): ReactElement => {
         plot,
         catalog,
         calendars,
-        reports,
+        reports: landed ? reports : EMPTY_LIST,
         today: dayOfYearAt(todayUtcMillis, site),
       }),
-    [locationLabel, site, frostPercentile, plot, catalog, calendars, reports, todayUtcMillis],
+    [
+      locationLabel,
+      site,
+      frostPercentile,
+      plot,
+      catalog,
+      calendars,
+      reports,
+      landed,
+      todayUtcMillis,
+    ],
   )
   return (
     <section className="print-plan" data-testid="panel-print-plan" aria-hidden="true">

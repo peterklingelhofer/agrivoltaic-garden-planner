@@ -1,5 +1,4 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
-import { loadCompanionRules, loadRotationConstraints } from '../data/companions'
 import { loadCropCatalog } from '../data/crops'
 import type { DesignScenario, OnboardingAnswers } from '../types/onboarding'
 import type { Site } from '../types/site'
@@ -63,15 +62,9 @@ describe.skipIf(!RUN)(
     let deps: Partial<DesignDependencies>
 
     beforeAll(async () => {
-      const [catalog, companionRules, rotationConstraints] = await Promise.all([
-        loadCropCatalog(),
-        loadCompanionRules(),
-        loadRotationConstraints(),
-      ])
+      const catalog = await loadCropCatalog()
       deps = {
         catalog,
-        companionRules,
-        rotationConstraints,
         weather: tmyFixture(),
         backend: 'cpu-reference',
         // the default subdivision and substep count, at a coarser 0.5 m cell, above the 0.12 m

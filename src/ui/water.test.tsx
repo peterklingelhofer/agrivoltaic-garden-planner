@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
+import { act } from 'react'
 import { beforeEach, describe, expect, it } from 'bun:test'
 import { Glob } from 'bun'
-import { WATER_LIMITED_INDEX } from '../data/water'
+import { vi } from '../../test/vi'
+import { waterLimitedIndex } from '../data/water'
 import {
   bedFixture,
   bedLightFixture,
@@ -9,6 +11,8 @@ import {
   siteFixture,
   tmyFixture,
 } from '../recommend/testkit'
+import { agroCore, installAgroCore } from '../sim/core'
+import { forgetAgroCore } from '../sim/rust-core-load'
 import { ready } from '../state/slices'
 import { resetAppStore, useAppStore } from '../state/store'
 import type { Site } from '../types/site'
@@ -27,7 +31,7 @@ const seed = (index: number, humid = true, overrides: Partial<Site> = {}): void 
     waterLimitation: {
       ...siteFixture().waterLimitation,
       index: index as Fraction,
-      limited: index >= WATER_LIMITED_INDEX,
+      limited: index >= waterLimitedIndex(),
       ...(overrides.waterLimitation ?? {}),
     },
   })
@@ -144,6 +148,46 @@ describe('water panel', () => {
     const harness = await mount(<WaterPanel />)
     expect((harness.get('control-water-bed') as HTMLSelectElement).value).toBe('bed-b')
     await harness.unmount()
+  })
+
+  /**
+   * The Check step opens on a returning visitor's first paint, before the page's second wasm, the
+   * crop science, has landed. The standing notes are that core's, so the panel opens without them
+   * and shows them the moment the load it waits on lands, where reading them at once would take the
+   * panel down
+   */
+  it('opens before the crop-science core lands and shows its notes once it does', async () => {
+    const installed = agroCore()
+    let land: (response: Response) => void = () => undefined
+    vi.stubGlobal(
+      'fetch',
+      () =>
+        new Promise<Response>((resolve) => {
+          land = resolve
+        }),
+    )
+    forgetAgroCore()
+    installAgroCore(null)
+    try {
+      const harness = await mount(<WaterPanel />)
+      expect(harness.find('panel-water')).not.toBeNull()
+      expect(harness.find('readout-water-modeled')).toBeNull()
+      expect(harness.find('readout-water-unsourced-texture')).toBeNull()
+      expect(harness.get('status-water').textContent).toMatch(/Look up the place/)
+      await act(async () => {
+        land(new Response(readFileSync('target/wasm32-unknown-unknown/release/agv_agro_web.wasm')))
+        for (let turn = 0; turn < 50 && agroCore() === null; turn += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 10))
+        }
+      })
+      expect(harness.get('readout-water-modeled').textContent).toMatch(/can go either way/)
+      expect(harness.get('readout-water-unsourced-texture').textContent).toMatch(/Table 19/)
+      await harness.unmount()
+    } finally {
+      vi.unstubAllGlobals()
+      forgetAgroCore()
+      installAgroCore(installed)
+    }
   })
 })
 

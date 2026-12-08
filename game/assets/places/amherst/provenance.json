@@ -1,0 +1,134 @@
+{
+  "slug": "amherst",
+  "label": "Amherst, Massachusetts",
+  "location": {
+    "latitudeDeg": 42.3736,
+    "longitudeDeg": -72.5199
+  },
+  "script": "scripts/write-place.mjs",
+  "fetchedUtc": "2026-10-31T01:51:52.377Z",
+  "weather": {
+    "source": "open-meteo",
+    "typical": {
+      "datasetLabel": "Open-Meteo ERA5 typical meteorological year",
+      "yearsCovered": [
+        2016,
+        2022,
+        2022,
+        2015,
+        2021,
+        2018,
+        2015,
+        2020,
+        2017,
+        2016,
+        2017,
+        2020
+      ]
+    },
+    "years": [
+      {
+        "year": 2015,
+        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2015",
+        "yearsCovered": [
+          2015
+        ]
+      },
+      {
+        "year": 2016,
+        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2016",
+        "yearsCovered": [
+          2016
+        ]
+      },
+      {
+        "year": 2017,
+        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2017",
+        "yearsCovered": [
+          2017
+        ]
+      },
+      {
+        "year": 2018,
+        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2018",
+        "yearsCovered": [
+          2018
+        ]
+      },
+      {
+        "year": 2019,
+        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2019",
+        "yearsCovered": [
+          2019
+        ]
+      },
+      {
+        "year": 2020,
+        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2020",
+        "yearsCovered": [
+          2020
+        ]
+      },
+      {
+        "year": 2021,
+        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2021",
+        "yearsCovered": [
+          2021
+        ]
+      },
+      {
+        "year": 2022,
+        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2022",
+        "yearsCovered": [
+          2022
+        ]
+      },
+      {
+        "year": 2023,
+        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2023",
+        "yearsCovered": [
+          2023
+        ]
+      },
+      {
+        "year": 2024,
+        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2024",
+        "yearsCovered": [
+          2024
+        ]
+      }
+    ]
+  },
+  "upstreams": [
+    {
+      "part": "weather",
+      "sourceId": "open-meteo",
+      "license": "CC BY 4.0",
+      "attribution": "Open-Meteo ERA5 reanalysis, CC BY 4.0"
+    },
+    {
+      "part": "frost-normals",
+      "sourceId": "open-meteo",
+      "license": "CC BY 4.0",
+      "attribution": "Open-Meteo ERA5 reanalysis, CC BY 4.0"
+    },
+    {
+      "part": "hardiness",
+      "sourceId": "usda-phzm-2023",
+      "license": "OSU-owned, freely redistributable, altered data must carry the disclaimer",
+      "attribution": "USDA-ARS and Oregon State University PRISM Climate Group. Zones are resampled from the 2023 PRISM grid and are not the official USDA Plant Hardiness Zone Map"
+    },
+    {
+      "part": "koppen",
+      "sourceId": "koppen-beck-2018",
+      "license": "CC BY 4.0",
+      "attribution": "Beck et al. 2018, Koppen-Geiger 1 km"
+    },
+    {
+      "part": "botanical-area",
+      "sourceId": "govaerts2021-wcvp",
+      "license": "CC BY 4.0",
+      "attribution": "Govaerts et al., World Checklist of Vascular Plants, Royal Botanic Gardens Kew, CC BY 4.0. Regions follow TDWG World Geographical Scheme for Recording Plant Distributions, edition 2. Native range is recorded for the wild species. It doesn't describe cultivated varieties bred from it, and being native is no reason on its own that a plant will thrive in your soil"
+    }
+  ]
+}

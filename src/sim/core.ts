@@ -1,5 +1,5 @@
 /**
- * Which implementation of the physics this module graph is running.
+ * Which implementation of the physics this module graph is running, and which crop-science core.
  *
  * Module state, which is normally a smell, and here it is the only design that works. The
  * simulation runs inside a Web Worker, and a `RustCore` is a set of closures over a
@@ -7,12 +7,16 @@
  * from the page that decided to use it. Each module graph that wants one has to instantiate its
  * own and install it here.
  *
- * The default is null. Until the core is installed there is no implementation of the physics at
- * all: `requirePhysicsCore` refuses when none is installed, and `src/main.tsx` awaits the install
- * before the first render for that reason
+ * Two slots, one per wasm file. The physics (`public/agv-sim.wasm`) is what the first paint waits
+ * on, and `src/main.tsx` awaits its install before the first render. The crop science
+ * (`public/agv-agro.wasm`) loads after that paint, and the bake's worker never installs one: it
+ * computes light, and the light needs nothing from the crop science.
+ *
+ * The default is null in both. Until a core is installed there is no implementation of what it
+ * computes at all: `requirePhysicsCore` and `requireAgroCore` refuse when theirs is missing
  */
 
-import type { RustCore } from './rust-core'
+import type { AgroCore, RustCore } from './rust-core'
 
 /**
  * Which implementation produced a number.
@@ -25,6 +29,7 @@ import type { RustCore } from './rust-core'
 export type PhysicsImplementation = 'typescript' | 'rust'
 
 let installed: RustCore | null = null
+let installedAgro: AgroCore | null = null
 
 /**
  * Install a core, or pass null to remove it.
@@ -61,3 +66,26 @@ export const requirePhysicsCore = (): RustCore => {
 
 export const physicsImplementation = (): PhysicsImplementation =>
   installed === null ? 'typescript' : 'rust'
+
+/** The crop-science twin of `installPhysicsCore`, with the same rules */
+export const installAgroCore = (core: AgroCore | null): void => {
+  installedAgro = core
+}
+
+export const agroCore = (): AgroCore | null => installedAgro
+
+/**
+ * The crop-science core, or a refusal, for the reason `requirePhysicsCore` gives. Every call in
+ * `src/sim/rust-agro.ts` goes through this.
+ *
+ * The page installs it after the first paint, so a computation that runs before the install is
+ * the third cause, and the message's second clause names it
+ */
+export const requireAgroCore = (): AgroCore => {
+  if (installedAgro === null) {
+    throw new Error(
+      "the crop science core isn't loaded: run `bun run rust:wasm` to build it, and make sure ensureAgroCore() has resolved before computing",
+    )
+  }
+  return installedAgro
+}

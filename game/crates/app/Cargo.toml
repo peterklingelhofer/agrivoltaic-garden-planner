@@ -1,0 +1,17 @@
+[package]
+name = "app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The game's Bevy shell: draws the garden from `rules` and reads the keys"
+
+[dependencies]
+# the garden, its verbs and the planner's types and day label its values carry
+rules = { workspace = true }
+bevy = { workspace = true, features = ["2d"] }
+
+[features]
+# Bevy's CI testing hook, which runs the frame-scheduled events in the RON file that
+# `CI_TESTING_CONFIG` names
+ci = ["bevy/bevy_ci_testing"]

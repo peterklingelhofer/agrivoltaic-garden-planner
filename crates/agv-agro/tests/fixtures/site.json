@@ -1,0 +1,170 @@
+{
+  "id": "test-site",
+  "label": "Test site",
+  "location": {
+    "latitudeDeg": 42.37,
+    "longitudeDeg": -71.11
+  },
+  "elevationM": 20,
+  "timezone": "Etc/GMT+5",
+  "timezoneBasis": "upstream",
+  "utcOffsetHours": -5,
+  "koppenCode": "Dfa",
+  "botanicalArea": null,
+  "hardiness": [
+    {
+      "scheme": "usda-2023",
+      "extremeMinTempC": -18,
+      "zoneLabel": "7a"
+    }
+  ],
+  "heatDaysAbove30C": 12,
+  "normals": {
+    "monthlyMeanTempC": [
+      -2,
+      0,
+      5,
+      11,
+      17,
+      22,
+      24,
+      23,
+      19,
+      12,
+      6,
+      0
+    ],
+    "monthlyMinTempC": [
+      -7,
+      -6,
+      -1,
+      4,
+      10,
+      15,
+      18,
+      17,
+      13,
+      6,
+      1,
+      -5
+    ],
+    "monthlyMaxTempC": [
+      2,
+      4,
+      10,
+      17,
+      23,
+      28,
+      30,
+      29,
+      25,
+      18,
+      10,
+      4
+    ],
+    "monthlyPrecipMm": [
+      70,
+      65,
+      80,
+      85,
+      95,
+      90,
+      95,
+      90,
+      85,
+      75,
+      80,
+      75
+    ],
+    "monthlyMeanDliMolM2Day": [
+      4,
+      7,
+      12,
+      20,
+      28,
+      34,
+      36,
+      32,
+      24,
+      14,
+      6,
+      3
+    ],
+    "heatDaysAbove30C": 12,
+    "normalsPeriod": "1991-2020",
+    "source": "open-meteo"
+  },
+  "chill": {
+    "chillingHours": 1100,
+    "utahChillUnits": 950,
+    "dynamicChillPortions": 62,
+    "seasonStart": 305,
+    "seasonEnd": 59
+  },
+  "frost": [
+    {
+      "frostFree": {
+        "10": false,
+        "20": false,
+        "30": false,
+        "40": false,
+        "50": false
+      },
+      "frostYears": 30,
+      "thresholdC": 0,
+      "lastSpringFreeze": {
+        "10": 130,
+        "20": 125,
+        "30": 120,
+        "40": 115,
+        "50": 110
+      },
+      "firstFallFreeze": {
+        "10": 275,
+        "20": 280,
+        "30": 285,
+        "40": 290,
+        "50": 295
+      },
+      "frostFreeDays": {
+        "10": 145,
+        "20": 155,
+        "30": 165,
+        "40": 175,
+        "50": 185
+      }
+    }
+  ],
+  "seasonGdd": {
+    "base4C": 2600,
+    "base10C": 1600,
+    "percentile": 20
+  },
+  "soil": {
+    "phUnits": 6.5,
+    "textureClass": "loam",
+    "drainage": "well",
+    "effectiveDepthM": 1.5,
+    "organicMatterFraction": 0.04,
+    "sourceId": "user"
+  },
+  "waterLimitation": {
+    "index": 0.2,
+    "band": {
+      "interval": {
+        "lower": 0.15,
+        "upper": 0.25
+      },
+      "confidence": 0.8,
+      "intervalKind": "confidence",
+      "dominantSource": "soil-water",
+      "contributions": []
+    },
+    "aridityIndex": 1.4,
+    "referenceEtMm": 700,
+    "rainfallMm": 985,
+    "method": "fao56-penman-monteith",
+    "fallbackReason": null,
+    "limited": false
+  }
+}

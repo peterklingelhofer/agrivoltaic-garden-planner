@@ -37,7 +37,7 @@ export const POINT_ESTIMATE_REFUSED =
  */
 export { cropName } from '../data/crops'
 import { cropName, laubStudyCount } from '../data/crops'
-import { ROOT_DEPTH_FLOOR_M } from '../recommend/stages/space'
+import { rootDepthFloorM } from '../recommend/stages/space'
 
 /**
  * A count and the word for it, agreeing: "1 job", "9 jobs"
@@ -274,7 +274,7 @@ export const rootDepthRemedy = (crop: Crop, bed: Bed): RootDepthRemedy => {
 
 /**
  * A bed shallower than the roots would reach in deep soil limits the crop (see
- * `ROOT_DEPTH_FLOOR_M`). Only a bed under the floor refuses it. The plain sentence
+ * `rootDepthFloorM`). Only a bed under the floor refuses it. The plain sentence
  * for each is what every caller without a bed to hand gets. With the bed, the figures follow it
  */
 const ROOT_DEPTH_LIMITED =
@@ -284,8 +284,8 @@ const ROOT_DEPTH_REFUSED = 'the soil here is too shallow for it'
 const rootDepthDetail = (remedy: RootDepthRemedy): string =>
   remedy.shortfallM <= 0
     ? `its roots would reach ${formatMeters(remedy.cropDepthM)} and this bed is ${formatMeters(remedy.bedDepthM)} deep now, so it has the room, and the ranking hasn't updated yet`
-    : remedy.bedDepthM < ROOT_DEPTH_FLOOR_M
-      ? `${ROOT_DEPTH_REFUSED}: this bed is ${formatMeters(remedy.bedDepthM)} deep, under the ${formatMeters(ROOT_DEPTH_FLOOR_M)} a bed needs. Raising it by ${formatMeters(remedy.shortfallM)} would give its roots room`
+    : remedy.bedDepthM < rootDepthFloorM()
+      ? `${ROOT_DEPTH_REFUSED}: this bed is ${formatMeters(remedy.bedDepthM)} deep, under the ${formatMeters(rootDepthFloorM())} a bed needs. Raising it by ${formatMeters(remedy.shortfallM)} would give its roots room`
       : `${ROOT_DEPTH_LIMITED}: in deep soil they'd reach ${formatMeters(remedy.cropDepthM)}, and this bed is ${formatMeters(remedy.bedDepthM)} deep. Raising the bed by ${formatMeters(remedy.shortfallM)} would give them room`
 
 /**

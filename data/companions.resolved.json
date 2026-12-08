@@ -1,0 +1,1252 @@
+{
+  "format": "agv-companions-resolved/1",
+  "generatedFrom": "src/data/companions.ts",
+  "rules": [
+    {
+      "id": "ler-cereal-legume",
+      "subjectRef": "legume",
+      "subjectRefType": "group",
+      "objectRef": "cereal",
+      "objectRefType": "group",
+      "kind": "root-niche-complementarity",
+      "direction": "mutual",
+      "valence": 1,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [
+        "martin-guay2018-ler",
+        "zhang2014-three-sisters-roots"
+      ],
+      "notes": "LER is a land-efficiency statement. Each component almost always yields less than in monoculture",
+      "grade": "A",
+      "mechanism": "Below-ground niche complementarity plus reduced competition for soil nitrogen: the legume draws its nitrogen from the air, leaving more soil nitrogen for the cereal",
+      "effectMetric": "ler",
+      "effect": {
+        "interval": {
+          "lower": 1.22,
+          "upper": 1.32
+        },
+        "confidence": 0.95,
+        "intervalKind": "confidence",
+        "dominantSource": "crop-response",
+        "contributions": []
+      },
+      "studyCount": 90,
+      "competitionPenalty": 0.25
+    },
+    {
+      "id": "three-sisters-root-foraging",
+      "subjectRef": "bean-pole",
+      "subjectRefType": "taxon",
+      "objectRef": "sweet-corn",
+      "objectRefType": "taxon",
+      "kind": "root-niche-complementarity",
+      "direction": "mutual",
+      "valence": 1,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [
+        "zhang2014-three-sisters-roots",
+        "mt-pleasant2010-iroquoian",
+        "cryan2024-three-sisters-labor"
+      ],
+      "notes": "Corn is the most shade-susceptible common crop, so the light gate must run before this bonus can apply. Labor demand is materially higher than monoculture",
+      "grade": "B",
+      "mechanism": "Corn forages steep and deep, bean shallow and lateral, squash intermediate and broad, so total soil exploration increases",
+      "effectMetric": "ler",
+      "effect": {
+        "interval": {
+          "lower": 1.1,
+          "upper": 1.3
+        },
+        "confidence": 0.95,
+        "intervalKind": "confidence",
+        "dominantSource": "crop-response",
+        "contributions": []
+      },
+      "studyCount": 2,
+      "competitionPenalty": 0.3
+    },
+    {
+      "id": "corn-supports-pole-bean",
+      "subjectRef": "sweet-corn",
+      "subjectRefType": "taxon",
+      "objectRef": "bean-pole",
+      "objectRefType": "taxon",
+      "kind": "physical-support",
+      "direction": "subject-affects-object",
+      "valence": 1,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [
+        "zhang2014-three-sisters-roots",
+        "mt-pleasant2010-iroquoian"
+      ],
+      "notes": null,
+      "grade": "B",
+      "mechanism": "The corn stalk provides the vertical structure a climbing bean needs, replacing a trellis",
+      "effectMetric": "yield-pct",
+      "effect": {
+        "interval": {
+          "lower": 1,
+          "upper": 1.05
+        },
+        "confidence": 0.95,
+        "intervalKind": "confidence",
+        "dominantSource": "crop-response",
+        "contributions": []
+      },
+      "studyCount": 2,
+      "competitionPenalty": 0.15
+    },
+    {
+      "id": "undersown-cover-host-finding",
+      "subjectRef": "non-host-green-cover",
+      "subjectRefType": "group",
+      "objectRef": "Brassicaceae",
+      "objectRefType": "family",
+      "kind": "host-finding-disruption",
+      "direction": "subject-affects-object",
+      "valence": 1,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [
+          "Undersow with a low non-host cover such as white clover",
+          "Raise irrigation and fertility to offset cover-crop competition"
+        ],
+        "minAreaFraction": 0.5,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [
+        "finch-collier2000-landings",
+        "finch-collier2003"
+      ],
+      "notes": "The same cover competes for water and nutrients. Recommending it without an irrigation and fertility adjustment produces clean but stunted brassicas",
+      "grade": "A",
+      "mechanism": "Appropriate and inappropriate landings: non-host green surface area dilutes the landing sequence so specialist flies leave before ovipositing. The mechanism is green surface area. Smell plays no part",
+      "effectMetric": "pest-density-pct",
+      "effect": {
+        "interval": {
+          "lower": 0.3,
+          "upper": 0.7
+        },
+        "confidence": 0.95,
+        "intervalKind": "confidence",
+        "dominantSource": "crop-response",
+        "contributions": []
+      },
+      "studyCount": 12,
+      "competitionPenalty": 0.2
+    },
+    {
+      "id": "undersown-cover-allium-fly",
+      "subjectRef": "non-host-green-cover",
+      "subjectRefType": "group",
+      "objectRef": "Amaryllidaceae",
+      "objectRefType": "family",
+      "kind": "host-finding-disruption",
+      "direction": "subject-affects-object",
+      "valence": 1,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [
+          "Undersow with a low non-host cover"
+        ],
+        "minAreaFraction": 0.5,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [
+        "finch-collier2003",
+        "uvah-coaker1984-mixed-cropping"
+      ],
+      "notes": null,
+      "grade": "B",
+      "mechanism": "The same landing-sequence mechanism, measured for the onion fly",
+      "effectMetric": "pest-density-pct",
+      "effect": {
+        "interval": {
+          "lower": 0.4,
+          "upper": 0.8
+        },
+        "confidence": 0.95,
+        "intervalKind": "confidence",
+        "dominantSource": "crop-response",
+        "contributions": []
+      },
+      "studyCount": 4,
+      "competitionPenalty": 0.2
+    },
+    {
+      "id": "insectary-strip-enemy-abundance",
+      "subjectRef": "insectary",
+      "subjectRefType": "group",
+      "objectRef": "any-crop",
+      "objectRefType": "group",
+      "kind": "natural-enemy-provision",
+      "direction": "subject-affects-object",
+      "valence": 1,
+      "scope": {
+        "validScales": [
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [
+          "Plant as strips or blocks, keeping the plants together",
+          "Choose species so something is in flower in every two-week window"
+        ],
+        "minAreaFraction": null,
+        "minStandAreaM2": 2,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [
+        "fiedler2007-insectary"
+      ],
+      "notes": "Grade A for natural-enemy abundance. Translation into measurable pest suppression is a separate grade B claim",
+      "grade": "A",
+      "mechanism": "Umbellifer and aster florets are accessible to parasitoids and hoverflies. Of 43 screened native perennials, 26 attracted high numbers of natural enemies with bloom spread across the season",
+      "effectMetric": "pest-density-pct",
+      "effect": {
+        "interval": {
+          "lower": 1.5,
+          "upper": 3
+        },
+        "confidence": 0.95,
+        "intervalKind": "confidence",
+        "dominantSource": "crop-response",
+        "contributions": []
+      },
+      "studyCount": 43,
+      "competitionPenalty": 0.05
+    },
+    {
+      "id": "insectary-pest-suppression",
+      "subjectRef": "insectary",
+      "subjectRefType": "group",
+      "objectRef": "any-crop",
+      "objectRefType": "group",
+      "kind": "natural-enemy-provision",
+      "direction": "subject-affects-object",
+      "valence": 1,
+      "scope": {
+        "validScales": [
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [
+        "fiedler2007-insectary"
+      ],
+      "notes": null,
+      "grade": "B",
+      "mechanism": "Enhanced natural-enemy abundance translating into measurable pest suppression in the adjacent crop",
+      "effectMetric": "pest-density-pct",
+      "effect": {
+        "interval": {
+          "lower": 0.7,
+          "upper": 0.95
+        },
+        "confidence": 0.95,
+        "intervalKind": "confidence",
+        "dominantSource": "crop-response",
+        "contributions": []
+      },
+      "studyCount": 12,
+      "competitionPenalty": 0.05
+    },
+    {
+      "id": "marigold-cover-nematode",
+      "subjectRef": "marigold-french",
+      "subjectRefType": "taxon",
+      "objectRef": "any-crop",
+      "objectRefType": "group",
+      "kind": "nematode-suppression",
+      "direction": "subject-affects-object",
+      "valence": 1,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [
+          "Grow a dense near-monoculture stand occupying the whole bed",
+          "Hold the stand for a full 60 to 90 day season before the susceptible crop",
+          "Use a cultivar selected for alpha-terthienyl content, some Tagetes cultivars are hosts"
+        ],
+        "minAreaFraction": 0.9,
+        "minStandAreaM2": null,
+        "minDurationDays": 60,
+        "seasonOffsetDays": 365
+      },
+      "citations": [],
+      "notes": "Only living root systems are nematicidal, incorporated tissue isn't. The competition penalty is total because the bed grows no food crop that season",
+      "grade": "C",
+      "mechanism": "Living Tagetes roots exude alpha-terthienyl, an oxidative-stress inducer that penetrates the nematode hypodermis. Marigold is also a poor host and a dead-end trap crop",
+      "display": "experimental"
+    },
+    {
+      "id": "trap-crop-managed",
+      "subjectRef": "trap-crop",
+      "subjectRefType": "group",
+      "objectRef": "any-crop",
+      "objectRefType": "group",
+      "kind": "trap-crop",
+      "direction": "subject-affects-object",
+      "valence": 1,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [
+          "Destroy, vacuum or treat the trap crop at a defined pest density",
+          "Site the trap crop at the plot edge, away from the main crop"
+        ],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [
+        "shelton2006-trap-cropping",
+        "holden2012-trap-crop-design"
+      ],
+      "notes": "About 10 of roughly 100 reviewed systems succeeded commercially, and four of those applied pesticide directly to the trap crop",
+      "grade": "B",
+      "mechanism": "Pest concentration on a preferred host. Retention is the limiting factor, and an untended trap crop is a pest nursery",
+      "effectMetric": "pest-density-pct",
+      "effect": {
+        "interval": {
+          "lower": 0.5,
+          "upper": 0.9
+        },
+        "confidence": 0.95,
+        "intervalKind": "confidence",
+        "dominantSource": "crop-response",
+        "contributions": []
+      },
+      "studyCount": 100,
+      "competitionPenalty": 0.15
+    },
+    {
+      "id": "legume-residual-nitrogen",
+      "subjectRef": "Fabaceae",
+      "subjectRefType": "family",
+      "objectRef": "heavy-feeder",
+      "objectRefType": "group",
+      "kind": "nitrogen-residual",
+      "direction": "subject-affects-object",
+      "valence": 1,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 365
+      },
+      "citations": [
+        "thilakarathna2016-n-transfer"
+      ],
+      "notes": null,
+      "grade": "B",
+      "mechanism": "Decomposing nodules and residues release nitrogen to the following crop, so the benefit is rotational with a season of lag",
+      "effectMetric": "nitrogen-transfer-pct",
+      "effect": {
+        "interval": {
+          "lower": 0.2,
+          "upper": 0.5
+        },
+        "confidence": 0.95,
+        "intervalKind": "confidence",
+        "dominantSource": "crop-response",
+        "contributions": []
+      },
+      "studyCount": 20,
+      "competitionPenalty": 0
+    },
+    {
+      "id": "legume-same-season-transfer",
+      "subjectRef": "Fabaceae",
+      "subjectRefType": "family",
+      "objectRef": "heavy-feeder",
+      "objectRefType": "group",
+      "kind": "nitrogen-fixation-transfer",
+      "direction": "subject-affects-object",
+      "valence": 1,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [
+        "thilakarathna2016-n-transfer"
+      ],
+      "notes": "Beans don't meaningfully feed your corn in the same season",
+      "grade": "B",
+      "mechanism": "Direct root-contact transfer, with no mycorrhizal network involved. Typically under 15 % of the legume nitrogen within the same season",
+      "effectMetric": "nitrogen-transfer-pct",
+      "effect": {
+        "interval": {
+          "lower": 0.05,
+          "upper": 0.15
+        },
+        "confidence": 0.95,
+        "intervalKind": "confidence",
+        "dominantSource": "crop-response",
+        "contributions": []
+      },
+      "studyCount": 15,
+      "competitionPenalty": 0.1
+    },
+    {
+      "id": "biofumigation-macerated",
+      "subjectRef": "mustard-cover",
+      "subjectRefType": "taxon",
+      "objectRef": "any-crop",
+      "objectRefType": "group",
+      "kind": "biofumigation",
+      "direction": "subject-affects-object",
+      "valence": 1,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [
+          "Use a high-glucosinolate species, Brassica juncea for preference",
+          "Flail-mow and macerate at flowering to rupture cells",
+          "Incorporate immediately into moist soil and tarp"
+        ],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": 60,
+        "seasonOffsetDays": 365
+      },
+      "citations": [],
+      "notes": "The effect needs maceration and immediate incorporation. Growing the plant beside a crop does nothing on its own",
+      "grade": "C",
+      "mechanism": "Glucosinolates are hydrolyzed by myrosinase on cell rupture to isothiocyanates. Simple incorporation converts under 1 %, cell-level disruption raises release efficiency to 14 to 26 %",
+      "display": "experimental"
+    },
+    {
+      "id": "sorghum-residue-weed-suppression",
+      "subjectRef": "sorghum-sudangrass",
+      "subjectRefType": "taxon",
+      "objectRef": "any-crop",
+      "objectRefType": "group",
+      "kind": "allelopathy-inhibitory",
+      "direction": "subject-affects-object",
+      "valence": 1,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [
+          "Allow a 3 to 6 week interval before direct-seeding small-seeded crops"
+        ],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 365
+      },
+      "citations": [],
+      "notes": "The same allelochemistry is autotoxic and injures small-seeded vegetables",
+      "grade": "C",
+      "mechanism": "Sorgoleone is hydrophobic, adsorbs to soil and persists, giving herbicidal activity for up to seven weeks after incorporation",
+      "display": "experimental"
+    },
+    {
+      "id": "desmodium-interception",
+      "subjectRef": "desmodium",
+      "subjectRefType": "taxon",
+      "objectRef": "sweet-corn",
+      "objectRefType": "taxon",
+      "kind": "host-finding-disruption",
+      "direction": "subject-affects-object",
+      "valence": 1,
+      "scope": {
+        "validScales": [
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": [
+          "KE",
+          "UG",
+          "TZ",
+          "ET"
+        ],
+        "validPestTargets": [
+          "Chilo partellus",
+          "Busseola fusca",
+          "Striga hermonthica"
+        ],
+        "requiresManagement": [
+          "Border the plot with a 3 m Napier grass strip"
+        ],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [
+        "khan2008-push-pull-onfarm"
+      ],
+      "notes": "The push-pull outcome is grade A but non-transferable. It's scoped to East African corn at field scale and must not fire for a home-garden bed elsewhere",
+      "grade": "B",
+      "mechanism": "Mechanism revised: Desmodium intercepts and kills larvae on sticky trichomes. The earlier account, repelling moths with volatiles, is wrong",
+      "effectMetric": "pest-density-pct",
+      "effect": {
+        "interval": {
+          "lower": 0.2,
+          "upper": 0.5
+        },
+        "confidence": 0.95,
+        "intervalKind": "confidence",
+        "dominantSource": "crop-response",
+        "contributions": []
+      },
+      "studyCount": 6,
+      "competitionPenalty": 0.15
+    },
+    {
+      "id": "nurse-shade-pawpaw",
+      "subjectRef": "nurse",
+      "subjectRefType": "group",
+      "objectRef": "pawpaw",
+      "objectRefType": "taxon",
+      "kind": "nurse-shade",
+      "direction": "subject-affects-object",
+      "valence": 1,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": 730,
+        "seasonOffsetDays": 0
+      },
+      "citations": [
+        "fao-ecocrop"
+      ],
+      "notes": null,
+      "grade": "B",
+      "mechanism": "Pawpaw seedlings require shade for their first one to two years",
+      "effectMetric": "yield-pct",
+      "effect": {
+        "interval": {
+          "lower": 1.1,
+          "upper": 1.5
+        },
+        "confidence": 0.95,
+        "intervalKind": "confidence",
+        "dominantSource": "crop-response",
+        "contributions": []
+      },
+      "studyCount": 3,
+      "competitionPenalty": 0.1
+    },
+    {
+      "id": "juglone-inhibition",
+      "subjectRef": "black-walnut",
+      "subjectRefType": "taxon",
+      "objectRef": "Solanaceae",
+      "objectRefType": "family",
+      "kind": "allelopathy-inhibitory",
+      "direction": "subject-affects-object",
+      "valence": -1,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [
+        "jose-juglone"
+      ],
+      "notes": "Rendered as a warning with stated confidence. There's no defensible juglone kill radius",
+      "grade": "C",
+      "mechanism": "Juglone is toxic to seedlings in controlled laboratory work, but juglone in its toxic form is absent from intact tissue and landscape evidence is weak. Competition for light, water and nutrients is a sufficient and simpler explanation",
+      "display": "experimental"
+    },
+    {
+      "id": "nasturtium-aphid-sink",
+      "subjectRef": "nasturtium",
+      "subjectRefType": "taxon",
+      "objectRef": "Brassicaceae",
+      "objectRefType": "family",
+      "kind": "trap-crop",
+      "direction": "subject-affects-object",
+      "valence": 1,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [
+          "Destroy or treat infested nasturtium before aphids disperse"
+        ],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [
+        "holden2012-trap-crop-design"
+      ],
+      "notes": null,
+      "grade": "C",
+      "mechanism": "Nasturtium attracts aphids. Left standing, an infested plant breeds them",
+      "display": "experimental"
+    },
+    {
+      "id": "fennel-allelopathy",
+      "subjectRef": "fennel-bulb",
+      "subjectRefType": "taxon",
+      "objectRef": "any-crop",
+      "objectRefType": "group",
+      "kind": "allelopathy-inhibitory",
+      "direction": "subject-affects-object",
+      "valence": -1,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [],
+      "notes": "Low-confidence caution only",
+      "grade": "C",
+      "mechanism": "Widely reported allelopathy toward neighboring vegetables, with limited controlled support",
+      "display": "experimental"
+    },
+    {
+      "id": "aromatic-herbs-repel-pests",
+      "subjectRef": "aromatic-herb",
+      "subjectRefType": "group",
+      "objectRef": "any-crop",
+      "objectRefType": "group",
+      "kind": "repellent-volatile",
+      "direction": "subject-affects-object",
+      "valence": 0,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [],
+      "notes": "Directly contradicted. Aromatic plants were no more effective than non-aromatic plants, and onions selected for pungency failed to deter landing. The mechanism is green surface area. Smell plays no part",
+      "grade": "E",
+      "mechanism": null,
+      "display": "folklore-panel",
+      "contradictedBy": [
+        "finch-collier2003",
+        "uvah-coaker1984-mixed-cropping"
+      ]
+    },
+    {
+      "id": "marigold-interplanted-nematode",
+      "subjectRef": "marigold-french",
+      "subjectRefType": "taxon",
+      "objectRef": "tomato",
+      "objectRefType": "taxon",
+      "kind": "nematode-suppression",
+      "direction": "subject-affects-object",
+      "valence": 0,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [],
+      "notes": "A few marigolds tucked among tomatoes have no measurable effect: insufficient root density, wrong timing, wrong spatial arrangement. The full-season cover-crop form of the same claim is grade A",
+      "grade": "E",
+      "mechanism": null,
+      "display": "folklore-panel",
+      "contradictedBy": []
+    },
+    {
+      "id": "basil-improves-tomato-flavor",
+      "subjectRef": "basil",
+      "subjectRefType": "taxon",
+      "objectRef": "tomato",
+      "objectRefType": "taxon",
+      "kind": "allelopathy-stimulatory",
+      "direction": "subject-affects-object",
+      "valence": 0,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [],
+      "notes": "No controlled evidence. The pairing is a culinary and cultural association",
+      "grade": "E",
+      "mechanism": null,
+      "display": "folklore-panel",
+      "contradictedBy": []
+    },
+    {
+      "id": "carrots-love-tomatoes",
+      "subjectRef": "carrot",
+      "subjectRefType": "taxon",
+      "objectRef": "tomato",
+      "objectRefType": "taxon",
+      "kind": "allelopathy-stimulatory",
+      "direction": "subject-affects-object",
+      "valence": 0,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [],
+      "notes": "Anecdotal, untested, no proposed mechanism",
+      "grade": "D",
+      "mechanism": null,
+      "display": "folklore-panel",
+      "contradictedBy": []
+    },
+    {
+      "id": "borage-improves-strawberry",
+      "subjectRef": "borage",
+      "subjectRefType": "taxon",
+      "objectRef": "strawberry",
+      "objectRefType": "taxon",
+      "kind": "pollinator-provision",
+      "direction": "subject-affects-object",
+      "valence": 0,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [],
+      "notes": "Borage is a genuine bee forage, which is a separate and better-supported claim. The flavor claim is untested",
+      "grade": "D",
+      "mechanism": "Claimed flavor and growth improvement, untested",
+      "display": "folklore-panel",
+      "contradictedBy": []
+    },
+    {
+      "id": "onions-stunt-legumes",
+      "subjectRef": "Amaryllidaceae",
+      "subjectRefType": "family",
+      "objectRef": "Fabaceae",
+      "objectRefType": "family",
+      "kind": "allelopathy-inhibitory",
+      "direction": "subject-affects-object",
+      "valence": 0,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [],
+      "notes": "Widely repeated, no controlled support located",
+      "grade": "D",
+      "mechanism": null,
+      "display": "folklore-panel",
+      "contradictedBy": []
+    },
+    {
+      "id": "root-incompatibility",
+      "subjectRef": "any-crop",
+      "subjectRefType": "group",
+      "objectRef": "any-crop",
+      "objectRefType": "group",
+      "kind": "resource-competition",
+      "direction": "subject-affects-object",
+      "valence": 0,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [],
+      "notes": "No mechanism. Usually a restatement of ordinary competition",
+      "grade": "E",
+      "mechanism": null,
+      "display": "folklore-panel",
+      "contradictedBy": []
+    },
+    {
+      "id": "moon-phase-planting",
+      "subjectRef": "any-crop",
+      "subjectRefType": "group",
+      "objectRef": "any-crop",
+      "objectRefType": "group",
+      "kind": "phenological-complementarity",
+      "direction": "subject-affects-object",
+      "valence": 0,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [],
+      "notes": "No supported mechanism",
+      "grade": "E",
+      "mechanism": null,
+      "display": "folklore-panel",
+      "contradictedBy": []
+    },
+    {
+      "id": "chamomile-physician-plant",
+      "subjectRef": "chamomile",
+      "subjectRefType": "taxon",
+      "objectRef": "any-crop",
+      "objectRefType": "group",
+      "kind": "allelopathy-stimulatory",
+      "direction": "subject-affects-object",
+      "valence": 0,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [],
+      "notes": "Biodynamic origin, no mechanism, no evidence",
+      "grade": "E",
+      "mechanism": null,
+      "display": "folklore-panel",
+      "contradictedBy": []
+    },
+    {
+      "id": "garlic-prevents-black-spot",
+      "subjectRef": "garlic",
+      "subjectRefType": "taxon",
+      "objectRef": "any-crop",
+      "objectRefType": "group",
+      "kind": "repellent-volatile",
+      "direction": "subject-affects-object",
+      "valence": 0,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [],
+      "notes": "Not supported by controlled trials",
+      "grade": "E",
+      "mechanism": null,
+      "display": "folklore-panel",
+      "contradictedBy": [
+        "finch-collier2003"
+      ]
+    },
+    {
+      "id": "acid-guild-blueberry-lingonberry",
+      "subjectRef": "lingonberry",
+      "subjectRefType": "taxon",
+      "objectRef": "blueberry",
+      "objectRefType": "taxon",
+      "kind": "root-niche-complementarity",
+      "direction": "subject-affects-object",
+      "valence": 0,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [
+        "tirmenstein1991-lingonberry-feis",
+        "tirmenstein1991-lowbush-blueberry-feis"
+      ],
+      "notes": "The pairing is traditional and no controlled trial of it was located. What is real is only that the two species tolerate the same acid soil, and the sources cited here establish that and nothing more. The overlap is already checked as a pH compatibility term, so this rule adds no second bonus for it",
+      "grade": "D",
+      "mechanism": null,
+      "display": "folklore-panel",
+      "contradictedBy": []
+    },
+    {
+      "id": "sweetfern-nitrogen-to-blueberry",
+      "subjectRef": "sweetfern",
+      "subjectRefType": "taxon",
+      "objectRef": "blueberry",
+      "objectRefType": "taxon",
+      "kind": "nitrogen-fixation-transfer",
+      "direction": "subject-affects-object",
+      "valence": 0,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [
+        "ziegler1963-comptonia-nitrogen",
+        "snyder1993-sweetfern-feis"
+      ],
+      "notes": "Graded D deliberately. Ziegler and Huser measure fixation in the nodule and FEIS reports only that sweetfern presence seemed to enhance neighboring little bluestem growth. Neither measures transfer to a blueberry, and the legume transfer figures in thilakarathna2016-n-transfer are for Fabaceae and don't carry across to an actinorhizal shrub",
+      "grade": "D",
+      "mechanism": "Comptonia peregrina is actinorhizal and its root nodules fix atmospheric nitrogen, which is measured. Whether any of that nitrogen reaches a neighboring blueberry isn't",
+      "display": "folklore-panel",
+      "contradictedBy": []
+    },
+    {
+      "id": "dill-harms-tomato",
+      "subjectRef": "dill",
+      "subjectRefType": "taxon",
+      "objectRef": "tomato",
+      "objectRefType": "taxon",
+      "kind": "allelopathy-inhibitory",
+      "direction": "subject-affects-object",
+      "valence": 0,
+      "scope": {
+        "validScales": [
+          "bed",
+          "plot",
+          "field"
+        ],
+        "validKoppenCodes": null,
+        "validRegions": null,
+        "validPestTargets": null,
+        "requiresManagement": [],
+        "minAreaFraction": null,
+        "minStandAreaM2": null,
+        "minDurationDays": null,
+        "seasonOffsetDays": 0
+      },
+      "citations": [],
+      "notes": "Dill is a good insectary plant. The harm claim is untested",
+      "grade": "D",
+      "mechanism": null,
+      "display": "folklore-panel",
+      "contradictedBy": []
+    }
+  ],
+  "rotation": [
+    {
+      "id": "rotation-brassica-clubroot",
+      "groupRef": "Brassicaceae",
+      "pathogen": "Plasmodiophora brassicae (clubroot)",
+      "minIntervalYears": 3,
+      "inoculumPersistenceYearsLow": 10,
+      "inoculumPersistenceYearsHigh": 20,
+      "rotationEffective": true,
+      "alternativeControl": "Lime to raise pH above 7.2 and use resistant cultivars",
+      "grade": "A",
+      "citations": [
+        "peng2015-clubroot-rotation"
+      ]
+    },
+    {
+      "id": "rotation-solanaceae-wilt",
+      "groupRef": "Solanaceae",
+      "pathogen": "Verticillium and Fusarium wilts, early blight, bacterial canker",
+      "minIntervalYears": 3,
+      "inoculumPersistenceYearsLow": 3,
+      "inoculumPersistenceYearsHigh": 10,
+      "rotationEffective": true,
+      "alternativeControl": "Resistant cultivars and grafted rootstocks",
+      "grade": "B",
+      "citations": [
+        "rutgers-fs547-tomato-diseases",
+        "rutgers-fs678-growing-tomatoes"
+      ]
+    },
+    {
+      "id": "rotation-allium-white-rot",
+      "groupRef": "Amaryllidaceae",
+      "pathogen": "Sclerotium cepivorum (white rot)",
+      "minIntervalYears": null,
+      "inoculumPersistenceYearsLow": 20,
+      "inoculumPersistenceYearsHigh": 40,
+      "rotationEffective": false,
+      "alternativeControl": "Exclusion only: clean sets, clean tools, no soil movement. Experimentally, diallyl disulfide germination stimulants deplete sclerotia in the absence of a host",
+      "grade": "A",
+      "citations": [
+        "hoanghua2024-white-rot"
+      ]
+    }
+  ],
+  "functionalGroups": {
+    "legume": [
+      "Fabaceae"
+    ],
+    "cereal": [
+      "Poaceae"
+    ],
+    "heavy-feeder": [
+      "Solanaceae",
+      "Cucurbitaceae",
+      "Brassicaceae",
+      "Poaceae"
+    ],
+    "aromatic-herb": [
+      "Lamiaceae",
+      "Apiaceae"
+    ],
+    "insectary": [
+      "Asteraceae",
+      "Apiaceae",
+      "Boraginaceae",
+      "Lamiaceae"
+    ],
+    "non-host-green-cover": [
+      "Fabaceae",
+      "Poaceae"
+    ],
+    "trap-crop": [
+      "Cucurbitaceae",
+      "Brassicaceae"
+    ],
+    "nurse": [
+      "Fabaceae",
+      "Poaceae",
+      "Asteraceae"
+    ],
+    "any-crop": []
+  }
+}

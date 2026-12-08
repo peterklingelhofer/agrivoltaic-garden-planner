@@ -1,0 +1,13 @@
+{
+  "bedId": "bed-a",
+  "window": {
+    "startMonth": 3,
+    "endMonth": 5
+  },
+  "meanDliMolM2Day": 6.738360655737706,
+  "minMonthlyDliMolM2Day": 5.040000000000001,
+  "maxMonthlyDliMolM2Day": 7.840000000000001,
+  "cumulativeRsr": 0.72,
+  "bakedRsr": 0.72,
+  "daysAboveDisorderCeiling": 0
+}

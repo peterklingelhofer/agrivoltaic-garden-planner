@@ -82,7 +82,7 @@ export interface TileLight {
   readonly monthlyDliMolM2Day: readonly number[]
 }
 
-const key = (array: TileArray | null, run: RunPosition | null): string =>
+const key = (array: TileArray | null, run: RunPosition | OneRow | null): string =>
   array === null
     ? 'open'
     : [
@@ -94,8 +94,8 @@ const key = (array: TileArray | null, run: RunPosition | null): string =>
         array.transmittance,
         // the run is part of the configuration now: two tiles under identical panels get
         // different light if one is at the end of a row of them and the other is in the middle
-        run === INFINITE ? 'inf' : run.length,
-        run === INFINITE ? 0 : run.index,
+        run === INFINITE ? 'inf' : isOneRow(run) ? 'one-row' : run.length,
+        run === INFINITE ? 0 : isOneRow(run) ? Number(run.behind) : run.index,
       ].join(':')
 
 /**
@@ -114,6 +114,29 @@ export interface RunPosition {
 }
 
 /**
+ * A tile within one pitch of a row that stands alone, behind its modules or in front of them.
+ *
+ * Neither finite run reads a lone row well. A run of one never loses its beam, since a tile loses
+ * beam only to the row upsun of it inside its run. Two tiles come within about two points on the
+ * beam, each side shaded while the sun is across the row from it, but their sky view factor counts
+ * a second row the plot doesn't have, and in front of the row that row stands at the strip's outer
+ * edge. So this takes the beam from two tiles, the second tile behind the modules and the first in
+ * front, and the sky view factor from the one row: a run of one behind it, and the same tile
+ * mirrored in front.
+ *
+ * G5b measured it against the CPU bake of one 200 m row of `ARRAY` at 0.5 m cells, on the strip
+ * within one pitch of the row: -1.0 points of the open sky behind the row and -0.2 in front, where
+ * two tiles read -3.4 and -13.6 and a run of one +9.2 and -5.3. `crates/agv-sim/src/coarse.rs`
+ * carries the same run as `Run::OneRow`
+ */
+export interface OneRow {
+  /** The strip behind the modules, or with `false` the strip they face */
+  readonly behind: boolean
+}
+
+const isOneRow = (run: RunPosition | OneRow): run is OneRow => 'behind' in run
+
+/**
  * No run given means rows running forever in both directions.
  *
  * That default is load-bearing. `gap.test.ts` validates this driver against the full raster bake
@@ -124,24 +147,14 @@ export interface RunPosition {
 const INFINITE = null
 
 /**
- * How much of the sky a ground point can see with only the rows that actually EXIST above it.
- *
- * The whole reason position matters. `vfGroundSky2dOracle` in `viewfactor.ts` answers the same
- * question for an array that runs forever in both directions, by summing over a fixed
- * `VF_GROUND_SKY_2D_MAX_ROWS = 10` either side. This is that calculation with the row count and
- * the tile's place in it made real, so the end of a run sees the open sky the interior doesn't.
- *
- * Same geometry and same integral: each row blocks an angular band in the cross-row plane, and
- * the sky view factor of a horizontal surface is the crossed-strings integral over what is left,
- * `(cos a - cos b) / 2` summed over the unblocked wedges. With nothing overhead that is
- * `(cos 0 - cos pi) / 2 = 1`, which is the check the test uses as its floor.
- *
- * Bands are UNIONED. They're never assumed disjoint. At a shallow tilt two rows can occlude the same
- * wedge, and summing their gaps without merging would count sky that is blocked twice as visible
+ * The integral `skyViewFactorForRun` describes, for `rows` rows standing 0 to `rows - 1` pitches
+ * along and a tile from `first` to `first + 1` pitches. Positive is behind the modules, where the
+ * high edge is, so the tile in front of a lone row runs from -1 to 0
  */
-export const skyViewFactorForRun = (
+const skyViewFactorAcross = (
   array: TileArray,
-  run: RunPosition,
+  rows: number,
+  first: number,
   samples: number,
 ): number => {
   const height = array.clearanceHeightM + 0.5 * array.collectorWidthM * sinDeg(array.tiltDeg)
@@ -152,9 +165,9 @@ export const skyViewFactorForRun = (
   let total = 0
   for (let sample = 0; sample < samples; sample += 1) {
     // where the ground point sits across its own tile, and so where it sits in the whole run
-    const here = run.index + (sample + 0.5) / samples
+    const here = first + (sample + 0.5) / samples
     const blocked: { lo: number; hi: number }[] = []
-    for (let row = 0; row < run.length; row += 1) {
+    for (let row = 0; row < rows; row += 1) {
       const distance = (row - here) * array.pitchM
       const phiA = Math.atan2(height + dy, distance + dx)
       const phiB = Math.atan2(height - dy, distance - dx)
@@ -174,6 +187,25 @@ export const skyViewFactorForRun = (
   }
   return samples === 0 ? 1 : total / samples
 }
+
+/**
+ * How much of the sky a ground point can see with only the rows that actually EXIST above it.
+ *
+ * The whole reason position matters. `vfGroundSky2dOracle` in `viewfactor.ts` answers the same
+ * question for an array that runs forever in both directions, by summing over a fixed
+ * `VF_GROUND_SKY_2D_MAX_ROWS = 10` either side. This is that calculation with the row count and
+ * the tile's place in it made real, so the end of a run sees the open sky the interior doesn't.
+ *
+ * Same geometry and same integral: each row blocks an angular band in the cross-row plane, and
+ * the sky view factor of a horizontal surface is the crossed-strings integral over what is left,
+ * `(cos a - cos b) / 2` summed over the unblocked wedges. With nothing overhead that is
+ * `(cos 0 - cos pi) / 2 = 1`, which is the check the test uses as its floor.
+ *
+ * Bands are UNIONED. They're never assumed disjoint. At a shallow tilt two rows can occlude the same
+ * wedge, and summing their gaps without merging would count sky that is blocked twice as visible
+ */
+export const skyViewFactorForRun = (array: TileArray, run: RunPosition, samples: number): number =>
+  skyViewFactorAcross(array, run.length, run.index, samples)
 
 /** How much of the sky a tile can see under rows that never end, averaged across one pitch */
 const meanSkyViewFactor = (array: TileArray): number => {
@@ -196,13 +228,19 @@ export const createCoarseLight = (weather: TmySeries, position: SolarPositionSer
   const hours = Math.min(weather.ghiWM2.length, position.count)
   const days = Math.max(1, hours / 24)
 
-  const compute = (array: TileArray | null, run: RunPosition | null): TileLight => {
+  const compute = (array: TileArray | null, run: RunPosition | OneRow | null): TileLight => {
     const skyViewFactor =
       array === null
         ? 1
         : run === INFINITE
           ? meanSkyViewFactor(array)
-          : skyViewFactorForRun(array, run, 24)
+          : isOneRow(run)
+            ? skyViewFactorAcross(array, 1, run.behind ? 0 : -1, 24)
+            : skyViewFactorForRun(array, run, 24)
+    // a tile beside one row takes the rule of two tiles for its beam: the second tile behind the
+    // modules, the first in front
+    const beamRun =
+      run !== INFINITE && isOneRow(run) ? { length: 2, index: run.behind ? 1 : 0 } : run
     const monthlyUnder = new Array<number>(12).fill(0)
     const monthlyDays = new Array<number>(12).fill(0)
     let underWh = 0
@@ -254,8 +292,8 @@ export const createCoarseLight = (weather: TmySeries, position: SolarPositionSer
           a season both ends of a run gain. The physical claim being made is the one the test
           pins: the ENDS of a run are brighter than its middle, and a lone array is brightest
         */
-        const caster = run === INFINITE ? 0 : run.index - side
-        const shadedByRow = run === INFINITE || (caster >= 0 && caster < run.length)
+        const caster = beamRun === INFINITE ? 0 : beamRun.index - side
+        const shadedByRow = beamRun === INFINITE || (caster >= 0 && caster < beamRun.length)
         const shaded = shadedByRow
           ? shadedGroundFractionInfiniteRows(
               array.collectorWidthM as Meters,
@@ -296,7 +334,7 @@ export const createCoarseLight = (weather: TmySeries, position: SolarPositionSer
 
   return {
     /** Memoized by configuration, which is the whole reason this is affordable at town scale */
-    forTile: (array: TileArray | null, run: RunPosition | null = INFINITE): TileLight => {
+    forTile: (array: TileArray | null, run: RunPosition | OneRow | null = INFINITE): TileLight => {
       const cacheKey = key(array, run)
       const hit = cache.get(cacheKey)
       if (hit !== undefined) return hit

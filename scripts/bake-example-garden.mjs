@@ -249,6 +249,26 @@ const plot = {
 
 /* -------------------------------------- the bake --------------------------------- */
 
+/*
+  The cores are wasm files the browser fetches, the physics from `/agv-sim.wasm` before its first
+  paint and the crop science from `/agv-agro.wasm` after it. Node has no origin to fetch them from,
+  so both are read off disk and installed into the same module graph the pipeline was loaded from:
+  a second graph would install into nothing this bake can see. Both go in before the site is looked
+  up, because the lookup's water index is crop science, and the crop science's tables go in after
+  its core, as the page's entry installs them
+*/
+const [core, rustCoreModule, rustAgro, staticTables] = await Promise.all([
+  load('/src/sim/core.ts'),
+  load('/src/sim/rust-core.ts'),
+  load('/src/sim/rust-agro.ts'),
+  load('/src/data/static-tables.ts'),
+])
+const instantiate = async (file) =>
+  WebAssembly.instantiate(await WebAssembly.compile(await readFile(join(ROOT, 'public', file))), {})
+core.installPhysicsCore(rustCoreModule.rustCore(await instantiate('agv-sim.wasm')))
+core.installAgroCore(rustCoreModule.rustAgroCore(await instantiate('agv-agro.wasm')))
+rustAgro.rustInstallStatic(await staticTables.loadStaticTables())
+
 const started = Date.now()
 process.stdout.write(`resolving ${SITE_LABEL}\n`)
 const { site, weather } = await siteData.resolveSite(SITE, SITE_LABEL, null)
@@ -261,18 +281,6 @@ const options = {
   substepsPerHour: SUBSTEPS_PER_HOUR,
   targetCellSizeM: TARGET_CELL_SIZE_M,
 }
-
-/*
-  The physics core is a wasm file the browser fetches from `/agv-sim.wasm`. Node has no origin
-  to fetch it from, so it's read off disk and installed into the same module graph the
-  pipeline was loaded from: a second graph would install into nothing this bake can see
-*/
-const [core, rustCoreModule] = await Promise.all([
-  load('/src/sim/core.ts'),
-  load('/src/sim/rust-core.ts'),
-])
-const wasm = await WebAssembly.compile(await readFile(join(ROOT, 'public', 'agv-sim.wasm')))
-core.installPhysicsCore(rustCoreModule.rustCore(await WebAssembly.instantiate(wasm, {})))
 
 let lastReport = 0
 const bakeStarted = Date.now()
@@ -322,6 +330,7 @@ const plantedBeds = beds.map((bed) => {
     arrays: plot.arrays,
     light,
     site,
+    frostPercentile: FROST_PERCENTILE,
     catalog,
     recommendations,
     preferences: suggest.emptyPreferences(),

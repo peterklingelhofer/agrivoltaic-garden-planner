@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { laubCurve } from '../data/crops'
 import { bedId, cropId } from '../types/ids'
 import type { Fraction } from '../types/units'
-import { estimateYield, WEAK_EVIDENCE_STUDY_COUNT } from './yield'
+import { estimateYield, weakEvidenceStudyCount } from './yield'
 
 const estimateAt = (rsr: number, crowdingPenalty: number, waterLimited = false) =>
   estimateYield(
@@ -60,7 +60,7 @@ describe('estimateYield caveat codes', () => {
     // 'fruity-vegetables' is a real weak-evidence group (3 studies, below the threshold), so this
     // exercises the actual merge path, needing no synthetic curve
     const curve = laubCurve('fruity-vegetables')
-    expect(curve.studyCount).toBeLessThanOrEqual(WEAK_EVIDENCE_STUDY_COUNT)
+    expect(curve.studyCount).toBeLessThanOrEqual(weakEvidenceStudyCount())
 
     // mirrors exactly what pipeline.ts passes in when the crop's own DLI tier is C, so this
     // reproduces the two-emitter collision the regression guards against

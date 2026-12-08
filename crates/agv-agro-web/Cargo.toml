@@ -1,0 +1,15 @@
+[package]
+name = "agv-agro-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The crop science's browser boundary: the JSON exports over agv-agro, in a wasm the page loads after its first paint"
+
+[lib]
+crate-type = ["cdylib"]
+
+# agv-agro brings serde_json with the workspace's `float_roundtrip`, and nothing here parses or
+# writes JSON itself: `agv_agro::json` does both
+[dependencies]
+agv-agro = { workspace = true }

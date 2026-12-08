@@ -36,7 +36,7 @@ import { sunUnitVector } from './solar'
  * the CPU kernel here, so if these two disagree the shader is being checked against one thing
  * while the product computes another
  */
-const WASM = 'crates/agv-sim/target/wasm32-unknown-unknown/release/agv_sim.wasm'
+const WASM = 'target/wasm32-unknown-unknown/release/agv_web.wasm'
 const HAVE_WASM = existsSync(WASM)
 const WASM_REQUIRED = process.env.REQUIRE_RUST_CORE === '1'
 

@@ -357,3 +357,227 @@ describe('the gap, now that the geometry is fixed', () => {
     }
   }, 30_000)
 })
+
+/**
+ * One row against the bake, then three.
+ *
+ * The game's crawl has one panel row, and there the driver's finite run is the whole model. A tile
+ * loses its beam only to the row upsun of it inside its own run, so a lone run never loses any.
+ * The game reads the ground within one pitch of its row as a run of two tiles instead, the bed's
+ * side choosing the tile: tile 1 behind the modules, shaded while the sun is in front of them, and
+ * tile 0 in front.
+ *
+ * This bakes one row and reads the ground one pitch either side of it, the beam and the diffuse
+ * apart, against the driver three ways: the lone run, the two tiles, and rows that never end. Then
+ * three rows, the middle tile against a run of three, and last `OneRow`, which takes the beam of
+ * two tiles and the sky of the one row. Each figure is a share of its own model's open sky, and a
+ * gap is the driver's share less the bake's, in points, so the shade fraction's gap is the total's
+ * with the sign flipped. Each gap is pinned within one point of what was measured, so a change to
+ * either model shows.
+ *
+ * `scripts/write-coarse-light-fixture.ts` repeats this bake line for line into
+ * `crates/agv-sim/tests/fixtures/coarse-light-rows.json`, where `coarse_spec.rs` pins the Rust
+ * driver to the same gaps. The third test here holds that file to this bake
+ */
+describe('one row, then three, against the bake', () => {
+  /*
+    Half-meter cells, a quarter the width of the ones above. A strip one pitch wide is 3.25 cells of
+    2 m, and at 2 m the strip behind the row read 1.5% of the open sky darker than at 0.25 m. At
+    0.5 m it reads within 0.14% of that, and a pitch is 13 whole cells. The grid covers the two
+    strips alone, which keeps a bake near 0.1 s
+  */
+  const STRIP_CELL_M = 0.5
+  /*
+    200 m rows, read on their middle 10 m. From 95 m in, the row blocks every sky patch an endless
+    row would, and every sun above 2.4 deg: the lowest band's centers, at 6 deg, clear the row's
+    4 m top edge within 39 m. They read the same to four decimals as 320 m rows, and 120 m rows
+    read within 0.003% of the open sky
+  */
+  const MODULES_PER_ROW = 100
+  const WINDOW_M = 10
+  const PITCH_M = ARRAY.pitchM
+
+  /** The ground one pitch either side of the middle row, beam and diffuse apart, and the open sky */
+  const bakeStrips = async (rowCount: number) => {
+    const binning = { substepsPerHour: 1, binningDeg: DEFAULT_SUN_BINNING_DEG as Degrees }
+    const sky = annualFromMonthly(
+      cumulativeSkySet(weather, position, 'tregenza-mf1', binning).monthly,
+    )
+    const cols = WINDOW_M / STRIP_CELL_M
+    const rows = (2 * PITCH_M) / STRIP_CELL_M
+    // the fixture's rows run east-west with the modules facing south, so a grid row lies along
+    // them and +y is behind the modules
+    const grid = {
+      extent: {
+        minXM: (-WINDOW_M / 2) as Meters,
+        minYM: -PITCH_M as Meters,
+        maxXM: (WINDOW_M / 2) as Meters,
+        maxYM: PITCH_M as Meters,
+      },
+      cellSizeM: STRIP_CELL_M as Meters,
+      cols,
+      rows,
+    }
+    const request = {
+      grid,
+      sky,
+      monthlySkies: [],
+      windowSkies: [],
+      leafOnMonths: null,
+      passesPerFrame: 40,
+      frameBudgetMs: 8,
+      panels: snapshotFor(buildArray(rowCount, MODULES_PER_ROW)).panels,
+      beamPanels: null,
+    }
+    const backend = createCpuReferenceBackend()
+    const under = await backend.accumulate(request, () => {})
+    // the same bake with the panels taken away, every cell of which is the open sky
+    const open = await backend.accumulate({ ...request, panels: [] }, () => {})
+    backend.dispose()
+
+    const strip = (firstRow: number) => {
+      let beam = 0
+      let diffuse = 0
+      for (let row = firstRow; row < firstRow + rows / 2; row += 1) {
+        for (let col = 0; col < cols; col += 1) {
+          beam += at(under.beamWhPerM2, row * cols + col)
+          diffuse += at(under.diffuseWhPerM2, row * cols + col)
+        }
+      }
+      const cells = (rows / 2) * cols
+      return { beamDli: toDli(beam / cells), diffuseDli: toDli(diffuse / cells) }
+    }
+    return {
+      openDli: toDli(at(open.beamWhPerM2, 0) + at(open.diffuseWhPerM2, 0)),
+      front: strip(0),
+      back: strip(rows / 2),
+    }
+  }
+
+  // each row count baked once, for the three tests that read it
+  const memo = new Map<number, ReturnType<typeof bakeStrips>>()
+  const baked = (rowCount: number): ReturnType<typeof bakeStrips> => {
+    const strips = memo.get(rowCount) ?? bakeStrips(rowCount)
+    memo.set(rowCount, strips)
+    return strips
+  }
+
+  type Run = Parameters<typeof coarse.forTile>[1]
+  type Strip = Awaited<ReturnType<typeof bakeStrips>>['back']
+  /** Total, beam, diffuse and shade, in points of the open sky */
+  type Gaps = readonly [number, number, number, number]
+  const TERMS = ['total', 'beam', 'diffuse', 'shade'] as const
+
+  /** The driver's share of its own open sky less the bake's share of its own */
+  const gapsOf = (tile: ReturnType<typeof coarse.forTile>, strip: Strip, openDli: number): Gaps => {
+    const driverShare = (dli: number): number => (100 * dli) / tile.openSkyDliMolM2Day
+    const bakedShare = (dli: number): number => (100 * dli) / openDli
+    const bakedTotal = strip.beamDli + strip.diffuseDli
+    return [
+      driverShare(tile.annualDliMolM2Day) - bakedShare(bakedTotal),
+      driverShare(tile.beamDliMolM2Day) - bakedShare(strip.beamDli),
+      driverShare(tile.diffuseDliMolM2Day) - bakedShare(strip.diffuseDli),
+      100 * tile.shadeFraction - (100 - bakedShare(bakedTotal)),
+    ]
+  }
+
+  const expectPinned = async (
+    rowCount: number,
+    pins: readonly (readonly [string, 'back' | 'front', Run, Gaps])[],
+  ): Promise<void> => {
+    const strips = await baked(rowCount)
+    for (const [label, side, run, pinned] of pins) {
+      const measured = gapsOf(coarse.forTile(ARRAY, run), strips[side], strips.openDli)
+      for (const [i, term] of TERMS.entries()) {
+        expect(
+          Math.abs(at(measured, i) - at(pinned, i)),
+          `${label}, ${term}: ${at(measured, i).toFixed(2)} points where ${at(pinned, i)} is pinned`,
+        ).toBeLessThanOrEqual(1)
+      }
+    }
+  }
+
+  // a bake takes about 0.1 s here, and each bound leaves room for a slow runner
+  it('reads one row closest as two tiles behind it and as a lone run in front', async () => {
+    /*
+      Measured, in points of the open sky: total, beam, diffuse, shade. The bake shades 22.6% of
+      the open sky behind the row and 8.1% in front of it. The lone run keeps the beam the row
+      takes, 8.1 points behind it and 1.7 in front, where little of its shadow falls. Two tiles
+      get the beam within 2.1 points, but in front their second tile stands a row the plot
+      doesn't have at the strip's outer edge, which costs 14 points of diffuse. Endless rows are
+      pessimistic on both
+    */
+    await expectPinned(1, [
+      ['behind the row, a lone run', 'back', { length: 1, index: 0 }, [9.2, 8.1, 1.1, -9.2]],
+      ['behind the row, two tiles', 'back', { length: 2, index: 1 }, [-3.4, -2.1, -1.3, 3.4]],
+      ['behind the row, endless rows', 'back', null, [-14.2, -3.5, -10.7, 14.2]],
+      ['in front of the row, a lone run', 'front', { length: 1, index: 0 }, [-5.3, 1.7, -7.0, 5.3]],
+      ['in front of the row, two tiles', 'front', { length: 2, index: 0 }, [-13.6, 0.4, -14, 13.6]],
+      ['in front of the row, endless rows', 'front', null, [-28.7, -9.9, -18.8, 28.7]],
+    ])
+  }, 30_000)
+
+  it('reads the middle of three rows within a point', async () => {
+    /*
+      The strip from the middle row to the one behind it, which is where the driver's sky view
+      factor puts tile 1 of three. The run of three reads it within 0.6 points and endless rows
+      within 1.9. The same strip under 5, 9 and 21 rows was measured at +0.5, +1.0 and +1.1 points
+      against the run, and endless rows reach +1.1 at 21
+    */
+    await expectPinned(3, [
+      ['the middle tile, a run of three', 'back', { length: 3, index: 1 }, [0.6, -0.4, 1.0, -0.6]],
+      ['the middle tile, endless rows', 'back', null, [-1.9, -0.4, -1.5, 1.9]],
+    ])
+  }, 30_000)
+
+  // read from the file on disk, because the file is what the Rust spec reads, and only the bake's
+  // half of it: the driver's half is the Rust spec's own parity check
+  it('is the bake coarse-light-rows.json hands the Rust spec', async () => {
+    const written = (await Bun.file(
+      'crates/agv-sim/tests/fixtures/coarse-light-rows.json',
+    ).json()) as {
+      readonly bake: { readonly openSkyDliMolM2Day: number }
+      readonly strips: readonly {
+        readonly rowCount: number
+        readonly fromM: number
+        readonly beamDliMolM2Day: number
+        readonly diffuseDliMolM2Day: number
+      }[]
+    }
+    const one = await baked(1)
+    const three = await baked(3)
+    const fresh = [
+      [1, 0, one.back],
+      [1, -PITCH_M, one.front],
+      [3, 0, three.back],
+    ] as const
+    // room for another libm's last bits in the f32 sums, where a change to the bake moves them
+    // far more
+    const close = (a: number | undefined, b: number): boolean =>
+      a !== undefined && Math.abs(a - b) <= 1e-6 * Math.abs(b)
+    const stale =
+      'coarse-light-rows.json is stale: rerun `bun scripts/write-coarse-light-fixture.ts`'
+
+    expect(close(written.bake.openSkyDliMolM2Day, one.openDli), stale).toBe(true)
+    expect(written.strips.length, stale).toBe(fresh.length)
+    for (const [i, [rowCount, fromM, strip]] of fresh.entries()) {
+      const record = written.strips[i]
+      expect(record?.rowCount, stale).toBe(rowCount)
+      expect(record?.fromM, stale).toBe(fromM)
+      expect(close(record?.beamDliMolM2Day, strip.beamDli), stale).toBe(true)
+      expect(close(record?.diffuseDliMolM2Day, strip.diffuseDli), stale).toBe(true)
+    }
+  }, 30_000)
+
+  it('reads one row within about a point on either side as OneRow', async () => {
+    /*
+      The beam of two tiles with the sky of the one row, mirrored in front of it. Measured, in
+      points of the open sky: total, beam, diffuse, shade. Behind the row the bake shades 22.6% of
+      the open sky and OneRow 23.6%, and in front 8.1% against 8.3%
+    */
+    await expectPinned(1, [
+      ['behind the row, OneRow', 'back', { behind: true }, [-1.0, -2.1, 1.1, 1.0]],
+      ['in front of the row, OneRow', 'front', { behind: false }, [-0.2, 0.4, -0.6, 0.2]],
+    ])
+  }, 30_000)
+})

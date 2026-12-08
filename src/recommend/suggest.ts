@@ -1,8 +1,8 @@
 import { partitionCompanionRules } from '../data/companions'
 import { cropLabel, dliClassLimits } from '../data/crops'
 import { clamp, monthsInWindow } from '../data/util'
-import { banded, interval, unsafeBandMidpoint } from '../types/band'
-import type { Banded } from '../types/band'
+import { banded, interval } from '../types/band'
+import type { Banded, Interval } from '../types/band'
 import type { CompanionRule, RotationConstraint } from '../types/companion'
 import type { Crop, DliClass } from '../types/crop'
 import type { DataTier } from '../types/evidence'
@@ -35,8 +35,8 @@ import type { PairContext } from './compatibility'
 import { areaPerPlantM2, plantingDensity } from './planting'
 import { scoreOf } from './stages/rank'
 import { assignCanopyTier } from './stages/space'
-import { NO_WILDLIFE_PREFERENCE, wildlifeMatch, type WildlifePreference } from './wildlife'
-import { landEquivalentRatio } from './yield'
+import { wildlifeMatch, type WildlifePreference } from './wildlife'
+import { landEquivalentRatio, landEquivalentRatioIntervals } from './yield'
 
 export interface SuggestionRequest {
   readonly bed: Bed
@@ -200,7 +200,7 @@ export const preferenceSignal = (preferences: PreferenceSet, cropId: CropId): nu
 export const askedForSignal = (request: SuggestionRequest, crop: Crop): number => {
   const named = preferenceSignal(request.preferences, crop.id)
   if (named < 0) return named
-  const wildlife = wildlifeMatch(crop, request.wildlife ?? NO_WILDLIFE_PREFERENCE) ?? 0
+  const wildlife = wildlifeMatch(crop, request.wildlife) ?? 0
   return Math.min(1, named + AMBITION_WEIGHT * wildlife)
 }
 
@@ -287,6 +287,19 @@ const scaleEstimate = (estimate: YieldEstimate, share: number): YieldEstimate =>
     estimate.relativeYield.contributions,
   ),
 })
+
+/**
+ * The collapse `unsafeBandMidpoint` makes, made on a bare interval, because the lean ratio answers
+ * intervals. It orders combinations here and never reaches a screen (Decision Record 7)
+ */
+const unsafeIntervalMidpoint = (bounds: Interval<number>): number =>
+  (bounds.lower + bounds.upper) / 2
+
+/**
+ * A combination as the search weighs it: a card without its full ratio, and the estimates that
+ * ratio is summed from
+ */
+type Weighed = Omit<PolycultureSuggestion, 'ler'> & { readonly estimates: readonly YieldEstimate[] }
 
 const WORST_TIER: readonly DataTier[] = ['C', 'B', 'A']
 
@@ -609,9 +622,12 @@ export const suggestPolycultures = (request: SuggestionRequest): SuggestionSet =
   /**
    * One pass per candidate combination. Space is settled first because the
    * canopy shares it produces are what the light term shades with, so a
-   * combination is always scored on the layout it would actually be planted at
+   * combination is always scored on the layout it would actually be planted at.
+   * The score reads the land equivalent ratio's two intervals and nothing else,
+   * so each pass asks the core for those alone, and the full ratio waits for
+   * the cards
    */
-  const evaluate = (crops: readonly Crop[]): PolycultureSuggestion => {
+  const evaluate = (crops: readonly Crop[]): Weighed => {
     const space = allocateSpace(crops, request.bed.areaM2)
     const shares = canopyShares(space, request.bed.areaM2)
     const context: PairContext = {
@@ -645,7 +661,7 @@ export const suggestPolycultures = (request: SuggestionRequest): SuggestionSet =
         return scaleEstimate(recommendation.outcome.estimate, shares.get(crop.id) ?? 0)
       })
       .filter((estimate): estimate is YieldEstimate => estimate !== null)
-    const ler = landEquivalentRatio(estimates, request.energyRatio)
+    const ler = landEquivalentRatioIntervals(estimates, request.energyRatio)
 
     const agronomic =
       crops.reduce((total, crop) => {
@@ -659,7 +675,7 @@ export const suggestPolycultures = (request: SuggestionRequest): SuggestionSet =
       Math.max(crops.length, 1)
     const stratification = Math.min(tiers.length, TIER_CAP) / TIER_CAP
     // the crop half of the ratio only: the electricity partial is the same for every combination
-    const portfolio = unsafeBandMidpoint(ler.totalLer) - unsafeBandMidpoint(ler.electricity)
+    const portfolio = unsafeIntervalMidpoint(ler.totalLer) - unsafeIntervalMidpoint(ler.electricity)
 
     return {
       bedId,
@@ -668,7 +684,7 @@ export const suggestPolycultures = (request: SuggestionRequest): SuggestionSet =
       space,
       pairs,
       tiers,
-      ler,
+      estimates,
       score: {
         agronomic,
         compatibility,
@@ -744,7 +760,9 @@ export const suggestPolycultures = (request: SuggestionRequest): SuggestionSet =
       .join('|')
     if (seen.has(key)) continue
     seen.add(key)
-    suggestions.push(evaluate(crops))
+    // the full banded ratio, with its partials and terms, for the combinations shown as cards
+    const { estimates, ...weighed } = evaluate(crops)
+    suggestions.push({ ...weighed, ler: landEquivalentRatio(estimates, request.energyRatio) })
   }
 
   suggestions.sort((left, right) => {

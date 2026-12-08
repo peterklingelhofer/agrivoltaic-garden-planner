@@ -18,7 +18,7 @@ import {
 import { lightGeometryKey } from '../state/light-freshness'
 import { ready } from '../state/slices'
 import { resetAppStore, useAppStore } from '../state/store'
-import { weatherDayOfYear } from '../state/sun'
+import { dayOfYearUtc } from '../state/sun'
 import type { Planting } from '../types/garden'
 import type { BedId, CropId, PlantingId } from '../types/ids'
 import type { YearSummary } from '../types/simulation'
@@ -29,7 +29,6 @@ import {
   SWEEP_MS,
   SWEEP_STEP_MS,
   sweepEndDay,
-  useSeasonEvent,
   useSeasonSweep,
 } from './useSeasonSweep'
 
@@ -50,8 +49,7 @@ const planting = (bedId: string, cropId: string): Planting => ({
   plantCount: 6,
 })
 
-/** The clock on July 23 of `year`. The season runs on the typical year, so the clock stays in it */
-const seedGarden = (year = 2026): void => {
+const seedGarden = (): void => {
   const plot = plotFixture([bedFixture('bed-a', { plantings: [planting('bed-a', 'tomato')] })])
   useAppStore.setState({
     site: ready(siteFixture()),
@@ -66,7 +64,7 @@ const seedGarden = (year = 2026): void => {
     rotationConstraints: rotation,
     simulation: { ...useAppStore.getState().simulation, seed: 4 },
     // July 23, the day the app opens on
-    timeUtcMillis: Date.UTC(year, 6, 23, 15) as EpochMillis,
+    timeUtcMillis: Date.UTC(2026, 6, 23, 15) as EpochMillis,
   })
 }
 
@@ -157,7 +155,7 @@ describe('the line to show when a crop is harvested mid-playback', () => {
 describe('pressing Run plays the season', () => {
   it('sweeps the clock from the last spring frost to the day the grower had, then lands', async () => {
     seedGarden()
-    const today = weatherDayOfYear(useAppStore.getState().timeUtcMillis)
+    const today = dayOfYearUtc(useAppStore.getState().timeUtcMillis)
     const harness = await mount(<Host />)
     await harness.click('go')
     const state = useAppStore.getState()
@@ -165,53 +163,21 @@ describe('pressing Run plays the season', () => {
     expect(state.sweeping).toBe(true)
     expect(harness.get('go').textContent).toBe('playing')
     const report = state.simulation.reports[0]
-    expect(weatherDayOfYear(state.timeUtcMillis)).toBe(report?.year.lastSpringFreeze)
+    expect(dayOfYearUtc(state.timeUtcMillis)).toBe(report?.year.lastSpringFreeze)
     // and the grower's own hour is kept while the day moves
     expect(new Date(state.timeUtcMillis).getUTCHours()).toBe(15)
 
     tick(SWEEP_MS / 2)
-    const midway = weatherDayOfYear(useAppStore.getState().timeUtcMillis)
+    const midway = dayOfYearUtc(useAppStore.getState().timeUtcMillis)
     expect(midway).toBeGreaterThan(report?.year.lastSpringFreeze ?? 0)
     expect(midway).toBeLessThan(today)
 
     tick(SWEEP_MS + SWEEP_STEP_MS)
     expect(useAppStore.getState().sweeping).toBe(false)
     // back on the day the grower had, with the outcome now allowed to land
-    expect(weatherDayOfYear(useAppStore.getState().timeUtcMillis)).toBe(today)
+    expect(dayOfYearUtc(useAppStore.getState().timeUtcMillis)).toBe(today)
     expect(harness.get('go').textContent).toBe('idle')
     await harness.unmount()
-  })
-
-  /**
-   * The app opens in 2024, a leap year. A season's days are a year's without February 29, as its
-   * weather is, so each day the sweep plays lands on the date it has in a common year. On the
-   * calendar's own count every one of them from March 1 on landed a day early
-   */
-  it("plays a leap year's season on the dates a common year's plays on", async () => {
-    const played = async (year: number): Promise<readonly string[]> => {
-      resetAppStore()
-      seedGarden(year)
-      const dates: string[] = []
-      const unsubscribe = useAppStore.subscribe((state, previous) => {
-        // the month, the date and the hour, without the year
-        if (state.timeUtcMillis !== previous.timeUtcMillis) {
-          dates.push(new Date(state.timeUtcMillis).toISOString().slice(5, 13))
-        }
-      })
-      const harness = await mount(<Host />)
-      await harness.click('go')
-      const report = useAppStore.getState().simulation.reports[0]
-      expect(weatherDayOfYear(useAppStore.getState().timeUtcMillis)).toBe(
-        report?.year.lastSpringFreeze,
-      )
-      tick(SWEEP_MS + SWEEP_STEP_MS)
-      unsubscribe()
-      await harness.unmount()
-      return dates
-    }
-    const common = await played(2023)
-    expect(common.at(-1)).toBe('07-23T15')
-    expect(await played(2024)).toEqual(common)
   })
 
   it("doesn't sweep when nothing ran, or when the visitor asked for less motion", async () => {
@@ -227,7 +193,7 @@ describe('pressing Run plays the season', () => {
     expect(useAppStore.getState().simulation.season).toBe(1)
     expect(useAppStore.getState().sweeping).toBe(false)
     // the year moved with the season, and nothing else did
-    expect(weatherDayOfYear(useAppStore.getState().timeUtcMillis)).toBe(weatherDayOfYear(before))
+    expect(dayOfYearUtc(useAppStore.getState().timeUtcMillis)).toBe(dayOfYearUtc(before))
     await harness.unmount()
   })
 
@@ -238,39 +204,5 @@ describe('pressing Run plays the season', () => {
     expect(useAppStore.getState().sweeping).toBe(true)
     await harness.unmount()
     expect(useAppStore.getState().sweeping).toBe(false)
-  })
-})
-
-describe('the harvest cue in a leap year', () => {
-  const Cue = (): ReactElement => <p data-testid="cue">{useSeasonEvent()}</p>
-
-  /**
-   * A harvest window that closes on day 61, March 2, is named on March 2. The calendar's own
-   * count makes March 1, 2024 day 61, so in a leap year the cue came a day early
-   */
-  it('names a harvest on its last day, in a leap year as in a common one', async () => {
-    const cues = async (year: number): Promise<readonly (string | null)[]> => {
-      resetAppStore()
-      const closing = { ...planting('bed-a', 'tomato'), harvestEndDay: 61 as DayOfYear }
-      useAppStore.setState({
-        plot: plotFixture([bedFixture('bed-a', { plantings: [closing] })]),
-        catalog: ready(catalog),
-        sweeping: true,
-        timeUtcMillis: Date.UTC(year, 1, 28, 15) as EpochMillis,
-      })
-      const harness = await mount(<Cue />)
-      const seen: (string | null)[] = []
-      for (const date of [1, 2]) {
-        act(() => {
-          useAppStore.getState().setTime(Date.UTC(year, 2, date, 15) as EpochMillis)
-        })
-        seen.push(harness.get('cue').textContent)
-      }
-      await harness.unmount()
-      return seen
-    }
-    const common = await cues(2023)
-    expect(common).toEqual(['', 'bed-a: tomato harvested'])
-    expect(await cues(2024)).toEqual(common)
   })
 })

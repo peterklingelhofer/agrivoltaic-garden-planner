@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'bun:test'
+import { beforeAll, describe, expect, it } from 'bun:test'
 import { CROP_ROWS } from '../data/catalog/rows'
 import { expandRow } from '../data/catalog/schema'
 import { cropLightTable } from '../data/crop-light-table'
+import { loadStaticTables } from '../data/static-tables'
 import { siteFixture } from '../recommend/testkit'
+import { rustInstallStatic } from '../sim/rust-agro'
 import { cropsForConditions, type SiteFit } from '../state/site-fit'
 import { fraction } from '../types/units'
 import { type Harness, mount } from '../ui/testkit'
@@ -17,10 +19,14 @@ const ROWS = CROP_ROWS.slice(0, 8)
 const catalog = ROWS.map(expandRow)
 const lightRows = new Map(cropLightTable(ROWS).rows.map((row) => [row.id, row]))
 
+// the finder ranks the catalog the crop-science core holds, so this file hands it the eight
+beforeAll(async () => {
+  rustInstallStatic({ ...(await loadStaticTables()), crops: catalog })
+})
+
 const fitAt = (shade: number): SiteFit =>
   cropsForConditions({
     site: siteFixture(),
-    catalog,
     shade: fraction(shade),
     soil: { kind: 'own', phUnits: 6.5 },
     irrigation: 'drip',

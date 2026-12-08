@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'bun:test'
 import { measuredYearFixture } from '../data/testkit'
 import { siteFixture, tmyFixture } from '../recommend/testkit'
-import { chooseYear, measuredSeasonYear, typicalYear, YEAR_CHOICES } from './year'
+import { measuredSeasonYear, typicalYear } from './year'
 
+/**
+ * Building a year stays TypeScript, on the data layer's `siteForYear` and the calendar's
+ * `seasonAnchors`. Which year a choice names is the Rust's `choose_year`, tested in
+ * `crates/agv-agro/tests/season_spec.rs` with this file's three cases on it
+ */
 describe('the years a season can be run on', () => {
   const site = siteFixture()
   const typical = typicalYear(site, tmyFixture())
@@ -26,26 +31,5 @@ describe('the years a season can be run on', () => {
     expect(hot?.summary.rainMeasured).toBe(true)
     expect(hot?.summary.rainfallMm).toBeCloseTo(0.02 * 8760, 0)
     expect(hot?.site.normals.normalsPeriod).toBe('2018')
-  })
-
-  it('names the extremes by the site own measures', () => {
-    expect(chooseYear('hottest', typical, years, 0).summary.year).toBe(2018)
-    expect(chooseYear('coolest', typical, years, 0).summary.year).toBe(2019)
-    expect(chooseYear('driest', typical, years, 0).summary.year).toBe(2018)
-    expect(chooseYear('wettest', typical, years, 0).summary.year).toBe(2019)
-  })
-
-  it('draws a random year from the record with the number it is handed, and replays it', () => {
-    expect(chooseYear('random', typical, years, 0).summary.year).toBe(2018)
-    expect(chooseYear('random', typical, years, 0.99).summary.year).toBe(2020)
-    expect(chooseYear('random', typical, years, 0.5)).toBe(
-      chooseYear('random', typical, years, 0.5),
-    )
-  })
-
-  it('falls back to the typical year where the source kept no measured ones', () => {
-    for (const choice of YEAR_CHOICES) {
-      expect(chooseYear(choice, typical, [], 0.3)).toBe(typical)
-    }
   })
 })

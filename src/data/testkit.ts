@@ -20,7 +20,7 @@ export interface SyntheticYearOptions {
 /**
  * A year of weather with a real diurnal swing, a real seasonal swing, a dew point and wind.
  *
- * A synthetic year with no diurnal term gives `dailyWeatherFromTmy` a day whose maximum is its
+ * A synthetic year with no diurnal term gives the crate's `daily_weather_from_tmy` a day whose maximum is its
  * minimum, so Hargreaves-Samani has nothing to work on and reference evapotranspiration comes out
  * at a seventh of the real figure. A fixture that can't make a bed thirsty can't test anything
  * about water, which is what this one is for

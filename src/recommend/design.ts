@@ -1,4 +1,3 @@
-import { loadCompanionRules, loadRotationConstraints } from '../data/companions'
 import { cropById, cropName, loadCropCatalog } from '../data/crops'
 import { growingWindowFor as siteGrowingWindow } from '../data/growing-window'
 import { DEFAULT_FROST_PERCENTILE, resolveSite } from '../data/site'
@@ -23,7 +22,6 @@ import { energyRatio, REFERENCE_MAX_TILT_DEG, REFERENCE_MIN_TILT_DEG } from '../
 import { observerFor, solarPositionSeries } from '../sim/solar'
 import { polygonAreaM2 } from '../state/geom'
 import type { Banded } from '../types/band'
-import type { CompanionRule, RotationConstraint } from '../types/companion'
 import type { ComplianceCheck } from '../types/compliance'
 import type { Crop } from '../types/crop'
 import type { Bed, GardenPlot, House, Obstruction } from '../types/garden'
@@ -99,9 +97,11 @@ export interface DesignProgress {
 export interface DesignDependencies {
   readonly site: Site
   readonly weather: TmySeries
+  /**
+   * The crops the search reads by name. Its ranking reads the catalog and the rules the crop-science
+   * core was handed at install, so a test that ranks against other tables installs them there
+   */
   readonly catalog: readonly Crop[]
-  readonly companionRules: readonly CompanionRule[]
-  readonly rotationConstraints: readonly RotationConstraint[]
   readonly backend: BackendKind
   /** The ground under the rows, which is a term in every energy figure the search reports */
   readonly groundCover: GroundCover
@@ -1138,9 +1138,6 @@ const evaluate = (
     site: deps.site,
     plot,
     bedLight: [shadedBySurroundings(light, surroundingsShare(answers))],
-    catalog: deps.catalog,
-    companionRules: deps.companionRules,
-    rotationConstraints: deps.rotationConstraints,
     frostPercentile: DEFAULT_FROST_PERCENTILE,
     weights: DEFAULT_WEIGHTS,
     preferredCropIds: [],
@@ -1388,17 +1385,11 @@ export const suggestDesigns = async (
     overrides.site !== undefined && overrides.weather !== undefined
       ? { site: overrides.site, weather: overrides.weather }
       : await resolveSite(answers.location, answers.locationLabel, null)
-  const [catalog, companionRules, rotationConstraints] = await Promise.all([
-    overrides.catalog ?? loadCropCatalog(),
-    overrides.companionRules ?? loadCompanionRules(),
-    overrides.rotationConstraints ?? loadRotationConstraints(),
-  ])
+  const catalog = overrides.catalog ?? (await loadCropCatalog())
   const deps: DesignDependencies = {
     site: overrides.site ?? resolved.site,
     weather: overrides.weather ?? resolved.weather,
     catalog,
-    companionRules,
-    rotationConstraints,
     backend: overrides.backend ?? detectBackendKind(),
     groundCover: overrides.groundCover ?? DEFAULT_GROUND_COVER,
     obstructions: overrides.obstructions ?? [],

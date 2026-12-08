@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { vi } from '../../test/vi'
-import { loadCompanionRules, loadRotationConstraints } from '../data/companions'
 import { loadCropCatalog } from '../data/crops'
 import { runRecommendationPipeline } from '../recommend/pipeline'
 import { bedFixture, bedLightFixture, plotFixture, siteFixture } from '../recommend/testkit'
@@ -248,19 +247,12 @@ describe('a crop held back by light says which threshold held it', () => {
   })
 
   it('shows the evidence tier beside the limiting factor in the ranking', async () => {
-    const [catalog, companionRules, rotationConstraints] = await Promise.all([
-      loadCropCatalog(),
-      loadCompanionRules(),
-      loadRotationConstraints(),
-    ])
+    const catalog = await loadCropCatalog()
     const bed = bedFixture('bed-1')
     const sets = runRecommendationPipeline({
       site: siteFixture(),
       plot: plotFixture([bed]),
       bedLight: [bedLightFixture('bed-1', 0.55)],
-      catalog,
-      companionRules,
-      rotationConstraints,
       frostPercentile: 50,
       weights: DEFAULT_WEIGHTS,
       preferredCropIds: [],

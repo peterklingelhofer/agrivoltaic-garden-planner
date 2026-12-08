@@ -1,20 +1,24 @@
 import { DEFAULT_FROST_PERCENTILE, siteForYear } from '../data/site'
 import { seasonAnchors } from '../recommend/calendar'
+import { rustChooseYear, rustSeasonConstants, type SeasonYear } from '../sim/rust-agro'
 import type { YearChoice, YearSummary } from '../types/simulation'
 import type { Site } from '../types/site'
 import type { MeasuredYear, TmySeries } from '../types/weather'
 
 /**
- * A year a season can be run on: the site as it was that year, the weather that made it so,
- * and the summary a panel shows. The typical year is one of these too, so a season never has to
- * know which kind it was handed
+ * The years a season can be run on. Which year a choice names is `choose_year` in
+ * `crates/agv-agro/src/simulation/year.rs`, tested in `crates/agv-agro/tests/season_spec.rs`.
+ * Building a year stays here: it's the data layer's `siteForYear` and the calendar's
+ * `seasonAnchors`, both TypeScript, read into a summary, where the Rust's `measured_season_year`
+ * would need each year's 0.9 MB of weather sent across to do the same
  */
-export interface SeasonYear {
-  readonly site: Site
-  readonly weather: TmySeries
-  readonly summary: YearSummary
-}
+export type { SeasonYear }
 
+/**
+ * The six choices, a plain value because a saved design's choice is checked against it while the
+ * design loads, before the crop science lands. `src/simulation/constants-parity.test.ts` holds it
+ * to the Rust's `YEAR_CHOICES`
+ */
 export const YEAR_CHOICES: readonly YearChoice[] = [
   'typical',
   'driest',
@@ -63,24 +67,10 @@ export const measuredSeasonYear = (site: Site, measured: MeasuredYear): SeasonYe
   }
 }
 
-const extreme = (
-  years: readonly SeasonYear[],
-  key: (summary: YearSummary) => number,
-  highest: boolean,
-): SeasonYear | undefined =>
-  years.reduce<SeasonYear | undefined>((best, entry) => {
-    if (best === undefined) return entry
-    const better = highest
-      ? key(entry.summary) > key(best.summary)
-      : key(entry.summary) < key(best.summary)
-    return better ? entry : best
-  }, undefined)
-
 /**
- * Which year a choice names. The extremes are read off the summaries, so "driest" is the year
- * the beds were thirstiest by the site's own water index. That's the same year as the one with
- * the least rain at most sites, and the more honest measure at all of them. `draw` is
- * a seeded number in [0, 1) so a random year replays
+ * Which year a choice names, `choose_year`. The extremes are read off the summaries, so "driest" is
+ * the year the beds were thirstiest by the site's own water index. `draw` is a seeded number in
+ * [0, 1) so a random year replays. The typical year where the record holds none
  */
 export const chooseYear = (
   choice: YearChoice,
@@ -88,26 +78,10 @@ export const chooseYear = (
   years: readonly SeasonYear[],
   draw: number,
 ): SeasonYear => {
-  if (choice === 'typical' || years.length === 0) return typical
-  switch (choice) {
-    case 'driest':
-      return extreme(years, (summary) => summary.waterIndex, true) ?? typical
-    case 'wettest':
-      return extreme(years, (summary) => summary.waterIndex, false) ?? typical
-    case 'hottest':
-      return extreme(years, (summary) => summary.gddBase10C, true) ?? typical
-    case 'coolest':
-      return extreme(years, (summary) => summary.gddBase10C, false) ?? typical
-    default:
-      return years[Math.min(years.length - 1, Math.floor(draw * years.length))] ?? typical
-  }
+  const index = rustChooseYear(choice, typical, years, draw)
+  return index === null ? typical : (years[index] ?? typical)
 }
 
-export const YEAR_CHOICE_LABEL: Readonly<Record<YearChoice, string>> = {
-  typical: 'Typical year',
-  driest: 'Driest year for the plants',
-  wettest: 'Wettest year for the plants',
-  hottest: 'Hottest year on record',
-  coolest: 'Coolest year on record',
-  random: 'Random year from the record',
-}
+/** Each choice's label, as `year_choice_label` writes it */
+export const yearChoiceLabel = (): Readonly<Record<YearChoice, string>> =>
+  rustSeasonConstants().yearChoiceLabel

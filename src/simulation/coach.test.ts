@@ -1,76 +1,9 @@
 import { describe, expect, it } from 'bun:test'
-import type { BedId, CropId, PlantingId } from '../types/ids'
-import type { OutcomeKind, PlantingOutcome, SeasonReport } from '../types/simulation'
-import type { DayOfYear, Fraction } from '../types/units'
-import { approxKwh, approxPercent, money, seasonLine } from './coach'
+import { approxKwh, approxPercent, money } from './coach'
 
-const outcome = (kind: OutcomeKind, index: number): PlantingOutcome => ({
-  bedId: 'bed-a' as BedId,
-  plantingId: `p-${String(index)}` as PlantingId,
-  cropId: 'tomato' as CropId,
-  kind,
-  band: null,
-  realized: 0 as Fraction,
-  pestPressure: 0 as Fraction,
-  droughtPenalty: 0 as Fraction,
-  companions: [],
-  tried: [],
-  explanation: '',
-})
-
-const report = (
-  kinds: readonly OutcomeKind[],
-  harvestIndex: number | null,
-  energyKwh: number | null,
-): SeasonReport => ({
-  season: 1,
-  year: {
-    year: 2018,
-    label: '2018',
-    rainfallMm: 400,
-    rainMeasured: true,
-    referenceEtMm: 900,
-    waterIndex: 0.6 as Fraction,
-    waterLimited: true,
-    gddBase10C: 1800,
-    frostFreeDays: 150,
-    lastSpringFreeze: 120 as DayOfYear,
-    firstFallFreeze: 280 as DayOfYear,
-    heatDaysAbove30C: 20,
-  },
-  outcomes: kinds.map(outcome),
-  harvestIndex: harvestIndex as Fraction | null,
-  energyKwh,
-  energyShare: null,
-  advice: { id: 'status', text: '', bedId: null },
-})
-
-describe('one season in one line', () => {
-  it("gives the harvest, the electricity and what didn't come in", () => {
-    const line = seasonLine(report(['harvested', 'frosted', 'frosted'], 0.42, 3900))
-    expect(line).toBe('about 40% of full yield, about 3,900 kWh, lost to frost (2 of 3)')
-  })
-
-  it('names the commonest reason and not every reason', () => {
-    const line = seasonLine(report(['too-dark', 'too-dark', 'frosted'], 0.1, null))
-    expect(line).toContain("below the crop's light minimum (2 of 3)")
-    expect(line).not.toContain('frost')
-  })
-
-  it('says nothing about panels there are none of, or losses there were none of', () => {
-    expect(seasonLine(report(['harvested'], 0.9, null))).toBe('about 90% of full yield')
-  })
-
-  it('reads as a sentence for the kinds whose label is a clause', () => {
-    expect(seasonLine(report(['climate', 'climate', 'harvested'], 0.3, null))).toBe(
-      'about 30% of full yield, not planted, climate limit (2 of 3)',
-    )
-  })
-
-  it("doesn't report a harvest from a season with nothing in the ground", () => {
-    expect(seasonLine(report([], null, 1200))).toBe('nothing in the ground, about 1,200 kWh')
-  })
-})
+// the number words stay TypeScript, held to the Rust's by `constants-parity.test.ts`. A season's
+// line is the Rust's `season_line`, tested in `crates/agv-agro/tests/season_spec.rs` with the five
+// cases this file held for it
 
 /**
  * Money is the one figure in this mode nobody can check against their own garden, so it says only

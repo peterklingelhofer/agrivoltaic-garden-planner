@@ -80,19 +80,26 @@ precipitable-water group. One nine-thousand-character line would hide it. Every 
 
 ## No dependencies
 
-The crate has no dependencies by design. The boundary it exposes is f64 in and f64 out, which the
-raw wasm ABI expresses without wasm-bindgen. See `src/wasm.rs` and its counterpart
-`src/sim/rust-core.ts`. Skipping wasm-bindgen means one less toolchain to install, no generated
-JavaScript to commit, and no version to keep in step. Revisit it the moment the boundary needs
-strings, structs or errors.
+The crate has no dependencies by design. Its boundary is f64 in and f64 out, which the raw wasm
+ABI expresses without wasm-bindgen, and the browser side of it lives in `crates/agv-web/src/lib.rs`
+with its counterpart `src/sim/rust-core.ts`. Skipping wasm-bindgen means one less toolchain to
+install, no generated JavaScript to commit, and no version to keep in step. The crop science in
+`crates/agv-agro` has struct-shaped values, and those cross as JSON through a cdylib of their own,
+`crates/agv-agro-web`, built to a second file. Two files, because the page's first paint waits on
+the physics and nothing else, and the crop science's JSON boundary is most of the bytes one file
+would carry.
 
 ## Commands
 
 ```bash
 bun run rust:test   # cargo test
 bun run rust:fmt    # cargo fmt --check, then clippy with warnings denied
-bun run rust:wasm   # release build for wasm32-unknown-unknown, 101 kB (37 kB brotli), to public/
+bun run rust:wasm   # release builds of agv-web and agv-agro-web for wasm32-unknown-unknown, to public/
+bun run rust:size   # both files' bytes, and their brotli sizes where `brotli` is installed
 ```
+
+`public/agv-sim.wasm` is the physics, 75 kB (31 kB brotli), and `public/agv-agro.wasm` the crop
+science, 1.1 MB (266 kB brotli).
 
 `bun run test` builds the wasm first and then runs the suite. It can't skip: there's no second
 implementation to fall back to, so a missing core is a failure.
@@ -100,9 +107,9 @@ implementation to fall back to, so a missing core is a failure.
 ## Running it in the app
 
 **On by default.** `bun run build` runs `bun run rust:wasm` first, and the app fetches
-`/agv-sim.wasm` before its first render. `VITE_RUST_CORE` only turns the core OFF, when set to the
-exact string `off`. That build renders the shell and refuses every number. Its one use is to check
-that the refusal is easy to see.
+`/agv-sim.wasm` before its first render and `/agv-agro.wasm` right after it. `VITE_RUST_CORE` only
+turns the cores OFF, when set to the exact string `off`. That build renders the shell and refuses
+every number. Its one use is to check that the refusal is easy to see.
 
 ```bash
 bun run rust:wasm && bun run build

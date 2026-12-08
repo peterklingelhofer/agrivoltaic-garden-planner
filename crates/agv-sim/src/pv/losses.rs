@@ -1,7 +1,8 @@
 //! The PVWatts v5 loss stack, ported from `src/sim/pv/losses.ts`.
 //!
 //! Labels stay on the TypeScript side. They're user-facing prose, they would be the only strings
-//! crossing this crate's boundary, and `src/wasm.rs` explains why that boundary is f64 only. What
+//! crossing this crate's boundary, and `crates/agv-web/src/lib.rs` explains why the physics
+//! boundary is f64 only. What
 //! is shared is the arithmetic and the published fractions, which is what can disagree
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

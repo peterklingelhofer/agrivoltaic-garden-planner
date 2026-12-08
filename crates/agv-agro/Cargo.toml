@@ -1,0 +1,20 @@
+[package]
+name = "agv-agro"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The agrivoltaic garden planner's crop science: the shade response, water, heat and the season, one implementation shared by the web app and the game"
+
+[lib]
+crate-type = ["rlib"]
+
+# serde, because this crate's values are structs and the browser boundary carries them as JSON.
+# Nothing here may depend on a game engine or on wasm: the game links this crate natively and the
+# web app reaches it through agv-agro-web
+[dependencies]
+# the physics, for the array geometry a stage reads (edge heights, derived metrics): the crop
+# science reads the physics' figures and the physics never reads back
+agv-sim = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

@@ -17,29 +17,26 @@ for (const path of new Glob('**/*.ts').scanSync(ROOT)) {
  * is the whole gaps register: adding an uncited claim anywhere fails here until
  * it's declared, which is what stops gaps accumulating silently
  */
-// water.ts declares three: FAO-56 Table 19 texture ranges transcribed without verifying the
-// primary document, growth-stage lengths split on a generic four-stage shape, and drip-line runoff
-// capture fractions that no source quantifies
 // simulation/pests.ts declares one: the share of a harvest lost at full pest pressure, which
 // no source in the corpus converts from the pest densities the companion rules measure
-// recommend/stages/rank.ts declares one: the ranking weights, a design choice no study calibrates
-// recommend/stages/space.ts declares one: the most crowding may cost a crop, which no source
-// measures for a garden bed
-// recommend/surroundings.ts declares one: the share of the sky's light the things already
-// around a space take, per answer to the surroundings question
-// recommend/stages/light-gate.ts declares one: the three numbers the shade-benefit bonus is
-// built from, which no study calibrates against a heat-day count
-// recommend/yield.ts declares one: the plus or minus 10 percent seasonal PAR allowance
-const ALLOWED_UNSOURCED_SITES: readonly string[] = [
-  './catalog/schema.ts',
-  './water.ts',
-  '../recommend/stages/light-gate.ts',
-  '../recommend/stages/rank.ts',
-  '../recommend/stages/space.ts',
-  '../recommend/surroundings.ts',
-  '../recommend/yield.ts',
-  '../simulation/pests.ts',
-]
+// the ranking's four are declared in the Rust. The ranking weights are a design choice no study
+// calibrates. No source measures the most crowding may cost a crop in a garden bed. The share of
+// the sky's light the things already around a space take, per answer to the surroundings
+// question, is this app's reading. No study calibrates the three numbers the shade-benefit bonus
+// is built from against a heat-day count. They're `weights_claim`, `max_crowding_yield_penalty`,
+// `surroundings_claim` and `shade_benefit_bonus_claim` in crates/agv-agro/src/, and reach the
+// ledger through `weightsClaim`, `maxCrowdingYieldPenalty`, `surroundingsClaim` and
+// `shadeBenefitBonusClaim` in recommend/
+// the plus or minus 10 percent seasonal PAR allowance is declared in the Rust, by
+// `seasonal_par_claim` in crates/agv-agro/src/shade_response.rs, and reaches the ledger through
+// `seasonalParClaim` in recommend/yield.ts, so no file here calls `unsourcedClaim` for it
+// the water balance's three are declared in the Rust as well: FAO-56 Table 19 texture ranges
+// transcribed without verifying the primary document, growth-stage lengths split on a generic
+// four-stage shape, and drip-line runoff capture fractions that no source quantifies. They're
+// `texture_water_claim`, `stage_split_claim` and `runoff_capture_claim` in
+// crates/agv-agro/src/water/, and reach the water panel through `textureWaterClaim`,
+// `stageSplitClaim` and `runoffCaptureClaim` in data/water.ts
+const ALLOWED_UNSOURCED_SITES: readonly string[] = ['./catalog/schema.ts', '../simulation/pests.ts']
 
 describe('unsourced claims are loud', () => {
   it('scans the whole src tree', () => {

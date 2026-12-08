@@ -1,0 +1,16 @@
+[package]
+name = "rules"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The game's garden and its verbs as plain values, with no Bevy types"
+
+[dependencies]
+agv-agro = { workspace = true }
+# the coarse light driver, by path as agv-agro reaches it, so both name one package
+agv-sim = { path = "../../../crates/agv-sim" }
+# the resolved catalog, companions, native ranges and citations are JSON, and agv-agro already
+# locks both
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -100,8 +100,10 @@ export const seasonGdd = (
 
 /**
  * The top of the chilling band: an hour counts as chilling when the air is between freezing and
- * this. The same figure marks a winter for `coldWinterGate`, so a place whose coldest month
- * averages above it accumulates little chill and is no home for a plant of cold-winter forests
+ * this. The same figure marks a winter for the climate gate's `cold_winter_gate` in
+ * crates/agv-agro, so a place whose coldest month averages above it accumulates little chill and is
+ * no home for a plant of cold-winter forests. `src/simulation/constants-parity.test.ts` holds this
+ * copy to the gate's
  */
 export const CHILL_CEILING_C = 7.2
 

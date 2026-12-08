@@ -115,11 +115,11 @@ Each hop names the module that owns it. No hop is owned by two modules.
 | 17c | ledger DOIs and URLs -> Crossref and DataCite answers and page hashes in a snapshot, which an offline test holds the ledger to | `src/data/registry.ts`, `scripts/check-sources.mjs`, `docs/CITATIONS.registry.json`, `src/data/citation-registry.test.ts` | `agreement`, `driftBetween` |
 | 17d | catalog light figures, shade ceilings and Laub yield figures -> the source's own sentence for each, which an offline test holds to the ledger | `src/data/pinned-figures.ts`, `src/types/pinned.ts`, `src/data/pinned-figures.test.ts` | `PinnedNumber`, `PINNED_ROWS` |
 | 18 | companion rules, rotation constraints, traditional ecological knowledge (TEK) rules | `src/data/companions.ts`, `src/data/tek.ts` | `partitionCompanionRules` |
-| 19 | gates 1-6 | `src/recommend/stages/*` | `climateGate`, `lightGate`, ... , `rank` |
+| 19 | gates 1-6 | `src/recommend/stages/*`, facades over `crates/agv-agro/src/stages/` and `recommend/rank.rs` | `climateGate`, `lightGate`, ... , `rank` |
 | 19b | two crops in one bed -> per-term compatibility verdict | `src/recommend/compatibility.ts` | `evaluatePair`, `phOverlap` |
 | 20 | RSR -> banded relative yield | `src/recommend/yield.ts` | `laubRelativeYield`, `estimateYield` |
 | 20b | preferences + ranked set -> ranked polyculture combinations | `src/recommend/suggest.ts` | `suggestPolycultures`, `allocateSpace` |
-| 20c | plot + a measured year + what grew before -> per-planting season outcomes | `src/simulation/season.ts` | `simulateSeason` |
+| 20c | plot + a measured year + what grew before -> per-planting season outcomes | `src/simulation/season.ts`, a facade over `crates/agv-agro/src/simulation/season.rs` | `simulateSeason` |
 | 20d | ten measured years -> the site as it was in one | `src/data/site.ts` | `siteForYear` |
 | 21 | answers + site -> up to five candidate geometries, each baked (run through the light simulation) at full quality and ranked by the grower's objective | `src/recommend/design.ts` | `suggestDesigns`, `candidatesFor` |
 | 21b | shipped example asset -> `PersistedDesign` + `DliRaster` | `src/state/example.ts`, `src/data/example-raster.ts` | `loadExampleGarden`, `decodeExampleRaster` |
@@ -258,9 +258,10 @@ directive that stops erroring is itself a compile error, so the invariants can't
    `PointEstimate<T>` (a distinct brand). No formatter in `src/ui/format.ts` accepts a
    `PointEstimate`, so a collapsed value has nowhere to be rendered.
 
-Where the band is computed: `src/recommend/yield.ts#laubRelativeYield` is the only producer of a
-yield band. It interpolates the Laub 95% **confidence** intervals (`LaubCurve.anchors`, per the nine
-crop groups) and widens with the +/-10% seasonal cumulative PAR term via `widenBand`. Optics
+Where the band is computed: `laub_relative_yield` in `crates/agv-agro/src/shade_response.rs`,
+reached from `src/recommend/yield.ts#laubRelativeYield` over the wasm boundary, is the only producer
+of a yield band. It interpolates the Laub 95% **confidence** intervals (`LaubCurve.anchors`, per the
+nine crop groups) and `estimate_yield` widens with the +/-10% seasonal cumulative PAR term. Optics
 tolerance is one contribution, and `dominantSource` is `'crop-response'` for every yield band, as
 Decision Record 7 requires.
 
@@ -515,7 +516,7 @@ Separate budgets outside the 550 ms:
 | Path | Budget | Note |
 |---|---|---|
 | Interactive sun scrub | 16.6 ms/frame | one shadow map per frame, `src/scene/SunRig.tsx` |
-| Recommendation pipeline, 200 crops x 20 beds | 120 ms | runs on the main thread. If it goes over, move `src/recommend/pipeline.ts` into the simulation worker |
+| Recommendation pipeline, 264 crops x 4 beds | 18 ms | runs on the main thread through the crop-science wasm (`auto_recommend`, about 4 ms a bed, an 816 kB answer). A worker would need its own copy of the installed tables, 266 kB of brotli, so the main thread keeps it |
 | Layout search | five candidate bakes at full quality, 1.4 to 3.4 s on an M-series GPU for plots from 10 x 7 m to 30 x 20 m (Decision Record 10c), the site's sky computed once for all five | reports progress per candidate through `DesignProgress` |
 | Site resolution | network-bound | show partial `Site` as fields land, and keep the canvas responsive |
 | Crop catalog | 600 KB gzipped | columnar JSON, lazy-loaded after first paint |

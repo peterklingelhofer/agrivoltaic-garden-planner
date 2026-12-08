@@ -1,28 +1,13 @@
 import { describe, expect, it } from 'bun:test'
-import { loadCompanionRules, partitionCompanionRules } from '../data/companions'
 import { siteFixture, tmyFixture } from '../recommend/testkit'
-import { unsafeBandMidpoint } from '../types/band'
-import type { FolkloreCompanionRule } from '../types/companion'
 import type { BedId, CropId, PlantingId, RuleId } from '../types/ids'
 import type { OutcomeKind, PlantingOutcome, SeasonReport } from '../types/simulation'
 import type { Fraction } from '../types/units'
-import {
-  codeOf,
-  hiddenTruth,
-  measuredEffectLike,
-  trialComparison,
-  TRIALS_TO_REVEAL,
-  unit,
-} from './evidence'
+import { codeOf, trialComparison, TRIALS_TO_REVEAL, unit } from './evidence'
 import { typicalYear } from './year'
 
-const rules = partitionCompanionRules(await loadCompanionRules())
-
-const folklore = (id: string): FolkloreCompanionRule => {
-  const rule = rules.folklore.find((entry) => entry.id === id)
-  if (rule === undefined) throw new Error(`no folklore rule ${id}`)
-  return rule
-}
+// whether a claim is true in a garden and the size it borrows are the Rust's, tested in
+// crates/agv-agro/tests/simulation_spec.rs with the three cases this file held for them
 
 describe("a claim the evidence can't settle", () => {
   it('draws in [0, 1) and replays exactly', () => {
@@ -34,37 +19,6 @@ describe("a claim the evidence can't settle", () => {
     }
     expect(codeOf('marigold-interplanted-nematode')).toBe(codeOf('marigold-interplanted-nematode'))
     expect(codeOf('a')).not.toBe(codeOf('b'))
-  })
-
-  it('is true in some gardens and false in others, and never changes its mind in one', () => {
-    const untested = folklore('carrots-love-tomatoes')
-    const answers = new Set(Array.from({ length: 200 }, (_, seed) => hiddenTruth(untested, seed)))
-    expect(answers.size).toBe(2)
-    const answer = hiddenTruth(untested, 77)
-    for (let index = 0; index < 20; index += 1) expect(hiddenTruth(untested, 77)).toBe(answer)
-  })
-
-  it('is false in every garden once a paper says so', () => {
-    const contradicted = folklore('aromatic-herbs-repel-pests')
-    expect(contradicted.contradictedBy.length).toBeGreaterThan(0)
-    for (let seed = 0; seed < 200; seed += 1) expect(hiddenTruth(contradicted, seed)).toBe(false)
-  })
-
-  it('borrows a measured effect of its own kind where one exists, and none where none does', () => {
-    const nematode = folklore('marigold-interplanted-nematode')
-    const like = measuredEffectLike(nematode, rules.scorable)
-    const peers = rules.scorable.filter((rule) => rule.kind === nematode.kind)
-    if (peers.length === 0) {
-      expect(like).toBeNull()
-    } else {
-      expect(like).not.toBeNull()
-      const midpoints = peers.map((rule) => unsafeBandMidpoint(rule.effect)).sort((a, b) => a - b)
-      expect(unsafeBandMidpoint(like as NonNullable<typeof like>)).toBe(
-        midpoints[Math.floor((midpoints.length - 1) / 2)],
-      )
-    }
-    const orphan = { ...nematode, kind: 'phenological-complementarity' as const }
-    expect(measuredEffectLike(orphan, rules.scorable)).toBeNull()
   })
 
   it('asks for whole seasons before it hands over the literature', () => {

@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'bun:test'
 import { Glob } from 'bun'
-import { loadCompanionRules, loadRotationConstraints } from '../data/companions'
-import { loadCropCatalog } from '../data/crops'
 import { runRecommendationPipeline } from '../recommend/pipeline'
 import { bedFixture, bedLightFixture, plotFixture, siteFixture } from '../recommend/testkit'
 import { DEFAULT_WEIGHTS } from '../recommend/stages/rank'
@@ -19,8 +17,20 @@ const ALL: readonly (readonly [string, string])[] = Object.entries(MODULES)
   .map(([path, text]) => [path.replace(/^\/src\//, ''), text] as const)
   .filter(([file]) => !/\.test\.tsx?$/.test(file))
 
-const containing = (needle: string, within: (file: string) => boolean): readonly string[] =>
-  ALL.filter(([file, text]) => within(file) && text.includes(needle))
+/**
+ * `unsafeBandMidpoint` collapses a band, and `unsafeIntervalMidpoint` in `suggest.ts` is its
+ * twin on a bare interval, so the guard watches both names
+ */
+const MIDPOINT = /unsafe(Band|Interval)Midpoint/
+
+const containing = (
+  needle: string | RegExp,
+  within: (file: string) => boolean,
+): readonly string[] =>
+  ALL.filter(
+    ([file, text]) =>
+      within(file) && (typeof needle === 'string' ? text.includes(needle) : needle.test(text)),
+  )
     .map(([file]) => file)
     .sort()
 
@@ -32,17 +42,12 @@ const containing = (needle: string, within: (file: string) => boolean): readonly
  */
 const MIDPOINT_ALLOWED: readonly string[] = [
   'types/band.ts',
-  'recommend/stages/interactions.ts',
   // ranks polyculture combinations against each other. The suggestion it emits still
   // carries the whole banded LER and never a collapsed yield
   'recommend/suggest.ts',
-  // the season simulation applies a companion rule's measured band the way interactions.ts does,
-  // as one multiplier, and ranks measured rules by midpoint to borrow a size for a folklore
-  // claim. The harvest it reports is a draw INSIDE the crop-response band and the band travels
-  // with it. The midpoint never reaches a screen (Decision Record 14)
-  'simulation/evidence.ts',
-  'simulation/pests.ts',
-  'simulation/season.ts',
+  // the interaction stage, the season and its evidence and pests collapse a band too, in the Rust
+  // (`rule_effect`, `simulate_season`, `measured_effect_like`, `pest_suppression` in crates/agv-agro),
+  // and none of those midpoints reaches a screen (Decision Record 14)
 ]
 
 describe('no point estimate escapes a band', () => {
@@ -53,12 +58,12 @@ describe('no point estimate escapes a band', () => {
       file.startsWith('state/') ||
       file === 'App.tsx' ||
       file === 'main.tsx'
-    expect(containing('unsafeBandMidpoint', presentation)).toEqual([])
+    expect(containing(MIDPOINT, presentation)).toEqual([])
   })
 
   it('pins the whole set of modules allowed to collapse a band', () => {
     // a test file may name it to prove the guard refuses one. Production code may not
-    expect(containing('unsafeBandMidpoint', () => true)).toEqual([...MIDPOINT_ALLOWED].sort())
+    expect(containing(MIDPOINT, () => true)).toEqual([...MIDPOINT_ALLOWED].sort())
   })
 
   it('found the modules it claims to scan', () => {
@@ -96,19 +101,11 @@ describe('bands are confidence intervals and say so', () => {
   })
 
   it('labels every yield band the pipeline produces as a confidence interval', async () => {
-    const [catalog, companionRules, rotationConstraints] = await Promise.all([
-      loadCropCatalog(),
-      loadCompanionRules(),
-      loadRotationConstraints(),
-    ])
     const bed = bedFixture('bed-1')
     const sets = runRecommendationPipeline({
       site: siteFixture(),
       plot: plotFixture([bed]),
       bedLight: [bedLightFixture('bed-1', 0.3)],
-      catalog,
-      companionRules,
-      rotationConstraints,
       frostPercentile: 50,
       weights: DEFAULT_WEIGHTS,
       preferredCropIds: [],

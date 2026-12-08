@@ -1,128 +1,48 @@
-import { clamp } from '../../data/util'
+import {
+  keptPerCore,
+  rustDroughtPenaltyFor,
+  rustHardPhEnvelope,
+  rustRecommendConstants,
+  rustSoilWaterStage,
+  type SoilWaterOutcome,
+} from '../../sim/rust-agro'
 import type { Crop } from '../../types/crop'
 import type { Bed } from '../../types/garden'
-import type { LimitingFactor } from '../../types/recommend'
-import { isMapSoil, type Site } from '../../types/site'
+import type { Site } from '../../types/site'
 import type { Fraction } from '../../types/units'
-import { trapezoidMembership } from '../membership'
-
-export interface SoilWaterOutcome {
-  readonly passed: boolean
-  readonly fit: Fraction
-  readonly droughtPenalty: Fraction
-  readonly limiting: LimitingFactor | null
-}
 
 /**
- * A pH envelope narrower than this is a real physiological constraint, so it stays hard.
- * Blueberry at 4.5 to 5.5 is the case
+ * The soil and water stage is `crates/agv-agro/src/stages/soil_water.rs` (`soil_water_stage`,
+ * `hard_ph_envelope`, `drought_penalty_for`), tested in `crates/agv-agro/tests/gates_spec.rs`
  */
-export const HARD_PH_ENVELOPE_WIDTH = 2
-
-export const MAX_DROUGHT_PENALTY = 0.35
-
-/** The band a vegetable bed is usually limed to, which is what a map pH is measured against in words */
-export const LIMED_BED_PH_MIN = 6
-export const LIMED_BED_PH_MAX = 7
-
-/** The single test for "this crop's pH is physiology, not a preference" */
-export const hardPhEnvelope = (crop: Crop): boolean =>
-  crop.envelope.soilPh.absoluteMax - crop.envelope.soilPh.absoluteMin <= HARD_PH_ENVELOPE_WIDTH
-
-export const hardPhConstraint = (crop: Crop, bed: Bed): boolean => {
-  const envelope = crop.envelope.soilPh
-  if (!hardPhEnvelope(crop)) return false
-  return bed.soil.phUnits < envelope.absoluteMin || bed.soil.phUnits > envelope.absoluteMax
-}
+export type { SoilWaterOutcome }
 
 /**
- * Dryness at a water-limitation index of 0: the ramp on the graded index runs from here to 1
+ * The band a vegetable bed is usually limed to, which a map pH is measured against in words:
+ * `LIMED_BED_PH_MIN` and `LIMED_BED_PH_MAX`, read once per core through `recommend_constants`
  */
-export const DRYNESS_FLOOR = 0.4
-
-export const drynessOf = (site: Site): number =>
-  DRYNESS_FLOOR + (1 - DRYNESS_FLOOR) * clamp(site.waterLimitation.index, 0, 1)
-
-/**
- * Crops with a low FAO-56 depletion fraction p deplete little of the available
- * soil water before they stress. They're the drought-sensitive ones, and also
- * exactly the crops that gain most from panel shade cutting evaporative demand
- */
-export const droughtPenaltyFor = (crop: Crop, bed: Bed, site: Site): Fraction => {
-  if (bed.irrigation.available) return 0 as Fraction
-  const sensitivity = clamp((0.5 - crop.roots.depletionFraction) / 0.3, 0, 1)
-  return (sensitivity * drynessOf(site) * MAX_DROUGHT_PENALTY) as Fraction
+export const limedBedPh = (): { readonly min: number; readonly max: number } => {
+  const constants = rustRecommendConstants()
+  return { min: constants.limedBedPhMin, max: constants.limedBedPhMax }
 }
 
+const keptHardPhEnvelope = keptPerCore(rustHardPhEnvelope)
+
 /**
- * A map pH is the native soil's estimate on a 250 m pixel, and a vegetable bed is usually limed.
- * So the map can lower a crop's standing through the same trapezoid, and a typed value alone can
- * rule it out
+ * The single test for "this crop's pH is physiology, not a preference", `hard_ph_envelope`. Kept
+ * per crop record, because the pair engine asks it of both crops of every pair it weighs
  */
-export const soilWaterStage = (crop: Crop, bed: Bed, site: Site): SoilWaterOutcome => {
-  const phFit = trapezoidMembership(bed.soil.phUnits, crop.envelope.soilPh)
-  const droughtPenalty = droughtPenaltyFor(crop, bed, site)
+export const hardPhEnvelope = (crop: Crop): boolean => keptHardPhEnvelope(crop)
 
-  if (isMapSoil(bed.soil) && (hardPhConstraint(crop, bed) || phFit === 0)) {
-    const { absoluteMin, absoluteMax } = crop.envelope.soilPh
-    return {
-      passed: true,
-      fit: phFit,
-      droughtPenalty,
-      limiting: {
-        stage: 'soil-water',
-        cause: { kind: 'soil-ph' },
-        membership: phFit,
-        explanation: `The soil map reads pH ${bed.soil.phUnits.toFixed(1)} here, outside the ${absoluteMin.toFixed(1)} to ${absoluteMax.toFixed(1)} this crop tolerates. Vegetable beds are usually limed to ${String(LIMED_BED_PH_MIN)} to ${String(LIMED_BED_PH_MAX)}, so this lowers the score and doesn't rule the crop out`,
-      },
-    }
-  }
+const keptDroughtPenaltyFor = keptPerCore(rustDroughtPenaltyFor)
 
-  if (hardPhConstraint(crop, bed)) {
-    return {
-      passed: false,
-      fit: phFit,
-      droughtPenalty,
-      limiting: {
-        stage: 'soil-water',
-        cause: { kind: 'soil-ph' },
-        membership: phFit,
-        explanation: `This crop needs soil between pH ${crop.envelope.soilPh.absoluteMin.toFixed(1)} and ${crop.envelope.soilPh.absoluteMax.toFixed(1)}. This bed measures ${bed.soil.phUnits.toFixed(1)}`,
-      },
-    }
-  }
+/**
+ * What a dry site costs a drought-sensitive crop in a bed nobody waters, `drought_penalty_for`,
+ * kept as `hardPhEnvelope` is
+ */
+export const droughtPenaltyFor = (crop: Crop, bed: Bed, site: Site): Fraction =>
+  keptDroughtPenaltyFor(crop, bed, site)
 
-  if (phFit === 0) {
-    return {
-      passed: false,
-      fit: phFit,
-      droughtPenalty,
-      limiting: {
-        stage: 'soil-water',
-        cause: { kind: 'soil-ph' },
-        membership: phFit,
-        explanation: `Bed pH ${bed.soil.phUnits.toFixed(1)} is outside this crop's tolerated range`,
-      },
-    }
-  }
-
-  if (
-    !bed.irrigation.available &&
-    site.waterLimitation.limited &&
-    crop.roots.depletionFraction <= 0.3
-  ) {
-    return {
-      passed: true,
-      fit: phFit,
-      droughtPenalty,
-      limiting: {
-        stage: 'soil-water',
-        cause: { kind: 'water' },
-        membership: (1 - droughtPenalty) as Fraction,
-        explanation: `Drought-sensitive crop with no irrigation on a site whose season deficit index is ${site.waterLimitation.index.toFixed(2)}. Panel shade cuts evaporative demand and doesn't replace watering`,
-      },
-    }
-  }
-
-  return { passed: true, fit: phFit, droughtPenalty, limiting: null }
-}
+/** A crop's pH fit and drought penalty in one bed, with what limits it, `soil_water_stage` */
+export const soilWaterStage = (crop: Crop, bed: Bed, site: Site): SoilWaterOutcome =>
+  rustSoilWaterStage(crop, bed, site)

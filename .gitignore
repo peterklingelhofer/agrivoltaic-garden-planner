@@ -60,7 +60,7 @@ outreach/
 # lexical router; CI fetches it because `bun run test` hard-fails without it
 /models/
 
-# Rust build output for crates/agv-sim; `bun run rust:wasm` rebuilds it
+# Rust build output for the Cargo workspace at the root, which `bun run rust:wasm` rebuilds
 target/
 # and the copy of it the browser fetches, which the same command writes. Not committed for the
 # same reason `models/` is not: it is a build product of a toolchain. An app built without it has

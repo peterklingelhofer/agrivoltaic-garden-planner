@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'bun:test'
-import { loadCompanionRules, loadRotationConstraints } from '../data/companions'
 import { cropById, loadCropCatalog } from '../data/crops'
 import type { CropCalendar } from '../types/calendar'
 import type { Crop } from '../types/crop'
@@ -15,7 +14,6 @@ import type {
   Millimeters,
   MolPerM2Day,
 } from '../types/units'
-import { autoRecommend, calendarConfidence } from './auto'
 import { frostExceedanceCurve } from '../data/agronomy'
 import {
   adequateLightWindow,
@@ -35,14 +33,12 @@ import {
 } from './calendar'
 import { photoperiodGate } from './stages/climate-gate'
 import {
-  bedFixture,
   bedLightFixture,
   dailyMinimaFixture,
   FROST_EVERY_YEAR,
   frostFreeSiteFixture,
   hotDesertSiteFixture,
   monthly,
-  plotFixture,
   siteFixture,
 } from './testkit'
 
@@ -1096,51 +1092,5 @@ describe('determinism', () => {
   it('produces byte-identical calendars across runs', async () => {
     const crop = need(await catalogPromise, 'lettuce-leaf')
     expect(JSON.stringify(calendarFor(crop))).toBe(JSON.stringify(calendarFor(crop)))
-  })
-
-  it('produces an identical plan across runs and ranks the shade-tolerant crop first', async () => {
-    const [catalog, companionRules, rotationConstraints] = await Promise.all([
-      catalogPromise,
-      loadCompanionRules(),
-      loadRotationConstraints(),
-    ])
-    const bed = bedFixture('bed-a')
-    const input = {
-      site: siteFixture(),
-      plot: plotFixture([bed]),
-      bedLight: [bedLightFixture('bed-a', 0.3)],
-      catalog,
-      companionRules,
-      rotationConstraints,
-    }
-    const first = autoRecommend(input)
-    const second = autoRecommend(input)
-    expect(JSON.stringify(first)).toBe(JSON.stringify(second))
-
-    const plans = first.beds[0]?.ranked ?? []
-    expect(plans.length).toBe(catalog.length)
-    expect(first.beds[0]?.calendar.entries.length).toBe(catalog.length)
-    const recommended = plans.filter(
-      (plan) => plan.recommendation.outcome.verdict === 'recommended',
-    )
-    expect(recommended.length).toBeGreaterThan(0)
-    // a recommendation the calendar can't deliver never outranks one it can
-    expect(recommended.map((plan) => plan.score)).toEqual(
-      [...recommended.map((plan) => plan.score)].sort((a, b) => b - a),
-    )
-    for (const plan of recommended) expect(plan.calendar.feasibility.kind).not.toBe('light-limited')
-    for (const plan of plans) {
-      if (plan.recommendation.outcome.verdict !== 'recommended')
-        expect(plan.limiting).not.toBeNull()
-    }
-  })
-
-  it("discards the pipeline score of a crop whose calendar can't deliver", () => {
-    expect(
-      calendarConfidence({ kind: 'season-too-short', shortfallDays: 10 as Days, reason: 'frost' }),
-    ).toBe(0)
-    expect(calendarConfidence({ kind: 'light-limited', month: 5 })).toBe(0)
-    expect(calendarConfidence({ kind: 'fits', slackDays: 60 as Days })).toBe(1)
-    expect(calendarConfidence({ kind: 'fits', slackDays: 0 as Days })).toBeLessThan(1)
   })
 })

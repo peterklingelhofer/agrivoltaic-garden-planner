@@ -1,0 +1,27 @@
+// Bevy's CI testing hook reads this file through `CI_TESTING_CONFIG`. From game/:
+// CI_TESTING_CONFIG=ci/screenshot.ron cargo run -p app --features ci
+// and then cargo test -p app --test screenshot -- --ignored, which checks the PNGs
+//
+// It captures five frames. "first-morning" is the game as it opens. At "mid-season" the
+// Caretaker has played through the keys to the first morning on or after July 1 that needs it.
+// At "card" G has opened the field guide and 1 its first card, the first crop the garden harvested,
+// and at "watercolor" the script has opened the strawberry card in its place, the one card with a
+// ledger quote and a watercolor. At "first-boundary" Escape has closed the guide and the Caretaker
+// has played to the season's close. Each Custom event runs the script of that name in
+// `src/script.rs` inside one frame, and the screenshot check replays the scripts in this order, so
+// the names and their order here are `script::CI_SCRIPTS`. A capture reaches the disk a few frames
+// after its request, and the exit at frame 150 leaves the last one 60 frames
+(
+    events: [
+        (10, NamedScreenshot("first-morning")),
+        (20, Custom("mid-season")),
+        (30, NamedScreenshot("mid-season")),
+        (40, Custom("card")),
+        (50, NamedScreenshot("card")),
+        (60, Custom("watercolor")),
+        (70, NamedScreenshot("watercolor")),
+        (80, Custom("first-boundary")),
+        (90, NamedScreenshot("first-boundary")),
+        (150, AppExit),
+    ],
+)

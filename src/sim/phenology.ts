@@ -72,7 +72,7 @@ interface DailyStats {
 }
 
 /**
- * One pass over the series' hours, bucketed to the local day the same way `dailyWeatherFromTmy`
+ * One pass over the series' hours, bucketed to the local day the same way `daily_weather_from_tmy`
  * in `src/data/water.ts` does (`seriesOffsetMinutesAt`, wrapped past the typical year's end),
  * since the two are sibling daily aggregates off the same hourly series
  */

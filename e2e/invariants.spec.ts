@@ -83,8 +83,9 @@ test('every yield readout is a band', async ({ page }) => {
 /**
  * Laub et al. 2022 tabulate a 95% CONFIDENCE interval and no prediction interval, so no band may be
  * labeled "prediction interval". The ban is on the labeling phrase, and the noun is allowed:
- * `CROP_RESPONSE_CONTRIBUTION` deliberately renders the sentence that says prediction intervals are
- * unavailable, and deleting it would be the same mistake in the other direction
+ * `crop_response_contribution` in `crates/agv-agro` deliberately renders the sentence that says
+ * prediction intervals are unavailable, and deleting it would be the same mistake in the other
+ * direction
  */
 test('no band is labeled a prediction interval', async ({ page }) => {
   test.setTimeout(BAKE_TIMEOUT_MS + 240_000)

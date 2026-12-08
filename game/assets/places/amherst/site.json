@@ -1,0 +1,210 @@
+{
+  "id": "v1/open-meteo/42.37/-72.52/site",
+  "label": "Amherst, Massachusetts",
+  "location": {
+    "latitudeDeg": 42.3736,
+    "longitudeDeg": -72.5199
+  },
+  "elevationM": 100,
+  "timezone": "America/New_York",
+  "timezoneBasis": "upstream",
+  "utcOffsetHours": -5,
+  "koppenCode": "Dfa",
+  "botanicalArea": "MAS",
+  "hardiness": [
+    {
+      "scheme": "usda-2023",
+      "basis": "grid",
+      "extremeMinTempC": -23.333333333333332,
+      "zoneLabel": "6a"
+    }
+  ],
+  "heatDaysAbove30C": 29,
+  "normals": {
+    "monthlyMeanTempC": [
+      -3.87548388280375,
+      -2.7686904770721283,
+      1.509999994653207,
+      8.00233333568606,
+      14.190215044124152,
+      19.390444444020588,
+      22.464086032170123,
+      21.52989249895978,
+      17.50733331044515,
+      10.909247305893128,
+      4.885666665120257,
+      -0.4853763488912454
+    ],
+    "monthlyMinTempC": [
+      -8.51903227401036,
+      -7.679523804366943,
+      -3.4201075329815827,
+      2.707777778464887,
+      8.886344102153213,
+      14.219222226142882,
+      17.436559132606753,
+      16.712042998242122,
+      12.90933333105511,
+      6.801935494651077,
+      1.1897777797778448,
+      -4.230537632540349
+    ],
+    "monthlyMaxTempC": [
+      0.7898924684412377,
+      2.325357140919992,
+      6.830752707641292,
+      13.697111110024982,
+      19.70247312412467,
+      24.662888876597087,
+      27.729354825583837,
+      26.693763427324193,
+      22.472777791553074,
+      15.554516141132641,
+      9.115222207465106,
+      3.511290315795009
+    ],
+    "monthlyPrecipMm": [
+      86.11999999185403,
+      76.6566666893661,
+      100.65000024239222,
+      94.29666664699714,
+      81.95333313519755,
+      89.37000028689702,
+      82.24333347951372,
+      88.14666675825914,
+      98.62333323483666,
+      110.98999979918202,
+      84.24666672969857,
+      104.84666621461511
+    ],
+    "monthlyMeanDliMolM2Day": [
+      14.749444948919358,
+      21.635591408767873,
+      29.049101107958823,
+      36.44210956770314,
+      40.69126855788436,
+      43.46897560074065,
+      43.742460838435804,
+      38.409253742105214,
+      30.81203799111578,
+      21.645837617588302,
+      15.002224633047978,
+      11.934931175719026
+    ],
+    "heatDaysAbove30C": 20.2,
+    "normalsPeriod": "1991-2020",
+    "source": "open-meteo"
+  },
+  "chill": {
+    "chillingHours": 1075,
+    "utahChillUnits": 828,
+    "dynamicChillPortions": 67.54955342809349,
+    "seasonStart": 305,
+    "seasonEnd": 59
+  },
+  "frost": [
+    {
+      "thresholdC": 0,
+      "lastSpringFreeze": {
+        "10": 117,
+        "20": 113,
+        "30": 111,
+        "40": 108,
+        "50": 107
+      },
+      "firstFallFreeze": {
+        "10": 292,
+        "20": 297,
+        "30": 300,
+        "40": 301,
+        "50": 303
+      },
+      "frostFreeDays": {
+        "10": 175,
+        "20": 184,
+        "30": 189,
+        "40": 193,
+        "50": 196
+      },
+      "frostFree": {
+        "10": false,
+        "20": false,
+        "30": false,
+        "40": false,
+        "50": false
+      },
+      "frostYears": 30
+    },
+    {
+      "thresholdC": -2.2,
+      "lastSpringFreeze": {
+        "10": 105,
+        "20": 101,
+        "30": 101,
+        "40": 97,
+        "50": 95
+      },
+      "firstFallFreeze": {
+        "10": 306,
+        "20": 312,
+        "30": 313,
+        "40": 314,
+        "50": 317
+      },
+      "frostFreeDays": {
+        "10": 201,
+        "20": 211,
+        "30": 212,
+        "40": 217,
+        "50": 222
+      },
+      "frostFree": {
+        "10": false,
+        "20": false,
+        "30": false,
+        "40": false,
+        "50": false
+      },
+      "frostYears": 30
+    }
+  ],
+  "seasonGdd": {
+    "base4C": 2579.7001037597656,
+    "base10C": 1609.6999740600586,
+    "percentile": 20
+  },
+  "soil": {
+    "phUnits": 6.5,
+    "textureClass": "loam",
+    "drainage": "well",
+    "effectiveDepthM": 1,
+    "organicMatterFraction": 0.03,
+    "sourceId": "default",
+    "unreachable": true
+  },
+  "waterLimitation": {
+    "index": 0.15709514162746002,
+    "band": {
+      "interval": {
+        "lower": 0.14786302893631356,
+        "upper": 0.16649087812466828
+      },
+      "confidence": 0.8,
+      "intervalKind": "range",
+      "dominantSource": "soil-water",
+      "contributions": [
+        {
+          "source": "soil-water",
+          "halfWidthFraction": 0.009313924594177361,
+          "note": "Available water for a loam spans 65 to 95 mm in the reference root zone"
+        }
+      ]
+    },
+    "aridityIndex": 1.2100941194201504,
+    "referenceEtMm": 907.485885259086,
+    "rainfallMm": 1098.1433332088093,
+    "method": "fao56-penman-monteith",
+    "fallbackReason": null,
+    "limited": false
+  }
+}

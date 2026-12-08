@@ -140,6 +140,14 @@ pub fn edge_heights_m(array: &PvArray, tilt_deg: f64) -> (f64, f64) {
     }
 }
 
+/// The lowest and the highest any part of a row ever reaches, posed at its steepest, as (lower,
+/// upper). A fixed row never moves, so its steepest is its own tilt. A tracker's lower edge dips
+/// furthest at its stop, and that's the clearance a plant under it grows into (`clearanceOf` in
+/// `src/recommend/stages/space.ts`)
+pub fn edge_reach_m(array: &PvArray) -> (f64, f64) {
+    edge_heights_m(array, steepest_tilt_deg(&array.tracker))
+}
+
 /// How many modules stack up the slope, implied by collector width over module height
 pub fn module_stack_count(array: &PvArray) -> usize {
     let raw = array.geometry.collector_width_m / array.module.height_m;
@@ -463,5 +471,69 @@ pub fn grid_for_extent(extent: &Extent2D, target_cell_size_m: f64) -> GridSpec {
         cell_size_m,
         cols,
         rows,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn array_with(tracker: Tracker) -> PvArray {
+        PvArray {
+            geometry: RowGeometry {
+                collector_width_m: 2.0,
+                pitch_m: 5.0,
+                row_length_m: 10.0,
+                row_count: 2,
+                modules_per_row: 4,
+                clearance_height_m: 2.5,
+                row_azimuth_deg: 90.0,
+                origin_m: Vec2M { x_m: 0.0, y_m: 0.0 },
+            },
+            tracker,
+            module: ModuleSpec {
+                width_m: 1.0,
+                height_m: 2.0,
+                nameplate_wp: 400.0,
+                bifaciality_factor: 0.7,
+                transmittance_fraction: 0.0,
+                rear_reflectance: 0.05,
+            },
+        }
+    }
+
+    /// A fixed row stands on its lower edge at the clearance and rises its slant width times the
+    /// sine of its tilt, 2 m at 30 degrees rising 1 m
+    #[test]
+    fn a_fixed_row_reaches_from_its_clearance_to_its_raised_edge() {
+        let (lower, upper) = edge_reach_m(&array_with(Tracker::Fixed {
+            tilt_deg: 30.0,
+            surface_azimuth_deg: 180.0,
+        }));
+        assert!((lower - 2.5).abs() < 1e-12, "lower edge {lower}");
+        assert!((upper - 3.5).abs() < 1e-12, "upper edge {upper}");
+    }
+
+    /// A tracker turns about its axis at the clearance, and at its 60 degree stop each edge sits
+    /// half of 2 m times sin 60 degrees, half the square root of 3, from the axis. Its reference
+    /// pose is level, so a reach read there would never dip below the clearance at all
+    #[test]
+    fn a_tracker_reaches_both_ways_about_its_axis_at_the_stop() {
+        let (lower, upper) = edge_reach_m(&array_with(Tracker::SingleAxis {
+            horizontal_ns: true,
+            axis_tilt_deg: 0.0,
+            axis_azimuth_deg: 180.0,
+            max_rotation_deg: 60.0,
+            backtracking: true,
+        }));
+        let half_rise = 3f64.sqrt() / 2.0;
+        assert!(
+            (lower - (2.5 - half_rise)).abs() < 1e-12,
+            "lower edge {lower}"
+        );
+        assert!(
+            (upper - (2.5 + half_rise)).abs() < 1e-12,
+            "upper edge {upper}"
+        );
     }
 }

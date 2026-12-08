@@ -1,5 +1,5 @@
 import { SITE_PARTS, type SitePart } from '../data/site'
-import { LIMED_BED_PH_MAX, LIMED_BED_PH_MIN } from '../recommend/stages/soil-water'
+import { limedBedPh } from '../recommend/stages/soil-water'
 import type { AsyncState } from '../state/slices'
 import { isMapSoil, type SoilProfile, type TemperatureHardinessRating } from '../types/site'
 
@@ -123,7 +123,10 @@ export const zoneWords = (rating: TemperatureHardinessRating): string =>
       : `zone ${rating.zoneLabel} (USDA)`
     : `${rating.scheme} ${rating.zoneLabel}`
 
-export const soilPhNote = (soil: Pick<SoilProfile, 'phUnits' | 'sourceId'>): string | null =>
-  isMapSoil(soil) && (soil.phUnits < LIMED_BED_PH_MIN || soil.phUnits > LIMED_BED_PH_MAX)
-    ? `The soil map reads pH ${soil.phUnits.toFixed(1)} here. Vegetable beds are usually limed to ${String(LIMED_BED_PH_MIN)} to ${String(LIMED_BED_PH_MAX)}, so this reading counts against a crop that wants a different pH without ruling it out. Type your bed's pH if you've tested it.`
+export const soilPhNote = (soil: Pick<SoilProfile, 'phUnits' | 'sourceId'>): string | null => {
+  if (!isMapSoil(soil)) return null
+  const limed = limedBedPh()
+  return soil.phUnits < limed.min || soil.phUnits > limed.max
+    ? `The soil map reads pH ${soil.phUnits.toFixed(1)} here. Vegetable beds are usually limed to ${String(limed.min)} to ${String(limed.max)}, so this reading counts against a crop that wants a different pH without ruling it out. Type your bed's pH if you've tested it.`
     : null
+}

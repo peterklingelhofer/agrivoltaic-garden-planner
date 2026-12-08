@@ -2,14 +2,17 @@
  * Preloaded before every test file, by the `preload` key in `bunfig.toml`.
  *
  * This is the bun replacement for what `vitest.setup.ts` and the `define` block in
- * `vitest.config.ts` did between them: install the compiled physics core, and put the agent flag
- * in place. Bun runs a preload once per isolated test file, which is the same guarantee vitest's
- * `setupFiles` gave, so nothing here may assume it runs only once.
+ * `vitest.config.ts` did between them: install the compiled physics and crop-science cores, and
+ * put the agent flag in place. Bun runs a preload once per isolated test file, which is the same
+ * guarantee vitest's `setupFiles` gave, so nothing here may assume it runs only once.
  *
- * Every numeric path in `src/sim` goes through the core, with no TypeScript implementation behind
- * it, and `requirePhysicsCore` refuses outright. So a suite without the wasm can't test the
- * physics at all, and this fails loudly, all at once, so three hundred tests don't each report a
- * missing core as one confusing assertion at a time.
+ * Every numeric path in `src/sim` goes through the physics core and every crop-science figure
+ * through the crop-science core, with no TypeScript implementation behind either, and
+ * `requirePhysicsCore` and `requireAgroCore` refuse outright. So a suite without the wasm can't test
+ * either at all, and this fails loudly, all at once, so three hundred tests don't each report a
+ * missing core as one confusing assertion at a time. The page loads the crop science after its
+ * first paint, and a suite has no paint to wait for, so both go in here, before any test module
+ * is imported.
  *
  * Running the tests needs a Rust toolchain. `bun run rust:wasm` is the whole of it, it takes under
  * a second after the first build, and `bun run test` runs it first so nobody has to know
@@ -18,8 +21,10 @@ import { readFileSync } from 'node:fs'
 import { mock } from 'bun:test'
 import { agentEnabled } from '../src/agent/flag'
 import { HAVE_MODEL } from '../src/agent/model-presence'
-import { installPhysicsCore } from '../src/sim/core'
-import { rustCore } from '../src/sim/rust-core'
+import { loadStaticTables } from '../src/data/static-tables'
+import { installAgroCore, installPhysicsCore } from '../src/sim/core'
+import { rustInstallStatic } from '../src/sim/rust-agro'
+import { rustAgroCore, rustCore } from '../src/sim/rust-core'
 
 /*
   Keeps the native ONNX runtime out of the test process when there's nothing for it to run.
@@ -83,7 +88,22 @@ globalThis.reportError = (error: unknown): void => {
   process.stderr.write(`caught by an error boundary: ${String(error)}\n`)
 }
 
-const WASM = 'crates/agv-sim/target/wasm32-unknown-unknown/release/agv_sim.wasm'
+const WASM = 'target/wasm32-unknown-unknown/release/agv_web.wasm'
+const AGRO_WASM = 'target/wasm32-unknown-unknown/release/agv_agro_web.wasm'
+
+/** A built core's instance, or the refusal that names the file and the command that builds it */
+const instantiate = async (path: string, what: string): Promise<WebAssembly.Instance> => {
+  let bytes: Buffer
+  try {
+    bytes = readFileSync(path)
+  } catch (cause) {
+    throw new Error(
+      `the ${what} core isn't built: ${path} is missing. Run \`bun run rust:wasm\`, which builds both cores. There's no TypeScript ${what} for the suite to fall back to`,
+      { cause },
+    )
+  }
+  return WebAssembly.instantiate(await WebAssembly.compile(bytes), {})
+}
 
 /*
   This is a top-level await. It's meaningfully different from `beforeAll`: a preload is
@@ -91,14 +111,12 @@ const WASM = 'crates/agv-sim/target/wasm32-unknown-unknown/release/agv_sim.wasm'
   Several suites compute physics at module scope to build a fixture, so with a hook they failed on
   the import line with a missing core, before a single test had run
 */
-let bytes: Buffer
-try {
-  bytes = readFileSync(WASM)
-} catch (cause) {
-  throw new Error(
-    `the physics core isn't built: ${WASM} is missing. Run \`bun run rust:wasm\`. Since the TypeScript physics was deleted there is nothing for the suite to fall back to`,
-    { cause },
-  )
-}
-const compiled = await WebAssembly.compile(bytes)
-installPhysicsCore(rustCore(await WebAssembly.instantiate(compiled, {})))
+installPhysicsCore(rustCore(await instantiate(WASM, 'physics')))
+installAgroCore(rustAgroCore(await instantiate(AGRO_WASM, 'crop science')))
+/*
+  The tables the plan, the season and the ranking's fine calls read, from the app's own modules,
+  installed after the crop-science core as `ensureAgroCore` installs them when it's given its
+  `tables`. They live in the core's memory, so a test that installs a core of its own and asks it
+  for a plan installs them into that one too, and a test that ranks another catalog installs that
+*/
+rustInstallStatic(await loadStaticTables())

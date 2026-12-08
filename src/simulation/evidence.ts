@@ -1,13 +1,11 @@
-import { unsafeBandMidpoint } from '../types/band'
-import type { Banded } from '../types/band'
-import type {
-  CompanionRule,
-  FolkloreCompanionRule,
-  ScorableCompanionRule,
-} from '../types/companion'
 import type { RuleId } from '../types/ids'
 import type { PlantingOutcome, SeasonReport } from '../types/simulation'
-import type { Fraction, Ratio } from '../types/units'
+import type { Fraction } from '../types/units'
+
+// whether a folklore claim is true in a garden and the measured size it borrows are the season's,
+// `hidden_truth` and `measured_effect_like` in crates/agv-agro/src/simulation/evidence.rs. The
+// draw stays here too, because the store draws a garden's seed and a random year with it before
+// the season runs
 
 /**
  * A seeded draw in [0, 1) from three integers, so a garden replays exactly and a trial can't be
@@ -30,36 +28,6 @@ export const codeOf = (text: string): number => {
     code = (Math.imul(code, 31) + text.charCodeAt(index)) | 0
   }
   return code
-}
-
-/**
- * Whether a claim the evidence can't settle happens to be true in THIS garden.
- *
- * Rolled once per garden from its seed, at even odds because nobody has measured the odds, then
- * kept fixed and hidden. That's the mechanic Decision Record 14 admits: a grade D or E rule
- * is a hypothesis a grower can test in play, the simulation's confidence in it is exactly the
- * repository's, and neither knows the answer in advance. A claim with a paper against it is false
- * in every garden, because that is not an open question
- */
-export const hiddenTruth = (rule: FolkloreCompanionRule, seed: number): boolean =>
-  rule.contradictedBy.length > 0 ? false : unit(seed, codeOf(rule.id), 7) < 0.5
-
-/**
- * What a folklore claim does where it happens to be true: the median measured effect of the grade
- * A and B rules of the same kind. The corpus measured nothing about the claim itself, and the
- * only alternative to borrowing a measured size is inventing one. Null where the corpus has no
- * measured rule of that kind, in which case a true claim does nothing the numbers can see and the
- * reveal says so
- */
-export const measuredEffectLike = (
-  rule: CompanionRule,
-  scorable: readonly ScorableCompanionRule[],
-): Banded<Ratio> | null => {
-  const peers = scorable
-    .filter((peer) => peer.kind === rule.kind)
-    .sort((a, b) => unsafeBandMidpoint(a.effect) - unsafeBandMidpoint(b.effect))
-  const median = peers[Math.floor((peers.length - 1) / 2)]
-  return median === undefined ? null : median.effect
 }
 
 /**

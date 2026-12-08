@@ -1,0 +1,32 @@
+# The Rust side of the agrivoltaic garden planner, as one workspace.
+#
+# `agv-sim` is the physics (zero dependencies, see its Cargo.toml) and `agv-agro` the crop
+# science. The browser loads each through a cdylib of its own: `agv-web` over the physics, which
+# the first paint waits on, and `agv-agro-web` over the crop science, which loads after it. Two
+# files, because the first paint waits on the physics and nothing else. The game links the first
+# two natively and never the cdylibs
+[workspace]
+resolver = "2"
+members = ["crates/agv-sim", "crates/agv-agro", "crates/agv-web", "crates/agv-agro-web"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+# `float_roundtrip` reads every number back to the bit it was written from. The default parser
+# reads about one shortest-form number in eight 1 ULP off, and the browser writes them all in
+# shortest form
+serde_json = { version = "1", features = ["float_roundtrip"] }
+agv-sim = { path = "crates/agv-sim" }
+agv-agro = { path = "crates/agv-agro" }
+
+# The wasm the browser fetches is built with this profile. Size over speed: the bake is GPU-bound
+# and nothing here is on a hot path that a kilobyte of code would help
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1

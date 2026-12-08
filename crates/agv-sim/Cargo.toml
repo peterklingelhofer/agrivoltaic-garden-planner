@@ -7,14 +7,9 @@ license = "Apache-2.0"
 publish = false
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["rlib"]
 
-# No dependencies, and that is deliberate: the boundary this crate
-# exposes is f64 in and f64 out, which the raw wasm ABI expresses without wasm-bindgen. See
-# src/wasm.rs. Nothing here needs a network to build, which is also what keeps CI simple
+# No dependencies, and that is deliberate: this crate is the physics, f64 in and f64 out, and
+# the browser boundary over it lives in crates/agv-web. Nothing here needs a network to build,
+# which is also what keeps the physics build simple
 [dependencies]
-
-[profile.release]
-opt-level = "z"
-lto = true
-codegen-units = 1

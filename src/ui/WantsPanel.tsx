@@ -12,6 +12,7 @@ import { ChoiceGroup, SliderField } from './controls'
 import { AMBITION_OPTIONS, ANSWER_QUESTIONS, OBJECTIVE_LABELS } from './onboarding'
 import { type OptionRowInputs, panelRowsFor, rowsSentence } from './option-rows'
 import { Panel, Readout } from './Panel'
+import { useAgroCore } from './useAgroCore'
 
 /**
  * What the grower wants from the space: what to grow, and whether the sunlight goes mostly to
@@ -56,16 +57,18 @@ export const GrowingStep = (): ReactElement => {
   const ambition = useAppStore((s) => s.answers.ambition)
   const answer = useAppStore((s) => s.answerOnboarding)
   const inputs = useOptionRowInputs()
+  // a row figure spends a shade budget the surroundings' share comes off, and that share is the
+  // crop science's, which lands after a returning visitor's first paint of this step
+  const landed = useAgroCore()
   const options = useMemo(
     () =>
       AMBITION_OPTIONS.map((option) => ({
         ...option,
-        help: withRows(
-          option.help,
-          panelRowsFor({ field: 'ambition', value: option.value }, inputs),
-        ),
+        help: landed
+          ? withRows(option.help, panelRowsFor({ field: 'ambition', value: option.value }, inputs))
+          : option.help,
       })),
-    [inputs],
+    [inputs, landed],
   )
   return (
     <ChoiceGroup

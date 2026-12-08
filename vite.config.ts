@@ -86,24 +86,31 @@ const agentModels = (enabled: boolean): Plugin => ({
   },
 })
 
-/** The compiled file `bun run rust:wasm` writes, which is also what `bun run dev` serves */
+/** The compiled files `bun run rust:wasm` writes, which are also what `bun run dev` serves */
 const RUST_CORE_FILE = join('public', 'agv-sim.wasm')
 const RUST_CORE_SHIPPED = join('dist', 'agv-sim.wasm')
+/**
+ * And the crop science's, a second file because the first paint waits on the physics and nothing
+ * else: `src/main.tsx` awaits `agv-sim.wasm` before it renders and fetches this one after
+ */
+const RUST_AGRO_FILE = join('public', 'agv-agro.wasm')
+const RUST_AGRO_SHIPPED = join('dist', 'agv-agro.wasm')
 
 /**
- * Unlike the weights above, the core lives in `public/`, because at ~100 kB it is not worth a
- * second dev middleware to keep out of a build.
+ * Unlike the weights above, the cores live in `public/`, because at about 75 kB for the physics
+ * and 1.1 MB for the crop science (31 kB and 266 kB brotli) they are not worth a second dev
+ * middleware to keep out of a build.
  *
- * **This is no longer a feature flag, it's a required asset.** The TypeScript physics has been
- * deleted, so a build without this wasm is a build that can't compute a garden: it renders the
- * shell and every number refuses. `VITE_RUST_CORE=off` still removes it, which is useful for
- * exactly one thing, proving that the refusal is loud. Everything else builds with it, and a
- * missing file fails the build: an app that opens and does nothing is worse than one that never
- * shipped.
+ * **This is no longer a feature flag, they're required assets.** The TypeScript physics and crop
+ * science have been deleted, so a build without either wasm is a build that can't compute a garden:
+ * it renders the shell and every number refuses. `VITE_RUST_CORE=off` still removes both, which is
+ * useful for exactly one thing, proving that the refusal is loud. Everything else builds with them,
+ * and a missing file fails the build: an app that opens and does nothing is worse than one that
+ * never shipped.
  *
  * The same two failures the agent plugin above exists to prevent, in the same order. A build with
  * the flag ON and no wasm would 404 its own core and refuse every number, and a build with the flag
- * OFF would ship a core that nothing fetches
+ * OFF would ship cores that nothing fetches
  */
 const rustCore = (enabled: boolean): Plugin => ({
   name: 'rust-core',
@@ -111,14 +118,17 @@ const rustCore = (enabled: boolean): Plugin => ({
   closeBundle: async () => {
     if (!enabled) {
       await rm(RUST_CORE_SHIPPED, { force: true })
+      await rm(RUST_AGRO_SHIPPED, { force: true })
       return
     }
-    await access(RUST_CORE_FILE).catch((cause: unknown) => {
-      throw new Error(
-        `[rust-core] this build carries the Rust physics core but there's no ${RUST_CORE_FILE} to ship. Run \`bun run rust:wasm\` first, or build without VITE_RUST_CORE=on`,
-        { cause },
-      )
-    })
+    for (const file of [RUST_CORE_FILE, RUST_AGRO_FILE]) {
+      await access(file).catch((cause: unknown) => {
+        throw new Error(
+          `[rust-core] this build carries the Rust cores but there's no ${file} to ship. Run \`bun run rust:wasm\` first, or build without VITE_RUST_CORE=on`,
+          { cause },
+        )
+      })
+    }
   },
 })
 
@@ -143,9 +153,9 @@ export default defineConfig(({ command }) => {
     },
     /*
       Two pages from one build: the planner, and the crop finder at /crops/, which shares the
-      planner's components and rules and none of its scene, store or physics core. The planner's
-      key stays `index`, since its entry chunk is named after the key and `verify-deploy` reads the
-      served page for `assets/index-*.js`
+      planner's components and rules and none of its scene, store or physics core, and loads the
+      crop-science core alone. The planner's key stays `index`, since its entry chunk is named after
+      the key and `verify-deploy` reads the served page for `assets/index-*.js`
     */
     build: {
       rolldownOptions: {

@@ -1,5 +1,4 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
-import { loadCompanionRules, loadRotationConstraints } from '../data/companions'
 import { cropById, loadCropCatalog } from '../data/crops'
 import { cosDeg, sinDeg } from '../sim/math'
 import { REFERENCE_MAX_TILT_DEG, REFERENCE_MIN_TILT_DEG } from '../sim/pv/ler'
@@ -347,17 +346,11 @@ describe('a full five-scenario run', () => {
   let elapsedMs = 0
 
   beforeAll(async () => {
-    const [catalog, companionRules, rotationConstraints] = await Promise.all([
-      loadCropCatalog(),
-      loadCompanionRules(),
-      loadRotationConstraints(),
-    ])
+    const catalog = await loadCropCatalog()
     deps = {
       site: siteAt(42.37),
       weather: tmyFixture(),
       catalog,
-      companionRules,
-      rotationConstraints,
       backend: 'cpu-reference',
     }
     const started = Date.now()
@@ -655,17 +648,11 @@ describe('ranking answers to the objective weights', () => {
   let deps: Partial<DesignDependencies>
 
   beforeAll(async () => {
-    const [catalog, companionRules, rotationConstraints] = await Promise.all([
-      loadCropCatalog(),
-      loadCompanionRules(),
-      loadRotationConstraints(),
-    ])
+    const catalog = await loadCropCatalog()
     deps = {
       site: siteAt(42.37),
       weather: tmyFixture(),
       catalog,
-      companionRules,
-      rotationConstraints,
       backend: 'cpu-reference',
       targetCellSizeM: meters(0.5),
     }
@@ -732,17 +719,11 @@ describe('the archetype names have to match the figures beside them', () => {
   let deps: Partial<DesignDependencies>
 
   beforeAll(async () => {
-    const [catalog, companionRules, rotationConstraints] = await Promise.all([
-      loadCropCatalog(),
-      loadCompanionRules(),
-      loadRotationConstraints(),
-    ])
+    const catalog = await loadCropCatalog()
     deps = {
       site: siteAt(42.37),
       weather: tmyFixture(),
       catalog,
-      companionRules,
-      rotationConstraints,
       backend: 'cpu-reference',
       targetCellSizeM: meters(0.5),
     }

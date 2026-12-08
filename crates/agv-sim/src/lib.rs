@@ -8,6 +8,7 @@
 //! What is here is the whole light and energy path: solar geometry, beam/diffuse decomposition,
 //! transposition, the array geometry and its shadows, sky view factors, and the PVWatts chain
 
+pub mod coarse;
 pub mod decomposition;
 pub mod dirint_tables;
 pub mod geom;
@@ -23,10 +24,6 @@ pub mod time;
 pub mod transposition;
 pub mod units;
 pub mod viewfactor;
-
-/// The browser boundary. Compiled for every target, because it's plain `extern "C"` and
-/// costs a native build nothing but a few unused symbols
-pub mod wasm;
 
 pub use decomposition::{
     clearness_index, decompose, disc_dni, enforce_component_consistency, engerer2_diffuse_fraction,

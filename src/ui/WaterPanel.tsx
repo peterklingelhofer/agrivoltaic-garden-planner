@@ -1,12 +1,12 @@
 import { useMemo, type ReactElement } from 'react'
 import {
   describeWaterLimitation,
-  ET0_METHOD_LABEL,
-  RAIN_SHADOW_CAVEAT,
-  RUNOFF_CAPTURE_CLAIM,
-  STAGE_SPLIT_CLAIM,
-  TEXTURE_WATER_CLAIM,
-  UNQUANTIFIED_MICROCLIMATE_CAVEAT,
+  et0MethodLabel,
+  rainShadowCaveat,
+  runoffCaptureClaim,
+  stageSplitClaim,
+  textureWaterClaim,
+  unquantifiedMicroclimateCaveat,
 } from '../data/water'
 import { useAppStore } from '../state/store'
 import { waterBalanceView } from '../state/water'
@@ -16,6 +16,7 @@ import { SelectField } from './controls'
 import { bandBasisLabel, formatBandPercent, formatBandRange } from './format'
 import { InfoTip } from './InfoTip'
 import { Panel, Readout } from './Panel'
+import { useAgroCore } from './useAgroCore'
 
 const share = (value: number): string => `${Math.round(value * 100)}%`
 
@@ -68,7 +69,7 @@ const Balance = ({ balance }: { readonly balance: BedWaterBalance }): ReactEleme
         <Readout
           id="water-method"
           label="How ET0 was computed"
-          value={ET0_METHOD_LABEL[balance.method]}
+          value={et0MethodLabel()[balance.method]}
         />
         <Readout
           id="water-et0"
@@ -141,6 +142,8 @@ export const WaterPanel = (): ReactElement => {
   const catalog = useAppStore((s) => s.catalog)
   const selectedBedId = useAppStore((s) => s.selectedBedId)
   const selectBed = useAppStore((s) => s.selectBed)
+  // the standing notes are the crop-science core's, and the Check step can open before it lands
+  const cropScience = useAgroCore()
 
   const view = useMemo(
     () => waterBalanceView({ site, weather, plot, bedLight, catalog }),
@@ -164,9 +167,11 @@ export const WaterPanel = (): ReactElement => {
         the water a well-watered short grass would use, and each crop's demand is a multiple of it.
         A stress day is one where the soil can't meet that demand.
       </InfoTip>
-      <p className="notice notice-warn" data-testid="readout-water-modeled">
-        {UNQUANTIFIED_MICROCLIMATE_CAVEAT}
-      </p>
+      {cropScience ? (
+        <p className="notice notice-warn" data-testid="readout-water-modeled">
+          {unquantifiedMicroclimateCaveat()}
+        </p>
+      ) : null}
       {limitation === null ? null : (
         <div className="readouts">
           <LimitationReadout limitation={limitation} />
@@ -196,12 +201,20 @@ export const WaterPanel = (): ReactElement => {
           <Balance balance={balance} />
         </>
       )}
-      <Unsourced id="texture" label="Water this soil can hold" claim={TEXTURE_WATER_CLAIM} />
-      <Unsourced id="runoff" label="Rain caught off the panels" claim={RUNOFF_CAPTURE_CLAIM} />
-      <Unsourced id="stages" label="How long each growth stage lasts" claim={STAGE_SPLIT_CLAIM} />
-      <p className="disclaimer" data-testid="readout-water-caveat-rain-shadow">
-        {RAIN_SHADOW_CAVEAT}
-      </p>
+      {cropScience ? (
+        <>
+          <Unsourced id="texture" label="Water this soil can hold" claim={textureWaterClaim()} />
+          <Unsourced id="runoff" label="Rain caught off the panels" claim={runoffCaptureClaim()} />
+          <Unsourced
+            id="stages"
+            label="How long each growth stage lasts"
+            claim={stageSplitClaim()}
+          />
+          <p className="disclaimer" data-testid="readout-water-caveat-rain-shadow">
+            {rainShadowCaveat()}
+          </p>
+        </>
+      ) : null}
     </Panel>
   )
 }

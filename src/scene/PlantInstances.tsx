@@ -13,7 +13,7 @@ import {
 } from 'three'
 import { EMPTY_LIST } from '../state/slices'
 import { scenePlot, useAppStore } from '../state/store'
-import { weatherDayOfYear } from '../state/sun'
+import { dayOfYearUtc } from '../state/sun'
 import type { CanopyShape, Crop } from '../types/crop'
 import type { BedId, PlantingId } from '../types/ids'
 import type { PvArray } from '../types/pv'
@@ -168,7 +168,7 @@ export const PlantInstances = ({ bedId, atYear }: PlantInstancesProps): ReactEle
   const carrying = useAppStore((s) => s.carrying)
   const dropOnBed = useAppStore((s) => s.dropOnBed)
   const quality = useRenderQuality()
-  const dayOfYear = weatherDayOfYear(timeUtcMillis)
+  const dayOfYear = dayOfYearUtc(timeUtcMillis)
   // the last season's report, which is a stored object and so a stable thing to select. What it
   // says about each planting is looked up below, where a fresh array would be a fresh render
   const lastReport = useAppStore((s) => s.simulation.reports[s.simulation.reports.length - 1])

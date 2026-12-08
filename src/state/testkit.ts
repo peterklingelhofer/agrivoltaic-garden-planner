@@ -4,12 +4,14 @@ import {
   partitionCompanionRules,
 } from '../data/companions'
 import { loadCropCatalog } from '../data/crops'
+import { loadStaticTables } from '../data/static-tables'
 import { loadTekRules } from '../data/tek'
 import { bedCalendar } from '../recommend/calendar'
 import { runRecommendationPipeline } from '../recommend/pipeline'
 import { DEFAULT_WEIGHTS } from '../recommend/stages/rank'
 import { bedFixture, bedLightFixture, plotFixture, siteFixture } from '../recommend/testkit'
 import { REFERENCE_DEFINITION } from '../sim/pv/ler'
+import { rustInstallStatic } from '../sim/rust-agro'
 import { PVWATTS_DEFAULT_LOSSES } from '../sim/pv/losses'
 import { PV_CHAIN_PROVENANCE } from '../sim/pv/provenance'
 import { banded, interval } from '../types/band'
@@ -241,7 +243,8 @@ export const ACID_SOIL = {
  *
  * `extraCrops` joins the shipped catalog before it's ranked and calendared, which is how a
  * test reaches a crop the shipped catalog itself can't produce any more, such as one with no
- * entry in NATIVE_RANGES
+ * entry in NATIVE_RANGES. The ranking reads the catalog the crop-science core holds, so the
+ * catalog ranked here is installed there first, the shipped one where nothing joins it
  */
 export const seedRankedStore = async (extraCrops: readonly Crop[] = []): Promise<void> => {
   const [shipped, companionRules, rotationConstraints, tekRules] = await Promise.all([
@@ -251,6 +254,7 @@ export const seedRankedStore = async (extraCrops: readonly Crop[] = []): Promise
     loadTekRules(),
   ])
   const catalog = extraCrops.length === 0 ? shipped : [...shipped, ...extraCrops]
+  rustInstallStatic({ ...(await loadStaticTables()), crops: catalog })
   const bed = bedFixture('bed-a', { soil: ACID_SOIL, areaM2: 12 as SquareMeters })
   const plot = plotFixture([bed])
   const light = bedLightFixture('bed-a', 0.2)
@@ -267,9 +271,6 @@ export const seedRankedStore = async (extraCrops: readonly Crop[] = []): Promise
         site,
         plot,
         bedLight: [light],
-        catalog,
-        companionRules,
-        rotationConstraints,
         frostPercentile: 20,
         weights: DEFAULT_WEIGHTS,
         preferredCropIds: [],

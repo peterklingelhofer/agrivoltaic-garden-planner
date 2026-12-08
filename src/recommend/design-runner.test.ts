@@ -1,6 +1,5 @@
 import { beforeAll, describe, expect, it, mock } from 'bun:test'
 import { vi } from '../../test/vi'
-import { loadCompanionRules, loadRotationConstraints } from '../data/companions'
 import { loadCropCatalog } from '../data/crops'
 import type { AccumulationProgress } from '../sim/backend'
 import { simCacheKey } from '../sim/worker/client'
@@ -66,17 +65,11 @@ describe('the bake every candidate costs is injectable', () => {
   let deps: Partial<DesignDependencies>
 
   beforeAll(async () => {
-    const [catalog, companionRules, rotationConstraints] = await Promise.all([
-      loadCropCatalog(),
-      loadCompanionRules(),
-      loadRotationConstraints(),
-    ])
+    const catalog = await loadCropCatalog()
     deps = {
       site: siteFixture(),
       weather: tmyFixture(),
       catalog,
-      companionRules,
-      rotationConstraints,
       backend: 'cpu-reference',
       targetCellSizeM: meters(0.5),
     }

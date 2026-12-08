@@ -1,3 +1,5 @@
+import { rustDailyWeatherAndMethod } from '../sim/rust-agro'
+import { awaitAgroCore } from '../sim/rust-core-load'
 import { molPerM2FromWhPerM2, PAR_FRACTION_DEFAULT } from '../sim/units'
 import type { LatLon } from '../types/geo'
 import type { SiteId } from '../types/ids'
@@ -28,7 +30,7 @@ import {
 import { standardOffsetHours } from '../sim/timezone'
 import { fetchWeather, preferredSourceFor } from './tmy'
 import { at, DAYS_PER_YEAR, HOURS_PER_DAY, monthOfDay } from './util'
-import { dailyWeatherFromTmy, et0MethodFor, referenceEt, waterLimitationOf } from './water'
+import { referenceEt, waterLimitationOf } from './water'
 
 export interface ResolvedSite {
   readonly site: Site
@@ -51,8 +53,12 @@ export const siteWaterLimitation = (
   normals: ClimateNormals,
   weather: TmySeries,
 ): WaterLimitation => {
-  const { method, reason } = et0MethodFor(weather)
-  const days = dailyWeatherFromTmy(weather, location.latitudeDeg, elevationM)
+  // the year crosses into the core once for both its days and the method it supports
+  const { days, method, reason } = rustDailyWeatherAndMethod(
+    weather,
+    location.latitudeDeg,
+    elevationM,
+  )
   return waterLimitationOf({
     et0: referenceEt(days, method, reason, null),
     monthlyPrecipMm: normals.monthlyPrecipMm,
@@ -105,6 +111,13 @@ export const resolveSite = async (
       ),
       landed('soil', soilAt(location)),
       landed('weather', fetchWeather({ location, source: preferredSourceFor(location), signal })),
+      /*
+        The water index below runs in the crop-science core, which a page loads after its first
+        paint. Waited on here, beside the requests, so the core arrives while they're out, and
+        every caller's lookup holds on it: the store's, the crop finder's, the design search's own
+        and the scripts'. A core that never loads fails the lookup with the core's refusal
+      */
+      awaitAgroCore(import.meta.env),
     ])
   /**
    * The height above sea level comes with the weather, from the body the record was read out of. A

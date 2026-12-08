@@ -1,5 +1,4 @@
 import { getPosition, getTimes } from 'suncalc'
-import { at, MONTH_LENGTH_DAYS, MONTH_START_DAY, monthOfDay } from '../data/util'
 import { spaPosition } from '../sim/solar'
 import { utcOffsetMinutesAt } from '../sim/timezone'
 import type { LatLon } from '../types/geo'
@@ -14,43 +13,21 @@ import {
 } from '../types/units'
 import { attempt } from './safe'
 
-/**
- * The calendar's own count of days, 1 to 366. The snow on the ground reads it, as the PV chain's
- * snow series reads the same count off the weather's own timestamps. A planting's days and the
- * weather's are `weatherDayOfYear`'s 365
- */
+/** The app's own clock is the reference day, so the sun, the scene and the agenda agree */
 export const dayOfYearUtc = (millis: number): DayOfYear => {
   const start = Date.UTC(new Date(millis).getUTCFullYear(), 0, 1)
   return (Math.floor((millis - start) / 86_400_000) + 1) as DayOfYear
 }
 
 /**
- * The day of the 365-day year a date reads, 1 to 365: the year a planting's days and the
- * weather's are both counted on. The weather has no February 29 (`stackByYear` in
- * `src/data/tmy.ts` drops it), so a date reads the day with the same month and date, which in a
- * leap year is the day of year less one from March 1 on. The play page's `sceneTime` lays a
- * season day on its date by the same table, so the day it draws reads that day's weather.
- * February 29 reads as February 28: that keeps the leap day in February, the clamp
- * `dayOfYearFrom` in `src/ui/calendar.ts` makes for a February date past the 28th
- */
-export const weatherDayOfYear = (millis: number): DayOfYear => {
-  const date = new Date(millis)
-  const month = date.getUTCMonth()
-  const dayOfMonth = Math.min(date.getUTCDate(), at(MONTH_LENGTH_DAYS, month))
-  return (at(MONTH_START_DAY, month) + dayOfMonth) as DayOfYear
-}
-
-/**
  * The day of the year on the garden's own clock, which "what to do next" is dated from. The UTC
  * day runs a day ahead every evening west of Greenwich and a day behind every morning far east of
- * it. Before a site has resolved there is no zone to read, so it's the UTC day. It's a day of
- * the 365-day year every job is dated on, so today and a job are counted on one year, and the
- * label names today's date in a leap year as well, with February 29 read as February 28
+ * it. Before a site has resolved there is no zone to read, so it's the UTC day
  */
 export const dayOfYearAt = (millis: EpochMillis, site: Site | null): DayOfYear => {
-  if (site === null) return weatherDayOfYear(millis)
+  if (site === null) return dayOfYearUtc(millis)
   const offsetMinutes = utcOffsetMinutesAt(site.timezone, millis, site.utcOffsetHours * 60)
-  return weatherDayOfYear(millis + offsetMinutes * 60_000)
+  return dayOfYearUtc(millis + offsetMinutes * 60_000)
 }
 
 /**
@@ -68,23 +45,13 @@ export const atCalendarYear = (millis: EpochMillis, year: number): EpochMillis =
   return moved.getTime() as EpochMillis
 }
 
-/**
- * The same year and the same hour, on the date of a day of the 365-day year: the sun scrubber's
- * and the season sweep's own arithmetic, and the inverse of `weatherDayOfYear`. A day lands on
- * its month and date by the table `sceneTime` in `src/play/session.ts` lays a season day with, so
- * day 60 is March 1 and day 365 is December 31 in a leap year as in a common one, and no day
- * lands on February 29
- */
+/** The same year and the same hour, on another day of it. The sun scrubber's own arithmetic */
 export const atDayOfYear = (millis: EpochMillis, day: number): EpochMillis => {
   const date = new Date(millis)
-  const month = monthOfDay(day - 1)
-  return Date.UTC(
-    date.getUTCFullYear(),
-    month - 1,
-    day - at(MONTH_START_DAY, month - 1),
-    date.getUTCHours(),
-    date.getUTCMinutes(),
-  ) as EpochMillis
+  const minutes = date.getUTCHours() * 60 + date.getUTCMinutes()
+  return (Date.UTC(date.getUTCFullYear(), 0, 1) +
+    (day - 1) * 86_400_000 +
+    minutes * 60_000) as EpochMillis
 }
 
 export type SunSource = 'nrel-spa' | 'suncalc-fallback'

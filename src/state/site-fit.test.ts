@@ -3,7 +3,7 @@ import { CROP_ROWS } from '../data/catalog/rows'
 import { expandRow } from '../data/catalog/schema'
 import { DEFAULT_FROST_PERCENTILE } from '../data/site'
 import type { CropPlan } from '../recommend/auto'
-import { DEFAULT_TARGET_YEAR } from '../recommend/pipeline'
+import { defaultTargetYear } from '../recommend/pipeline'
 import { VERDICT_ORDER } from '../recommend/stages/rank'
 import { hardPhEnvelope } from '../recommend/stages/soil-water'
 import { matureWidthAt } from '../recommend/stages/space'
@@ -60,7 +60,6 @@ const withCause = (fit: SiteFit, kind: LimitingFactorKind['kind']): CropPlan[] =
 const fitOf = (patch: Partial<SiteFitInput> = {}): SiteFit =>
   cropsForConditions({
     site: siteFixture(),
-    catalog: CATALOG,
     shade: fraction(0),
     soil: { kind: 'own', phUnits: 6.5 },
     irrigation: 'drip',
@@ -236,7 +235,7 @@ describe('cropsForConditions', () => {
     const bedM2 = 20 * 20
     for (const crop of CATALOG) {
       expect(crop.roots.maxEffectiveDepthM, crop.id).toBeLessThanOrEqual(depthM)
-      const canopyM2 = Math.PI * (matureWidthAt(crop, DEFAULT_TARGET_YEAR) / 2) ** 2
+      const canopyM2 = Math.PI * (matureWidthAt(crop, defaultTargetYear()) / 2) ** 2
       expect(canopyM2, crop.id).toBeLessThanOrEqual(bedM2)
     }
   })

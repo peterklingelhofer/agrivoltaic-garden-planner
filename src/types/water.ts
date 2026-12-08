@@ -143,6 +143,24 @@ export interface WaterBalanceRun {
   readonly stressDays: number
 }
 
+/** One day of what `runWaterBalance` reads */
+export interface BalanceDay {
+  readonly et0Mm: number
+  readonly rainfallMm: number
+  readonly irrigationMm: number
+  readonly kcb: number
+  readonly canopyCoverFraction: number
+}
+
+/** The root zone and surface layer `runWaterBalance` runs a season against */
+export interface BalanceOptions {
+  readonly totalAvailableWaterMm: number
+  readonly depletionFraction: number
+  readonly totalEvaporableMm: number
+  readonly readilyEvaporableMm: number
+  readonly autoIrrigate: boolean
+}
+
 /**
  * Replaces the boolean gate of Decision Record 6. The index is a graded season
  * deficit fraction, zero on a site whose rainfall covers reference demand and
@@ -157,6 +175,14 @@ export interface WaterLimitation {
   readonly method: Et0Method
   readonly fallbackReason: string | null
   readonly limited: boolean
+}
+
+/** What `waterLimitationOf` grades a site from */
+export interface WaterLimitationInput {
+  readonly et0: ReferenceEt
+  readonly monthlyPrecipMm: readonly number[]
+  readonly texture: SoilTexture
+  readonly soilDepthM: number
 }
 
 export interface ShadeBenefitStatus {

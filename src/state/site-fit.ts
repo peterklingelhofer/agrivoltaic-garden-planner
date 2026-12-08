@@ -1,6 +1,5 @@
 import { DEFAULT_FROST_PERCENTILE } from '../data/site'
 import { type CropPlan, planBed } from '../recommend/auto'
-import type { Crop } from '../types/crop'
 import { irrigationOf, type IrrigationMethod } from '../types/garden'
 import { bedId } from '../types/ids'
 import type { BedLight } from '../types/light'
@@ -20,7 +19,6 @@ export type SiteFitSoil =
 
 export interface SiteFitInput {
   readonly site: Site
-  readonly catalog: readonly Crop[]
   /** The share of full sun the ground loses to shade across the season, 0 to 1, from whatever casts it */
   readonly shade: Fraction
   readonly soil: SiteFitSoil
@@ -33,7 +31,10 @@ export interface SiteFit {
   readonly light: BedLight
   /** The soil the crops were judged against */
   readonly soil: SoilProfile
-  /** Every crop in the catalog, suited first, then limited, then unsuited, each with its calendar */
+  /**
+   * Every crop in the catalog the crop-science core holds, suited first, then limited, then
+   * unsuited, each with its calendar
+   */
   readonly ranked: readonly CropPlan[]
 }
 
@@ -135,16 +136,9 @@ export const cropsForConditions = (input: SiteFitInput): SiteFit => {
   })
   const plot = { ...makePlot(), beds: [bed], arrays: [] }
   const light = openFieldBedLight(input.site, input.shade)
+  // the bed holds nothing, so no companion or rotation rule the core holds can join a crop to it
   const plan = planBed(
-    {
-      site: input.site,
-      plot,
-      bedLight: [light],
-      catalog: input.catalog,
-      companionRules: [],
-      rotationConstraints: [],
-      frostPercentile: input.frostPercentile ?? DEFAULT_FROST_PERCENTILE,
-    },
+    { site: input.site, plot, frostPercentile: input.frostPercentile ?? DEFAULT_FROST_PERCENTILE },
     light,
   )
   return { light, soil, ranked: plan.ranked }

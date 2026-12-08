@@ -1,8 +1,9 @@
-import { SHADE_BENEFIT_BONUS_CLAIM } from '../recommend/stages/light-gate'
-import { WEIGHTS_CLAIM } from '../recommend/stages/rank'
-import { SURROUNDINGS_CLAIM } from '../recommend/surroundings'
-import { MAX_CROWDING_YIELD_PENALTY } from '../recommend/stages/space'
-import { SEASONAL_PAR_CLAIM } from '../recommend/yield'
+import { shadeBenefitBonusClaim } from '../recommend/stages/light-gate'
+import { weightsClaim } from '../recommend/stages/rank'
+import { maxCrowdingYieldPenalty } from '../recommend/stages/space'
+import { surroundingsClaim } from '../recommend/surroundings'
+import { seasonalParClaim } from '../recommend/yield'
+import { awaitAgroCore } from '../sim/rust-core-load'
 import { PEST_YIELD_LOSS_AT_FULL_PRESSURE } from '../simulation/pests'
 import { isUnsourced } from '../types/cited'
 import type { Cited } from '../types/cited'
@@ -46,6 +47,8 @@ export const provenanceLedger = async (): Promise<readonly ProvenanceGap[]> => {
     loadCropCatalog(),
     loadCompanionRules(),
     loadTekRules(),
+    // the seasonal PAR claim below is the crop-science core's, which lands after the first paint
+    awaitAgroCore(import.meta.env),
   ])
   const gaps: ProvenanceGap[] = []
 
@@ -128,19 +131,19 @@ export const provenanceLedger = async (): Promise<readonly ProvenanceGap[]> => {
       area: 'model-constant',
       subject: 'crop ranking',
       field: 'weights',
-      reason: WEIGHTS_CLAIM.justification,
+      reason: weightsClaim().justification,
     },
     {
       area: 'model-constant',
       subject: 'surroundings',
       field: 'shade share per answer',
-      reason: SURROUNDINGS_CLAIM.justification,
+      reason: surroundingsClaim().justification,
     },
     {
       area: 'model-constant',
       subject: 'yield band',
       field: 'maxCrowdingYieldPenalty',
-      reason: MAX_CROWDING_YIELD_PENALTY.justification,
+      reason: maxCrowdingYieldPenalty().justification,
     },
     {
       area: 'model-constant',
@@ -152,13 +155,13 @@ export const provenanceLedger = async (): Promise<readonly ProvenanceGap[]> => {
       area: 'model-constant',
       subject: 'yield band',
       field: 'seasonalParHalfWidth',
-      reason: SEASONAL_PAR_CLAIM.justification,
+      reason: seasonalParClaim().justification,
     },
     {
       area: 'model-constant',
       subject: 'crop ranking',
       field: 'shadeBenefitBonus',
-      reason: SHADE_BENEFIT_BONUS_CLAIM.justification,
+      reason: shadeBenefitBonusClaim().justification,
     },
   )
 

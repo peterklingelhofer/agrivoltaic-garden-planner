@@ -497,7 +497,7 @@ each with its own verdict, citations and grade:
 | Allelopathy | grade C, D and E rules of an allelopathy kind | never: it warns without scoring |
 
 Disjoint optimum bands are reconciled with a compromise soil pH only where both envelopes are
-preferences. Blueberry's envelope is physiology: section 3 of `src/recommend/stages/soil-water.ts`
+preferences. Blueberry's envelope is physiology: section 3 of `crates/agv-agro/src/stages/soil_water.rs`
 reads its span of 4.0 to 6.0 that way. So blueberry beside broccoli is refused outright, and the
 refusal names the pH 5.8 compromise at which neither crop is at its best. Two optimum bands that
 meet at one pH, blueberry's top of 5.5 and the 5.5 at which ECOCROP starts 83 crops' optima, share
@@ -693,8 +693,9 @@ endpoints).
 three 0.185.1 / @react-three/fiber 9.6.1 (v10 is alpha) / @react-three/drei 10.7.7 / three-mesh-bvh
 0.9.13 / three-bvh-csg 0.0.18 / suncalc 2.0.1 / zustand 5.0.14 / immer 11.1.15. Vite + React 19 + TS
 strict. One Cloudflare Worker serves the static build as assets and proxies the upstreams. The
-physics is a Rust core compiled to wasm (`crates/agv-sim`), on unless `VITE_RUST_CORE=off`, which
-leaves a build that computes nothing.
+physics is a Rust core compiled to wasm (`crates/agv-sim`, exported through `crates/agv-web`; the
+crop science ships as a second file through `crates/agv-agro-web`, loaded after the first paint), on
+unless `VITE_RUST_CORE=off`, which leaves a build that computes nothing.
 
 `src/sim/` is framework-free: zero three.js and zero React imports, so the physics is unit-testable
 with no GL context. That boundary is hard, and `src/sim/boundary.test.ts` enforces it.
@@ -1122,7 +1123,7 @@ a real garden.
 ## 25. Surroundings dim the light, and a place reports itself
 
 **The surroundings answer dims the light every bed is judged by.** One table serves both the bed
-light and the layout search (`src/recommend/surroundings.ts`): a space shaded part of the day loses
+light and the layout search (`crates/agv-agro/src/recommend/surroundings.rs`): a space shaded part of the day loses
 three tenths of the open-sky light before any panel does, one in shade most of the day six tenths.
 Both are this app's own reading of a three-answer question, declared unsourced on the sources step.
 Every bed's under-array figures are dimmed by that share and the open-sky reference is left alone,
@@ -1357,7 +1358,7 @@ to those coefficients.
 
 A crop whose flowering, or whose harvested root or tuber, starts only once days shorten has to reach
 that point and then a harvest before the fall freeze. `photoperiodGate` in
-`src/recommend/stages/climate-gate.ts` finds the first day past midsummer (June 21 in the north,
+`crates/agv-agro/src/stages/climate.rs` finds the first day past midsummer (June 21 in the north,
 December 21 in the south) that starts a run of days shorter than the crop's critical length, a run
 that lasts the crop's days to a first harvest. It adds those days, and refuses the crop when that
 lands after the site's first fall freeze at the chosen percentile. A crop with no day-length figures

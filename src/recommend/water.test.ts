@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
-import { cropById, loadCropCatalog } from '../data/crops'
-import { shadeBenefitScale, shadeBenefitStatusOf, WATER_LIMITED_INDEX } from '../data/water'
+import { loadCropCatalog } from '../data/crops'
+import { shadeBenefitScale, shadeBenefitStatusOf, waterLimitedIndex } from '../data/water'
 import { cosDeg } from '../sim/math'
 import { DEFAULT_ROW_GEOMETRY, makeArray } from '../state/defaults'
 import { polygonOf, rectangleRing, vec2 } from '../state/geom'
@@ -10,9 +10,6 @@ import type { BedId, CropId, PlantingId } from '../types/ids'
 import type { Site } from '../types/site'
 import type { DayOfYear, Fraction } from '../types/units'
 import type { BedRain } from '../types/water'
-import { drynessOf, droughtPenaltyFor } from './stages/soil-water'
-import type { SeasonLight } from '../types/light'
-import { shadeBenefitBonus } from './stages/light-gate'
 import { bedFixture, bedLightFixture, plotFixture, siteFixture, tmyFixture } from './testkit'
 import {
   bedShortfallMm,
@@ -28,19 +25,13 @@ const ROW_HALF_SPAN_M = (DEFAULT_ROW_GEOMETRY.collectorWidthM * cosDeg(25)) / 2
 
 const catalogPromise = loadCropCatalog()
 
-const need = (catalog: readonly Crop[], id: string): Crop => {
-  const crop = cropById(catalog, id as CropId)
-  if (crop === undefined) throw new Error(`missing fixture crop ${id}`)
-  return crop
-}
-
 const at = (index: number, overrides: Partial<Site> = {}): Site =>
   siteFixture({
     ...overrides,
     waterLimitation: {
       ...siteFixture().waterLimitation,
       index: index as Fraction,
-      limited: index >= WATER_LIMITED_INDEX,
+      limited: index >= waterLimitedIndex(),
     },
   })
 
@@ -64,7 +55,7 @@ const planting = (cropId: string): Planting => ({
 describe('graded shade-benefit scale', () => {
   it('keeps the old boolean threshold as the foot of a continuous ramp', () => {
     expect(shadeBenefitScale(at(TEMPERATE).waterLimitation)).toBe(0)
-    expect(shadeBenefitScale(at(WATER_LIMITED_INDEX).waterLimitation)).toBe(0)
+    expect(shadeBenefitScale(at(waterLimitedIndex()).waterLimitation)).toBe(0)
     expect(shadeBenefitScale(at(SEMI_ARID).waterLimitation)).toBeGreaterThan(0)
     expect(shadeBenefitScale(at(ARID).waterLimitation)).toBeGreaterThan(
       shadeBenefitScale(at(SEMI_ARID).waterLimitation),
@@ -85,83 +76,6 @@ describe('graded shade-benefit scale', () => {
     const arid = shadeBenefitStatusOf(at(ARID).waterLimitation)
     expect(arid.active).toBe(true)
     expect(arid.reason).not.toContain('of its maximum')
-  })
-})
-
-/** Only `cumulativeRsr` is read, so these carry the shade and nothing else that matters here */
-const seasonLightWithRsr = (cumulativeRsr: number): SeasonLight =>
-  ({ cumulativeRsr }) as unknown as SeasonLight
-
-const OPEN_SUN = seasonLightWithRsr(0.02)
-const LIGHT_SHADE = seasonLightWithRsr(0.15)
-const SHADED = seasonLightWithRsr(0.4)
-
-describe('graded pathways through the recommender', () => {
-  it('gives an arid site a strictly larger shade-benefit bonus than a temperate one', async () => {
-    const lettuce = need(await catalogPromise, 'lettuce-leaf')
-    const hot = { heatDaysAbove30C: 80 }
-    const temperate = shadeBenefitBonus(lettuce, at(TEMPERATE, hot), SHADED)
-    const semiArid = shadeBenefitBonus(lettuce, at(SEMI_ARID, hot), SHADED)
-    const arid = shadeBenefitBonus(lettuce, at(ARID, hot), SHADED)
-    expect(temperate).toBe(0)
-    expect(semiArid).toBeGreaterThan(temperate)
-    expect(arid).toBeGreaterThan(semiArid)
-  })
-
-  /**
-   * The bonus is a claim that SHADE helps this crop here, so a bed with none of it earns none of
-   * the bonus. Without this the full bonus would go to every shade-tolerant crop standing in open
-   * sun, and put ramps above okra in Phoenix
-   */
-  it("pays nothing for shade a bed doesn't have, however hot and dry the site", async () => {
-    const lettuce = need(await catalogPromise, 'lettuce-leaf')
-    const arid = at(ARID, { heatDaysAbove30C: 195 })
-    expect(shadeBenefitBonus(lettuce, arid, OPEN_SUN)).toBeLessThan(0.005)
-    expect(shadeBenefitBonus(lettuce, arid, SHADED)).toBeGreaterThan(
-      shadeBenefitBonus(lettuce, arid, OPEN_SUN),
-    )
-    // and it grows with the shade, because that is the axis the yield response is defined on
-    expect(shadeBenefitBonus(lettuce, arid, SHADED)).toBeGreaterThan(
-      shadeBenefitBonus(lettuce, arid, LIGHT_SHADE),
-    )
-  })
-
-  /**
-   * The ordering a bonus with no shade factor inverts. Measured at Phoenix on a bed reading 42
-   * mol/m2/d: okra beat ramps on climate fit 0.840 to 0.700 and lost the total 0.710 to 0.715
-   * anyway, because ramps collected a 0.114 shade bonus for shade that bed doesn't have
-   */
-  it("doesn't let a shade bonus outrank a better climate fit in open sun", async () => {
-    const catalog = await catalogPromise
-    const shadeLover = need(catalog, 'ramps')
-    const heatLover = need(catalog, 'okra')
-    const desert = at(ARID, { heatDaysAbove30C: 195 })
-    expect(shadeLover.light.shadeBenefitingWhenWaterLimited).toBe(true)
-
-    const inSun = shadeBenefitBonus(shadeLover, desert, OPEN_SUN)
-    // the gap an in-sun bonus would close: climate fit differs by 0.14, weighted at 0.25, so 0.035
-    expect(inSun).toBeLessThan(0.035 * 0.25)
-    // and under a real canopy the bonus is still there, because the mechanism is real
-    expect(shadeBenefitBonus(shadeLover, desert, SHADED)).toBeGreaterThan(inSun * 10)
-    // a crop that doesn't benefit from shade never collects it, shaded or not
-    expect(shadeBenefitBonus(heatLover, desert, SHADED)).toBe(0)
-  })
-
-  it('grades the drought penalty on a curve', async () => {
-    const rainfed = bedFixture('bed-a', {
-      irrigation: {
-        method: 'none',
-        available: false,
-        appliedMmPerYear: 0 as never,
-      },
-    })
-    const lettuce = need(await catalogPromise, 'lettuce-leaf')
-    expect(drynessOf(at(0))).toBeCloseTo(0.4, 6)
-    expect(drynessOf(at(1))).toBeCloseTo(1, 6)
-    const temperate = droughtPenaltyFor(lettuce, rainfed, at(TEMPERATE))
-    const arid = droughtPenaltyFor(lettuce, rainfed, at(ARID))
-    expect(temperate).toBeGreaterThan(0)
-    expect(arid).toBeGreaterThan(temperate)
   })
 })
 

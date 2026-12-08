@@ -3,28 +3,27 @@ import { at, DAYS_PER_YEAR } from '../data/util'
 import {
   canopyCoverFromLai,
   dailyRainfallFromNormals,
-  dailyWeatherFromTmy,
   dualKcAt,
   effectiveRootDepthM,
-  et0MethodFor,
   millimeterBand,
   panelRainSplit,
   referenceEt,
   runWaterBalance,
   shadeBenefitStatusOf,
   shadeShortwaveFactors,
-  RUNOFF_CAPTURE_CLAIM,
-  SHADE_ET_MEASURED_ANCHOR,
-  SHADE_ET_NOTE,
-  SHADE_ET_RELATIVE_HALF_WIDTH,
-  SITE_REFERENCE_DEPLETION_FRACTION,
-  SITE_REFERENCE_ROOT_DEPTH_M,
+  runoffCaptureClaim,
+  shadeEtMeasuredAnchor,
+  shadeEtNote,
+  shadeEtRelativeHalfWidth,
+  siteReferenceDepletionFraction,
+  siteReferenceRootDepthM,
   soilWaterCapacity,
   stageCalendarFor,
-  TRACKER_RAIN_NOTE,
+  trackerRainNote,
   type BalanceDay,
   type BalanceOptions,
 } from '../data/water'
+import { rustDailyWeatherAndMethod } from '../sim/rust-agro'
 import { rainField, rainWind } from './rain'
 import { banded, interval, widenBand } from '../types/band'
 import type { Crop } from '../types/crop'
@@ -64,14 +63,16 @@ interface BedCrop {
   readonly label: string
 }
 
-const REFERENCE_CROP: BedCrop = {
+// a function, because the core that answers its root depth and depletion fraction isn't
+// installed yet when this module loads
+const referenceCrop = (): BedCrop => ({
   maxCanopyCover: 1,
   heightM: 0.12,
-  rootDepthM: SITE_REFERENCE_ROOT_DEPTH_M,
-  depletionFraction: SITE_REFERENCE_DEPLETION_FRACTION,
+  rootDepthM: siteReferenceRootDepthM(),
+  depletionFraction: siteReferenceDepletionFraction(),
   calendar: null,
   label: 'the FAO-56 reference grass, because this bed has no planting found in the catalog',
-}
+})
 
 const seasonLengthDays = (sowDay: number, harvestEndDay: number): number =>
   (harvestEndDay - sowDay + DAYS_PER_YEAR) % DAYS_PER_YEAR || DAYS_PER_YEAR
@@ -97,7 +98,7 @@ const bedCropOf = (bed: Bed, catalog: readonly Crop[]): BedCrop => {
       label: `${cropLabel(crop)} (${crop.taxonomy.acceptedName}), the first planting in this bed with a catalog entry`,
     }
   }
-  return REFERENCE_CROP
+  return referenceCrop()
 }
 
 const balanceDays = (
@@ -128,7 +129,7 @@ export interface WaterBalanceShared {
   readonly rainfall: readonly number[]
   readonly catalog: readonly Crop[]
   readonly rain: RainField
-  /** Whether any array in the plot tracks the sun, so `TRACKER_RAIN_NOTE` applies to every bed alike */
+  /** Whether any array in the plot tracks the sun, so `trackerRainNote` applies to every bed alike */
   readonly anyTrackingArray: boolean
 }
 
@@ -218,7 +219,7 @@ export const bedWaterBalance = (
     }
   const { crop, capacity, split, panelDays, options, low, high, underPanelsEt, hasBasin } =
     panelBalanceInputs(shared, bed, light, resolvedRain)
-  const capture = hasBasin ? RUNOFF_CAPTURE_CLAIM.value.basin : RUNOFF_CAPTURE_CLAIM.value.plainBed
+  const capture = hasBasin ? runoffCaptureClaim().value.basin : runoffCaptureClaim().value.plainBed
   const openDays = balanceDays(shared.openSkyEt, shared.rainfall, crop)
   const irrigation = (days: readonly BalanceDay[], totalAvailableWaterMm: number): number =>
     runWaterBalance(days, options(totalAvailableWaterMm, true)).irrigationMm
@@ -259,8 +260,8 @@ export const bedWaterBalance = (
       banded(interval(saving as Fraction, saving as Fraction), 0.8, 'range', 'soil-water', []),
       {
         source: 'soil-water',
-        halfWidthFraction: SHADE_ET_RELATIVE_HALF_WIDTH as Fraction,
-        note: SHADE_ET_MEASURED_ANCHOR,
+        halfWidthFraction: shadeEtRelativeHalfWidth() as Fraction,
+        note: shadeEtMeasuredAnchor(),
       },
     ),
     shadeBenefit: shadeBenefitStatusOf(shared.site.waterLimitation),
@@ -268,8 +269,8 @@ export const bedWaterBalance = (
     notes: [
       `Crop coefficients follow ${crop.label}`,
       ...crossingNotes,
-      ...(shared.anyTrackingArray ? [TRACKER_RAIN_NOTE] : []),
-      SHADE_ET_NOTE,
+      ...(shared.anyTrackingArray ? [trackerRainNote()] : []),
+      shadeEtNote(),
     ],
   }
 }
@@ -297,8 +298,8 @@ export const bedShortfallMm = (
  * in turn
  */
 export const waterBalanceShared = (input: WaterBalanceInput): WaterBalanceShared => {
-  const { method, reason } = et0MethodFor(input.weather)
-  const days = dailyWeatherFromTmy(
+  // the year crosses into the core once for both its days and the method it supports
+  const { days, method, reason } = rustDailyWeatherAndMethod(
     input.weather,
     input.site.location.latitudeDeg,
     input.site.elevationM,

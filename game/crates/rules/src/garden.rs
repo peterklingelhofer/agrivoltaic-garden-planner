@@ -1,0 +1,692 @@
+//! The garden as a plain value: a place, six beds and one panel row over the years the place had
+//! (DESIGN.md 4.1).
+//!
+//! A season is one measured year, chosen as `simulation::year` chooses it for the store's random
+//! year, and its days run 1 to 365 from 1 January. A season starts between seasons, on the morning
+//! of its first day, where the row can move and the plan can be accepted
+
+use std::path::Path;
+
+use agv_agro::clock::{SeasonAnchors, season_anchors};
+use agv_agro::place::{Place, load_place};
+use agv_agro::simulation::{
+    SeasonYear, choose_year, code_of, measured_season_year, typical_year, unit,
+};
+use agv_agro::site::DEFAULT_FROST_PERCENTILE;
+use agv_agro::types::{
+    Bed, BedLight, GardenPlot, GroundCover, Irrigation, IrrigationMethod, OutcomeKind, Planting,
+    PlantingOutcome, SeasonRecord, SeasonReport, SoilProfile, Vec2M, YearChoice,
+};
+use agv_agro::water::BalanceDay;
+
+use crate::day::Need;
+use crate::footprint::Footprint;
+use crate::library::{GameError, Library};
+use crate::light::{PanelRow, Tiles, bed_light};
+use crate::plan::{Plan, plan_for};
+use crate::weather::SeasonWeather;
+
+/// Days from one season boundary to the next
+pub const DAYS_PER_SEASON: u32 = agv_agro::clock::DAYS_PER_YEAR;
+
+/// The year a season runs on, the store's random measured year
+pub const SEASON_YEAR: YearChoice = YearChoice::Random;
+
+/// The third integer of the season's year draw, `unit(seed, season, 11)` as `src/state/store.ts`
+/// draws it
+const YEAR_DRAW: i32 = 11;
+
+/// Module columns in the row, two modules up the slope as the example garden stacks them
+pub const ROW_MODULE_COLUMNS: u32 = 6;
+
+/// One planting through its season
+#[derive(Debug, Clone, PartialEq)]
+pub struct GamePlanting {
+    /// The planner's planting: its id, crop, dates and count
+    pub planting: Planting,
+    /// The day of the season it was sown, under cover or in the bed
+    pub sown_day: u32,
+    /// The day it goes into the bed: its sowing day for a crop sown in place, and the end of its
+    /// raising days for one started indoors
+    pub set_out_day: u32,
+    /// Degree-days gathered since the day its catalog figure counts from
+    pub gdd: f64,
+    /// Its heat is in and its harvest window has opened
+    pub ready: bool,
+    /// The day's light the bed gave it while it stood, summed, in mol/m2
+    pub light_mol_m2: f64,
+    /// A morning when its bed needed water passed without any, which makes it an unirrigated
+    /// planting to the drought penalty
+    pub thirsty: bool,
+    /// How its season ended, `None` while it stands
+    pub outcome: Option<PlantingOutcome>,
+    /// The day it ended on: picked or refused that morning, or picked, frosted or left unripe at
+    /// that day's close. `None` while it stands
+    pub ended_on: Option<u32>,
+}
+
+impl GamePlanting {
+    /// Standing in the bed on this day: set out and not yet ended
+    pub fn in_ground(&self, day: u32) -> bool {
+        self.outcome.is_none() && self.set_out_day <= day
+    }
+}
+
+/// A bed of soil and what grows in it this season
+#[derive(Debug, Clone, PartialEq)]
+pub struct GameBed {
+    pub id: String,
+    pub label: String,
+    pub footprint: Footprint,
+    pub soil: SoilProfile,
+    pub irrigation: Irrigation,
+    /// The season's year under the row where it stands now
+    pub light: BedLight,
+    /// This season's plantings in the order they went in, the ended ones kept with their
+    /// outcomes
+    pub plantings: Vec<GamePlanting>,
+    /// The balance's days so far this season, one a day
+    pub water: Vec<BalanceDay>,
+    /// Water given this morning, which lands in today's balance
+    pub watered_mm: f64,
+    /// The morning the bed last came free, which a Plant need counts from
+    pub free_since: u32,
+    /// Crops of this season's plan already sown here or refused, which the accepted plan doesn't
+    /// sow again
+    pub tried: Vec<String>,
+}
+
+impl GameBed {
+    /// The planting that hasn't ended, under cover or in the bed. A bed holds one at a time
+    pub fn standing(&self) -> Option<&GamePlanting> {
+        self.plantings
+            .iter()
+            .find(|planting| planting.outcome.is_none())
+    }
+
+    pub(crate) fn standing_mut(&mut self) -> Option<&mut GamePlanting> {
+        self.plantings
+            .iter_mut()
+            .find(|planting| planting.outcome.is_none())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.standing().is_none()
+    }
+
+    /// Whether the bed has water to give, as `irrigationOf` reads a method: any but `none`
+    pub fn irrigated(&self) -> bool {
+        self.irrigation.available && self.irrigation.method != IrrigationMethod::None
+    }
+}
+
+/// Everything the game knows. A plain value, so a bot or a replay can clone it and compare it
+#[derive(Debug, Clone, PartialEq)]
+pub struct Garden {
+    pub place: Place,
+    pub library: Library,
+    /// What every draw is seeded from, `code_of(site.id) as u32` as the planner seeds a garden
+    pub seed: u32,
+    /// Counted from 1
+    pub season: u32,
+    /// The day of the season the player is on, 1 to 365
+    pub day: u32,
+    pub year: SeasonYear,
+    pub weather: SeasonWeather,
+    /// The ground the beds and the row sit on, its southwest corner at the origin
+    pub plot: Footprint,
+    pub beds: Vec<GameBed>,
+    pub row: PanelRow,
+    /// The typical year's tiles under the row, which the plan reads
+    pub typical_tiles: Tiles,
+    /// This season's year's tiles under the row, which the beds read
+    pub season_tiles: Tiles,
+    /// What stood in each bed in earlier seasons, the ground's memory
+    pub history: Vec<SeasonRecord>,
+    /// Every season's report, newest last
+    pub reports: Vec<SeasonReport>,
+    pub plan: Plan,
+    /// The plan was accepted for this season, so its crops go in on their sowing days
+    pub accepted: bool,
+    /// The morning of a season's first day, before it has run: the row can move and the plan
+    /// can be accepted
+    pub between_seasons: bool,
+    /// This morning's needs
+    pub needs: Vec<Need>,
+}
+
+impl Garden {
+    /// Amherst, Massachusetts, the example garden's site, from `game/assets/places/amherst`, seeded
+    /// as the planner seeds a garden on that site
+    pub fn amherst() -> Result<Garden, GameError> {
+        let place =
+            load_place(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/places/amherst"))?;
+        let seed = code_of(&place.site.id) as u32;
+        Garden::new(place, Library::shipped()?, seed)
+    }
+
+    /// The first season's morning on a plot of 12 by 10 m: six beds of 3 by 1.2 m, three each side
+    /// of one row of the example garden's array running across the middle, over the west and
+    /// middle columns of beds
+    pub fn new(place: Place, library: Library, seed: u32) -> Result<Garden, GameError> {
+        let plot = Footprint {
+            x: 0.0,
+            y: 0.0,
+            width: 12.0,
+            length: 10.0,
+        };
+        let mut row = PanelRow::from_example(&library.example_array, ROW_MODULE_COLUMNS, 1.0, 0.0)?;
+        row.footprint.y = (plot.length - row.footprint.length) / 2.0;
+        row.array.geometry.origin_m = Vec2M {
+            x_m: row.footprint.x + row.footprint.width / 2.0,
+            y_m: row.footprint.y + row.footprint.length / 2.0,
+        };
+        let typical_tiles = Tiles::of(&typical_year(&place.site, &place.typical), &row.tile);
+        let year = season_year(&place, seed, 1);
+        let season_tiles = Tiles::of(&year, &row.tile);
+        let soil = place.site.soil;
+        let beds = [1.5, 7.3]
+            .into_iter()
+            .flat_map(|y| [1.0, 4.5, 8.0].map(|x| (x, y)))
+            .enumerate()
+            .map(|(index, (x, y))| {
+                let id = format!("bed-{}", index + 1);
+                let footprint = Footprint {
+                    x,
+                    y,
+                    width: 3.0,
+                    length: 1.2,
+                };
+                let light = bed_light(&id, &season_tiles, row.shares(&footprint));
+                GameBed {
+                    id,
+                    label: format!("Bed {}", index + 1),
+                    footprint,
+                    soil,
+                    // `irrigationOf('drip')`, the planner's default bed
+                    irrigation: Irrigation {
+                        method: IrrigationMethod::Drip,
+                        available: true,
+                        applied_mm_per_year: 180.0,
+                    },
+                    light,
+                    plantings: Vec::new(),
+                    water: Vec::new(),
+                    watered_mm: 0.0,
+                    free_since: 1,
+                    tried: Vec::new(),
+                }
+            })
+            .collect();
+        let mut garden = Garden {
+            weather: SeasonWeather::of(&year),
+            year,
+            season_tiles,
+            typical_tiles,
+            place,
+            library,
+            seed,
+            season: 1,
+            day: 1,
+            plot,
+            beds,
+            row,
+            history: Vec::new(),
+            reports: Vec::new(),
+            plan: Plan {
+                season: 1,
+                beds: Vec::new(),
+            },
+            accepted: false,
+            between_seasons: true,
+            needs: Vec::new(),
+        };
+        garden.plan = plan_for(&garden);
+        Ok(garden)
+    }
+
+    /// The year season `season` runs on, the beds cleared under its light, and its plan on offer
+    pub(crate) fn open_season(&mut self, season: u32) {
+        self.season = season;
+        self.day = 1;
+        self.year = season_year(&self.place, self.seed, season);
+        self.weather = SeasonWeather::of(&self.year);
+        self.season_tiles = Tiles::of(&self.year, &self.row.tile);
+        for bed in &mut self.beds {
+            bed.plantings.clear();
+            bed.water.clear();
+            bed.watered_mm = 0.0;
+            bed.free_since = 1;
+            bed.tried.clear();
+        }
+        self.relight();
+        self.accepted = false;
+        self.between_seasons = true;
+        self.needs = Vec::new();
+    }
+
+    /// Each bed's light rebuilt from this season's tiles where the row stands, and the plan
+    /// rebuilt from the typical year's
+    pub(crate) fn relight(&mut self) {
+        for index in 0..self.beds.len() {
+            let shares = self.row.shares(&self.beds[index].footprint);
+            let bed = &mut self.beds[index];
+            bed.light = bed_light(&bed.id, &self.season_tiles, shares);
+        }
+        self.plan = plan_for(self);
+    }
+
+    /// The season's frost pair and threshold on this year's site, at the planner's default 20
+    /// percent level, the year's own two dates
+    pub fn anchors(&self) -> SeasonAnchors {
+        season_anchors(&self.year.site, DEFAULT_FROST_PERCENTILE)
+    }
+
+    /// The bed as the planner's `Bed`, with the plantings standing in it. `irrigated` sets the
+    /// irrigation the drought penalty reads
+    pub fn planner_bed(&self, index: usize, irrigated: bool) -> Bed {
+        let bed = &self.beds[index];
+        Bed {
+            id: bed.id.clone(),
+            label: bed.label.clone(),
+            footprint: bed.footprint.polygon(),
+            area_m2: bed.footprint.area(),
+            soil: bed.soil,
+            irrigation: Irrigation {
+                available: bed.irrigation.available && irrigated,
+                ..bed.irrigation
+            },
+            // `makeBed`'s raised height, which no rule here reads
+            raised_height_m: 0.35,
+            modifiers: Vec::new(),
+            water_harvesting: Vec::new(),
+            plantings: bed
+                .standing()
+                .map(|planting| vec![planting.planting.clone()])
+                .unwrap_or_default(),
+        }
+    }
+
+    /// The garden as the planner's plot: its beds and the row's array on grass
+    pub fn planner_plot(&self) -> GardenPlot {
+        GardenPlot {
+            id: "game-plot".to_owned(),
+            site_id: self.place.site.id.clone(),
+            label: self.place.site.label.clone(),
+            boundary: self.plot.polygon(),
+            north_offset_deg: 0.0,
+            origin_offset_m: Vec2M { x_m: 0.0, y_m: 0.0 },
+            beds: (0..self.beds.len())
+                .map(|index| self.planner_bed(index, true))
+                .collect(),
+            arrays: vec![self.row.array.clone()],
+            obstructions: Vec::new(),
+            ground_cover: GroundCover::DEFAULT,
+        }
+    }
+
+    /// The bed's one word this morning (DESIGN.md 4.1), one of seven. While a planting stands in
+    /// it: ready (ripe, its harvest window open), thirsty (the bed wants water this morning), sown
+    /// (under cover, or sown this morning) or growing, in that order. Once none does, by how the
+    /// last one ended: frosted, done (picked, too dark to crop or unripe at the year's end), or
+    /// empty (nothing sown yet, or the ground refused the sowing)
+    pub fn status_word(&self, bed: usize) -> &'static str {
+        let this = &self.beds[bed];
+        match this.standing() {
+            Some(planting) if planting.ready => "ready",
+            Some(_) if self.needs.contains(&Need::Water { bed }) => "thirsty",
+            Some(planting) if !planting.in_ground(self.day) || planting.sown_day == self.day => {
+                "sown"
+            }
+            Some(_) => "growing",
+            None => match this
+                .plantings
+                .last()
+                .and_then(|planting| planting.outcome.as_ref())
+                .map(|outcome| outcome.kind)
+            {
+                Some(OutcomeKind::Frosted) => "frosted",
+                Some(OutcomeKind::Harvested | OutcomeKind::TooDark | OutcomeKind::Unripe) => "done",
+                _ => "empty",
+            },
+        }
+    }
+
+    /// Where the row's west edge can stand and keep the row on the plot, the west end first
+    pub fn row_span(&self) -> (f64, f64) {
+        (
+            self.plot.x,
+            self.plot.x + self.plot.width - self.row.footprint.width,
+        )
+    }
+
+    /// The crops whose field guide cards this garden has earned, one card a crop at its first
+    /// harvest here, in first-harvest order: the history's harvests season by season, then this
+    /// season's, a day's harvests in bed order. The history keeps a season's records in the order
+    /// its plantings ended, so the order holds across the boundary
+    pub fn unlocked_cards(&self) -> Vec<&str> {
+        let mut cards: Vec<&str> = Vec::new();
+        let earlier = self
+            .history
+            .iter()
+            .filter(|record| record.harvested)
+            .map(|record| record.crop_id.as_str());
+        let this_season = self
+            .harvests_this_season()
+            .into_iter()
+            .map(|(_, crop)| crop);
+        for crop in earlier.chain(this_season) {
+            if !cards.contains(&crop) {
+                cards.push(crop);
+            }
+        }
+        cards
+    }
+
+    /// This season's harvests as the day each ended and its crop, by day, a day's in bed order
+    fn harvests_this_season(&self) -> Vec<(u32, &str)> {
+        let mut harvests: Vec<(u32, usize, &str)> = self
+            .beds
+            .iter()
+            .enumerate()
+            .flat_map(|(index, bed)| {
+                bed.plantings.iter().filter_map(move |planting| {
+                    let harvested = planting
+                        .outcome
+                        .as_ref()
+                        .is_some_and(|outcome| outcome.kind == OutcomeKind::Harvested);
+                    harvested.then(|| {
+                        (
+                            planting.ended_on.unwrap_or(DAYS_PER_SEASON),
+                            index,
+                            planting.planting.crop_id.as_str(),
+                        )
+                    })
+                })
+            })
+            .collect();
+        harvests.sort_by_key(|&(day, index, _)| (day, index));
+        harvests
+            .into_iter()
+            .map(|(day, _, crop)| (day, crop))
+            .collect()
+    }
+
+    /// The crops first harvested in this garden on `day` of this season, whose cards the next
+    /// morning announces
+    pub(crate) fn first_harvested_on(&self, day: u32) -> Vec<String> {
+        let mut known: Vec<&str> = self
+            .history
+            .iter()
+            .filter(|record| record.harvested)
+            .map(|record| record.crop_id.as_str())
+            .collect();
+        let mut earned = Vec::new();
+        for (ended, crop) in self.harvests_this_season() {
+            if ended > day {
+                break;
+            }
+            if !known.contains(&crop) {
+                known.push(crop);
+                if ended == day {
+                    earned.push(crop.to_owned());
+                }
+            }
+        }
+        earned
+    }
+}
+
+/// The year a season runs on: one of the place's measured years, drawn by `choose_year` on
+/// `unit(seed, season, 11)` as the store draws a season's year
+fn season_year(place: &Place, seed: u32, season: u32) -> SeasonYear {
+    let typical = typical_year(&place.site, &place.typical);
+    let measured: Vec<SeasonYear> = place
+        .years
+        .iter()
+        .map(|(year, weather)| measured_season_year(&place.site, *year, weather))
+        .collect();
+    let draw = unit(seed as i32, season as i32, YEAR_DRAW);
+    choose_year(SEASON_YEAR, &typical, &measured, draw).clone()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::verbs::{Outcome, Verb, apply};
+    use agv_agro::energy::observer_for;
+
+    fn garden() -> Garden {
+        Garden::amherst().expect("Amherst and the shipped tables load")
+    }
+
+    #[test]
+    fn the_plot_holds_six_beds_and_a_row_apart() {
+        let garden = garden();
+        assert_eq!(garden.beds.len(), 6);
+        let mut parts: Vec<&Footprint> = garden.beds.iter().map(|bed| &bed.footprint).collect();
+        parts.push(&garden.row.footprint);
+        for (index, part) in parts.iter().enumerate() {
+            assert!(garden.plot.contains(part), "{part:?} lies off the plot");
+            for other in &parts[index + 1..] {
+                assert!(!part.overlaps(other), "{part:?} overlaps {other:?}");
+            }
+        }
+        // the row's front strip is south of it and its back strip north, over the west and
+        // middle columns, and the east column stands in open sky
+        let shares: Vec<_> = garden
+            .beds
+            .iter()
+            .map(|bed| garden.row.shares(&bed.footprint))
+            .collect();
+        assert_eq!(shares[0].front, 1.0);
+        assert_eq!(shares[3].back, 1.0);
+        assert_eq!(shares[2].open(), 1.0);
+        assert_eq!(shares[5].open(), 1.0);
+    }
+
+    #[test]
+    fn the_strip_behind_the_row_is_the_darker_one() {
+        let garden = garden();
+        let tiles = &garden.season_tiles;
+        assert!(tiles.back.shade_fraction > tiles.front.shade_fraction);
+        assert!(tiles.front.shade_fraction > tiles.open.shade_fraction);
+        // behind a south-facing row the winter sun is low and across the row all day
+        assert!(tiles.back.monthly_shade_fraction[0] > tiles.back.monthly_shade_fraction[6]);
+    }
+
+    #[test]
+    fn a_season_is_one_measured_year_drawn_as_the_store_draws_it() {
+        let garden = garden();
+        let draw = unit(garden.seed as i32, 1, YEAR_DRAW);
+        let index = (draw * garden.place.years.len() as f64).floor() as usize;
+        assert_eq!(garden.year.summary.year, Some(garden.place.years[index].0));
+        assert_eq!(garden.seed, code_of(&garden.place.site.id) as u32);
+        assert_eq!(garden.day, 1);
+        assert!(garden.between_seasons);
+    }
+
+    #[test]
+    fn the_season_closes_after_its_365th_day() {
+        let mut garden = garden();
+        garden.day = DAYS_PER_SEASON;
+        garden.between_seasons = false;
+        match apply(&mut garden, Verb::EndDay) {
+            Outcome::Season(boundary) => assert_eq!(boundary.report.season, 1),
+            other => panic!("the year's last day should close the season, and gave {other:?}"),
+        }
+        assert_eq!((garden.season, garden.day), (2, 1));
+        assert!(garden.between_seasons);
+        assert_eq!(garden.plan.season, 2);
+    }
+
+    /// The plan's first offer for a bed, sown and then ended on `day` as `kind`, its crop renamed so
+    /// a test can name any crop
+    fn ended(
+        garden: &Garden,
+        bed: usize,
+        crop_id: &str,
+        kind: OutcomeKind,
+        day: u32,
+    ) -> GamePlanting {
+        let offer = garden.plan.beds[bed].offers[0].clone();
+        let Ok(crate::day::Sowing::Sown(mut planting)) =
+            crate::day::sow(garden, bed, &offer, offer.sow_day as u32)
+        else {
+            panic!("the plan's first offer for bed {bed} sows");
+        };
+        planting.planting.crop_id = crop_id.to_owned();
+        planting.outcome = Some(agv_agro::simulation::outcome_of(
+            &garden.planner_bed(bed, true),
+            &planting.planting,
+            kind,
+            String::new(),
+        ));
+        planting.ended_on = Some(day);
+        planting
+    }
+
+    #[test]
+    fn the_cards_unlock_in_first_harvest_order_and_keep_it_across_the_boundary() {
+        let mut garden = garden();
+        // this season: kale again on day 100, barley on day 120 in bed 5 and bok choy on day 120
+        // in bed 2, so the day's two go in bed order, and a frosted tomato, which earns nothing
+        let plantings = [
+            (0, "kale", OutcomeKind::Harvested, 100),
+            (4, "barley", OutcomeKind::Harvested, 120),
+            (1, "bok-choy", OutcomeKind::Harvested, 120),
+            (2, "tomato", OutcomeKind::Frosted, 90),
+        ]
+        .map(|(bed, crop, kind, day)| (bed, ended(&garden, bed, crop, kind, day)));
+        for (bed, planting) in plantings {
+            garden.beds[bed].plantings.push(planting);
+        }
+        let record = |season, bed: &str, crop: &str, harvested| SeasonRecord {
+            season,
+            year: Some(2022),
+            bed_id: bed.to_owned(),
+            crop_id: crop.to_owned(),
+            harvested,
+        };
+        garden.season = 3;
+        garden.history = vec![
+            record(1, "bed-2", "kale", true),
+            record(1, "bed-1", "basil", false),
+            record(1, "bed-3", "arugula", true),
+            record(2, "bed-1", "arugula", true),
+            record(2, "bed-4", "basil", true),
+        ];
+        let order = ["kale", "arugula", "basil", "bok-choy", "barley"];
+        assert_eq!(garden.unlocked_cards(), order);
+        assert_eq!(garden.first_harvested_on(120), ["bok-choy", "barley"]);
+        assert!(garden.first_harvested_on(100).is_empty(), "kale is known");
+        assert!(
+            garden.first_harvested_on(90).is_empty(),
+            "a frost earns no card"
+        );
+
+        // the season closes, and its records and the cards keep that order
+        garden.day = DAYS_PER_SEASON;
+        garden.between_seasons = false;
+        let Outcome::Season(boundary) = apply(&mut garden, Verb::EndDay) else {
+            panic!("the year's last day closes the season");
+        };
+        assert!(
+            !boundary
+                .events
+                .iter()
+                .any(|event| matches!(event, crate::day::Event::CardEarned { .. })),
+            "nothing new was picked on the last day"
+        );
+        let season_three: Vec<&str> = garden
+            .history
+            .iter()
+            .filter(|record| record.season == 3)
+            .map(|record| record.crop_id.as_str())
+            .collect();
+        assert_eq!(season_three, ["tomato", "kale", "bok-choy", "barley"]);
+        assert_eq!(garden.unlocked_cards(), order);
+    }
+
+    #[test]
+    fn a_bed_reads_as_one_of_seven_words() {
+        let mut garden = garden();
+        assert!((0..6).all(|bed| garden.status_word(bed) == "empty"));
+        // sown this morning, then growing, thirsty while it wants water, and ready once ripe,
+        // which a want of water doesn't hide
+        let offer = garden.plan.beds[0].offers[0].clone();
+        let day = offer.sow_day as u32;
+        let Ok(crate::day::Sowing::Sown(planting)) = crate::day::sow(&garden, 0, &offer, day)
+        else {
+            panic!("the plan's first offer for bed 1 sows");
+        };
+        garden.day = day;
+        garden.between_seasons = false;
+        garden.beds[0].plantings.push(planting);
+        assert_eq!(garden.status_word(0), "sown");
+        garden.day = day + 1;
+        assert_eq!(garden.status_word(0), "growing");
+        garden.needs = vec![Need::Water { bed: 0 }];
+        assert_eq!(garden.status_word(0), "thirsty");
+        assert_eq!(garden.status_word(1), "empty", "a need names its own bed");
+        garden.beds[0].plantings[0].ready = true;
+        assert_eq!(garden.status_word(0), "ready");
+        // a seedling under cover reads as sown until it goes out
+        garden.beds[0].plantings[0].ready = false;
+        garden.beds[0].plantings[0].set_out_day = day + 30;
+        garden.needs.clear();
+        assert_eq!(garden.status_word(0), "sown");
+        // once nothing stands, the last planting's end decides
+        for (kind, word) in [
+            (OutcomeKind::Harvested, "done"),
+            (OutcomeKind::TooDark, "done"),
+            (OutcomeKind::Unripe, "done"),
+            (OutcomeKind::Frosted, "frosted"),
+            (OutcomeKind::Refused, "empty"),
+            (OutcomeKind::Climate, "empty"),
+        ] {
+            garden.beds[0].plantings = vec![ended(&garden, 0, "arugula", kind, day + 40)];
+            assert_eq!(garden.status_word(0), word, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn amherst_is_decomposed_with_its_twilight_hours_stamped_at_their_ends() {
+        // G5's driver reads a decomposed year: the diffuse filled in and never above the global.
+        // Open-Meteo stamps each hour at its end, so the sun is down at about 300 stamps a year
+        // whose hour still held light, about 0.2 percent of the year's global, which the driver
+        // adds to the open sky and leaves out of the light under the row
+        let garden = garden();
+        let observer = observer_for(&garden.place.site);
+        let years = std::iter::once(&garden.place.typical)
+            .chain(garden.place.years.iter().map(|(_, weather)| weather));
+        for weather in years {
+            let mut lit_without_diffuse = 0;
+            let mut twilight_wh = 0.0;
+            let mut total_wh = 0.0;
+            for (hour, &millis) in weather.utc_millis.iter().enumerate() {
+                let global = f64::from(weather.ghi_w_m2[hour]);
+                let diffuse = f64::from(weather.dhi_w_m2[hour]);
+                assert!(
+                    diffuse <= global,
+                    "hour {hour} has more diffuse than global"
+                );
+                assert!(global >= 0.0);
+                if global > 0.0 && diffuse <= 0.0 {
+                    lit_without_diffuse += 1;
+                }
+                total_wh += global;
+                let sun = agv_sim::spa_position(millis, &observer);
+                if global > 0.0 && sun.apparent_elevation_deg <= 0.0 {
+                    assert!(
+                        sun.apparent_elevation_deg > -12.0,
+                        "light at night, hour {hour}"
+                    );
+                    twilight_wh += global;
+                }
+            }
+            assert!(lit_without_diffuse <= 2);
+            assert!(twilight_wh / total_wh < 0.003);
+        }
+    }
+}

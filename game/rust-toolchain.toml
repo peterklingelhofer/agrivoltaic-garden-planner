@@ -1,0 +1,5 @@
+# Bevy 0.20.1 declares rust-version 1.97.1. The pin keeps every session on one compiler, and the
+# planner's workspace at the repository root keeps its own
+[toolchain]
+channel = "1.98.1"
+components = ["clippy", "rustfmt"]

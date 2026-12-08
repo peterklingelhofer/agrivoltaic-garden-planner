@@ -59,7 +59,7 @@ import type { PvArray } from '../types/pv'
 import type { RecommendationSet } from '../types/recommend'
 import { epochMillis, type DayOfYear, type EpochMillis, type Fraction } from '../types/units'
 
-import { atCalendarYear, dayOfYearUtc, weatherDayOfYear } from './sun'
+import { atCalendarYear, dayOfYearUtc } from './sun'
 import { bedLightSummary } from './bed-light'
 import { historyBeforeSeason, seasonYearOf, withoutPanels } from './counterfactual'
 import {
@@ -1613,9 +1613,6 @@ export const useAppStore = create<AppState>()(
         noPanelsToken += 1
         const site = state.site.value
         const plot = state.plot
-        // read outside the closure below: narrowing doesn't survive into one
-        const catalog = state.catalog.value
-        const companionRules = state.companionRules.value
         const years =
           state.seasonYears ?? state.years.map((measured) => measuredSeasonYear(site, measured))
         const season = state.simulation.season + 1
@@ -1637,9 +1634,6 @@ export const useAppStore = create<AppState>()(
             year: chosen,
             plot,
             bedLight: state.bedLight,
-            catalog,
-            rules: companionRules,
-            rotation: state.rotationConstraints,
             history: state.simulation.history,
             season,
             seed,
@@ -1721,11 +1715,8 @@ export const useAppStore = create<AppState>()(
           })
           return
         }
-        // read outside the closure below: narrowing doesn't survive into one, and none of this
-        // is the real plot's own bedLight, the real report or the real history
-        const catalog = state.catalog.value
-        const companionRules = state.companionRules.value
-        const rotation = state.rotationConstraints
+        // read outside the closure below: none of this is the real plot's own bedLight, the real
+        // report or the real history
         const frostPercentile = state.frostPercentile
         const retailPrice = state.retailPrice
         const economyInputs = state.economyInputs
@@ -1756,9 +1747,6 @@ export const useAppStore = create<AppState>()(
             year,
             plot: noPanelPlot,
             bedLight: baked.value.bedLight,
-            catalog,
-            rules: companionRules,
-            rotation,
             history,
             season,
             seed,
@@ -1887,14 +1875,10 @@ export const useAppStore = create<AppState>()(
           if (s.calendars.status !== 'ready') s.calendars = loading()
         })
         const catalog = state.catalog.status === 'ready' ? state.catalog.value : []
-        const rules = await attemptAsync(loadCompanionRules)
         const result = await runRecommendations({
           site: site.value,
           plot,
           bedLight: state.bedLight,
-          catalog,
-          companionRules: rules.ok ? rules.value : [],
-          rotationConstraints: state.rotationConstraints,
           frostPercentile: state.frostPercentile,
           weights: DEFAULT_WEIGHTS,
           // the growing answer leans the ranking the same way it leans the combinations
@@ -2710,7 +2694,7 @@ const sceneHour = (
   const date = new Date(state.timeUtcMillis)
   const index = Math.min(
     weather.ghiWM2.length - 1,
-    (weatherDayOfYear(state.timeUtcMillis) - 1) * 24 + date.getUTCHours(),
+    (dayOfYearUtc(state.timeUtcMillis) - 1) * 24 + date.getUTCHours(),
   )
   return {
     rainMm: weather.precipMm?.[index] ?? 0,
@@ -2734,7 +2718,7 @@ export const sceneCloud = (state: AppState): number => {
   return cloudOverDays(
     weather.ghiWM2,
     (day) => extraterrestrialRadiationMjM2Day(site.location.latitudeDeg, day) * WH_PER_MJ,
-    weatherDayOfYear(state.timeUtcMillis) - 1,
+    dayOfYearUtc(state.timeUtcMillis) - 1,
     CLOUD_WINDOW_HALF_DAYS,
   )
 }

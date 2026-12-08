@@ -1,48 +1,21 @@
-import { isNativeIn } from '../data/catalog/native-ranges'
-import type { Crop, PollinatorForage } from '../types/crop'
+import { keptPerCore, rustWildlifeMatch, type WildlifePreference } from '../sim/rust-agro'
+import type { Crop } from '../types/crop'
 import type { Fraction } from '../types/units'
 
 /**
- * What a grower asked for on the wildlife questions, and where their garden is.
- *
- * `botanicalArea` is a TDWG level 3 code sampled from the region grid at the site, or null when
- * the site isn't resolved or falls off it. Null doesn't mean "no natives here": it means
- * nobody can say, and `wildlifeMatch` treats it that way
+ * How well a crop answers the wildlife questions is `wildlife_match` in
+ * `crates/agv-agro/src/recommend/wildlife.rs`, tested in `crates/agv-agro/tests/recommend_spec.rs`
  */
-export interface WildlifePreference {
-  readonly favorNative: boolean
-  readonly favorPollinators: boolean
-  readonly botanicalArea: string | null
-}
+export type { WildlifePreference }
 
-export const NO_WILDLIFE_PREFERENCE: WildlifePreference = {
-  favorNative: false,
-  favorPollinators: false,
-  botanicalArea: null,
-}
-
-/** Forage runs on a scale and the middle of it is real: orchard blossom isn't nothing */
-const FORAGE_SCORE: Readonly<Record<PollinatorForage, number>> = { high: 1, some: 0.5, none: 0 }
+const keptWildlifeMatch = keptPerCore(rustWildlifeMatch)
 
 /**
- * How well one crop answers the wildlife questions, or null when neither was asked.
- *
- * The mean of the terms the grower actually turned on, so asking for one thing isn't diluted by
- * a second they didn't ask for. A term the data can't answer, which is a crop the checklist
- * has no accepted name for or a garden off the region grid, is dropped from the mean, because a
- * zero would sink a plant nobody has checked below one that was checked and found to be
- * introduced here
+ * The mean of the terms the grower turned on, or null where neither was asked, including where no
+ * preference is given, `wildlife_match`. Kept per crop and preference, because the suggester asks it
+ * of every crop of every combination it weighs
  */
-export const wildlifeMatch = (crop: Crop, preference: WildlifePreference): Fraction | null => {
-  const terms: number[] = []
-  if (preference.favorNative) {
-    const native = isNativeIn(crop.id, preference.botanicalArea)
-    if (native !== null) terms.push(native ? 1 : 0)
-  }
-  if (preference.favorPollinators) terms.push(FORAGE_SCORE[crop.wildlife.forage.value])
-  if (terms.length === 0) return null
-  return (terms.reduce((total, term) => total + term, 0) / terms.length) as Fraction
-}
-
-export const asksAnything = (preference: WildlifePreference): boolean =>
-  preference.favorNative || preference.favorPollinators
+export const wildlifeMatch = (
+  crop: Crop,
+  preference: WildlifePreference | undefined,
+): Fraction | null => keptWildlifeMatch(crop, preference)

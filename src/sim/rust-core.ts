@@ -1,5 +1,10 @@
 /**
- * The JavaScript half of the Rust physics core.
+ * The JavaScript half of the two Rust cores: the physics and the crop science.
+ *
+ * Two cores in two files, because the page's first paint waits on the physics and nothing else.
+ * `public/agv-sim.wasm` is the physics (`crates/agv-web`), the typed calls below, and the scene
+ * asks it where the sun is before it draws. `public/agv-agro.wasm` is the crop science
+ * (`crates/agv-agro-web`), one JSON call by name, and the page loads it after the first paint.
  *
  * Deliberately takes an already-instantiated `WebAssembly.Instance`, and never loads one itself. The
  * two callers load it differently: a test reads a file, a browser fetches a URL. Putting
@@ -7,15 +12,15 @@
  * `src/sim/boundary.test.ts` exists to prevent and which would follow the module into the browser
  * bundle. So this file is arithmetic and pointers and nothing else.
  *
- * See `crates/agv-sim/src/wasm.rs` for the other side of this ABI, and `crates/agv-sim/README.md`
- * for why the crate exists at all
+ * See `crates/agv-web/src/lib.rs` and `crates/agv-agro-web/src/lib.rs` for the other side of each
+ * ABI, and `crates/agv-sim/README.md` for why the crates exist at all
  */
 
 import type { PvChainOptions } from '../types/energy'
 import type { PvArray, TrackingMode } from '../types/pv'
 import type { DecompositionModel } from '../types/weather'
 
-/** Nine f64s per sample, in the field order `wasm.rs` writes them. Neither side may reorder */
+/** Nine f64s per sample, in the field order `agv-web` writes them. Neither side may reorder */
 export const FIELDS_PER_SAMPLE = 9
 
 /** Eight in, three out, per decomposed sample. Same rule about ordering */
@@ -61,7 +66,7 @@ export interface RustIrradianceSeries {
   readonly dhiWM2: Float32Array
 }
 
-/** Twenty-one f64s describing one array. `wasm.rs`'s `read_array` is the other half of this */
+/** Twenty-one f64s describing one array. `agv-web`'s `read_array` is the other half of this */
 export const ARRAY_FIELDS = 21
 /** Twelve per hour: the eight of a decomposition sample, then azimuth, air, wind and snow */
 export const CHAIN_HOUR_FIELDS = 12
@@ -135,7 +140,8 @@ export interface RustObserver {
   readonly temperatureC: number
 }
 
-interface CoreExports {
+/** `crates/agv-web`'s exports, the physics */
+interface PhysicsExports {
   readonly memory: WebAssembly.Memory
   readonly agv_alloc_f64: (count: number) => number
   readonly agv_free_f64: (pointer: number, count: number) => void
@@ -188,6 +194,22 @@ interface CoreExports {
   ) => void
 }
 
+/** `crates/agv-agro-web`'s exports, the crop science */
+interface AgroExports {
+  readonly memory: WebAssembly.Memory
+  readonly agv_alloc_u8: (len: number) => number
+  readonly agv_free_u8: (pointer: number, len: number) => void
+  /** Returns the answer's pointer and writes its length, a little-endian u32, to `outLenPointer` */
+  readonly agv_call: (
+    namePointer: number,
+    nameLen: number,
+    inPointer: number,
+    inLen: number,
+    outLenPointer: number,
+  ) => number
+}
+
+/** The physics core, `public/agv-sim.wasm` */
 export interface RustCore {
   /**
    * Every field of every sample, flat, in the ABI's own order and its own buffer. Flat because
@@ -222,8 +244,17 @@ export interface RustCore {
   ) => Float32Array
 }
 
+/** The crop-science core, `public/agv-agro.wasm` */
+export interface AgroCore {
+  /**
+   * One call into the crop science by name, JSON in and the `{"ok": ...}` or `{"err": "..."}`
+   * envelope out, as text. `src/sim/rust-agro.ts` is the typed side of it
+   */
+  readonly callJson: (name: string, input: string) => string
+}
+
 /**
- * An array flattened into the field order `wasm.rs` reads.
+ * An array flattened into the field order `agv-web` reads.
  *
  * The tracker's mode-dependent fields overlap on purpose: slot 10 is the fixed tilt or the axis
  * tilt, slot 11 the surface azimuth or the axis azimuth. That mirrors the TypeScript union, where
@@ -289,14 +320,45 @@ const flattenChainOptions = (options: PvChainOptions): Float64Array => {
 
 const BYTES_PER_F64 = 8
 
+/** The u32 `agv_call` writes the answer's length into */
+const LENGTH_SLOT_BYTES = 4
+const UTF8_ENCODER = new TextEncoder()
+const UTF8_DECODER = new TextDecoder()
+
+/**
+ * The allocator protocol both cores follow, written once. Every length is allocated through the
+ * core's own `alloc` before `run` starts, so a view `run` takes can't be detached by a later
+ * allocation, and every buffer goes back through `free` at the length it was allocated with,
+ * whether `run` returns or throws. The physics' pair is `agv_alloc_f64` and `agv_free_f64`, the
+ * crop science's `agv_alloc_u8` and `agv_free_u8`, each over its own module's memory
+ */
+const withScratch = <const L extends readonly number[], T>(
+  alloc: (length: number) => number,
+  free: (pointer: number, length: number) => void,
+  lengths: L,
+  run: (...pointers: { -readonly [K in keyof L]: number }) => T,
+): T => {
+  const pointers: number[] = []
+  try {
+    for (const length of lengths) pointers.push(alloc(length))
+    // one pointer per length, in order, which is the tuple the mapped type names
+    return run(...(pointers as { -readonly [K in keyof L]: number }))
+  } finally {
+    pointers.forEach((pointer, index) => {
+      free(pointer, lengths[index] ?? 0)
+    })
+  }
+}
+
 /**
  * A fresh view every time, because it's invalid the moment the allocator grows linear memory.
  *
  * This is the classic wasm footgun: a `Float64Array` captured before an `agv_alloc_f64` that
  * triggers `memory.grow` points into a detached buffer, and reads silently come back as zeros.
- * Two allocations happen below, so the view is taken after both
+ * `withScratch` makes every allocation before handing over the pointers, so a view taken inside it
+ * is taken after all of them
  */
-const view = (exports: CoreExports): Float64Array => new Float64Array(exports.memory.buffer)
+const view = (exports: PhysicsExports): Float64Array => new Float64Array(exports.memory.buffer)
 
 /**
  * The count every field of a decomposition series must agree on.
@@ -327,15 +389,17 @@ const decompositionCount = (series: RustDecompositionSeries): number => {
 }
 
 export const rustCore = (instance: WebAssembly.Instance): RustCore => {
-  const exports = instance.exports as unknown as CoreExports
+  const exports = instance.exports as unknown as PhysicsExports
+  const scratch = <const L extends readonly number[], T>(
+    lengths: L,
+    run: (...pointers: { -readonly [K in keyof L]: number }) => T,
+  ): T => withScratch(exports.agv_alloc_f64, exports.agv_free_f64, lengths, run)
 
   const spaSeriesFlat = (utcMillis: ArrayLike<number>, observer: RustObserver): Float64Array => {
     const count = utcMillis.length
     if (count === 0) return new Float64Array(0)
     const outCount = count * FIELDS_PER_SAMPLE
-    const timesPointer = exports.agv_alloc_f64(count)
-    const outPointer = exports.agv_alloc_f64(outCount)
-    try {
+    return scratch([count, outCount], (timesPointer, outPointer) => {
       view(exports).set(
         utcMillis as ArrayLike<number> & Iterable<number>,
         timesPointer / BYTES_PER_F64,
@@ -350,13 +414,10 @@ export const rustCore = (instance: WebAssembly.Instance): RustCore => {
         observer.temperatureC,
         outPointer,
       )
-      // copied out of linear memory, because the very next
-      // statement frees the allocation the view would point into
+      // copied out of linear memory, because `scratch` frees the allocation the view would point
+      // into the moment this returns
       return view(exports).slice(outPointer / BYTES_PER_F64, outPointer / BYTES_PER_F64 + outCount)
-    } finally {
-      exports.agv_free_f64(timesPointer, count)
-      exports.agv_free_f64(outPointer, outCount)
-    }
+    })
   }
 
   /** Writes the input layout `agv_decompose_series` reads and copies its output back out */
@@ -373,9 +434,7 @@ export const rustCore = (instance: WebAssembly.Instance): RustCore => {
     if (count === 0) return empty
     const inCount = count * DECOMPOSITION_INPUTS
     const outCount = count * DECOMPOSITION_OUTPUTS
-    const inPointer = exports.agv_alloc_f64(inCount)
-    const outPointer = exports.agv_alloc_f64(outCount)
-    try {
+    return scratch([inCount, outCount], (inPointer, outPointer) => {
       const flatIn = new Float64Array(inCount)
       for (let index = 0; index < count; index += 1) {
         const at = index * DECOMPOSITION_INPUTS
@@ -404,10 +463,7 @@ export const rustCore = (instance: WebAssembly.Instance): RustCore => {
         dhiWM2[index] = flat[at + 2] ?? Number.NaN
       }
       return { ghiWM2, dniWM2, dhiWM2 }
-    } finally {
-      exports.agv_free_f64(inPointer, inCount)
-      exports.agv_free_f64(outPointer, outCount)
-    }
+    })
   }
 
   const decomposeSeries = (
@@ -436,63 +492,57 @@ export const rustCore = (instance: WebAssembly.Instance): RustCore => {
     options: PvChainOptions,
   ): RustArrayEnergy => {
     const count = hours.length
-    const arrayPointer = exports.agv_alloc_f64(ARRAY_FIELDS)
-    const optionsPointer = exports.agv_alloc_f64(CHAIN_OPTION_FIELDS)
     const hoursCount = Math.max(1, count * CHAIN_HOUR_FIELDS)
-    const hoursPointer = exports.agv_alloc_f64(hoursCount)
-    const outPointer = exports.agv_alloc_f64(ARRAY_ENERGY_FIELDS)
-    try {
-      const flatHours = new Float64Array(hoursCount)
-      hours.forEach((hour, index) => {
-        const at = index * CHAIN_HOUR_FIELDS
-        flatHours[at] = hour.utcMillis
-        flatHours[at + 1] = hour.ghiWM2
-        flatHours[at + 2] = hour.dniWM2
-        flatHours[at + 3] = hour.dhiWM2
-        flatHours[at + 4] = hour.geometricElevationDeg
-        flatHours[at + 5] = hour.apparentElevationDeg
-        flatHours[at + 6] = hour.absoluteAirMass
-        flatHours[at + 7] = hour.extraterrestrialNormalWM2
-        flatHours[at + 8] = hour.azimuthDeg
-        flatHours[at + 9] = hour.dryBulbC
-        flatHours[at + 10] = hour.windSpeedMS
-        flatHours[at + 11] = hour.snowCover
-      })
-      const memory = view(exports)
-      memory.set(flattenArray(array), arrayPointer / BYTES_PER_F64)
-      memory.set(flattenChainOptions(options), optionsPointer / BYTES_PER_F64)
-      memory.set(flatHours, hoursPointer / BYTES_PER_F64)
-      exports.agv_annual_chain(arrayPointer, hoursPointer, count, optionsPointer, outPointer)
-      const flat = view(exports).subarray(
-        outPointer / BYTES_PER_F64,
-        outPointer / BYTES_PER_F64 + ARRAY_ENERGY_FIELDS,
-      )
-      const read = (index: number): number => flat[index] ?? Number.NaN
-      return {
-        moduleCount: read(0),
-        apertureAreaM2: read(1),
-        landAreaM2: read(2),
-        groundCoverRatio: read(3),
-        nameplateDcKw: read(4),
-        nameplateAcKw: read(5),
-        dcAcRatio: read(6),
-        annualPoaKwhPerM2: read(7),
-        bifacialGainFraction: read(8),
-        rowShadingLossFraction: read(9),
-        systemLossFraction: read(10),
-        annualDcKwh: read(11),
-        annualAcKwh: read(12),
-        clippingLossKwh: read(13),
-        clippingLossFraction: read(14),
-        specificYieldKwhPerKwp: read(15),
-        performanceRatio: read(16),
-      }
-    } finally {
-      exports.agv_free_f64(arrayPointer, ARRAY_FIELDS)
-      exports.agv_free_f64(optionsPointer, CHAIN_OPTION_FIELDS)
-      exports.agv_free_f64(hoursPointer, hoursCount)
-      exports.agv_free_f64(outPointer, ARRAY_ENERGY_FIELDS)
-    }
+    return scratch(
+      [ARRAY_FIELDS, CHAIN_OPTION_FIELDS, hoursCount, ARRAY_ENERGY_FIELDS],
+      (arrayPointer, optionsPointer, hoursPointer, outPointer) => {
+        const flatHours = new Float64Array(hoursCount)
+        hours.forEach((hour, index) => {
+          const at = index * CHAIN_HOUR_FIELDS
+          flatHours[at] = hour.utcMillis
+          flatHours[at + 1] = hour.ghiWM2
+          flatHours[at + 2] = hour.dniWM2
+          flatHours[at + 3] = hour.dhiWM2
+          flatHours[at + 4] = hour.geometricElevationDeg
+          flatHours[at + 5] = hour.apparentElevationDeg
+          flatHours[at + 6] = hour.absoluteAirMass
+          flatHours[at + 7] = hour.extraterrestrialNormalWM2
+          flatHours[at + 8] = hour.azimuthDeg
+          flatHours[at + 9] = hour.dryBulbC
+          flatHours[at + 10] = hour.windSpeedMS
+          flatHours[at + 11] = hour.snowCover
+        })
+        const memory = view(exports)
+        memory.set(flattenArray(array), arrayPointer / BYTES_PER_F64)
+        memory.set(flattenChainOptions(options), optionsPointer / BYTES_PER_F64)
+        memory.set(flatHours, hoursPointer / BYTES_PER_F64)
+        exports.agv_annual_chain(arrayPointer, hoursPointer, count, optionsPointer, outPointer)
+        const flat = view(exports).subarray(
+          outPointer / BYTES_PER_F64,
+          outPointer / BYTES_PER_F64 + ARRAY_ENERGY_FIELDS,
+        )
+        const read = (index: number): number => flat[index] ?? Number.NaN
+        return {
+          moduleCount: read(0),
+          apertureAreaM2: read(1),
+          landAreaM2: read(2),
+          groundCoverRatio: read(3),
+          nameplateDcKw: read(4),
+          nameplateAcKw: read(5),
+          dcAcRatio: read(6),
+          annualPoaKwhPerM2: read(7),
+          bifacialGainFraction: read(8),
+          rowShadingLossFraction: read(9),
+          systemLossFraction: read(10),
+          annualDcKwh: read(11),
+          annualAcKwh: read(12),
+          clippingLossKwh: read(13),
+          clippingLossFraction: read(14),
+          specificYieldKwhPerKwp: read(15),
+          performanceRatio: read(16),
+        }
+      },
+    )
   }
 
   const panelSnapshot = (
@@ -502,19 +552,14 @@ export const rustCore = (instance: WebAssembly.Instance): RustCore => {
   ): Float64Array => {
     const panels = array.geometry.rowCount * array.geometry.modulesPerRow
     const outCount = Math.max(1, panels * PANEL_CORNER_FIELDS)
-    const arrayPointer = exports.agv_alloc_f64(ARRAY_FIELDS)
-    const outPointer = exports.agv_alloc_f64(outCount)
-    try {
+    return scratch([ARRAY_FIELDS, outCount], (arrayPointer, outPointer) => {
       view(exports).set(flattenArray(array), arrayPointer / BYTES_PER_F64)
       exports.agv_panel_snapshot(arrayPointer, solarElevationDeg, solarAzimuthDeg, outPointer)
       return view(exports).slice(
         outPointer / BYTES_PER_F64,
         outPointer / BYTES_PER_F64 + panels * PANEL_CORNER_FIELDS,
       )
-    } finally {
-      exports.agv_free_f64(arrayPointer, ARRAY_FIELDS)
-      exports.agv_free_f64(outPointer, outCount)
-    }
+    })
   }
 
   const beamVisibility = (
@@ -527,44 +572,38 @@ export const rustCore = (instance: WebAssembly.Instance): RustCore => {
   ): Float32Array => {
     const cells = grid.cols * grid.rows
     const panelCount = Math.floor(panelCorners.length / PANEL_CORNER_FIELDS)
-    const panelsCount = Math.max(1, panelCorners.length)
-    const panelsPointer = exports.agv_alloc_f64(panelsCount)
     const transmittanceCount = transmittances.length
-    const transmittancesCount = Math.max(1, transmittanceCount)
-    const transmittancesPointer = exports.agv_alloc_f64(transmittancesCount)
-    const outPointer = exports.agv_alloc_f64(Math.max(1, cells))
-    try {
-      view(exports).set(panelCorners, panelsPointer / BYTES_PER_F64)
-      if (transmittanceCount > 0) {
-        view(exports).set(transmittances, transmittancesPointer / BYTES_PER_F64)
-      }
-      exports.agv_beam_visibility(
-        grid.minXM,
-        grid.minYM,
-        grid.cellSizeM,
-        grid.cols,
-        grid.rows,
-        panelsPointer,
-        panelCount,
-        transmittancesPointer,
-        transmittanceCount,
-        sun.x,
-        sun.y,
-        sun.z,
-        moduleTransmittance,
-        subSamplesPerCell,
-        outPointer,
-      )
-      const flat = view(exports).subarray(
-        outPointer / BYTES_PER_F64,
-        outPointer / BYTES_PER_F64 + cells,
-      )
-      return Float32Array.from(flat)
-    } finally {
-      exports.agv_free_f64(panelsPointer, panelsCount)
-      exports.agv_free_f64(transmittancesPointer, transmittancesCount)
-      exports.agv_free_f64(outPointer, Math.max(1, cells))
-    }
+    return scratch(
+      [Math.max(1, panelCorners.length), Math.max(1, transmittanceCount), Math.max(1, cells)],
+      (panelsPointer, transmittancesPointer, outPointer) => {
+        view(exports).set(panelCorners, panelsPointer / BYTES_PER_F64)
+        if (transmittanceCount > 0) {
+          view(exports).set(transmittances, transmittancesPointer / BYTES_PER_F64)
+        }
+        exports.agv_beam_visibility(
+          grid.minXM,
+          grid.minYM,
+          grid.cellSizeM,
+          grid.cols,
+          grid.rows,
+          panelsPointer,
+          panelCount,
+          transmittancesPointer,
+          transmittanceCount,
+          sun.x,
+          sun.y,
+          sun.z,
+          moduleTransmittance,
+          subSamplesPerCell,
+          outPointer,
+        )
+        const flat = view(exports).subarray(
+          outPointer / BYTES_PER_F64,
+          outPointer / BYTES_PER_F64 + cells,
+        )
+        return Float32Array.from(flat)
+      },
+    )
   }
 
   return {
@@ -574,4 +613,48 @@ export const rustCore = (instance: WebAssembly.Instance): RustCore => {
     panelSnapshot,
     beamVisibility,
   }
+}
+
+export const rustAgroCore = (instance: WebAssembly.Instance): AgroCore => {
+  const exports = instance.exports as unknown as AgroExports
+
+  /**
+   * The JSON boundary's one crossing. Three allocations and the answer's own buffer, all four
+   * freed before this returns, so the caller holds a string and nothing in linear memory.
+   *
+   * `agv_call` allocates the answer, which can grow memory, so every view of it is taken after the
+   * call returns, for the reason `view` gives
+   */
+  const callJson = (name: string, input: string): string => {
+    const nameBytes = UTF8_ENCODER.encode(name)
+    const inputBytes = UTF8_ENCODER.encode(input)
+    return withScratch(
+      exports.agv_alloc_u8,
+      exports.agv_free_u8,
+      [nameBytes.length, inputBytes.length, LENGTH_SLOT_BYTES],
+      (namePointer, inputPointer, lengthPointer) => {
+        const bytes = new Uint8Array(exports.memory.buffer)
+        bytes.set(nameBytes, namePointer)
+        bytes.set(inputBytes, inputPointer)
+        const outPointer = exports.agv_call(
+          namePointer,
+          nameBytes.length,
+          inputPointer,
+          inputBytes.length,
+          lengthPointer,
+        )
+        // null only for a null pointer in, which the allocations above never hand it
+        if (outPointer === 0) throw new Error(`rustAgroCore: agv_call answered ${name} with null`)
+        const outLength = new DataView(exports.memory.buffer).getUint32(lengthPointer, true)
+        try {
+          return UTF8_DECODER.decode(new Uint8Array(exports.memory.buffer, outPointer, outLength))
+        } finally {
+          // the answer's buffer is `agv_call`'s allocation, given back at the length it wrote
+          exports.agv_free_u8(outPointer, outLength)
+        }
+      },
+    )
+  }
+
+  return { callJson }
 }

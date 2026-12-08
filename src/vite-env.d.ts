@@ -22,8 +22,9 @@ declare global {
 
   /**
    * Anything but `off`, including absent, builds an app that fetches `public/agv-sim.wasm` and runs
-   * the Rust physics core. `off` builds one that can't compute anything, because there's no
-   * TypeScript physics to fall back to.
+   * the Rust physics core, then fetches `public/agv-agro.wasm` after its first paint and runs the
+   * Rust crop science. `off` builds one that can't compute anything, because there's no TypeScript
+   * physics or crop science to fall back to.
    *
    * Declared, unlike the agent flag above, which is `define`d. There's no chunk to shake out
    * here: the loader is a few dozen lines and it doesn't import the wasm, it fetches it, so a
