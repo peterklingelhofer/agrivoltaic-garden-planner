@@ -64,6 +64,22 @@ test('draws the garden, reads its mornings, answers the keys and comes back on a
   await waitForCanvas(page)
   // the first morning's line names its date and its weather
   await expect(top).toHaveText(/^[A-Z][a-z]{2}\s\d{1,2}:\shigh\s-?\d+\s°C,\slow\s-?\d+\s°C,\s/)
+  // the bar names the season and the day, and the garden's corner holds the planner's compass
+  const date = page.getByTestId('readout-play-date')
+  await expect(date).toHaveText(/^Season 1, [A-Z][a-z]{2} \d{1,2}$/)
+  await expect(page.getByTestId('readout-compass')).toHaveAttribute('data-heading', /^\d+$/)
+  // and reads in Fahrenheit for a player who picks it, in Celsius again when they pick that
+  await page.getByTestId('control-play-units-F').click()
+  await expect(top).toHaveText(/:\shigh\s-?\d+\s°F,\slow\s-?\d+\s°F,\s/)
+  await page.getByTestId('control-play-units-C').click()
+  await expect(top).toHaveText(/:\shigh\s-?\d+\s°C,\slow\s-?\d+\s°C,\s/)
+  // the camera follows the chosen bed until the switch beside the units is pressed off
+  const follow = page.getByTestId('control-play-follow')
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
+  await follow.click()
+  await expect(follow).toHaveAttribute('aria-pressed', 'false')
+  await follow.click()
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
   const prompt = page.getByTestId('readout-play-prompt')
   await expect(prompt).toHaveText(/^Enter accepts the plan\./)
   // a line for each bed, in their order, which the rules may follow with a line of their own:
@@ -107,7 +123,79 @@ test('draws the garden, reads its mornings, answers the keys and comes back on a
   const beds = page.getByTestId('list-play-beds')
   await expect(beds.locator('li')).toHaveCount(6)
   await expect(keys).toContainText('Space ends the day')
+  // no bed is chosen until a digit chooses one
+  await expect(beds.locator('li[aria-current="true"]')).toHaveCount(0)
+  await page.keyboard.press('1')
   await expect(beds.locator('li[aria-current="true"]')).toHaveText(/^> Bed 1 /)
+
+  // the camera flies to the chosen bed, and a hover over the bed names it and what stands in it,
+  // as the planner's tooltip names a bed, in the words of its row: nothing yet, on the first
+  // morning. The bed's center lies on the garden's vertical center line, at the camera's
+  // target, so the pointer walks down that line until the tip names the bed, past the panel
+  // row where the camera looks over it
+  const tooltip = page.getByTestId('scene-tooltip')
+  const stage = await page.getByTestId('canvas-root').boundingBox()
+  if (stage === null) throw new Error('the garden has no box')
+  const middle = stage.x + stage.width / 2
+  const tipNames = async (name: string): Promise<boolean> =>
+    (await tooltip.getAttribute('data-visible')) === 'true' &&
+    (await tooltip.locator('strong').textContent()) === name
+  await expect
+    .poll(
+      async () => {
+        for (let step = -8; step <= 12; step += 1) {
+          await page.mouse.move(middle, stage.y + stage.height / 2 + 25 * step)
+          if (await tipNames('Bed 1')) return true
+        }
+        return false
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(true)
+  await expect(tooltip.locator('span')).toHaveText('empty')
+  // and the tip goes once the pointer leaves the garden
+  await page.mouse.move(middle, stage.y - 10)
+  await expect(tooltip).toHaveAttribute('data-visible', 'false')
+
+  // the pointer chooses beds too. With the camera held on the whole plot, the pointer walks the
+  // garden's middle band until the tip names another bed, and a click there chooses it, as its
+  // digit does. A press on the ground, which deselects in the planner, leaves the game's bed
+  // chosen
+  await follow.click()
+  const chosenRow = beds.locator('li[aria-current="true"]')
+  await expect(chosenRow).toHaveText(/^> Bed 1 /)
+  await page.waitForTimeout(1_000)
+  const bedAt = async (x: number, y: number): Promise<string | null> => {
+    await page.mouse.move(x, y)
+    await page.waitForTimeout(25)
+    if ((await tooltip.getAttribute('data-visible')) !== 'true') return null
+    return tooltip.locator('strong').textContent()
+  }
+  let other: { readonly name: string; readonly x: number; readonly y: number } | null = null
+  let ground: { readonly x: number; readonly y: number } | null = null
+  for (let row = 0.3; row <= 0.7 && other === null; row += 0.04) {
+    for (let column = 0.15; column <= 0.85; column += 0.035) {
+      const x = stage.x + stage.width * column
+      const y = stage.y + stage.height * row
+      const name = await bedAt(x, y)
+      if (name === null) {
+        ground ??= { x, y }
+      } else if (name !== 'Bed 1' && name.startsWith('Bed ')) {
+        // another bed, not the panel row, whose tip the planner's words name
+        other = { name, x, y }
+        break
+      }
+    }
+  }
+  if (other === null || ground === null) throw new Error('no second bed, or no ground, in view')
+  await page.mouse.click(other.x, other.y)
+  await expect(chosenRow).toHaveText(new RegExp(`^> ${other.name} `))
+  await page.mouse.click(ground.x, ground.y)
+  await page.waitForTimeout(300)
+  await expect(chosenRow).toHaveText(new RegExp(`^> ${other.name} `))
+  await follow.click()
+  await page.keyboard.press('1')
+  await expect(chosenRow).toHaveText(/^> Bed 1 /)
 
   // a verb the rules refuse shows their sentence as they word it
   await page.keyboard.press('h')
@@ -121,6 +209,14 @@ test('draws the garden, reads its mornings, answers the keys and comes back on a
   const later = await top.textContent()
   expect(dateOf(later)).not.toBeNull()
   expect(dateOf(later)).not.toBe(dateOf(first))
+  await expect(date).toHaveText(`Season 1, ${dateOf(later) ?? ''}`)
+  // the morning put the chosen bed down, a digit chooses one, and the same digit puts it down
+  const chosen = beds.locator('li[aria-current="true"]')
+  await expect(chosen).toHaveCount(0)
+  await page.keyboard.press('2')
+  await expect(chosen).toHaveText(/^> Bed 2 /)
+  await page.keyboard.press('2')
+  await expect(chosen).toHaveCount(0)
 
   // the field guide is empty until a crop's first harvest here
   await page.keyboard.press('g')
@@ -138,6 +234,8 @@ test('draws the garden, reads its mornings, answers the keys and comes back on a
       const before = await top.textContent()
       await page.keyboard.press('h')
       await expect(top).not.toHaveText(before ?? '')
+      // a bed seen to this morning: whatever else the line says, it isn't that nothing needs you
+      await expect(top).not.toHaveText(/ Nothing needs you this morning\.$/)
     }
     const before = await top.textContent()
     await page.keyboard.press('Space')

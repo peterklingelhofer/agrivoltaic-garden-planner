@@ -2,11 +2,21 @@ import { useEffect, useRef, type ReactElement } from 'react'
 import { EMPTY_LIST } from '../state/slices'
 import { scenePlot, useAppStore } from '../state/store'
 import type { Crop } from '../types/crop'
-import { describeHover } from './hover'
+import type { BedId } from '../types/ids'
+import { describeHover, type HoverLabel } from './hover'
 import { useLengthUnit } from './length-units'
 
 /** Clear of the cursor, so the thing being named is never under the label naming it */
 const OFFSET_PX = 14
+
+interface SceneTooltipProps {
+  /**
+   * The words for a bed and what stands in it, where the page has its own: the game's page names
+   * a bed's crop and the rules' word for it. The planner's words otherwise, and for a panel row
+   * always
+   */
+  readonly describeBed?: (bedId: BedId) => HoverLabel | null
+}
 
 /**
  * A label for whatever the pointer is over in the 3D.
@@ -17,7 +27,7 @@ const OFFSET_PX = 14
  * React is asked to re-render here is the text, and only when the target under the pointer
  * actually changes
  */
-export const SceneTooltip = (): ReactElement | null => {
+export const SceneTooltip = ({ describeBed }: SceneTooltipProps): ReactElement | null => {
   const hovered = useAppStore((s) => s.hovered)
   const plot = useAppStore(scenePlot)
   const catalog = useAppStore((s) =>
@@ -56,7 +66,12 @@ export const SceneTooltip = (): ReactElement | null => {
   const lastReport = useAppStore(
     (s) => s.simulation.reports[s.simulation.reports.length - 1] ?? null,
   )
-  const named = hovered === null ? null : describeHover(plot, catalog, hovered, unit, lastReport)
+  const named =
+    hovered === null
+      ? null
+      : hovered.kind !== 'array' && describeBed !== undefined
+        ? describeBed(hovered.bedId)
+        : describeHover(plot, catalog, hovered, unit, lastReport)
 
   return (
     <div

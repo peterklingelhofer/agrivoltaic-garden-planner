@@ -379,8 +379,14 @@ fn ripen(garden: &mut Garden, morning: u32) {
         let Some(crop) = garden.library.crop(&planting.planting.crop_id) else {
             continue;
         };
+        // a perennial bears from the first window to open after it's set out: one set out inside
+        // its window, which the planner dates from the sowing, has no crop in it yet and waits
+        // for the next season's
+        let window_opened_later = planting.seasons_stood > 0
+            || f64::from(planting.set_out_day) < planting.planting.harvest_start_day;
         let ripe = heat_is_in(garden, crop, planting, morning)
-            && f64::from(morning) >= planting.planting.harvest_start_day;
+            && f64::from(morning) >= planting.planting.harvest_start_day
+            && (!is_perennial(crop) || window_opened_later);
         if ripe && let Some(planting) = garden.beds[index].standing_mut() {
             planting.ready = true;
         }
@@ -1515,6 +1521,58 @@ mod tests {
             "day {}: the restored garden differs",
             garden.day
         );
+    }
+
+    #[test]
+    fn a_perennial_set_out_inside_its_window_bears_from_the_next_season() {
+        let mut garden = garden();
+        garden.accepted = true;
+        // where the strawberry's window opens in this bed, read off a spring sowing
+        let mut probe = garden.clone();
+        sow_on(&mut probe, 0, "strawberry", 100);
+        let opens = probe.beds[0]
+            .standing()
+            .expect("sown")
+            .planting
+            .harvest_start_day as u32;
+        // set out a week into the window, which the planner dates from the sowing itself
+        sow_on(&mut garden, 0, "strawberry", opens + 7);
+        let standing = garden.beds[0].standing().expect("sown");
+        assert_eq!(standing.planting.harvest_start_day, f64::from(opens + 7));
+        // nothing to pick this season
+        loop {
+            match apply(&mut garden, Verb::EndDay) {
+                Outcome::Season(_) => break,
+                Outcome::Day(_) => assert!(
+                    !garden.beds[0]
+                        .standing()
+                        .is_some_and(|planting| planting.ready),
+                    "ripe on day {}",
+                    garden.day
+                ),
+                Outcome::Refused(reason) => panic!("{reason}"),
+            }
+        }
+        assert_eq!(garden.season, 2);
+        assert!(
+            !garden
+                .history
+                .iter()
+                .any(|record| record.crop_id == "strawberry" && record.harvested)
+        );
+        let standing = garden.beds[0].standing().expect("it stands on");
+        assert_eq!(standing.seasons_stood, 1);
+        // and ripe the morning season 2's window opens
+        apply(&mut garden, Verb::AcceptPlan);
+        while !garden.beds[0]
+            .standing()
+            .is_some_and(|planting| planting.ready)
+        {
+            assert_eq!(garden.season, 2, "season 2's window never opened");
+            apply(&mut garden, Verb::EndDay);
+        }
+        let standing = garden.beds[0].standing().expect("it stands");
+        assert_eq!(f64::from(garden.day), standing.planting.harvest_start_day);
     }
 
     #[test]

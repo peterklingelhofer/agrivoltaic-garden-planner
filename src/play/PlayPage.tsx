@@ -4,16 +4,22 @@ import type { GeocodeHit } from '../data/geocode'
 import { SITE_PARTS } from '../data/site'
 import type { GameCard, GameKey, GameView } from '../sim/rust-game'
 import { DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL } from '../state/defaults'
+import { useAppStore } from '../state/store'
+import type { BedId } from '../types/ids'
 import { degreesLatitude, degreesLongitude } from '../types/units'
 import { Action } from '../ui/controls'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { Panel } from '../ui/Panel'
 import { PlaceSearch } from '../ui/PlaceSearch'
 import { browserCapabilities, preflight } from '../ui/preflight'
+import { SceneCompass } from '../ui/SceneCompass'
+import { SceneTooltip } from '../ui/SceneTooltip'
 import { capitalizeSentence, OSM_ATTRIBUTION, SITE_IDLE, siteNoticeText } from '../ui/site-notice'
 import { keyOf } from './keys'
 import { addressOf, moveOldSave, savedPlaces } from './save'
-import { usePlay } from './session'
+import { DIGITS, usePlay } from './session'
+import { bedTip } from './tips'
+import { inUnit, readUnit, type TemperatureUnit, writeUnit } from './units'
 import { useResolvedSite } from './useResolvedSite'
 import { keepFigures } from './wrap'
 
@@ -75,6 +81,9 @@ const typedInto = (target: EventTarget | null): boolean =>
 const pressable = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && target.closest('button, a[href], summary') !== null
 
+/** A line of the rules' as the page prints it: its temperatures in the player's unit, its figures kept with their words */
+type Say = (line: string) => string
+
 /**
  * The planner's scene, or the one sentence that says why there's none, asked before the 3D chunk
  * is fetched, as the planner's own page asks it
@@ -101,22 +110,23 @@ const Scene = (): ReactElement => {
 }
 
 /** A field guide card in the plot's place: its figures, its sentence and whose words they are */
-const Card = ({ card }: { readonly card: GameCard }): ReactElement => {
+const Card = ({ card, say }: { readonly card: GameCard; readonly say: Say }): ReactElement => {
   const { watercolor } = card
   const picture = watercolor === null ? null : pictureOf(watercolor.path)
   return (
     <article className="play-card" aria-labelledby="play-card-name" data-testid="panel-play-card">
       <div className="play-card-text">
         <h2 id="play-card-name">{card.name}</h2>
-        <p>{card.latin_name}</p>
+        <p className="play-card-latin">{card.latin_name}</p>
         <dl className="play-card-figures">
           {card.figures.map((figure) => (
             <div key={figure.label}>
               <dt>{figure.label}</dt>
-              <dd>{figure.reading}</dd>
+              <dd>{say(figure.reading)}</dd>
             </div>
           ))}
         </dl>
+        {/* the sentence is a source's own words, so its figures stay as the source wrote them */}
         <p className="play-card-sentence">{card.sentence}</p>
         <p className="play-card-source">{card.source_line}</p>
       </div>
@@ -140,53 +150,52 @@ const onPlanPage = ({ screen }: GameView): boolean =>
   screen.page === 'plan' && screen.guide === null
 
 /**
- * The top band, as the shell draws it across the window: the top line, and on the plan page the
- * last season's close
+ * The morning's line, centered over the garden, and on the plan page the last season's close
+ * under it
  */
-const Band = ({ view }: { readonly view: GameView }): ReactElement => {
+const Band = ({ view, say }: { readonly view: GameView; readonly say: Say }): ReactElement => {
   const season = onPlanPage(view) ? view.lines.season : null
   return (
     <div role="status" className="play-status">
-      <p data-testid="readout-play-top">{keepFigures(view.lines.top)}</p>
+      <p className="play-top" data-testid="readout-play-top">
+        {say(view.lines.top)}
+      </p>
       {season === null ? null : (
         <>
-          <p data-testid="readout-play-season">{keepFigures(season[0])}</p>
-          <p>{keepFigures(season[1])}</p>
-          <p>{keepFigures(season[2])}</p>
+          <p data-testid="readout-play-season">{say(season[0])}</p>
+          <p>{say(season[1])}</p>
+          <p>{say(season[2])}</p>
         </>
       )}
     </div>
   )
 }
 
-/** The column under the band: the plan and its prompt on the plan page, a row per bed otherwise */
-const Column = ({ view }: { readonly view: GameView }): ReactElement => {
-  const { lines, screen } = view
-  return onPlanPage(view) ? (
-    <>
-      <ol className="play-lines" aria-label="The plan" data-testid="list-play-plan">
-        {lines.plan.map((line, index) => (
-          <li key={view.beds[index]?.id ?? line}>{keepFigures(line)}</li>
-        ))}
-      </ol>
-      <p data-testid="readout-play-prompt">{keepFigures(lines.prompt)}</p>
-    </>
-  ) : (
-    <ol className="play-lines play-rows" aria-label="The beds" data-testid="list-play-beds">
-      {lines.beds.map((row, index) => (
-        <li
-          key={view.beds[index]?.id ?? row}
-          aria-current={index === screen.bed ? 'true' : undefined}
-        >
-          {row}
-        </li>
+/** The plan on offer and its prompt, under the morning's line on the plan page */
+const Plan = ({ view, say }: { readonly view: GameView; readonly say: Say }): ReactElement => (
+  <>
+    <ol className="play-lines" aria-label="The plan" data-testid="list-play-plan">
+      {view.lines.plan.map((line, index) => (
+        <li key={view.beds[index]?.id ?? line}>{say(line)}</li>
       ))}
     </ol>
-  )
-}
+    <p data-testid="readout-play-prompt">{say(view.lines.prompt)}</p>
+  </>
+)
 
-/** The digits, `rules::screen::Key::Digit`: a bed, a crop on a list or a card in the guide */
-const DIGITS: readonly GameKey[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
+/** A row per bed, the chosen one marked, over the keys on a morning in the season */
+const Rows = ({ view }: { readonly view: GameView }): ReactElement => (
+  <ol className="play-lines play-rows" aria-label="The beds" data-testid="list-play-beds">
+    {view.lines.beds.map((row, index) => (
+      <li
+        key={view.beds[index]?.id ?? row}
+        aria-current={index === view.screen.bed ? 'true' : undefined}
+      >
+        {row}
+      </li>
+    ))}
+  </ol>
+)
 
 /**
  * The words the key line can name a key with: a capital letter on its own, the three keys named
@@ -241,7 +250,7 @@ const KeyButton = ({
  * each key it names a button, and the digits in a row of their own where they work, so a phone
  * plays the game as a keyboard does
  */
-const Keys = ({ view }: { readonly view: GameView }): ReactElement => {
+const Keys = ({ view, say }: { readonly view: GameView; readonly say: Say }): ReactElement => {
   const digits = DIGITS.slice(0, digitCount(view))
   return (
     <div className="play-keys">
@@ -255,7 +264,7 @@ const Keys = ({ view }: { readonly view: GameView }): ReactElement => {
         </p>
       )}
       <p data-testid="readout-play-legend">
-        {keepFigures(view.lines.keys)
+        {say(view.lines.keys)
           .split(KEY_WORDS)
           .map((part, index) => {
             const key = index % 2 === 1 ? keyNamed(part) : null
@@ -272,10 +281,69 @@ const Keys = ({ view }: { readonly view: GameView }): ReactElement => {
   )
 }
 
+const UNITS: readonly TemperatureUnit[] = ['C', 'F']
+
+/**
+ * The unit the page's temperatures read in: two halves of one switch, drawn as the planner's
+ * meters and feet are. Those are native radios, and here they'd take the arrows and Space for
+ * themselves while they held the focus, which the game reads as its own keys, so these are
+ * buttons: a click leaves the focus where it was, as a press of a key on the screen does, and the
+ * keyboard's next key still reaches the game. The keyboard reaches the switch by Tab
+ */
+const Units = ({
+  unit,
+  onChange,
+}: {
+  readonly unit: TemperatureUnit
+  onChange(unit: TemperatureUnit): void
+}): ReactElement => (
+  <fieldset className="play-units" data-testid="control-play-units" data-unit={unit}>
+    <legend className="visually-hidden">Temperatures in</legend>
+    {UNITS.map((option) => (
+      <button
+        key={option}
+        type="button"
+        className="play-switch"
+        aria-pressed={unit === option}
+        data-testid={`control-play-units-${option}`}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => onChange(option)}
+      >
+        {`°${option}`}
+      </button>
+    ))}
+  </fieldset>
+)
+
+/**
+ * Whether the camera follows the chosen bed: a bed's digit flies it to the bed, and a morning,
+ * or the bed's own digit again, flies it back out to the whole plot. A button, as the unit
+ * switch's halves are, for the same reason
+ */
+const Follow = ({
+  follow,
+  onChange,
+}: {
+  readonly follow: boolean
+  onChange(follow: boolean): void
+}): ReactElement => (
+  <button
+    type="button"
+    className="play-switch"
+    aria-pressed={follow}
+    data-testid="control-play-follow"
+    onMouseDown={(event) => event.preventDefault()}
+    onClick={() => onChange(!follow)}
+  >
+    Camera follows the bed
+  </button>
+)
+
 /**
  * The garden game: six beds and a row of panels on one real place, a day at a time, drawn by the
  * planner's own scene. The rules are the game's, and this page sends them each key and prints the
- * lines they answer with. Its place is in its address, so a copied link opens on the same place
+ * lines they answer with, the morning's over the garden and the keys at its foot. Its place is in
+ * its address, so a copied link opens on the same place
  */
 export const PlayPage = (): ReactElement => {
   const [initial] = useState(startingPlace)
@@ -294,6 +362,10 @@ export const PlayPage = (): ReactElement => {
   const unsaved = usePlay((s) => s.unsaved)
   const drawn = usePlay((s) => s.drawn)
   const start = usePlay((s) => s.start)
+  const follow = usePlay((s) => s.follow)
+  const setFollow = usePlay((s) => s.setFollow)
+  const hovered = useAppStore((s) => s.hovered)
+  const [unit, setUnit] = useState<TemperatureUnit>(readUnit)
 
   // a garden on each place the lookup lands on
   useEffect(() => {
@@ -332,7 +404,19 @@ export const PlayPage = (): ReactElement => {
     [lookUp],
   )
 
-  const card = game.status === 'ready' ? game.value.lines.card : null
+  const chooseUnit = useCallback((next: TemperatureUnit): void => {
+    setUnit(next)
+    writeUnit(next)
+  }, [])
+  const say = useCallback<Say>((line) => keepFigures(inUnit(line, unit)), [unit])
+
+  const view = game.status === 'ready' ? game.value : null
+  const card = view?.lines.card ?? null
+  // the planner's tooltip over a bed, in the rules' words for the bed's crop and its state
+  const describeBed = useCallback(
+    (bedId: BedId) => (view === null ? null : bedTip(view, bedId)),
+    [view],
+  )
 
   const pending = SITE_PARTS.filter((part) => !parts.includes(part))
   const notice = siteNoticeText(lookup, SITE_IDLE, pending)
@@ -359,102 +443,128 @@ export const PlayPage = (): ReactElement => {
         <h1>Garden game</h1>
         <a href="/">Agrivoltaic garden planner</a>
         <a href="/crops/">Crop finder</a>
+        <div className="play-bar-end">
+          {/* the garden's day, where the eye can find it without reading the morning's line */}
+          {view === null ? null : (
+            <p className="play-date" data-testid="readout-play-date">
+              {`Season ${String(view.season)}, ${view.date}`}
+            </p>
+          )}
+          {choosing || place === null || game.status !== 'ready' ? null : (
+            <p className="play-where">
+              <span data-testid="readout-play-place">{`The garden is in ${place.site.label}`}</span>
+              {/* the place's name is the geocoder's */}
+              <span className="attribution" data-testid="readout-play-attribution">
+                {OSM_ATTRIBUTION}
+              </span>
+            </p>
+          )}
+          <Follow follow={follow} onChange={setFollow} />
+          <Units unit={unit} onChange={chooseUnit} />
+        </div>
       </header>
-      <main className="play-main" data-testid="play-root">
-        <section aria-label="The garden" data-testid="panel-play-hud">
+      <main className="play-stage" data-testid="play-root">
+        <section className="play-day" aria-label="The garden" data-testid="panel-play-hud">
           {game.status === 'ready' ? (
-            <Band view={game.value} />
+            <Band view={game.value} say={say} />
           ) : (
             <p role="status" data-testid="status-play-game">
               {waiting}
             </p>
           )}
-        </section>
-        <div className="play-body">
-          <div className="play-column">
-            {game.status === 'ready' ? <Column view={game.value} /> : null}
-            {unsaved === null ? null : (
-              <p data-testid="status-play-save">
-                {`This garden isn't saved in this browser: ${unsaved}`}
-              </p>
-            )}
-            {choosing ? (
-              <Panel id="play-place" title="Where the garden is">
-                <PlaceSearch
-                  near={resolved?.site.location ?? null}
-                  resolvedLabel={resolved?.site.label ?? null}
-                  onPick={pick}
-                />
-                {/* mounted whenever the search is, so the first sentence of a lookup is a change
+          {game.status === 'ready' && onPlanPage(game.value) ? (
+            <Plan view={game.value} say={say} />
+          ) : null}
+          {unsaved === null ? null : (
+            <p className="readout-note" data-testid="status-play-save">
+              {`This garden isn't saved in this browser: ${unsaved}`}
+            </p>
+          )}
+          {choosing ? (
+            <Panel id="play-place" title="Where the garden is">
+              <PlaceSearch
+                near={resolved?.site.location ?? null}
+                resolvedLabel={resolved?.site.label ?? null}
+                onPick={pick}
+              />
+              {/* mounted whenever the search is, so the first sentence of a lookup is a change
                 inside a live region the screen reader already holds. The box below is for the eye */}
-                <p className="visually-hidden" role="status" data-testid="status-play-site-live">
-                  {said}
-                </p>
-                {notice === null ? null : (
-                  <div
-                    className={`notice notice-${lookup.status} site-notice`}
-                    data-testid="status-play-site"
-                    data-state={lookup.status}
-                  >
-                    <p aria-hidden="true">{said}</p>
-                    {lookup.status === 'error' ? (
-                      <Action testId="action-play-retry" tone="primary" onClick={retry}>
-                        Try again
-                      </Action>
-                    ) : null}
-                  </div>
-                )}
-                <p>
-                  The planner's example garden is in Amherst. The field trials the planner is
-                  checked against were run at or near the other four.
-                </p>
+              <p className="visually-hidden" role="status" data-testid="status-play-site-live">
+                {said}
+              </p>
+              {notice === null ? null : (
+                <div
+                  className={`notice notice-${lookup.status} site-notice`}
+                  data-testid="status-play-site"
+                  data-state={lookup.status}
+                >
+                  <p aria-hidden="true">{said}</p>
+                  {lookup.status === 'error' ? (
+                    <Action testId="action-play-retry" tone="primary" onClick={retry}>
+                      Try again
+                    </Action>
+                  ) : null}
+                </div>
+              )}
+              <p>
+                The planner's example garden is in Amherst. The field trials the planner is checked
+                against were run at or near the other four.
+              </p>
+              <ul
+                className="play-lines play-places"
+                aria-label="Places to start in"
+                data-testid="list-play-picks"
+              >
+                {QUICK_PICKS.map((pick) => (
+                  <li key={pick.label}>
+                    <a href={addressOf(pick)}>{pick.label}</a>
+                  </li>
+                ))}
+              </ul>
+              <p className="readout-note">This browser keeps a garden for each place you play.</p>
+              {others.length === 0 ? null : (
                 <ul
                   className="play-lines play-places"
-                  aria-label="Places to start in"
-                  data-testid="list-play-picks"
+                  aria-label="Gardens kept in this browser"
+                  data-testid="list-play-saved"
                 >
-                  {QUICK_PICKS.map((pick) => (
-                    <li key={pick.label}>
-                      <a href={addressOf(pick)}>{pick.label}</a>
+                  {others.map(({ siteId, place: saved, season }) => (
+                    <li key={siteId}>
+                      <a href={addressOf(saved)}>
+                        {season === null ? saved.label : `${saved.label}, season ${String(season)}`}
+                      </a>
                     </li>
                   ))}
                 </ul>
-                <p className="readout-note">This browser keeps a garden for each place you play.</p>
-                {others.length === 0 ? null : (
-                  <ul
-                    className="play-lines play-places"
-                    aria-label="Gardens kept in this browser"
-                    data-testid="list-play-saved"
-                  >
-                    {others.map(({ siteId, place: saved, season }) => (
-                      <li key={siteId}>
-                        <a href={addressOf(saved)}>
-                          {season === null
-                            ? saved.label
-                            : `${saved.label}, season ${String(season)}`}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <p className="attribution">{OSM_ATTRIBUTION}</p>
-              </Panel>
-            ) : place === null || game.status !== 'ready' ? null : (
-              <>
-                <p data-testid="readout-play-place">{`The garden is in ${place.site.label}`}</p>
-                {/* the place's name is the geocoder's */}
-                <p className="attribution" data-testid="readout-play-attribution">
-                  {OSM_ATTRIBUTION}
-                </p>
-              </>
-            )}
-          </div>
-          <div className="canvas-host play-scene" data-testid="canvas-root" data-mode="select">
-            {drawn ? <Scene /> : null}
-            {card === null ? null : <Card card={card} />}
-          </div>
+              )}
+              <p className="attribution">{OSM_ATTRIBUTION}</p>
+            </Panel>
+          ) : null}
+        </section>
+        {/* `data-hovering` says through the cursor that a bed is a thing to point at, as the
+            planner's canvas does */}
+        <div
+          className="canvas-host play-scene"
+          data-testid="canvas-root"
+          data-mode="select"
+          data-hovering={hovered === null ? undefined : 'true'}
+        >
+          {drawn ? (
+            <>
+              <Scene />
+              <SceneTooltip describeBed={describeBed} />
+              <SceneCompass />
+            </>
+          ) : null}
         </div>
-        {game.status === 'ready' ? <Keys view={game.value} /> : null}
+        {/* a card takes the room between the two boxes, and nothing else in it stops a click reaching the garden */}
+        <div className="play-middle">{card === null ? null : <Card card={card} say={say} />}</div>
+        {game.status === 'ready' ? (
+          <div className="play-foot">
+            {onPlanPage(game.value) ? null : <Rows view={game.value} />}
+            <Keys view={game.value} say={say} />
+          </div>
+        ) : null}
       </main>
     </div>
   )

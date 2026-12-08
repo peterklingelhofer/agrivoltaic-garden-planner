@@ -17,11 +17,15 @@ import {
 import { utcOffsetMinutesAt } from '../sim/timezone'
 import { codeOf, unit } from '../simulation/evidence'
 import { attempt, messageOf } from '../state/safe'
+import { type CameraSubject, useCameraSubject } from '../state/camera-subject'
+import { useSceneEffects } from '../state/scene-effects'
 import { type AsyncState, failed, idle, loading, ready } from '../state/slices'
 import { DEFAULT_TIME, useAppStore } from '../state/store'
+import type { GardenPlot } from '../types/garden'
 import type { Site } from '../types/site'
 import { epochMillis, type EpochMillis } from '../types/units'
 import type { MeasuredYear } from '../types/weather'
+import { readFollow, writeFollow } from './follow'
 import { keepBroken, readSave, writeSave } from './save'
 
 /**
@@ -39,9 +43,12 @@ interface PlayState {
   readonly unsaved: string | null
   /** The planner's store holds a garden of the game's, so its scene has one to draw */
   readonly drawn: boolean
+  /** The scene's camera follows the chosen bed, `src/play/follow.ts` */
+  readonly follow: boolean
   /** A garden on the place: the one saved for it where that save restores, and a new one otherwise */
   start(resolved: ResolvedSite): Promise<void>
   key(key: GameKey): void
+  setFollow(follow: boolean): void
 }
 
 /** The year the scene's clock is in, the planner's own fixed day's */
@@ -118,23 +125,70 @@ const showWeather = ({ site, weather }: ResolvedSite, year: MeasuredYear | null)
   })
 }
 
-/** The bed the screen has chosen, drawn as the selected bed */
-const showBed = (bed: number): void => {
+/** What the camera is on: the chosen bed while the page follows it, and the whole plot otherwise */
+export const cameraSubjectFor = (
+  plot: GardenPlot | null,
+  bed: number | null,
+  follow: boolean,
+): CameraSubject => {
+  const id = bed === null ? null : (plot?.beds[bed]?.id ?? null)
+  return follow && id !== null ? { kind: 'bed', id } : { kind: 'plot' }
+}
+
+/** The bed the screen has chosen, drawn as the selected bed, with the camera on it if it follows */
+const showBed = (bed: number | null, follow: boolean): void => {
   const store = useAppStore.getState()
-  store.selectBed(store.plot?.beds[bed]?.id ?? null)
+  store.selectBed(bed === null ? null : (store.plot?.beds[bed]?.id ?? null))
+  useCameraSubject.getState().set(cameraSubjectFor(store.plot, bed, follow))
 }
 
 /**
  * The garden as the rules left it: its plot, its day on the scene's clock in its season's year,
  * that year's weather, the chosen bed
  */
-const showGarden = (view: GameView, resolved: ResolvedSite): void => {
+const showGarden = (view: GameView, resolved: ResolvedSite, follow: boolean): void => {
   const store = useAppStore.getState()
   const year = seasonYearOf(seedOf(resolved.site), resolved.years, view.season)
   showWeather(resolved, year)
   store.setPlot(gamePlot())
   store.setTime(sceneTime(view.day, year?.year ?? SCENE_YEAR, resolved.site))
-  showBed(view.screen.bed)
+  showBed(view.screen.bed, follow)
+}
+
+/** The keys that do something to a bed the scene shows for a moment */
+const SHOWN_VERBS: readonly GameKey[] = ['W', 'H', 'D']
+
+/**
+ * What the scene shows for a moment after a verb the player did to a bed: the water it was
+ * given, a harvest leaving it plant by plant, or picking over a perennial that stands on, and a
+ * plant dug up, which leaves the same way. A morning's own events, the window-close picks and
+ * the frosts among them, show nothing: days have gone by. Asked for before the plot is drawn
+ * again, so a plant that leaves is still drawn, going
+ */
+const showEffects = (
+  key: GameKey,
+  view: GameView,
+  before: GardenPlot | null,
+  after: GardenPlot,
+): void => {
+  if (before === null || !SHOWN_VERBS.includes(key)) return
+  const effects = useSceneEffects.getState()
+  for (const event of view.events) {
+    if (event.kind === 'watered') {
+      const bed = before.beds[event.bed]
+      if (bed !== undefined) effects.water(bed.id)
+    } else if (event.kind === 'ended' && event.outcome === 'harvested') {
+      const bed = before.beds[event.bed]
+      const planting = bed?.plantings.find((each) => each.id === event.planting)
+      if (bed === undefined || planting === undefined) continue
+      const kept = after.beds[event.bed]?.plantings.some((each) => each.id === planting.id)
+      effects.harvest(bed.id, planting, kept ?? false)
+    } else if (event.kind === 'dug_up') {
+      const bed = before.beds.find((each) => each.id === event.bed_id)
+      const planting = bed?.plantings[0]
+      if (bed !== undefined && planting !== undefined) effects.harvest(bed.id, planting, false)
+    }
+  }
 }
 
 /** The text of the place's four files, and the seed the planner draws a garden on its site from */
@@ -180,6 +234,21 @@ const saveGarden = ({ site }: ResolvedSite, view: GameView): string | null => {
     : text.message
 }
 
+/** The digits, `rules::screen::Key::Digit`: a bed, a crop on a list or a card in the guide */
+export const DIGITS: readonly GameKey[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
+
+/**
+ * The digit that chooses the bed the scene's pointer just selected, or null where the selection
+ * is the rules' chosen bed already, names no bed, or a digit means something else right now: a
+ * crop on P's list, a card in the field guide
+ */
+export const digitForSelection = (selected: string | null, view: GameView): GameKey | null => {
+  const { screen, beds } = view
+  if (screen.choosing || screen.guide !== null) return null
+  const index = beds.findIndex((bed) => bed.id === selected)
+  return index < 0 || index === screen.bed ? null : (DIGITS[index] ?? null)
+}
+
 /** Each start supersedes the one before, so a slow lookup's garden never replaces a newer one */
 let starts = 0
 
@@ -188,6 +257,7 @@ export const usePlay = create<PlayState>()((set, get) => ({
   game: idle(),
   unsaved: null,
   drawn: false,
+  follow: readFollow(),
 
   start: async (resolved) => {
     starts += 1
@@ -201,7 +271,7 @@ export const usePlay = create<PlayState>()((set, get) => ({
       const back = restored(resolved.site)
       const view = back ?? made
       showPlace(resolved)
-      showGarden(view, resolved)
+      showGarden(view, resolved, get().follow)
       // a garden brought back is saved again at once, so the index puts it first with its season.
       // A new one is saved once it's played
       set({
@@ -225,15 +295,46 @@ export const usePlay = create<PlayState>()((set, get) => ({
     }
     const { outcome, view } = pressed.value
     // a key that changed only the screen, or a verb the rules refused, left the garden as it was,
-    // so there's nothing to draw or save but the chosen bed
+    // so there's nothing to draw or save but the chosen bed. The view is kept before the scene
+    // is told, since the scene's selection is read back against it
     if (outcome === null || outcome.kind === 'refused') {
-      if (view.screen.bed !== game.value.screen.bed) showBed(view.screen.bed)
       set({ game: ready(view) })
+      if (view.screen.bed !== game.value.screen.bed) showBed(view.screen.bed, get().follow)
       return
     }
     // the rest is a morning, the season's close or N twice's new garden, saved at once so a
     // reload doesn't bring the old one back
-    showGarden(view, place)
+    showEffects(key, view, useAppStore.getState().plot, gamePlot())
     set({ game: ready(view), unsaved: saveGarden(place, view) })
+    showGarden(view, place, get().follow)
+  },
+
+  setFollow: (follow) => {
+    set({ follow })
+    writeFollow(follow)
+    // the camera answers at once: to the chosen bed, or back out to the whole plot
+    const { game } = get()
+    if (game.status === 'ready') showBed(game.value.screen.bed, follow)
   },
 }))
+
+/**
+ * A bed the scene's pointer selects is chosen in the rules too, as its digit chooses it, so a
+ * click on a bed and W water it. The scene's selection is the rules' chosen bed and nothing else:
+ * a press on the ground, which deselects in the planner, leaves the game's bed chosen, and so does
+ * a click while P's list or the field guide is open, when a digit means a crop or a card. The
+ * bed's own digit, a morning or the season's close put it down
+ */
+useAppStore.subscribe((state, before) => {
+  if (state.selectedBedId === before.selectedBedId) return
+  const { game, key } = usePlay.getState()
+  if (game.status !== 'ready') return
+  const digit = digitForSelection(state.selectedBedId, game.value)
+  if (digit !== null) {
+    key(digit)
+    return
+  }
+  const chosen = game.value.screen.bed
+  const id = chosen === null ? null : (state.plot?.beds[chosen]?.id ?? null)
+  if (state.selectedBedId !== id) state.selectBed(id)
+})

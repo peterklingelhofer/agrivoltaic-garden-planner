@@ -13,6 +13,7 @@ import {
 } from '../state/store'
 import { meters } from '../types/units'
 import { Rain } from './Rain'
+import { Watering } from './Watering'
 import { useGuidedTour } from './useGuidedTour'
 import { useRenderQuality } from './useRenderQuality'
 import { SkyLight } from './SkyLight'
@@ -205,6 +206,9 @@ export const GardenScene = (): ReactElement => {
           <Rain mmPerHour={rain} extent={rainExtent} kind={precipKind} />
         </SceneBoundary>
       ) : null}
+      <SceneBoundary label="watering">
+        <Watering />
+      </SceneBoundary>
       {overlay.visible && !onSeasons ? (
         <SceneBoundary label="dli-overlay">
           <DliOverlay

@@ -4,9 +4,33 @@ import { requestStructuralRedraw } from './redraw'
 import { attended } from './useInvalidate'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Camera } from 'three'
+import { type CameraSubject, useCameraSubject } from '../state/camera-subject'
+import { arrayLayout, type Quad } from '../state/derive'
 import { scenePlot, useAppStore } from '../state/store'
-import { clampPose, type OrbitLimits, poseOf, positionOf } from './flight'
-import { DEFAULT_TARGET, framingFor, framingForSubject, type Framing, type Triple } from './framing'
+import { sunAt } from '../state/sun'
+import type { GardenPlot } from '../types/garden'
+import {
+  clampPose,
+  easeInOutCubic,
+  type OrbitLimits,
+  type OrbitPose,
+  POLAR_EPSILON,
+  poseAt,
+  poseOf,
+  positionOf,
+} from './flight'
+import {
+  type Angle,
+  bedCorners,
+  DEFAULT_TARGET,
+  framingFor,
+  framingForBed,
+  framingForSubject,
+  type Framing,
+  type Triple,
+  type View,
+} from './framing'
+import { clearAngle, type PolarRange } from './sight'
 
 /**
  * Slow enough to read the scene by. Held in degrees a second, which stays the same regardless
@@ -56,6 +80,66 @@ const TOUR_ORBIT_MAX_SECONDS = 25
 
 /** A tab that was in the background must not come back and spin a third of a turn in one frame */
 const MAX_STEP_SECONDS = 0.1
+
+/**
+ * How long the camera takes to reach a bed the game's page points it at, and to come back out to
+ * the whole plot: quick enough to read as the answer to the key that chose the bed, slow enough
+ * that the garden stays in the eye on the way. Under `prefers-reduced-motion` the camera is
+ * placed and nothing flies
+ */
+const FLIGHT_SECONDS = 0.8
+
+/** A flight under way: where it left from, where it lands, and how far along it is */
+interface Flight {
+  readonly from: OrbitPose
+  readonly to: OrbitPose
+  seconds: number
+}
+
+/**
+ * The panel surfaces as the scene draws them this moment, posed to the sun as `PvArrayMesh` poses
+ * them, which a leg to a bed keeps out of its line of sight
+ */
+const collectorsOf = (plot: GardenPlot | null): readonly Quad[] => {
+  if (plot === null) return []
+  const { location, timeUtcMillis } = useAppStore.getState()
+  const sun = sunAt(location, timeUtcMillis)
+  return plot.arrays.flatMap(
+    (array) => arrayLayout(array, sun.elevationDeg, sun.azimuthDeg).collectors,
+  )
+}
+
+/** The polar angles a leg may land at, the orbit's own, short of the poles */
+const polarRangeOf = (limits: OrbitLimits): PolarRange => ({
+  minPhi: Math.max(limits.minPolarAngle, POLAR_EPSILON),
+  maxPhi: Math.min(limits.maxPolarAngle, Math.PI - POLAR_EPSILON),
+})
+
+/**
+ * The camera's subject framed from the angle the camera already looks from, for a leg to or from
+ * a bed: a player who has turned the garden to look at it from their own side keeps that side and
+ * that height, and the camera only closes in on the bed, or draws back out to the whole plot.
+ * Where the panels would hide the bed from that angle, the leg lands at the nearest angle they
+ * don't (`clearAngle`). A bed the plot lacks is framed as the whole plot, as the framing itself
+ * falls back
+ */
+const framingKeeping = (
+  plot: GardenPlot | null,
+  subject: CameraSubject,
+  angle: Angle,
+  view: View,
+  range: PolarRange,
+): Framing | null => {
+  if (subject.kind === 'bed') {
+    const corners = bedCorners(plot, subject.id)
+    if (corners !== null) {
+      const at = (candidate: Angle): Framing | null =>
+        framingForBed(plot, subject.id, view, candidate)
+      return at(clearAngle(angle, range, collectorsOf(plot), corners, at))
+    }
+  }
+  return framingForSubject(plot, 'plot', view, angle)
+}
 
 /**
  * Every way a visitor can say "I am driving now". Wheel and touch are here because neither
@@ -143,11 +227,15 @@ export const useGuidedTour = (): GuidedTour => {
   // the picture's shape, so "the whole plot" is the whole plot on a phone as well as a laptop
   const aspect = useThree((s) => s.size.width / s.size.height)
   const fovDeg = useThree((s) => ('fov' in s.camera ? (s.camera.fov as number) : 45))
-  const framing = useMemo(
-    (): Framing | null =>
-      showing ? framingFor(plot) : framingForSubject(plot, 'plot', { aspect, fovDeg }),
-    [showing, plot, aspect, fovDeg],
-  )
+  // what the camera is on: the whole plot, or the bed the game's page points it at
+  const subject = useCameraSubject((s) => s.subject)
+  const framing = useMemo((): Framing | null => {
+    if (showing) return framingFor(plot)
+    const whole = framingForSubject(plot, 'plot', { aspect, fovDeg })
+    return subject.kind === 'bed'
+      ? (framingForBed(plot, subject.id, { aspect, fovDeg }) ?? whole)
+      : whole
+  }, [showing, plot, subject, aspect, fovDeg])
 
   /**
    * The pose itself is the key. `framing` is rebuilt on every render that recomputes it, so the
@@ -169,6 +257,23 @@ export const useGuidedTour = (): GuidedTour => {
    */
   const orbitPhi = useRef(0)
   const orbitSeconds = useRef(0)
+  /** The flight under way to the pose the framing names, null while the camera stands */
+  const flight = useRef<Flight | null>(null)
+  /** What the last framing was of, since only a flight to or from a bed is flown */
+  const framedKind = useRef<CameraSubject['kind']>('plot')
+  /**
+   * The angle the player looks from: the camera's own at the first leg, and again at the first
+   * leg after a hand has moved the camera. A leg lands at this angle, or as near it as the panels
+   * allow, so a bed looked at from over the row doesn't leave the next bed looked at from there
+   */
+  const own = useRef<Angle | null>(null)
+  const handled = useRef(false)
+
+  // a new pose asks for a frame, since on the demand frameloop nothing else may be changing
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => {
+    if (framingKey !== null) invalidate()
+  }, [framingKey, invalidate])
 
   // The orbit point has one writer, which is this callback: it writes the default one here
   // as well. See the note beside `OrbitControls` in `GardenScene`
@@ -209,22 +314,79 @@ export const useGuidedTour = (): GuidedTour => {
     if (grabbed.current) {
       grabbed.current = false
       // the pose the visitor grabbed is now the pose that counts as framed, so nothing pulls the
-      // camera back
+      // camera back, and a flight under way ends where the hand caught it
       framedKey.current = framingKey
+      flight.current = null
+      handled.current = true
       return
     }
     if (framing === null) {
       framedKey.current = null
+      flight.current = null
       return
     }
     const stepSeconds = Math.min(delta, MAX_STEP_SECONDS)
     if (framedKey.current !== framingKey) {
+      /*
+        A bed is flown to and flown back from, so the eye keeps the garden through the move, and
+        from the side the camera already looks from, so a hand that turned the garden isn't undone
+        by the key that chose a bed. Everything else is a placement at the framing's own pose: the
+        example framing is the camera's first, with nothing on screen yet to fly away from, and its
+        teleport is what the orbit starts from, and a plot whose outline changed is placed as it
+        always was
+      */
+      const between =
+        framedKey.current !== null && (subject.kind === 'bed' || framedKind.current === 'bed')
       framedKey.current = framingKey
-      // the example framing is the camera's first placement, with nothing on screen yet to fly
-      // away from, and its teleport is what the orbit starts from
-      applyPose(camera, controls, framing.position, framing.target)
-      orbitPhi.current = poseOf(framing.position, framing.target).phi
-      orbitSeconds.current = 0
+      framedKind.current = subject.kind
+      if (!between) {
+        flight.current = null
+        applyPose(camera, controls, framing.position, framing.target)
+        orbitPhi.current = poseOf(framing.position, framing.target).phi
+        orbitSeconds.current = 0
+        own.current = null
+        return
+      }
+      // from the pose the controls hold, which is the pose the visitor sees
+      const target: Triple =
+        controls === null
+          ? framing.target
+          : [controls.target.x, controls.target.y, controls.target.z]
+      const from = poseOf([camera.position.x, camera.position.y, camera.position.z], target)
+      if (own.current === null || handled.current) {
+        own.current = { theta: from.theta, phi: from.phi }
+        handled.current = false
+      }
+      const limits = limitsOf(controls)
+      const kept =
+        framingKeeping(plot, subject, own.current, { aspect, fovDeg }, polarRangeOf(limits)) ??
+        framing
+      const to = clampPose(poseOf(kept.position, kept.target), limits)
+      // under reduced motion the camera is placed where the leg would have landed
+      if (reducedMotion) {
+        flight.current = null
+        applyPose(camera, controls, positionOf(to), to.target)
+        orbitPhi.current = to.phi
+        orbitSeconds.current = 0
+        return
+      }
+      flight.current = { from, to, seconds: 0 }
+    }
+    if (flight.current !== null) {
+      const leg = flight.current
+      leg.seconds += stepSeconds
+      const along = Math.min(leg.seconds / FLIGHT_SECONDS, 1)
+      const pose = poseAt(leg.from, leg.to, easeInOutCubic(along))
+      applyPose(camera, controls, positionOf(pose), pose.target)
+      // every frame of a flight moves the camera, so each is structural, and the next one is
+      // asked for here rather than left to the controls to notice
+      requestStructuralRedraw()
+      state.invalidate()
+      if (along >= 1) {
+        flight.current = null
+        orbitPhi.current = leg.to.phi
+        orbitSeconds.current = 0
+      }
       return
     }
     /**

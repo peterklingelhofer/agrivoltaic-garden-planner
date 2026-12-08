@@ -1,6 +1,8 @@
 import type { ThreeEvent } from '@react-three/fiber'
 import { Color, Quaternion, Shape, Vector3, type Ray } from 'three'
 import { edgeReachM } from '../sim/geometry'
+import { clamp } from '../sim/math'
+import { HARVEST_S } from '../state/scene-effects'
 import { pointInPolygon, polygonOf, rectangleRing } from '../state/geom'
 import { seasonalScale } from '../state/season'
 import type { Cutter } from './csg'
@@ -286,6 +288,34 @@ export const rainDrops = (count: number, extent: RainExtent, ceilingM: number): 
     out[index * 3 + 2] = -(extent.minYM + random() * (extent.maxYM - extent.minYM))
   }
   return out
+}
+
+/** Moves every drop down by `fallM`, each one that reaches the ground starting over at the ceiling */
+export const advanceDrops = (positions: Float32Array, fallM: number, ceilingM: number): void => {
+  for (let index = 1; index < positions.length; index += 3) {
+    const y = (positions[index] ?? 0) - fallM
+    positions[index] = y < 0 ? y + ceilingM : y
+  }
+}
+
+/** How long each plant takes to go, or to dip, within a harvest */
+const PLANT_S = 0.35
+
+/**
+ * How much of plant `index` of `count` stands `elapsedS` into a harvest: the plants go one after
+ * another across the harvest's length (`HARVEST_S`), each over its own moment, down to nothing
+ * for a crop that leaves the bed, and down to four fifths and back for one that stands on,
+ * picked over
+ */
+export const harvestScale = (
+  index: number,
+  count: number,
+  elapsedS: number,
+  kept: boolean,
+): number => {
+  const start = count <= 1 ? 0 : (index / (count - 1)) * (HARVEST_S - PLANT_S)
+  const along = clamp((elapsedS - start) / PLANT_S, 0, 1)
+  return kept ? 1 - 0.2 * Math.sin(along * Math.PI) : 1 - along
 }
 
 /** Nothing is drawn: bare soil, which is what a bed the ground refused looks like */

@@ -6,7 +6,14 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=2" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
-    <!-- the game's one face, the planner's mono, as the Bevy shell draws all its text in one -->
+    <!-- the planner's face, which every line but the bed rows reads in, and the mono the rows line up in -->
+    <link
+      rel="preload"
+      href="/fonts/ubuntu-sans-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <link
       rel="preload"
       href="/fonts/ubuntu-sans-mono-latin.woff2"

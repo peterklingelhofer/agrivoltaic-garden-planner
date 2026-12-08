@@ -4,7 +4,16 @@ import { withDerived } from '../state/derive'
 import { polygonOf, rectangleRing, vec2 } from '../state/geom'
 import type { GardenPlot } from '../types/garden'
 import { degrees, meters } from '../types/units'
-import { DEFAULT_VIEW, type Framing, framingFor, framingForSubject, type View } from './framing'
+import { bedId } from '../types/ids'
+import { poseOf, shortArc } from './flight'
+import {
+  DEFAULT_VIEW,
+  type Framing,
+  framingFor,
+  framingForBed,
+  framingForSubject,
+  type View,
+} from './framing'
 
 const plotFacing = (rowAzimuthDeg: number): GardenPlot => ({
   ...makePlot(),
@@ -176,5 +185,61 @@ describe('the whole plot fits the picture', () => {
     const wide = framingForSubject(plot, 'plot', DEFAULT_VIEW)
     const narrow = framingForSubject(plot, 'plot', { aspect: 375 / 450, fovDeg: 45 })
     expect(radiusOf(narrow)).toBeGreaterThan(radiusOf(wide))
+  })
+})
+
+describe('the framing of one bed', () => {
+  const radiusOf = (framing: Framing | null): number => {
+    if (framing === null) throw new Error('nothing framed')
+    const [x, y, z] = framing.position
+    const [tx, ty, tz] = framing.target
+    return Math.hypot(x - tx, y - ty, z - tz)
+  }
+
+  it('centers on the bed and stands closer than the whole plot', () => {
+    const plot: GardenPlot = {
+      ...plotFacing(180),
+      beds: [makeBed(1), makeBed(2, { footprint: polygonOf(rectangleRing(vec2(10, 4), 4, 2)) })],
+    }
+    const second = framingForBed(plot, bedId('bed-2'))
+    expect(second?.target).toEqual([10, 1.5, -4])
+    expect(radiusOf(second)).toBeLessThan(radiusOf(framingForSubject(plot, 'plot')))
+  })
+
+  it('has nothing to frame for a bed the plot lacks', () => {
+    expect(framingForBed(plotFacing(180), bedId('bed-9'))).toBeNull()
+    expect(framingForBed(null, bedId('bed-1'))).toBeNull()
+  })
+
+  /**
+   * A flight to a bed takes the camera's own angle, so a hand that turned the garden isn't undone
+   * by the key that chose the bed: the framing stands at exactly that angle about the bed's
+   * center on the ground, and only the distance is the framing's
+   */
+  it('stands at the angle it is handed, about the center on the ground', () => {
+    const plot: GardenPlot = {
+      ...plotFacing(180),
+      beds: [makeBed(1), makeBed(2, { footprint: polygonOf(rectangleRing(vec2(10, 4), 4, 2)) })],
+    }
+    const own = framingForBed(plot, bedId('bed-2')) as Framing
+    const standing = poseOf(own.position, own.target)
+    // a quarter turn round the garden, and lower
+    const turned = { theta: standing.theta + Math.PI / 2, phi: Math.PI / 2.5 }
+    const kept = framingForBed(plot, bedId('bed-2'), DEFAULT_VIEW, turned) as Framing
+    const pose = poseOf(kept.position, kept.target)
+    expect(kept.target).toEqual([10, 0, -4])
+    expect(shortArc(pose.theta, turned.theta)).toBeCloseTo(0, 9)
+    expect(pose.phi).toBeCloseTo(turned.phi, 9)
+    // closer than the whole plot from the same angle, which is what makes it a zoom
+    const whole = framingForSubject(plot, 'plot', DEFAULT_VIEW, turned) as Framing
+    const [wholeX, , wholeZ] = (framingForSubject(plot, 'plot') as Framing).target
+    expect(whole.target).toEqual([wholeX, 0, wholeZ])
+    expect(poseOf(whole.position, whole.target).phi).toBeCloseTo(turned.phi, 9)
+    expect(pose.radiusM).toBeLessThan(poseOf(whole.position, whole.target).radiusM)
+    // the subject's own side is a different thing: from the ground, with the target 1.5 m up
+    expect(poseOf(own.position, own.target).phi).not.toBeCloseTo(
+      Math.PI / 2 - (30 * Math.PI) / 180,
+      3,
+    )
   })
 })

@@ -15,6 +15,9 @@ pub const ROW_STEP_M: f64 = 1.0;
 /// The field guide's cards a page lists, one for each digit
 pub const GUIDE_PAGE: usize = 9;
 
+/// What the top line says when a key that acts on a bed finds none chosen
+pub const NO_BED: &str = "No bed is chosen. 1 to 6 chooses one";
+
 /// Every key the game reads, in the order a shell handles the ones that went down together. A
 /// shell reads both rows of digits as `Digit`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -77,8 +80,9 @@ pub enum Page {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Screen {
     pub page: Page,
-    /// The chosen bed, an index into `Garden::beds`
-    pub bed: usize,
+    /// The chosen bed, an index into `Garden::beds`, or none: a morning puts the chosen bed
+    /// down, and so does the bed's own digit pressed again
+    pub bed: Option<usize>,
     /// P was pressed: the top line lists the chosen bed's crops on offer and waits for a digit
     pub choosing: bool,
     /// N was pressed once on the plan page: a second N starts a new garden, and any other key
@@ -95,10 +99,13 @@ pub struct Screen {
     pub guide: Option<Guide>,
     /// The crops whose cards this morning announces, from the last end of day's events
     pub earned: Vec<String>,
+    /// A bed was watered, harvested, planted or dug up this morning, so the morning's line says
+    /// nothing else needs the player. Put down by the next morning
+    pub acted: bool,
 }
 
 impl Screen {
-    /// The screen over a new garden: the plan page between seasons, bed 1 chosen
+    /// The screen over a new garden: the plan page between seasons, no bed chosen yet
     pub fn new(garden: &Garden) -> Screen {
         Screen {
             page: if garden.between_seasons {
@@ -106,7 +113,7 @@ impl Screen {
             } else {
                 Page::Day
             },
-            bed: 0,
+            bed: None,
             choosing: false,
             new_garden: false,
             message: None,
@@ -114,6 +121,7 @@ impl Screen {
             boundary: None,
             guide: None,
             earned: Vec::new(),
+            acted: false,
         }
     }
 }
@@ -130,11 +138,16 @@ pub fn press(key: Key, garden: &mut Garden, screen: &mut Screen) -> Option<Outco
         read_guide(key, garden, screen);
         return None;
     }
-    let bed = screen.bed;
     let verb = match key {
-        Key::W => Verb::Water { bed },
-        Key::H => Verb::Harvest { bed },
-        Key::D => Verb::DigUp { bed },
+        Key::W => Verb::Water {
+            bed: chosen(screen)?,
+        },
+        Key::H => Verb::Harvest {
+            bed: chosen(screen)?,
+        },
+        Key::D => Verb::DigUp {
+            bed: chosen(screen)?,
+        },
         Key::Space => Verb::EndDay,
         // the plan accepted, Enter again leaves the plan page for the season's first morning
         Key::Enter if screen.page == Page::Plan && garden.accepted => {
@@ -164,6 +177,7 @@ pub fn press(key: Key, garden: &mut Garden, screen: &mut Screen) -> Option<Outco
             return Some(Outcome::Day(morning(garden)));
         }
         Key::P => {
+            let bed = chosen(screen)?;
             if garden
                 .plan
                 .beds
@@ -181,12 +195,23 @@ pub fn press(key: Key, garden: &mut Garden, screen: &mut Screen) -> Option<Outco
         }
         key => {
             if let Some(number) = digit(key).filter(|&number| number <= garden.beds.len()) {
-                screen.bed = number - 1;
+                // the bed's own digit again puts it down
+                let bed = Some(number - 1);
+                screen.bed = if screen.bed == bed { None } else { bed };
             }
             return None;
         }
     };
     Some(send(verb, garden, screen))
+}
+
+/// The chosen bed, for a key that acts on one. With none chosen the key does nothing, and the
+/// top line says so until the next key
+fn chosen(screen: &mut Screen) -> Option<usize> {
+    if screen.bed.is_none() {
+        screen.message = Some(NO_BED.to_owned());
+    }
+    screen.bed
 }
 
 /// A key while the field guide is open: a digit opens that card of the page, G turns to the next
@@ -222,7 +247,10 @@ fn choose(key: Key, garden: &mut Garden, screen: &mut Screen) -> Option<Outcome>
         screen.choosing = false;
         return None;
     }
-    let bed = screen.bed;
+    let Some(bed) = screen.bed else {
+        screen.choosing = false;
+        return None;
+    };
     let crop_id = digit(key)
         .and_then(|number| garden.plan.beds.get(bed)?.offers.get(number - 1))?
         .crop_id
@@ -251,6 +279,10 @@ fn earned_in(events: &[Event]) -> Vec<String> {
 /// row puts it back up because its new plan waits to be accepted, and a refusal is shown
 fn send(verb: Verb, garden: &mut Garden, screen: &mut Screen) -> Outcome {
     let ends_day = verb == Verb::EndDay;
+    let acts = matches!(
+        verb,
+        Verb::Water { .. } | Verb::Harvest { .. } | Verb::Plant { .. } | Verb::DigUp { .. }
+    );
     let outcome = apply(garden, verb);
     match &outcome {
         Outcome::Day(report) => {
@@ -258,6 +290,11 @@ fn send(verb: Verb, garden: &mut Garden, screen: &mut Screen) -> Outcome {
                 screen.page = Page::Day;
                 screen.quiet_days = report.skipped.len();
                 screen.earned = earned_in(&report.events);
+                // the morning puts the chosen bed down, so the next key names the bed it means
+                screen.bed = None;
+                screen.acted = false;
+            } else if acts {
+                screen.acted = true;
             }
             if report
                 .events
@@ -272,6 +309,8 @@ fn send(verb: Verb, garden: &mut Garden, screen: &mut Screen) -> Outcome {
             screen.quiet_days = 0;
             screen.earned = earned_in(&boundary.events);
             screen.boundary = Some(boundary.clone());
+            screen.bed = None;
+            screen.acted = false;
         }
         Outcome::Refused(reason) => screen.message = Some(reason.clone()),
     }
@@ -289,6 +328,7 @@ pub(crate) fn label(garden: &Garden, bed: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::day::Need;
 
     fn garden() -> Garden {
         Garden::amherst().expect("Amherst and the shipped tables load")
@@ -300,18 +340,83 @@ mod tests {
         let before = garden.clone();
         let mut screen = Screen::new(&garden);
         assert_eq!(press(Key::Digit(4), &mut garden, &mut screen), None);
-        assert_eq!(screen.bed, 3);
+        assert_eq!(screen.bed, Some(3));
         // there's no seventh bed, so 7 keeps the choice, and a figure past 9 is no key
         press(Key::Digit(7), &mut garden, &mut screen);
-        assert_eq!(screen.bed, 3);
+        assert_eq!(screen.bed, Some(3));
         for figure in [0, 10] {
             assert_eq!(press(Key::Digit(figure), &mut garden, &mut screen), None);
-            assert_eq!(screen.bed, 3);
+            assert_eq!(screen.bed, Some(3));
         }
         assert_eq!(garden, before);
         assert_eq!(Key::digit(4), Some(Key::Digit(4)));
         assert_eq!(Key::digit(0), None);
         assert_eq!(Key::digit(10), None);
+    }
+
+    #[test]
+    fn a_verb_done_this_morning_is_remembered_until_the_next_morning() {
+        let mut garden = garden();
+        let mut screen = Screen::new(&garden);
+        press(Key::Enter, &mut garden, &mut screen);
+        press(Key::Enter, &mut garden, &mut screen);
+        assert!(!screen.acted);
+        // on to the first morning a bed wants water or is ripe, which a refusal doesn't bring
+        let mut mornings = 0;
+        let (bed, key) = loop {
+            let need = garden.needs.iter().find_map(|need| match need {
+                Need::Water { bed } => Some((*bed, Key::W)),
+                Need::Harvest { bed, .. } => Some((*bed, Key::H)),
+                _ => None,
+            });
+            if let Some(found) = need {
+                break found;
+            }
+            assert!(mornings < 300, "a season with nothing to water or pick");
+            mornings += 1;
+            press(Key::Space, &mut garden, &mut screen);
+            assert!(!screen.acted);
+        };
+        press(
+            Key::Digit(u8::try_from(bed + 1).expect("a digit")),
+            &mut garden,
+            &mut screen,
+        );
+        let done = press(key, &mut garden, &mut screen);
+        assert!(matches!(done, Some(Outcome::Day(_))), "{done:?}");
+        assert!(screen.acted);
+        press(Key::Space, &mut garden, &mut screen);
+        assert!(!screen.acted);
+    }
+
+    #[test]
+    fn a_beds_digit_again_puts_it_down_and_so_does_a_morning() {
+        let mut garden = garden();
+        let mut screen = Screen::new(&garden);
+        assert_eq!(screen.bed, None);
+        assert_eq!(press(Key::Digit(1), &mut garden, &mut screen), None);
+        assert_eq!(screen.bed, Some(0));
+        assert_eq!(press(Key::Digit(1), &mut garden, &mut screen), None);
+        assert_eq!(screen.bed, None);
+        // with no bed chosen a key that acts on one does nothing and says so
+        let before = garden.clone();
+        for key in [Key::W, Key::H, Key::D, Key::P] {
+            assert_eq!(press(key, &mut garden, &mut screen), None);
+            assert_eq!(screen.message.as_deref(), Some(NO_BED));
+            assert!(!screen.choosing);
+        }
+        assert_eq!(garden, before);
+        press(Key::Digit(3), &mut garden, &mut screen);
+        assert_eq!(screen.bed, Some(2));
+        // the plan accepted and the season started, the bed stays chosen until a morning passes
+        press(Key::Enter, &mut garden, &mut screen);
+        press(Key::Enter, &mut garden, &mut screen);
+        assert_eq!(screen.bed, Some(2));
+        assert!(matches!(
+            press(Key::Space, &mut garden, &mut screen),
+            Some(Outcome::Day(_))
+        ));
+        assert_eq!(screen.bed, None);
     }
 
     #[test]
@@ -391,7 +496,7 @@ mod tests {
         for key in [Key::Space, Key::W, Key::Enter, Key::Digit(1)] {
             assert_eq!(press(key, &mut garden, &mut screen), None);
         }
-        assert_eq!(screen.bed, 0);
+        assert_eq!(screen.bed, None);
         // G turns the page, a digit past the page's end does nothing, and G again comes back
         press(Key::G, &mut garden, &mut screen);
         assert_eq!(
@@ -425,6 +530,8 @@ mod tests {
     fn p_lists_the_offers_a_digit_plants_one_and_escape_puts_them_away() {
         let mut garden = garden();
         let mut screen = Screen::new(&garden);
+        // bed 1 chosen, since a new screen chooses none
+        press(Key::Digit(1), &mut garden, &mut screen);
         press(Key::P, &mut garden, &mut screen);
         assert!(screen.choosing);
         press(Key::Escape, &mut garden, &mut screen);
@@ -461,7 +568,7 @@ mod tests {
         // played on Space alone, so the perennial stands in bed 1 on the next plan page
         let mut garden = garden();
         let mut screen = Screen::new(&garden);
-        for key in [Key::P, Key::Digit(3), Key::Enter, Key::Enter] {
+        for key in [Key::Digit(1), Key::P, Key::Digit(3), Key::Enter, Key::Enter] {
             press(key, &mut garden, &mut screen);
         }
         while garden.season == 1 {

@@ -239,7 +239,7 @@ const EVENTS = {
 
 const SCREEN = {
   page: 'string',
-  bed: 'number',
+  bed: 'number|null',
   choosing: 'boolean',
   new_garden: 'boolean',
   message: 'string|null',
@@ -254,6 +254,7 @@ const GUIDE = { first: 'number', card: 'string|null' } as const satisfies Shape<
 const LINES = {
   top: 'string',
   beds: 'array',
+  tips: 'array',
   plan: 'array',
   season: 'array|null',
   prompt: 'string',
@@ -337,9 +338,17 @@ const expectView = (view: GameView, where: string) => {
   if (screen.boundary !== null) expectBoundary(screen.boundary, `${where}.screen.boundary`)
   expectShape(lines, LINES, `${where}.lines`)
   expect(lines.beds).toHaveLength(view.beds.length)
+  expect(lines.tips).toHaveLength(view.beds.length)
   expect(lines.plan.length).toBeGreaterThanOrEqual(view.beds.length)
   if (lines.season !== null) expect(lines.season).toHaveLength(3)
-  for (const line of [lines.top, lines.prompt, lines.keys, ...lines.beds, ...lines.plan]) {
+  for (const line of [
+    lines.top,
+    lines.prompt,
+    lines.keys,
+    ...lines.beds,
+    ...lines.tips,
+    ...lines.plan,
+  ]) {
     expect(line.length, `${where}.lines`).toBeGreaterThan(0)
   }
 }
@@ -441,7 +450,7 @@ describe('the game core', () => {
     const first = gameNew(amherst(1))
     expect(first.screen).toEqual({
       page: 'plan',
-      bed: 0,
+      bed: null,
       choosing: false,
       new_garden: false,
       message: null,
@@ -452,6 +461,7 @@ describe('the game core', () => {
     })
     // the rules' own characters, the degree sign among them
     expect(first.lines.top).toStartWith('Jan 1: high ')
+    expect(first.lines.tips).toEqual(Array<string>(6).fill('empty'))
     expect(first.lines.top).toContain(' °C, low ')
     expect(first.lines.plan[0]).toStartWith('Bed 1: sow ')
     // bed 1's third offer is strawberry, which the plan sows only where it's chosen first
@@ -465,6 +475,12 @@ describe('the game core', () => {
     expect(chosen.outcome).toBeNull()
     expect(chosen.view.screen.bed).toBe(3)
     expect(chosen.view.lines.beds[3]).toStartWith('> Bed 4 ')
+    // the bed's own digit again puts it down, and P then has no bed to list crops for
+    const down = gamePress('4')
+    expect(down.view.screen.bed).toBeNull()
+    expect(down.view.lines.beds[3]).toStartWith('  Bed 4 ')
+    expect(gamePress('P').view.lines.top).toBe('No bed is chosen. 1 to 6 chooses one')
+    expect(gamePress('4').view.screen.bed).toBe(3)
     const listed = gamePress('P')
     expect(listed.view.lines.top).toStartWith('First crop for Bed 4: 1 ')
     expect(listed.view.lines.keys).toStartWith("A crop's number makes it the bed's first crop")
@@ -530,6 +546,7 @@ describe('the game core', () => {
     gameNew(amherst(1))
     // bed 1's third offer is strawberry, a perennial: chosen with P and 3, it holds the bed, so
     // its line keeps the bed's annuals for the day the bed comes free
+    gamePress('1')
     gamePress('P')
     const chosen = gamePress('3').view.lines.plan[0]
     expect(chosen).toStartWith('Bed 1: sow strawberry Apr 1, then ')
@@ -544,6 +561,9 @@ describe('the game core', () => {
     }
     expect(view.beds[0]?.status_word).toBe('standing')
     expect(view.beds[0]?.planting?.crop_id).toBe('strawberry')
+    // the season's close put the chosen bed down, and 1 chooses bed 1 again
+    expect(view.screen.bed).toBeNull()
+    view = gamePress('1').view
     expect(view.lines.keys).toContain(' D digs up its plant, ')
     expect(gameLegalVerbs()).toContainEqual({ kind: 'dig_up', bed: 0 })
     const d = keyOf({ key: 'd', code: 'KeyD', altKey: false, ctrlKey: false, metaKey: false })

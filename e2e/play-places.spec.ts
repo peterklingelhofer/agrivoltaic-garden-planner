@@ -61,6 +61,7 @@ test('keeps a garden for each place and lists them at the start', async ({ page 
   // Amherst's first bed takes its second crop first, a morning the rules bring and the page saves
   const firstBed = page.getByTestId('list-play-plan').locator('li').first()
   const offered = plain(await firstBed.textContent())
+  await page.keyboard.press('1')
   await page.keyboard.press('p')
   await page.keyboard.press('2')
   await expect(firstBed).not.toHaveText(offered)

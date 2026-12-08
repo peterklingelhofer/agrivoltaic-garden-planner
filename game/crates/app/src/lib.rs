@@ -23,6 +23,7 @@ use bevy::render::view::Msaa;
 use bevy::sprite::Anchor;
 use bevy::window::PrimaryWindow;
 use rules::screen::{Key, Screen, press};
+use rules::text::bed_tip;
 use rules::{
     Footprint, Garden, HabitGroup, Library, Outcome, Paint, Shape, SpriteSpec, amherst_place,
     growth, habit_group,
@@ -192,6 +193,13 @@ const THIRSTY_SHADE: f32 = 0.6;
 
 /// The layer the text camera alone draws
 const TEXT_LAYER: usize = 1;
+/// The layer the tip's camera alone draws, over the text and the plot both
+const TIP_LAYER: usize = 2;
+/// The tip's distance from the cursor, down and to the right, as the planner's tooltip keeps clear
+/// of the pointer
+const TIP_OFFSET_PX: f32 = 14.0;
+/// Between the tip's words and its edge
+const TIP_PAD_PX: f32 = 6.0;
 
 /// A mark's color by the crop's habit, from Okabe and Ito's palette for color vision deficiency:
 /// the five differ in lightness as well as hue
@@ -242,7 +250,7 @@ impl Plugin for DrawPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(ClearColor(CLEAR))
             .add_systems(Startup, (spawn_cameras, title_window, load_watercolors))
-            .add_systems(Update, draw.after(Play));
+            .add_systems(Update, (draw, tip).chain().after(Play));
     }
 }
 
@@ -252,6 +260,10 @@ struct PlotCamera;
 /// Everything `draw` puts up, which its next run takes down
 #[derive(Component)]
 struct Drawn;
+
+/// The tip over the bed under the cursor, which `tip`'s next run takes down
+#[derive(Component)]
+struct Tip;
 
 /// The twelve watercolors, loaded at startup and held, so a card's picture is ready when it opens
 #[derive(Resource)]
@@ -318,6 +330,21 @@ fn spawn_cameras(mut commands: Commands, garden: Res<GardenState>) {
             (plot.y + plot.length / 2.0) as f32,
             0.0,
         ),
+    ));
+    // the tip, in the text's logical pixels, last, so it lies over the plot as well as the text
+    commands.spawn((
+        Camera2d,
+        Camera {
+            order: 2,
+            clear_color: ClearColorConfig::None,
+            ..default()
+        },
+        Msaa::Off,
+        Projection::Orthographic(OrthographicProjection {
+            viewport_origin: Vec2::new(0.0, 1.0),
+            ..OrthographicProjection::default_2d()
+        }),
+        RenderLayers::layer(TIP_LAYER),
     ));
 }
 
@@ -392,6 +419,97 @@ fn draw(
     }
 }
 
+/// Names the bed under the cursor and what stands in it, as the planner's tooltip names a bed:
+/// "Bed 3: tomato, thirsty", in the words of the bed's row, clear of the cursor and over
+/// everything. Put up again when the cursor moves or the garden changes, and taken down once the
+/// cursor leaves the beds. The plot's camera says what's under the cursor, and it's inactive while
+/// a card is open in the plot's place, so no tip shows through a card
+fn tip(
+    mut commands: Commands,
+    garden: Res<GardenState>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    plot_cameras: Query<(&Camera, &GlobalTransform), With<PlotCamera>>,
+    tips: Query<Entity, With<Tip>>,
+    mut shown: Local<Option<(usize, Vec2)>>,
+) {
+    let Ok(window) = windows.single() else {
+        return;
+    };
+    let Ok((camera, placed)) = plot_cameras.single() else {
+        return;
+    };
+    let under = window
+        .cursor_position()
+        .filter(|_| camera.is_active)
+        .and_then(|cursor| {
+            let spot = camera.viewport_to_world_2d(placed, cursor).ok()?;
+            Some((bed_under(&garden.0, spot)?, cursor))
+        });
+    if under == *shown && !garden.is_changed() {
+        return;
+    }
+    *shown = under;
+    for entity in &tips {
+        commands.entity(entity).despawn();
+    }
+    let Some((index, cursor)) = under else {
+        return;
+    };
+    let words = screen::ascii(&format!(
+        "{}: {}",
+        garden.0.beds[index].label,
+        bed_tip(&garden.0, index)
+    ));
+    let size = Vec2::new(
+        screen::text_width(words.chars().count()),
+        screen::text_height(1),
+    ) + 2.0 * TIP_PAD_PX;
+    let corner = tip_corner(cursor, size, window.size());
+    let layer = RenderLayers::layer(TIP_LAYER);
+    // a one-pixel border in the text's color, the window's color inside it, and the words
+    commands.spawn((
+        Tip,
+        Sprite::from_color(BORDER, size + 2.0),
+        Anchor::TOP_LEFT,
+        Transform::from_xyz(corner.x - 1.0, 1.0 - corner.y, 0.0),
+        layer.clone(),
+    ));
+    commands.spawn((
+        Tip,
+        Sprite::from_color(CLEAR, size),
+        Anchor::TOP_LEFT,
+        Transform::from_xyz(corner.x, -corner.y, 1.0),
+        layer.clone(),
+    ));
+    commands.spawn((
+        Tip,
+        Text2d::new(words),
+        TextFont::from_font_size(screen::FONT_PX),
+        TextColor(TEXT),
+        TextLayout::no_wrap(),
+        Anchor::TOP_LEFT,
+        Transform::from_xyz(corner.x + TIP_PAD_PX, -(corner.y + TIP_PAD_PX), 2.0),
+        layer,
+    ));
+}
+
+/// The bed `spot` lies on, in meters on the plot, or `None` over the ground, the row or the margin
+fn bed_under(garden: &Garden, spot: Vec2) -> Option<usize> {
+    garden.beds.iter().position(|bed| {
+        let area = bed.footprint;
+        (area.x..=area.x + area.width).contains(&f64::from(spot.x))
+            && (area.y..=area.y + area.length).contains(&f64::from(spot.y))
+    })
+}
+
+/// The tip's top-left corner in logical pixels: clear of the cursor, down and to the right, and
+/// moved back inside the window where that would put it past the right or the bottom edge
+fn tip_corner(cursor: Vec2, size: Vec2, window: Vec2) -> Vec2 {
+    (cursor + TIP_OFFSET_PX)
+        .min(window - size - TIP_PAD_PX)
+        .max(Vec2::ZERO)
+}
+
 /// The viewport in the window's physical pixels, `None` where none of it fits
 fn viewport(area: Area, window: &Window) -> Option<Viewport> {
     let scale = window.scale_factor();
@@ -417,7 +535,7 @@ fn viewport(area: Area, window: &Window) -> Option<Viewport> {
 fn draw_plot(commands: &mut Commands, garden: &Garden, screen: &Screen, canvas: &mut Canvas) {
     commands.spawn((Drawn, rectangle(garden.plot, GROUND, 0.0)));
     for (index, bed) in garden.beds.iter().enumerate() {
-        if index == screen.bed {
+        if Some(index) == screen.bed {
             let around = Footprint {
                 x: bed.footprint.x - BORDER_M,
                 y: bed.footprint.y - BORDER_M,
@@ -532,4 +650,33 @@ fn rectangle(area: Footprint, color: Color, z: f32) -> (Sprite, Transform) {
         Sprite::from_color(color, Vec2::new(area.width as f32, area.length as f32)),
         Transform::from_xyz(center.x, center.y, z),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bed_under_a_spot_is_found_and_the_ground_is_under_none() {
+        let garden = Garden::amherst().expect("Amherst and the shipped tables load");
+        for (index, bed) in garden.beds.iter().enumerate() {
+            assert_eq!(bed_under(&garden, center_of(bed.footprint)), Some(index));
+        }
+        let plot = garden.plot;
+        let off = Vec2::new(plot.x as f32 - 1.0, plot.y as f32 - 1.0);
+        assert_eq!(bed_under(&garden, off), None);
+    }
+
+    #[test]
+    fn a_tip_sits_clear_of_the_cursor_and_inside_the_window() {
+        let size = Vec2::new(200.0, 30.0);
+        let window = Vec2::new(1280.0, 720.0);
+        assert_eq!(
+            tip_corner(Vec2::new(100.0, 100.0), size, window),
+            Vec2::new(114.0, 114.0)
+        );
+        let corner = tip_corner(Vec2::new(1270.0, 710.0), size, window);
+        assert!(corner.x + size.x <= window.x && corner.y + size.y <= window.y);
+        assert_eq!(tip_corner(Vec2::ZERO, window * 2.0, window), Vec2::ZERO);
+    }
 }

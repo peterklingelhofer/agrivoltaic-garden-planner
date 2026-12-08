@@ -30,7 +30,7 @@ export interface OrbitLimits {
 }
 
 /** What `Spherical.makeSafe` allows: phi is never let all the way to a pole */
-const POLAR_EPSILON = 0.000001
+export const POLAR_EPSILON = 0.000001
 
 /** Below this a radius carries no direction, so there's nothing to interpolate geometrically */
 const MIN_RADIUS_M = 0.001

@@ -20,11 +20,11 @@ use crate::verbs::morning;
 /// The top line: the chosen bed's crops while P waits for a digit, the field guide's list while
 /// it's open, a refusal until the next key, and the morning's line otherwise
 pub fn top_line(garden: &Garden, screen: &Screen) -> String {
-    if screen.choosing {
+    if let (true, Some(bed)) = (screen.choosing, screen.bed) {
         let offers = garden
             .plan
             .beds
-            .get(screen.bed)
+            .get(bed)
             .map_or(&[][..], |plan| &plan.offers);
         let listed: Vec<String> = offers
             .iter()
@@ -38,7 +38,7 @@ pub fn top_line(garden: &Garden, screen: &Screen) -> String {
         };
         return format!(
             "{lead} {}: {}. Escape cancels.",
-            label(garden, screen.bed),
+            label(garden, bed),
             listed.join(", ")
         );
     }
@@ -136,7 +136,11 @@ pub fn day_line(garden: &Garden, screen: &Screen) -> String {
         line.push(' ');
         line.push_str(&needs);
     } else if screen.page == Page::Day {
-        line.push_str(" Nothing needs you this morning.");
+        line.push_str(if screen.acted {
+            " Nothing else needs you this morning."
+        } else {
+            " Nothing needs you this morning."
+        });
     }
     line
 }
@@ -232,7 +236,7 @@ pub fn bed_rows(garden: &Garden, screen: &Screen) -> Vec<String> {
         .iter()
         .enumerate()
         .map(|(index, bed)| {
-            let mark = if index == screen.bed { '>' } else { ' ' };
+            let mark = if Some(index) == screen.bed { '>' } else { ' ' };
             format!(
                 "{mark} {}  {:<width$}  {}",
                 bed.label,
@@ -260,6 +264,19 @@ fn shown_crop(garden: &Garden, index: usize) -> String {
             .map_or(id.as_str(), |crop| crop.label())
             .to_owned()
     })
+}
+
+/// A bed's crop and the rules' word for it, for a tip over the bed under the pointer: "tomato,
+/// thirsty", or the word alone where the row names no crop, "empty". The same words as the bed's
+/// row, so a player reads one thing in both places
+pub fn bed_tip(garden: &Garden, index: usize) -> String {
+    let crop = shown_crop(garden, index);
+    let word = garden.status_word(index);
+    if crop.is_empty() {
+        word.to_owned()
+    } else {
+        format!("{crop}, {word}")
+    }
 }
 
 /// The plan on offer, a line per bed: each crop the accepted plan sows, with the calendar's sowing
@@ -352,7 +369,7 @@ pub fn season_lines(garden: &Garden, screen: &Screen) -> Option<[String; 3]> {
 /// The plan page's prompt, before and after the plan is accepted
 pub fn prompt(garden: &Garden) -> String {
     if garden.accepted {
-        "Enter again starts the season. Then 1 to 6 chooses a bed, W waters it, H picks it, P \
+        "Enter again starts the season. Then 1 to 6 chooses a bed, W waters it, H harvests it, P \
          plants it, and Space ends the day. N twice starts a new garden."
             .to_owned()
     } else {
@@ -381,14 +398,14 @@ pub fn keys_line(garden: &Garden, screen: &Screen) -> String {
             "A card's number opens it, and Escape closes the field guide."
         }
     } else if screen.page == Page::Day {
-        "1 to 6 chooses a bed, W waters it, H picks it, P plants it, Space ends the day, and G \
+        "1 to 6 chooses a bed, W waters it, H harvests it, P plants it, Space ends the day, and G \
          opens the field guide."
     } else if garden.accepted {
         "Enter starts the season, the left and right arrows move the row, G opens the field guide, \
          and N twice starts a new garden."
-    } else if garden
-        .beds
-        .get(screen.bed)
+    } else if screen
+        .bed
+        .and_then(|bed| garden.beds.get(bed))
         .is_some_and(|bed| !bed.is_empty())
     {
         "1 to 6 chooses a bed, D digs up its plant, the left and right arrows move the row, Enter \
@@ -469,6 +486,7 @@ mod tests {
         assert!(prompt(&garden).ends_with("N twice starts a new garden."));
         // P's list says what a digit does on each page
         let mut listing = screen.clone();
+        listing.bed = Some(0);
         listing.choosing = true;
         assert!(top_line(&garden, &listing).starts_with("First crop for Bed 1: 1 "));
         listing.page = Page::Day;
@@ -481,6 +499,10 @@ mod tests {
         quiet.quiet_days = 4;
         assert!(top_line(&garden, &quiet).starts_with("Jan 1, after 4 quiet days: high "));
         assert!(top_line(&garden, &quiet).ends_with(" Nothing needs you this morning."));
+        // once a bed has been seen to this morning, nothing else
+        quiet.acted = true;
+        assert!(top_line(&garden, &quiet).ends_with(" Nothing else needs you this morning."));
+        quiet.acted = false;
         quiet.message = Some("Bed 1 has nothing growing in it".to_owned());
         assert_eq!(top_line(&garden, &quiet), "Bed 1 has nothing growing in it");
     }
@@ -496,6 +518,29 @@ mod tests {
         assert!(rows[0].starts_with("  Bed 1"));
         assert!(rows.iter().all(|row| row.ends_with("empty")));
         assert!(rows.iter().all(|row| row.len() == rows[0].len()));
+    }
+
+    #[test]
+    fn a_beds_tip_names_its_crop_and_its_word_as_its_row_does() {
+        let mut garden = garden();
+        assert!((0..6).all(|bed| bed_tip(&garden, bed) == "empty"));
+        crate::apply(&mut garden, crate::Verb::AcceptPlan);
+        while garden.beds.iter().all(|bed| bed.is_empty()) {
+            crate::apply(&mut garden, crate::Verb::EndDay);
+        }
+        let index = garden
+            .beds
+            .iter()
+            .position(|bed| !bed.is_empty())
+            .expect("a bed was sown");
+        let tip = bed_tip(&garden, index);
+        let word = garden.status_word(index);
+        let crop = tip
+            .strip_suffix(&format!(", {word}"))
+            .unwrap_or_else(|| panic!("{tip} ends with its word"));
+        assert!(!crop.is_empty(), "{tip}");
+        let row = &bed_rows(&garden, &Screen::new(&garden))[index];
+        assert!(row.contains(crop) && row.ends_with(word), "{row}");
     }
 
     #[test]
@@ -551,6 +596,7 @@ mod tests {
         // chosen first, it's sown first and holds the bed, so the annuals go in only if the bed
         // comes free, and the clause on choosing is gone
         let mut screen = Screen::new(&garden);
+        press(Key::Digit(1), &mut garden, &mut screen);
         press(Key::P, &mut garden, &mut screen);
         press(Key::Digit(3), &mut garden, &mut screen);
         assert_eq!(
@@ -631,6 +677,8 @@ mod tests {
         let dig = "1 to 6 chooses a bed, D digs up its plant, the left and right arrows move the \
                    row, Enter accepts the plan, G opens the field guide, and N twice starts a new \
                    garden.";
+        // bed 1 chosen, where the perennial stands
+        press(Key::Digit(1), &mut garden, &mut screen);
         assert_eq!(keys_line(&garden, &screen), dig);
         press(Key::Digit(2), &mut garden, &mut screen);
         let line = keys_line(&garden, &screen);
@@ -671,6 +719,7 @@ mod tests {
         let mut garden = garden();
         let mut screen = Screen::new(&garden);
         assert!(keys_line(&garden, &screen).starts_with("1 to 6 chooses a bed, P chooses its"));
+        press(Key::Digit(1), &mut garden, &mut screen);
         press(Key::P, &mut garden, &mut screen);
         assert!(keys_line(&garden, &screen).starts_with("A crop's number makes it the bed's"));
         press(Key::Escape, &mut garden, &mut screen);

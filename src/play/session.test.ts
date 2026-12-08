@@ -2,13 +2,26 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { installGameCore } from '../sim/core'
 import { rustAgroCore } from '../sim/rust-core'
-import { gameApply, gameNew, placeFromFiles } from '../sim/rust-game'
+import { gameApply, gameNew, type GameView, placeFromFiles } from '../sim/rust-game'
 import { utcOffsetMinutesAt } from '../sim/timezone'
 import { codeOf } from '../simulation/evidence'
+import { makeBed, makePlot } from '../state/defaults'
 import { dayOfYearUtc } from '../state/sun'
-import { sceneTime, seasonYearOf } from './session'
+import { cameraSubjectFor, digitForSelection, sceneTime, seasonYearOf } from './session'
 
 const iso = (millis: number): string => new Date(millis).toISOString()
+
+describe("the camera's subject", () => {
+  it('is the chosen bed while the page follows it, and the whole plot otherwise', () => {
+    const plot = { ...makePlot(), beds: [makeBed(1), makeBed(2)] }
+    expect(cameraSubjectFor(plot, 1, true)).toEqual({ kind: 'bed', id: makeBed(2).id })
+    expect(cameraSubjectFor(plot, 1, false)).toEqual({ kind: 'plot' })
+    // no bed chosen, a bed the plot lacks, and no plot drawn yet
+    expect(cameraSubjectFor(plot, null, true)).toEqual({ kind: 'plot' })
+    expect(cameraSubjectFor(plot, 5, true)).toEqual({ kind: 'plot' })
+    expect(cameraSubjectFor(null, 0, true)).toEqual({ kind: 'plot' })
+  })
+})
 
 describe("the scene's clock on the garden's day", () => {
   it('puts the sun at 10:00 on the date the season names, in its own year and zone', () => {
@@ -75,4 +88,25 @@ describe('the year a season runs on', () => {
       expect(ran).toBe(String(seasonYearOf(seed, measured, season)?.year))
     }
   }, 120_000)
+})
+
+describe("the scene's pointer choosing a bed", () => {
+  const view = (screen: Partial<GameView['screen']>): GameView =>
+    ({
+      screen: { bed: null, choosing: false, guide: null, ...screen },
+      beds: [{ id: 'bed-1' }, { id: 'bed-2' }],
+    }) as unknown as GameView
+
+  it("presses the digit of a bed that isn't the chosen one", () => {
+    expect(digitForSelection('bed-2', view({}))).toBe('2')
+    expect(digitForSelection('bed-1', view({ bed: 1 }))).toBe('1')
+  })
+
+  it('presses nothing for the chosen bed, no bed, or while a digit means a crop or a card', () => {
+    expect(digitForSelection('bed-2', view({ bed: 1 }))).toBeNull()
+    expect(digitForSelection(null, view({ bed: 1 }))).toBeNull()
+    expect(digitForSelection('bed-9', view({}))).toBeNull()
+    expect(digitForSelection('bed-2', view({ choosing: true }))).toBeNull()
+    expect(digitForSelection('bed-2', view({ guide: { first: 0, card: null } }))).toBeNull()
+  })
 })

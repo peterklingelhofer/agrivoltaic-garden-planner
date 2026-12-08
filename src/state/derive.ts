@@ -77,6 +77,15 @@ export interface ModulePlacement {
   readonly position: readonly [number, number, number]
 }
 
+type Corner = readonly [number, number, number]
+
+/**
+ * A row's collector surface, the rectangle its modules tile, as four corners in scene
+ * coordinates round the rectangle: along the row from the first to the second, across the slope
+ * from the second to the third
+ */
+export type Quad = readonly [Corner, Corner, Corner, Corner]
+
 export interface ArrayLayout {
   readonly orientation: PanelOrientation
   readonly modules: readonly ModulePlacement[]
@@ -85,6 +94,8 @@ export interface ArrayLayout {
   /** How tall each post stands, from the ground up to the torque tube */
   readonly postHeightM: number
   readonly torqueTubes: readonly (readonly [number, number, number])[]
+  /** One per row: the surface its modules tile, which a line of sight can pass through */
+  readonly collectors: readonly Quad[]
 }
 
 export const arrayLayout = (
@@ -107,6 +118,9 @@ export const arrayLayout = (
   const modules: ModulePlacement[] = []
   const posts: (readonly [number, number, number])[] = []
   const torqueTubes: (readonly [number, number, number])[] = []
+  const collectors: Quad[] = []
+  // down the slope and into the ground by the tilt, the way a module's stack offset is laid
+  const slopeDir = [downSlope.x * Math.cos(tilt), -Math.sin(tilt), downSlope.z * Math.cos(tilt)]
   const ox = g.originM.xM
   const oz = -g.originM.yM
   // the torque tube sits midway between the edges, half the rise above a fixed row's lower edge
@@ -119,6 +133,19 @@ export const arrayLayout = (
     const rx = ox + across.x * rowOffset
     const rz = oz + across.z * rowOffset
     torqueTubes.push([rx, hubY, rz])
+    const corner = (alongM: number, slopeM: number): Corner => [
+      rx + along.x * alongM + (slopeDir[0] as number) * slopeM,
+      hubY + (slopeDir[1] as number) * slopeM,
+      rz + along.z * alongM + (slopeDir[2] as number) * slopeM,
+    ]
+    const reachM = spanM / 2
+    const halfM = g.collectorWidthM / 2
+    collectors.push([
+      corner(-reachM, -halfM),
+      corner(reachM, -halfM),
+      corner(reachM, halfM),
+      corner(-reachM, halfM),
+    ])
     const postCount = Math.max(2, Math.ceil(spanM / 6) + 1)
     for (let post = 0; post < postCount; post += 1) {
       const t = -spanM / 2 + (post * spanM) / (postCount - 1)
@@ -142,5 +169,5 @@ export const arrayLayout = (
       }
     }
   }
-  return { orientation, modules, stackCount, posts, postHeightM: hubY, torqueTubes }
+  return { orientation, modules, stackCount, posts, postHeightM: hubY, torqueTubes, collectors }
 }

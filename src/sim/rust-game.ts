@@ -272,8 +272,11 @@ export interface GameGuide {
 export interface GameScreen {
   /** A season's first morning, with the plan on offer, or a morning in the season */
   readonly page: 'plan' | 'day'
-  /** The chosen bed, an index into `GameView.beds` */
-  readonly bed: number
+  /**
+   * The chosen bed, an index into `GameView.beds`, or null where none is: a morning puts the
+   * chosen bed down, and so does its own digit pressed again
+   */
+  readonly bed: number | null
   /** P was pressed, and the top line lists the chosen bed's crops on offer */
   readonly choosing: boolean
   /** N was pressed once on the plan page, and a second N starts a new garden */
@@ -298,6 +301,8 @@ export interface GameLines {
   readonly top: string
   /** A row per bed, the chosen one marked with ">", padded into columns */
   readonly beds: readonly string[]
+  /** A bed's crop and its word for a tip over the bed, "tomato, thirsty" or "empty", one per bed */
+  readonly tips: readonly string[]
   /** The plan on offer, a line per bed, then the line on pests where there is one */
   readonly plan: readonly string[]
   /** The last season's close, the standing and the advice, null before the first season closes */

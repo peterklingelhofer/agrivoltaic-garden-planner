@@ -20,7 +20,9 @@ use agv_agro::place::parse_place;
 use agv_agro::simulation::{season_line, standing_of};
 use agv_agro::types::SeasonReport;
 use rules::screen::{press, Guide, Key, Page, Screen};
-use rules::text::{bed_rows, guide_line, keys_line, plan_lines, prompt, season_lines, top_line};
+use rules::text::{
+    bed_rows, bed_tip, guide_line, keys_line, plan_lines, prompt, season_lines, top_line,
+};
 use rules::{
     apply, day_label, legal_verbs, BedPlan, Card, DayLine, DayReport, DayWeather, Event, Figure,
     Footprint, Garden, Library, Need, Offer, Outcome, OutcomeKind, PestLoss, Verb, Watercolor,
@@ -492,8 +494,8 @@ struct YearView<'a> {
 #[derive(Serialize)]
 struct ScreenView<'a> {
     page: &'static str,
-    /// The chosen bed, an index into the view's `beds`
-    bed: usize,
+    /// The chosen bed, an index into the view's `beds`, or null where none is chosen
+    bed: Option<usize>,
     /// P was pressed, and the top line lists the chosen bed's crops on offer
     choosing: bool,
     /// N was pressed once on the plan page, and a second N starts a new garden
@@ -561,6 +563,8 @@ struct LinesView {
     top: String,
     /// `bed_rows`, a row per bed
     beds: Vec<String>,
+    /// `bed_tip`, a bed's crop and its word for a tip over the bed, one per bed
+    tips: Vec<String>,
     /// `plan_lines`, a line per bed, then the line on pests where there is one
     plan: Vec<String>,
     /// `season_lines`: the last season's close, the standing and the advice, `None` before the
@@ -583,6 +587,9 @@ impl LinesView {
         LinesView {
             top: top_line(garden, screen),
             beds: bed_rows(garden, screen),
+            tips: (0..garden.beds.len())
+                .map(|index| bed_tip(garden, index))
+                .collect(),
             plan: plan_lines(garden),
             season: season_lines(garden, screen),
             prompt: prompt(garden),
@@ -1118,7 +1125,7 @@ mod tests {
     fn new_screen(page: &str) -> Value {
         json!({
             "page": page,
-            "bed": 0,
+            "bed": null,
             "choosing": false,
             "new_garden": false,
             "message": null,
@@ -1169,6 +1176,10 @@ mod tests {
         assert!(line(&first, "top").starts_with("Jan 1: high "));
         assert!(line(&first, "top").contains(" \u{b0}C, low "));
         assert_eq!(first["lines"]["beds"].as_array().map(Vec::len), Some(6));
+        assert_eq!(
+            first["lines"]["tips"],
+            json!(["empty"; 6].map(str::to_owned))
+        );
         assert!(line(&first, "prompt").starts_with("Enter accepts the plan."));
         assert!(line(&first, "keys").starts_with("1 to 6 chooses a bed, P chooses its"));
         for empty in ["season", "guide", "card"] {
@@ -1303,7 +1314,15 @@ mod tests {
         assert!(day["outcome"].is_null());
         assert_eq!(day["view"]["screen"]["page"], "day");
         assert_eq!(day["view"]["events"], accepted["view"]["events"]);
+        // with no bed chosen, a key that acts on one does nothing and says so until the next key
+        let none = press_json("H");
+        assert!(none["outcome"].is_null());
+        assert_eq!(
+            line(&none["view"], "top"),
+            "No bed is chosen. 1 to 6 chooses one"
+        );
         // a refusal is the top line until the next key
+        press_json("1");
         let bare = press_json("H");
         assert_eq!(
             bare["outcome"],
@@ -1366,6 +1385,7 @@ mod tests {
 
         // bed 1's third crop, strawberry, a perennial, chosen with P and 3, holds the bed, so its
         // line keeps the bed's annuals for the day the bed comes free
+        press_json("1");
         press_json("P");
         let pressed = press_json("3");
         let chosen = pressed["view"]["lines"]["plan"][0]
@@ -1422,6 +1442,8 @@ mod tests {
             json!({"kind": "refused", "reason": "Bed 2 has nothing to dig up"})
         );
         let crop = view["beds"][0]["planting"]["crop_id"].clone();
+        // the season's close put the chosen bed down, so 1 chooses bed 1 again before D
+        assert_eq!(press_json("1")["view"]["screen"]["bed"], 0);
         let dug = press_json("D");
         assert_eq!(dug["outcome"]["kind"], "day");
         assert_eq!(

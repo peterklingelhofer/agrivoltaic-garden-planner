@@ -113,12 +113,12 @@ pub struct Picture {
 }
 
 /// The width of a line of `chars` characters
-fn text_width(chars: usize) -> f32 {
+pub(crate) fn text_width(chars: usize) -> f32 {
     chars as f32 * FONT_PX * ADVANCE_EM
 }
 
 /// The height of `lines` lines
-fn text_height(lines: usize) -> f32 {
+pub(crate) fn text_height(lines: usize) -> f32 {
     lines as f32 * FONT_PX * LINE_EM
 }
 
@@ -433,7 +433,7 @@ fn wrap(text: &str, columns: usize) -> Vec<String> {
 /// Text in the embedded font's printable ASCII. The rules write a few characters the font lacks:
 /// the degree sign is dropped, so "-1.2 \u{b0}C" reads "-1.2 C", superscripts become digits,
 /// curly quotes and the dashes become their ASCII forms, and anything else becomes "?"
-fn ascii(text: &str) -> String {
+pub(crate) fn ascii(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for character in text.chars() {
         match character {

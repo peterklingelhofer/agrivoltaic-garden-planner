@@ -1,4 +1,4 @@
-import { useFrame, type ThreeEvent } from '@react-three/fiber'
+import { type ThreeEvent, useFrame, useThree } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, type ReactElement } from 'react'
 import {
   Color,
@@ -11,6 +11,7 @@ import {
   Vector3,
   type InstancedMesh,
 } from 'three'
+import { type Harvest, HARVEST_S, useSceneEffects } from '../state/scene-effects'
 import { EMPTY_LIST } from '../state/slices'
 import { scenePlot, useAppStore } from '../state/store'
 import { weatherDayOfYear } from '../state/sun'
@@ -19,7 +20,15 @@ import type { BedId, PlantingId } from '../types/ids'
 import type { PvArray } from '../types/pv'
 import { applyWind, canopyCards, LEAF_ALPHA_TEST, leafTexture, WIND_TIME } from './foliage'
 import type { RenderQuality } from './quality'
-import { applyLook, layoutPlanting, outcomeLook, type PlantItem, UNTOUCHED_LOOK } from './sceneMath'
+import { requestStructuralRedraw } from './redraw'
+import {
+  applyLook,
+  harvestScale,
+  layoutPlanting,
+  outcomeLook,
+  type PlantItem,
+  UNTOUCHED_LOOK,
+} from './sceneMath'
 import { useBedDrag } from './useGroundDrag'
 import { useRenderQuality } from './useRenderQuality'
 
@@ -37,6 +46,8 @@ interface GroupProps {
   readonly name: string
   readonly quality: RenderQuality
   readonly onHover: (plantingId: PlantingId | null) => void
+  /** The harvests under way in this bed, whose plants go or dip one after another */
+  readonly harvesting: readonly Harvest[]
 }
 
 const InstanceGroup = ({
@@ -47,8 +58,10 @@ const InstanceGroup = ({
   name,
   quality,
   onHover,
+  harvesting,
 }: GroupProps): ReactElement | null => {
   const ref = useRef<InstancedMesh | null>(null)
+  const invalidate = useThree((s) => s.invalidate)
   const geometry = useMemo(
     () => canopyCards(shape, quality.foliageCards),
     [shape, quality.foliageCards],
@@ -119,6 +132,64 @@ const InstanceGroup = ({
     mesh.computeBoundingSphere()
   }, [items, baseY, depthMaterial])
 
+  /** Where each planting's instances start and how many there are, since they're laid in a run */
+  const runs = useMemo(() => {
+    const found = new Map<PlantingId, { readonly first: number; count: number }>()
+    plantingIds.forEach((id, index) => {
+      const run = found.get(id)
+      if (run === undefined) found.set(id, { first: index, count: 1 })
+      else run.count += 1
+    })
+    return found
+  }, [plantingIds])
+  const scratch = useMemo(
+    () => ({
+      matrix: new Matrix4(),
+      position: new Vector3(),
+      quaternion: new Quaternion(),
+      scale: new Vector3(),
+    }),
+    [],
+  )
+
+  /**
+   * A harvest under way: the matrices are rewritten each frame with each plant's share standing,
+   * one after another, until the moment has passed and the page's new plot takes the plants away
+   * or leaves them standing at their full size. Every frame moves what casts shadows, so each is
+   * structural, and the next is asked for here
+   */
+  useFrame(() => {
+    const mesh = ref.current
+    if (!mesh || harvesting.length === 0) return
+    const now = performance.now()
+    let going = false
+    items.forEach((item, index) => {
+      const id = plantingIds[index]
+      const harvest = harvesting.find((each) => each.planting.id === id)
+      const run = id === undefined ? undefined : runs.get(id)
+      const standing =
+        harvest === undefined || run === undefined
+          ? 1
+          : harvestScale(
+              index - run.first,
+              run.count,
+              (now - harvest.startedAt) / 1000,
+              harvest.kept,
+            )
+      if (harvest !== undefined) going = true
+      scratch.position.set(item.x, baseY, item.z)
+      scratch.scale.set(item.widthM * standing, item.heightM * standing, item.widthM * standing)
+      mesh.setMatrixAt(
+        index,
+        scratch.matrix.compose(scratch.position, scratch.quaternion, scratch.scale),
+      )
+    })
+    if (!going) return
+    mesh.instanceMatrix.needsUpdate = true
+    requestStructuralRedraw()
+    invalidate()
+  })
+
   /**
    * One mesh holds every plant of one canopy shape in the bed, so which PLANT the pointer is
    * over is only knowable from `instanceId`. That index is into `items`, and `plantingIds` was
@@ -175,6 +246,21 @@ export const PlantInstances = ({ bedId, atYear }: PlantInstancesProps): ReactEle
   // while the season plays through, the plants grow as the clock moves and the outcome waits for
   // the end: applying the outcome look mid-sweep would show frost damage before the frost itself
   const sweeping = useAppStore((s) => s.sweeping)
+  // the game's harvests under way in this bed: a plant that leaves is still drawn, going, and
+  // one picked over dips where it stands
+  const harvests = useSceneEffects((s) => s.harvests)
+  const finish = useSceneEffects((s) => s.finish)
+  const harvesting = useMemo(
+    () => harvests.filter((each) => each.bedId === bedId),
+    [harvests, bedId],
+  )
+  useFrame(() => {
+    if (harvesting.length === 0) return
+    const now = performance.now()
+    for (const each of harvesting) {
+      if ((now - each.startedAt) / 1000 >= HARVEST_S) finish(each.id)
+    }
+  })
 
   // One clock for every canopy in the scene. It runs here, because a
   // garden with nothing planted in it shouldn't be paying for wind
@@ -185,7 +271,12 @@ export const PlantInstances = ({ bedId, atYear }: PlantInstancesProps): ReactEle
   const groups = useMemo(() => {
     if (!bed) return []
     const byShape = new Map<CanopyShape, { items: PlantItem[]; plantingIds: PlantingId[] }>()
-    for (const planting of bed.plantings) {
+    const going = harvesting
+      .filter(
+        (each) => !each.kept && !bed.plantings.some((planting) => planting.id === each.planting.id),
+      )
+      .map((each) => each.planting)
+    for (const planting of [...bed.plantings, ...going]) {
       const crop = catalog.find((c) => c.id === planting.cropId)
       const shape: CanopyShape = crop?.footprint.canopyShape ?? 'sphere'
       const bucket = byShape.get(shape) ?? { items: [], plantingIds: [] }
@@ -206,7 +297,7 @@ export const PlantInstances = ({ bedId, atYear }: PlantInstancesProps): ReactEle
       byShape.set(shape, bucket)
     }
     return [...byShape.entries()]
-  }, [bed, arrays, catalog, atYear, dayOfYear, lastReport, sweeping])
+  }, [bed, arrays, catalog, atYear, dayOfYear, lastReport, sweeping, harvesting])
 
   const onHover = useCallback(
     (plantingId: PlantingId | null) => {
@@ -276,6 +367,7 @@ export const PlantInstances = ({ bedId, atYear }: PlantInstancesProps): ReactEle
           name={`plants-${bedId}-${shape}`}
           quality={quality}
           onHover={onHover}
+          harvesting={harvesting}
         />
       ))}
     </group>

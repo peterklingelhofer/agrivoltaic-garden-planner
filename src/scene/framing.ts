@@ -1,5 +1,6 @@
 import type { GardenPlot } from '../types/garden'
 import type { Ring2D } from '../types/geo'
+import type { BedId } from '../types/ids'
 import { extentOf } from '../state/geom'
 import { cosDeg, sinDeg } from '../sim/math'
 
@@ -46,7 +47,15 @@ export const DEFAULT_TARGET: Triple = [0, 1, 0]
  * Scene coordinates from plot coordinates: the ground plane is x/z and northing is -z, which is
  * the mapping `sceneMath` reads back out of a pointer hit
  */
-const toScene = (xM: number, yM: number, heightM: number): Triple => [xM, heightM, -yM]
+export const toScene = (xM: number, yM: number, heightM: number): Triple => [xM, heightM, -yM]
+
+/** A bed's outline on the ground in scene coordinates, null for a bed the plot lacks */
+export const bedCorners = (plot: GardenPlot | null, bedId: BedId): readonly Triple[] | null => {
+  const bed = plot?.beds.find((each) => each.id === bedId)
+  return bed === undefined
+    ? null
+    : bed.footprint.exterior.map((point) => toScene(point.xM, point.yM, 0))
+}
 
 /**
  * Which way to stand, in plot coordinates: the row-offset direction, which is the axis the field
@@ -62,6 +71,26 @@ const standingDirection = (rowAzimuthDeg: number): readonly [number, number] => 
   const uy = -sinDeg(rowAzimuthDeg)
   const turn = BEARING_OFFSET_DEG
   return [ux * cosDeg(turn) - uy * sinDeg(turn), ux * sinDeg(turn) + uy * cosDeg(turn)]
+}
+
+/**
+ * The side a subject's own framing looks from: a unit direction on the plot toward where the
+ * camera stands, which is the side the panels face, and its height over the ground
+ */
+interface Bearing {
+  readonly direction: readonly [number, number]
+  readonly elevationDeg: number
+}
+
+/**
+ * The side the camera already looks from, as `OrbitPose` holds it: the azimuth about its target
+ * and the polar angle down from straight up. A flight that keeps the angle a player has turned the
+ * garden to frames its subject from this, and the framing then stands at exactly this angle about
+ * the subject, with only the distance refitted
+ */
+export interface Angle {
+  readonly theta: number
+  readonly phi: number
 }
 
 const poseAround = (
@@ -119,8 +148,8 @@ const unit = (x: number, y: number, z: number): Triple => {
   const length = Math.hypot(x, y, z) || 1
   return [x / length, y / length, z / length]
 }
-const dot = (a: Triple, b: Triple): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-const cross = (a: Triple, b: Triple): Triple => [
+export const dot = (a: Triple, b: Triple): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+export const cross = (a: Triple, b: Triple): Triple => [
   a[1] * b[2] - a[2] * b[1],
   a[2] * b[0] - a[0] * b[2],
   a[0] * b[1] - a[1] * b[0],
@@ -167,33 +196,64 @@ const standOffM = (
  */
 const DEFAULT_ROW_AZIMUTH_DEG = 180
 
+/** The subjects' own bearing: the side the panels face, at the elevation the subject asks for */
+const standingBearing = (plot: GardenPlot, elevationDeg: number): Bearing => ({
+  direction: standingDirection(plot.arrays[0]?.geometry.rowAzimuthDeg ?? DEFAULT_ROW_AZIMUTH_DEG),
+  elevationDeg,
+})
+
 /**
- * Frames whatever the given rings span. The extent center is used, because what wants to be in
- * the middle of the frame is the middle of what is on screen, which a
- * centroid pulls away from as soon as the beds are unevenly sized
+ * Frames whatever the given rings span, from the subject's own side or from the camera's angle.
+ * The extent center is used, because what wants to be in the middle of the frame is the middle of
+ * what is on screen, which a centroid pulls away from as soon as the beds are unevenly sized.
+ *
+ * A subject's own bearing stands the camera at its elevation over the ground, the target 1.5 m up,
+ * as every framing always has. An angle is held about the subject's center on the ground, so a
+ * flight between two framings at one angle changes nothing but the target and the distance, and
+ * a bed lands in the middle of the frame however low the camera looks: 1.5 m over it, a bed seen
+ * from low down sits at the foot of the frame, under the game's box of keys
  */
 const framingForRings = (
-  plot: GardenPlot,
   rings: readonly Ring2D[],
-  elevationDeg: number,
   minRadiusM: number,
   view: View,
+  side: Bearing | Angle,
 ): Framing | null => {
   if (rings.every((ring) => ring.length === 0)) return null
   const extent = extentOf(rings)
   const centerX = (extent.minXM + extent.maxXM) / 2
   const centerY = (extent.minYM + extent.maxYM) / 2
-  const direction = standingDirection(
-    plot.arrays[0]?.geometry.rowAzimuthDeg ?? DEFAULT_ROW_AZIMUTH_DEG,
-  )
+  const corners = rings.flatMap((ring) => ring.map((point) => toScene(point.xM, point.yM, 0)))
+  if ('theta' in side) {
+    const target = toScene(centerX, centerY, 0)
+    // from the target out to the camera, as `positionOf` builds a pose
+    const sinPhi = Math.sin(side.phi)
+    const away: Triple = [
+      sinPhi * Math.sin(side.theta),
+      Math.cos(side.phi),
+      sinPhi * Math.cos(side.theta),
+    ]
+    const radiusM = Math.max(
+      minRadiusM,
+      standOffM(corners, target, [-away[0], -away[1], -away[2]], view),
+    )
+    return {
+      position: [
+        target[0] + away[0] * radiusM,
+        target[1] + away[1] * radiusM,
+        target[2] + away[2] * radiusM,
+      ],
+      target,
+    }
+  }
+  const { direction, elevationDeg } = side
+  const target = toScene(centerX, centerY, TARGET_HEIGHT_M)
   // the line the camera looks down, from where it will stand toward the target
   const look = unit(
     -direction[0] * cosDeg(elevationDeg),
     -sinDeg(elevationDeg),
     direction[1] * cosDeg(elevationDeg),
   )
-  const target = toScene(centerX, centerY, TARGET_HEIGHT_M)
-  const corners = rings.flatMap((ring) => ring.map((point) => toScene(point.xM, point.yM, 0)))
   return poseAround(
     centerX,
     centerY,
@@ -207,28 +267,50 @@ const framingForRings = (
  * Where to stand to see the one thing the guided panel is currently asking about. Derived from
  * the geometry every time and stored nowhere, so a step that is answered while the design changes
  * under it reframes on the spot, without flying to where the garden used to be. Null wherever the geometry
- * the subject names doesn't exist yet, which is the caller's cue to leave the camera alone
+ * the subject names doesn't exist yet, which is the caller's cue to leave the camera alone.
+ * From the subject's own side unless an angle says which side the camera already looks from
  */
 export const framingForSubject = (
   plot: GardenPlot | null,
   subject: FramingSubject,
   view: View = DEFAULT_VIEW,
+  angle?: Angle,
 ): Framing | null => {
   if (plot === null) return null
   if (subject === 'panels') return framingFor(plot)
   if (subject === 'beds')
     return framingForRings(
-      plot,
       plot.beds.map((bed) => bed.footprint.exterior),
-      BED_ELEVATION_DEG,
       BED_MIN_RADIUS_M,
       view,
+      angle ?? standingBearing(plot, BED_ELEVATION_DEG),
     )
   return framingForRings(
-    plot,
     [plot.boundary.exterior],
-    PLOT_ELEVATION_DEG,
     PLOT_MIN_RADIUS_M,
     view,
+    angle ?? standingBearing(plot, PLOT_ELEVATION_DEG),
   )
+}
+
+/**
+ * Where to stand to see one bed, as the beds are framed together: close, and only as high as it
+ * takes to see over the near edge, or from the angle given. Null where the plot has no such bed,
+ * which is the caller's cue to frame the whole plot instead
+ */
+export const framingForBed = (
+  plot: GardenPlot | null,
+  bedId: BedId,
+  view: View = DEFAULT_VIEW,
+  angle?: Angle,
+): Framing | null => {
+  const bed = plot?.beds.find((each) => each.id === bedId)
+  return plot === null || bed === undefined
+    ? null
+    : framingForRings(
+        [bed.footprint.exterior],
+        BED_MIN_RADIUS_M,
+        view,
+        angle ?? standingBearing(plot, BED_ELEVATION_DEG),
+      )
 }

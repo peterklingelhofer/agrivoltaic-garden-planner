@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef, type ReactElement } from 'react'
 import { BufferAttribute, BufferGeometry, type Points } from 'three'
-import { rainDrops, type RainExtent } from './sceneMath'
+import { advanceDrops, rainDrops, type RainExtent } from './sceneMath'
 
 /** Rain falls at about 7 to 9 m/s. The exact figure is chosen for how it looks */
 const FALL_M_PER_S = 8
@@ -59,12 +59,7 @@ export const Rain = ({ mmPerHour, extent, kind = 'rain' }: RainProps): ReactElem
     const points = ref.current
     if (!points) return
     const attribute = points.geometry.getAttribute('position') as BufferAttribute
-    const array = attribute.array as Float32Array
-    const fall = look.fallMPerS * Math.min(delta, 0.1)
-    for (let index = 1; index < array.length; index += 3) {
-      const y = (array[index] ?? 0) - fall
-      array[index] = y < 0 ? y + CEILING_M : y
-    }
+    advanceDrops(attribute.array as Float32Array, look.fallMPerS * Math.min(delta, 0.1), CEILING_M)
     attribute.needsUpdate = true
   })
 
