@@ -69,6 +69,7 @@ import {
   makeHouse,
   makeTree,
   nextBedIndex,
+  nextObstructionIndex,
   soilForSite,
 } from './defaults'
 import { growingWindowOf } from './growing-window'
@@ -1514,7 +1515,7 @@ export const useAppStore = create<AppState>()(
         const plot = get().plot
         if (plot === null) return null
         const side = get().location.latitudeDeg >= 0 ? 'south' : 'north'
-        const house = makeHouse(plot.obstructions.length + 1, plot.boundary, side)
+        const house = makeHouse(nextObstructionIndex(plot.obstructions), plot.boundary, side)
         set((s) => {
           patchPlot(s, (p) => ({ ...p, obstructions: [...p.obstructions, house] }))
           s.selectedObstructionId = house.id
@@ -1533,7 +1534,7 @@ export const useAppStore = create<AppState>()(
         const plot = get().plot
         if (plot === null) return null
         const side = get().location.latitudeDeg >= 0 ? 'south' : 'north'
-        const tree = makeTree(plot.obstructions.length + 1, plot.boundary, side)
+        const tree = makeTree(nextObstructionIndex(plot.obstructions), plot.boundary, side)
         set((s) => {
           patchPlot(s, (p) => ({ ...p, obstructions: [...p.obstructions, tree] }))
           s.selectedObstructionId = tree.id

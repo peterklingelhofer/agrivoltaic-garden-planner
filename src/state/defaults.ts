@@ -135,11 +135,14 @@ export const makeArray = (index: number, patch: Partial<PvArray> = {}): PvArray 
     ...patch,
   })
 
-/** The lowest number, from 1, that no id of the form `prefix-N` in the list has taken */
-const lowestFreeIndex = (items: readonly { readonly id: string }[], prefix: string): number => {
+/** The lowest number, from 1, that no id in the list has taken as `prefix-N`, for any prefix */
+const lowestFreeIndex = (
+  items: readonly { readonly id: string }[],
+  ...prefixes: readonly string[]
+): number => {
   const taken = new Set<string>(items.map((item) => item.id))
   let index = 1
-  while (taken.has(`${prefix}-${String(index)}`)) index += 1
+  while (prefixes.some((prefix) => taken.has(`${prefix}-${String(index)}`))) index += 1
   return index
 }
 
@@ -166,6 +169,17 @@ export const nextBedIndex = (beds: readonly Bed[]): number => lowestFreeIndex(be
  */
 export const nextArrayIndex = (arrays: readonly PvArray[]): number =>
   lowestFreeIndex(arrays, 'array')
+
+/**
+ * The number for the next house or tree: the lowest one nothing has already taken.
+ *
+ * Houses and trees share one run of numbers, so a house then a tree are `house-1` and `tree-2`.
+ * `obstructions.length + 1` collides once any obstruction but the last is removed. Two trees less
+ * the first is a list of length one, so the next tree would be "Tree 2" again. `addHouse` and
+ * `addTree` both append, so the plot would hold two obstructions with one id
+ */
+export const nextObstructionIndex = (obstructions: readonly Obstruction[]): number =>
+  lowestFreeIndex(obstructions, 'house', 'tree')
 
 export const makeBed = (index: number, patch: Partial<Bed> = {}): Bed => {
   const footprint = patch.footprint ?? polygonOf(rectangleRing(vec2(0, -6 + index * 3), 8, 1.4))
