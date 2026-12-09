@@ -1,6 +1,6 @@
 import { useMemo, type ReactElement } from 'react'
 import { derivedArrayMetrics, minClearanceHeightM } from '../sim/geometry'
-import { makeArray } from '../state/defaults'
+import { makeArray, nextArrayIndex } from '../state/defaults'
 import { useAppStore } from '../state/store'
 import {
   isSingleAxisTracker,
@@ -232,7 +232,7 @@ export const ArrayPanel = (): ReactElement => {
       actions={
         <Action
           testId="action-array-add"
-          onClick={() => upsertArray(makeArray((plot?.arrays.length ?? 0) + 1))}
+          onClick={() => upsertArray(makeArray(nextArrayIndex(plot?.arrays ?? [])))}
         >
           Add array
         </Action>

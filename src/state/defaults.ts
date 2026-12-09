@@ -135,6 +135,14 @@ export const makeArray = (index: number, patch: Partial<PvArray> = {}): PvArray 
     ...patch,
   })
 
+/** The lowest number, from 1, that no id of the form `prefix-N` in the list has taken */
+const lowestFreeIndex = (items: readonly { readonly id: string }[], prefix: string): number => {
+  const taken = new Set<string>(items.map((item) => item.id))
+  let index = 1
+  while (taken.has(`${prefix}-${String(index)}`)) index += 1
+  return index
+}
+
 /**
  * The number for the next bed: the lowest one nothing has already taken.
  *
@@ -147,12 +155,17 @@ export const makeArray = (index: number, patch: Partial<PvArray> = {}): PvArray 
  * The lowest free number wins over highest plus one, so deleting a bed and drawing another gives back the
  * name that was just freed, without climbing forever
  */
-export const nextBedIndex = (beds: readonly Bed[]): number => {
-  const taken = new Set<string>(beds.map((bed) => bed.id))
-  let index = 1
-  while (taken.has(`bed-${String(index)}`)) index += 1
-  return index
-}
+export const nextBedIndex = (beds: readonly Bed[]): number => lowestFreeIndex(beds, 'bed')
+
+/**
+ * The number for the next array: the lowest one nothing has already taken.
+ *
+ * `arrays.length + 1` collides once any array but the last is removed. Three arrays less Array 2
+ * is a list of length two, so the next one would be "Array 3" again. `upsertArray` matches on id,
+ * so that replaces the Array 3 already there and adds nothing
+ */
+export const nextArrayIndex = (arrays: readonly PvArray[]): number =>
+  lowestFreeIndex(arrays, 'array')
 
 export const makeBed = (index: number, patch: Partial<Bed> = {}): Bed => {
   const footprint = patch.footprint ?? polygonOf(rectangleRing(vec2(0, -6 + index * 3), 8, 1.4))
