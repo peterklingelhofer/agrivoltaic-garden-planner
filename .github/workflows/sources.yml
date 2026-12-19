@@ -32,7 +32,8 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
       - name: Check every DOI and URL in the ledger
-        # an unset repository variable is an empty string, which the script reads as no address
+        # the address comes from a secret, which Actions masks in the log. An unset secret is an
+        # empty string, which the script reads as no address
         run: bun scripts/check-sources.mjs --summary "$GITHUB_STEP_SUMMARY"
         env:
-          CROSSREF_MAILTO: ${{ vars.CROSSREF_MAILTO }}
+          CROSSREF_MAILTO: ${{ secrets.CROSSREF_MAILTO }}
