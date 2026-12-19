@@ -4,12 +4,28 @@ import type { CumulativeSky } from '../types/weather'
 import { createCpuReferenceBackend } from './cpu'
 import { createWebgl2Backend, isWebgl2Available } from './gpu/webgl2'
 import { createWebgpuBackend, isWebgpuAvailable } from './gpu/webgpu'
+import type { PatchWeights } from './skydome'
 
 export type BackendKind = 'webgpu-raycast' | 'webgl2-shadowmap' | 'cpu-reference'
 
+/**
+ * One pose of the panels the sky is cast against, with the patch weights of the hours that stand
+ * in it. A plot with no tracking array has one group, which holds every hour
+ */
+export interface SkyPoseGroup {
+  // every quad the group's patch passes shade with: the panels in this pose, and any drawn house
+  // or tree
+  readonly panels: readonly Occluder[]
+  readonly weights: PatchWeights
+  // the sky view factor is built by one group's passes, since it's one number a cell
+  readonly carriesSkyViewFactor: boolean
+}
+
 export interface AccumulationRequest {
   readonly grid: GridSpec
-  // every quad the bake shades with: the panels, and the faces of any drawn house or tree
+  // every quad the bake shades with: the panels, and the faces of any drawn house or tree. The
+  // sky passes read `poseGroups` instead. This is what the beam passes use when `beamPanels` is
+  // null, and what the WebGL2 draws are sized by
   readonly panels: readonly Occluder[]
   readonly sky: CumulativeSky
   readonly monthlySkies: readonly CumulativeSky[]
@@ -23,6 +39,10 @@ export interface AccumulationRequest {
   // a tracking array's pose is a function of the sun direction, so the beam term can be posed
   // per bin at no extra pass cost. Omit it and every direction sees request.panels
   readonly beamPanels: ((directionIndex: number) => readonly Occluder[]) | null
+  // the sky half of the bake: one patch pass per patch of `sky` for each group, and at least one
+  // group. The groups' weights add up to the patch weights of `sky`, `monthlySkies` and
+  // `windowSkies`, which the patch passes no longer read, only their directions
+  readonly poseGroups: readonly SkyPoseGroup[]
   readonly passesPerFrame: number
   readonly frameBudgetMs: number
 }

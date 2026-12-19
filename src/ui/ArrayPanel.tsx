@@ -1,5 +1,6 @@
 import { useMemo, type ReactElement } from 'react'
 import { derivedArrayMetrics, minClearanceHeightM } from '../sim/geometry'
+import { FINAL_OPTIONS } from '../sim/pipeline'
 import { makeArray, nextArrayIndex } from '../state/defaults'
 import { useAppStore } from '../state/store'
 import {
@@ -111,14 +112,14 @@ const CropHoursFields = ({
         <SourceLink id="valle2017-controlled-tracking" short />, who tracked from 11 to 3.
       </p>
       <p className="panel-sub" data-testid="readout-array-crop-hours-sky">
-        Light from the rest of the sky is computed with the panels held in one pose all year, as
-        they stand at the year's highest sun. Two effects of that were measured on north-south rows
-        2.1 m wide and 10.4 m apart, on an axis 2.4 m up with a 60° stop. On the first choice,
-        computing that light with the panels at their stop moved a bed's season light by up to about
-        5%, or 11% on rows twice as wide. On "All day" those panels face west all morning and east
-        all afternoon, while that light is computed with them facing one way. A bed 2 m from a row
-        on that side then read about 5% more light than its twin on the other side, or 7% on the
-        wider rows.
+        Light from the rest of the sky is computed in {FINAL_OPTIONS.trackerSkyPoses} poses of the
+        panels. Their swing is cut into that many equal steps, and each hour's sky light is computed
+        in the pose of the step they stand in. On north-south rows 10.4 m apart, on an axis 2.4 m up
+        with a 60° stop, a bed's season light then lands within 0.2% of computing each hour in its
+        own pose, on rows 2.1 m wide and on rows twice as wide. Sky light is computed in at most{' '}
+        {FINAL_OPTIONS.maxSkyPoseCount} poses on a plot, so where tracking arrays that point
+        different ways or use different settings would need more, each array gets fewer steps. On
+        those rows, 9 steps put a bed's season light within 0.5% and 5 steps within 1.1%.
       </p>
     </>
   )

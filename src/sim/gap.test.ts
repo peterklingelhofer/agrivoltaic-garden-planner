@@ -36,6 +36,7 @@ import {
   annualFromMonthly,
   cumulativeSkySet,
   DEFAULT_SUN_BINNING_DEG,
+  patchWeightsOfSkies,
   skyPatchGrid,
 } from './skydome'
 import { ARRAY, buildArray, buildYear, createCoarseLight, OBSERVER } from './testkit'
@@ -145,6 +146,13 @@ const bake = async (
       frameBudgetMs: 8,
       panels: snapshot.panels,
       beamPanels: null,
+      poseGroups: [
+        {
+          panels: snapshot.panels,
+          weights: patchWeightsOfSkies(sky, [], []),
+          carriesSkyViewFactor: true,
+        },
+      ],
     },
     () => {},
   )
@@ -426,7 +434,8 @@ describe('one row, then three, against the bake', () => {
       cols,
       rows,
     }
-    const request = {
+    const weights = patchWeightsOfSkies(sky, [], [])
+    const requestFor = (panels: readonly PanelPolygon[]) => ({
       grid,
       sky,
       monthlySkies: [],
@@ -434,13 +443,17 @@ describe('one row, then three, against the bake', () => {
       leafOnMonths: null,
       passesPerFrame: 40,
       frameBudgetMs: 8,
-      panels: snapshotFor(buildArray(rowCount, MODULES_PER_ROW)).panels,
+      panels,
       beamPanels: null,
-    }
+      poseGroups: [{ panels, weights, carriesSkyViewFactor: true }],
+    })
     const backend = createCpuReferenceBackend()
-    const under = await backend.accumulate(request, () => {})
+    const under = await backend.accumulate(
+      requestFor(snapshotFor(buildArray(rowCount, MODULES_PER_ROW)).panels),
+      () => {},
+    )
     // the same bake with the panels taken away, every cell of which is the open sky
-    const open = await backend.accumulate({ ...request, panels: [] }, () => {})
+    const open = await backend.accumulate(requestFor([]), () => {})
     backend.dispose()
 
     const strip = (firstRow: number) => {

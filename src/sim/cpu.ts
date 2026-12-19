@@ -44,7 +44,7 @@ export const createCpuReferenceBackend = (): SkyMatrixBackend => ({
     const monthlyBeamWhPerM2 = Array.from({ length: 12 }, () => new Float32Array(cells))
     const monthlyDiffuseWhPerM2 = Array.from({ length: 12 }, () => new Float32Array(cells))
 
-    const { sky, monthlySkies, windowSkies, panels, grid, leafOnMonths } = request
+    const { sky, monthlySkies, windowSkies, panels, grid, leafOnMonths, poseGroups } = request
     const alignedTo = (skies: readonly CumulativeSky[]): readonly CumulativeSky[] =>
       skies.filter(
         (other) =>
@@ -54,7 +54,7 @@ export const createCpuReferenceBackend = (): SkyMatrixBackend => ({
     const aligned = alignedTo(monthlySkies)
     const windows = alignedTo(windowSkies)
     const windowWhPerM2 = windows.map(() => new Float32Array(cells))
-    const passesTotal = sky.sunDirections.length + sky.patches.length
+    const passesTotal = sky.sunDirections.length + poseGroups.length * sky.patches.length
     const chunk = Math.max(1, request.passesPerFrame)
     let passesDone = 0
     // a leafless pass that would just repeat the in-leaf one is skipped: no tree drawn, or an
@@ -119,59 +119,71 @@ export const createCpuReferenceBackend = (): SkyMatrixBackend => ({
       }
     }
 
-    for (let i = 0; i < sky.patches.length; i += 1) {
-      const patch = sky.patches[i]
-      if (patch !== undefined && patch.altitudeDeg > 0) {
-        const dir = patchDirection(patch)
-        if (leafOnMonths === null) {
-          const visibility = beamVisibilityRaster(grid, panels, dir, 0 as Fraction, 1)
-          addScaled(diffuseWhPerM2, visibility, patch.cumulativeRadianceWhPerM2)
-          addScaled(skyViewFactor, visibility, patchSvfWeight(patch))
-          for (let m = 0; m < aligned.length; m += 1) {
-            const monthPatch = aligned[m]?.patches[i]
-            const target = monthlyDiffuseWhPerM2[m]
-            if (monthPatch !== undefined && target !== undefined) {
-              addScaled(target, visibility, monthPatch.cumulativeRadianceWhPerM2)
+    for (const group of poseGroups) {
+      const { weights } = group
+      // a group with no light, the night pose that only carries the sky view factor, would scale
+      // every leafless pass by zero, so it casts none
+      const groupLit = [weights.annual, ...weights.monthly, ...weights.windows].some((patches) =>
+        patches.some((weight) => weight !== 0),
+      )
+      // the group's own panels decide whether a leafless pass would differ from the in-leaf one
+      const groupSeasonal = leafOnMonths !== null && groupLit && isSeasonal(group.panels)
+      for (let i = 0; i < sky.patches.length; i += 1) {
+        const patch = sky.patches[i]
+        if (patch !== undefined && patch.altitudeDeg > 0) {
+          const dir = patchDirection(patch)
+          // one group's passes build the sky view factor, and the rest add nothing to it
+          const svfWeight = group.carriesSkyViewFactor ? patchSvfWeight(patch) : 0
+          if (leafOnMonths === null) {
+            const visibility = beamVisibilityRaster(grid, group.panels, dir, 0 as Fraction, 1)
+            addScaled(diffuseWhPerM2, visibility, at(weights.annual, i))
+            addScaled(skyViewFactor, visibility, svfWeight)
+            for (let m = 0; m < weights.monthly.length; m += 1) {
+              const monthWeights = weights.monthly[m]
+              const target = monthlyDiffuseWhPerM2[m]
+              if (monthWeights !== undefined && target !== undefined) {
+                addScaled(target, visibility, at(monthWeights, i))
+              }
             }
-          }
-          for (let w = 0; w < windows.length; w += 1) {
-            const windowPatch = windows[w]?.patches[i]
-            const target = windowWhPerM2[w]
-            if (windowPatch !== undefined && target !== undefined) {
-              addScaled(target, visibility, windowPatch.cumulativeRadianceWhPerM2)
+            for (let w = 0; w < weights.windows.length; w += 1) {
+              const windowWeights = weights.windows[w]
+              const target = windowWhPerM2[w]
+              if (windowWeights !== undefined && target !== undefined) {
+                addScaled(target, visibility, at(windowWeights, i))
+              }
             }
-          }
-        } else {
-          const visOn = beamVisibilityRaster(grid, panels, dir, 0 as Fraction, 1)
-          const visOff = seasonQuadsDiffer
-            ? beamVisibilityRaster(grid, leaflessQuads(panels), dir, 0 as Fraction, 1)
-            : visOn
-          // the sky-view factor reads the in-leaf figure too, the growing season being what the
-          // beds are judged over: the same documented approximation as the windows above
-          addScaled(skyViewFactor, visOn, patchSvfWeight(patch))
-          for (let m = 0; m < aligned.length; m += 1) {
-            const monthPatch = aligned[m]?.patches[i]
-            const target = monthlyDiffuseWhPerM2[m]
-            if (monthPatch !== undefined && target !== undefined) {
-              const variant = leafOnMonths[m] === true ? visOn : visOff
-              const weight = monthPatch.cumulativeRadianceWhPerM2
-              addScaled(target, variant, weight)
-              addScaled(diffuseWhPerM2, variant, weight)
+          } else {
+            const visOn = beamVisibilityRaster(grid, group.panels, dir, 0 as Fraction, 1)
+            const visOff = groupSeasonal
+              ? beamVisibilityRaster(grid, leaflessQuads(group.panels), dir, 0 as Fraction, 1)
+              : visOn
+            // the sky-view factor reads the in-leaf figure too, the growing season being what the
+            // beds are judged over: the same documented approximation as the windows above
+            addScaled(skyViewFactor, visOn, svfWeight)
+            for (let m = 0; m < weights.monthly.length; m += 1) {
+              const monthWeights = weights.monthly[m]
+              const target = monthlyDiffuseWhPerM2[m]
+              if (monthWeights !== undefined && target !== undefined) {
+                const variant = leafOnMonths[m] === true ? visOn : visOff
+                const weight = at(monthWeights, i)
+                addScaled(target, variant, weight)
+                addScaled(diffuseWhPerM2, variant, weight)
+              }
             }
-          }
-          for (let w = 0; w < windows.length; w += 1) {
-            const windowPatch = windows[w]?.patches[i]
-            const target = windowWhPerM2[w]
-            if (windowPatch !== undefined && target !== undefined) {
-              addScaled(target, visOn, windowPatch.cumulativeRadianceWhPerM2)
+            for (let w = 0; w < weights.windows.length; w += 1) {
+              const windowWeights = weights.windows[w]
+              const target = windowWhPerM2[w]
+              if (windowWeights !== undefined && target !== undefined) {
+                addScaled(target, visOn, at(windowWeights, i))
+              }
             }
           }
         }
-      }
-      passesDone += 1
-      if (passesDone % chunk === 0) {
-        onProgress({ passesDone, passesTotal, elapsedMs: Date.now() - started })
-        await yieldToHost()
+        passesDone += 1
+        if (passesDone % chunk === 0) {
+          onProgress({ passesDone, passesTotal, elapsedMs: Date.now() - started })
+          await yieldToHost()
+        }
       }
     }
 

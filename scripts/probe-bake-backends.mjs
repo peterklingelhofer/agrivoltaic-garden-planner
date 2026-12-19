@@ -6,8 +6,10 @@
 //
 // Checks that `src/sim/gpu/webgl2.ts`'s shadow-map bake and the CPU reference agree on every
 // bed's "% of open sky", at the default geometry, with the panels lowered, with a house, and
-// with a tree (Decision Record 26). The two backends can drift apart silently: nothing throws,
-// a wrong number just gets baked in
+// with a tree (Decision Record 26), and with the rows turned to follow the sun and turned
+// edge-on to it all day, where the sky is cast in a pose for each group of hours and the
+// WebGL2 draws are split wherever the panels change. The two backends can drift apart silently:
+// nothing throws, a wrong number just gets baked in
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from '@playwright/test'
@@ -120,5 +122,27 @@ for (const backend of ['webgl2-shadowmap', 'cpu-reference']) {
   await page.getByTestId('action-step-ground').click()
   // clears it so the next backend starts from the same bare plot this one did
   await page.getByTestId('action-tree-remove-tree-1').click()
+
+  // a fifth geometry: the rows turned to follow the sun, so the sky half is cast in several poses
+  // of the panels (`src/sim/sky-poses.ts`) where a fixed row has the one
+  await page.getByTestId('action-step-panels').click()
+  await page.getByText('Adjust the panels by hand').click()
+  await page.getByTestId('control-array-tracking').selectOption('single-axis-horizontal-ns')
+  await bakeByHand()
+  console.log(backend, 'following the sun', await rows())
+
+  // a sixth: crop-favoring on "All day", the panels edge-on to the sun at every hour, as far as
+  // their stop lets them
+  await page.getByTestId('action-step-panels').click()
+  await page.getByText('Adjust the panels by hand').click()
+  await page.getByTestId('control-array-tracking').selectOption('single-axis-crop-favoring')
+  await page.getByTestId('control-array-crop-hours').selectOption({ label: 'All day' })
+  await bakeByHand()
+  console.log(backend, 'edge-on all day', await rows())
+
+  // back to fixed rows so the next backend starts from the plot this one did
+  await page.getByTestId('action-step-panels').click()
+  await page.getByText('Adjust the panels by hand').click()
+  await page.getByTestId('control-array-tracking').selectOption('fixed')
 }
 await browser.close()

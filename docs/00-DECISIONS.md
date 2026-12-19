@@ -303,6 +303,11 @@ visibility from space-invariant weather.
 - At 0.12 m cells (284 x 299 = 84,916 cells, 40 panels, MF:2, 4 sub-steps) the pass count is 2146,
   those 1569 directions plus 577 patches, for about 429 ms on the GPU and 0.9-1.0 s in total. A 3 deg
   bin or `n_sub = 2` brings the total toward 0.55 s. One second is the figure to plan against.
+- A tracking array adds 577 passes for each sky pose (Record 5b), up to 19 with the level pose. On
+  the default plot on WebGL2 on an M3 Max, a bake takes 0.5 s with fixed rows and 1.8 s with the
+  rows following the sun, about 70 ms a pose. Arrays that point different ways or use different
+  settings multiply the poses, so a bake casts at most 64, the level one included, which is about
+  5 s at that rate (Record 5b).
 - 512^2 RGBA32F accumulation, where twelve monthly targets are nearly free.
 - WebGPU compute ray casting where available, about 30 ms, with WebGL2 shadow maps as the baseline.
 
@@ -314,9 +319,38 @@ visibility from space-invariant weather.
   psi` form fails both checks. A single-axis tracker set to backtrack turns back from its ideal
   rotation by that amount before its stop applies, the order pvlib's `tracking.singleaxis` uses.
   The editor's switch for it is on by default.
-- Tracking arrays bake at their peak-elevation pose. The daylight-coefficient factorization requires
-  time-invariant geometry, so fixed tilt is exact, tracking is an approximation, and the UI discloses
-  it.
+- A tracking array's sky is cast in 18 poses, or in fewer where several arrays would pass the cap
+  below. The daylight-coefficient factorization needs geometry that holds still, so
+  `groupSkyHours` (`src/sim/sky-poses.ts`) cuts each tracking array's swing over the year into 18
+  equal steps of rotation and groups the sky hours by the step the panels stand in, by every
+  array's step at once where there are several. Each group's 577 patches are cast against the
+  panels posed at the group's hour nearest its DHI-weighted mean rotation, weighted by the Perez
+  sky of that group's hours alone. The beam half poses every 2 degree sun bin. The sky view factor
+  is read with the panels level, as they rest at night, which takes a cast of its own when no group
+  stands within half a degree of level. Fixed rows make a single group, which casts the year's sky
+  once.
+- Measured on three rows of RAREC's geometry (10.36 m apart, axis 2.44 m up, a 60 degree stop,
+  backtracking) on New Brunswick's typical year, at 2.09 and 4.18 m of collector, under
+  sun-following and under "Before 11 and after 3", "Mornings until 10" and "All day", against
+  288 poses (steps of about 0.4 degrees): 18 poses put every bed's season light within 0.16
+  percent, and within 0.07 percent in every case but "Mornings until 10" on the 4.18 m rows. One
+  pose, at the year's highest sun, was off by up to 7.9 percent, 5 poses by 1.1, 9 by 0.49, 36 by
+  0.05 and 72 by 0.03.
+- Against that single pose, a sun-following tracker's aisles read 5 to 7 percent less diffuse light
+  under the Perez sky. A panel facing the sun intercepts the bright sky around it the way it
+  intercepts the beam, and the patches within 25 degrees of the sun carry 53 to 74 percent of the
+  fall. Panels standing edge-on intercept less of it: on "All day" the aisles' diffuse light rises
+  by 6 to 11 percent.
+- Tracking arrays that point different ways or use different settings need a pose for each
+  combination of steps their panels stand in at the same hour, so a bake casts at most 64 poses,
+  the level one included. Where 18 steps would need more, every array's step count drops to the
+  largest that needs 64 poses or fewer. Counted on RAREC's rows on New Brunswick's typical year,
+  two sun-following arrays keep 18 steps with their axes 7 degrees apart (62 poses) and get 9 with
+  them at right angles (63). Three with axes 45 degrees apart get 5 (56), four get 4 (51), six at
+  30 degree steps get 3 (64) and eight at 22.5 degree steps get 2 (13). Three north-south arrays
+  under sun-following, "Before 11 and after 3" and "All day" get 13 (60). The measurements above
+  are of one array, where 4 steps put every bed's season light within 1.5 percent of 288 poses, 3
+  steps within 2.6 and 2 steps within 3.7.
 - Engerer2 reads Haurwitz clear-sky GHI. Ineichen-Perez with Linke turbidity is the upgrade path.
 - `'nrel-spa'` and `'michalsky'` are the real solar-position modes. `'psa'` and `'grena3'` throw,
   because a throw is safer than unvalidated physics.
@@ -711,9 +745,10 @@ the brightest bed of its own plot, minus that bed's own light-gate refusals, so 
 bake and works on a hand-drawn garden. `cropsLostToShade` compares against the open-sky control,
 baked first, so a crop the site refuses in full sun is never charged to the panels. `confidence`
 never reaches `high`, because every path rests on the Tier C crop DLI absolutes of record 7, and it
-falls to `low` where a scenario adds an approximation of its own: a tracked array, baked at peak
-elevation, shade past the 40 percent level Laub et al. 2022 tabulate, a water-limited site, or a
-basket whose thresholds are all class inferences.
+falls to `low` where a scenario adds an approximation of its own: shade past the 40 percent level
+Laub et al. 2022 tabulate, a water-limited site, or a basket whose thresholds are all class
+inferences. A tracked array doesn't lower it, since its sky is cast within 0.2 percent of one pose
+an hour (Record 5b).
 
 #### Ranking
 
@@ -1680,16 +1715,16 @@ plain tracking.
 
 | Bed, ft from the central row | 2.09 m rows, tracking | 2.09 m rows, default hours | 4.19 m rows, tracking | 4.19 m rows, default hours |
 |---|---|---|---|---|
-| 6.75 | 72.9 | 87.5 | 48.9 | 70.1 |
-| 12.25 | 83.8 | 96.1 | 68.1 | 88.5 |
-| 17.25 | 86.5 | 97.4 | 73.6 | 93.1 |
-| 22.25 | 83.6 | 96.0 | 67.6 | 87.8 |
-| 27.25 | 73.5 | 87.8 | 49.4 | 69.7 |
-| All ten beds | 80.1 | 92.9 | 61.5 | 81.8 |
+| 6.75 | 72.4 | 88.8 | 48.8 | 72.9 |
+| 12.25 | 82.3 | 96.5 | 66.6 | 89.8 |
+| 17.25 | 84.7 | 97.6 | 71.4 | 93.7 |
+| 22.25 | 82.1 | 96.3 | 66.2 | 89.3 |
+| 27.25 | 73.0 | 89.2 | 49.5 | 72.5 |
+| All ten beds | 78.9 | 93.7 | 60.5 | 83.7 |
 | The year's electricity, percent of tracking's | 100.0 | 52.7 | 100.0 | 54.3 |
 
 Every bed gains light, and the electricity falls by 47 and 46 percent. The ten beds' light rises
-by 16 percent on the narrow rows and 33 percent on the wide ones. Valle et al., whose light at the
+by 19 percent on the narrow rows and 38 percent on the wide ones. Valle et al., whose light at the
 crop is ray-traced and checked against sensors, report that controlled tracking "resulted in a
 substantially higher fraction of transmitted radiation by about 30% compared to ST" (p. 1498,
 section 3.2.1), on strips 1.98 m wide and 6.4 m apart with a 50 degree stop, a ground cover ratio
@@ -1697,8 +1732,8 @@ between the two here.
 
 A row's two sides differ under the default hours, which the averages don't show. The panels follow
 the sun from one hour before solar noon to three after it, so a tracking panel's shadow falls east
-of its row for three of the four hours. On the 2.09 m rows the beds 2 m west of a row read 93.8
-percent, and the beds 2 m east of one read 81.2 and 81.8.
+of its row for three of the four hours. On the 2.09 m rows the beds 2 m west of a row read 95.9
+and 96.0 percent, and the beds 2 m east of one read 81.8 and 82.5.
 
 The menu's two other schedules, run with `--law=ct --limit=60 --hours=10-24` and with
 `--hours=12-12`, fall to either side of the default. Each row gives the ten beds' light as a
@@ -1707,34 +1742,26 @@ first run.
 
 | Hours | 2.09 m rows, light | 2.09 m rows, electricity | 4.19 m rows, light | 4.19 m rows, electricity |
 |---|---|---|---|---|
-| Tracking | 80.1 | 100.0 | 61.5 | 100.0 |
-| "Mornings until 10" | 86.8 | 75.6 | 72.3 | 76.4 |
-| "Before 11 and after 3" | 92.9 | 52.7 | 81.8 | 54.3 |
-| "All day" | 95.1 | 28.8 | 91.0 | 28.9 |
+| Tracking | 78.9 | 100.0 | 60.5 | 100.0 |
+| "Mornings until 10" | 86.7 | 75.6 | 72.7 | 76.4 |
+| "Before 11 and after 3" | 93.7 | 52.7 | 83.7 | 54.3 |
+| "All day" | 96.7 | 28.8 | 93.6 | 28.9 |
 
-**The sky half is baked at one pose.** The sky's diffuse light is baked once, at the pose of the
-year's highest sun (Record 5b). A sky baked per angle isn't built, and two limits follow, both
-measured on the RAREC plot. The setting's help text carries their figures.
+**The sky half is cast in 18 poses.** Record 5b gives the method: each tracking array's swing is cut
+into 18 equal steps, and each hour's sky is cast against the panels in the pose of its step. The
+tables above use it. Against a single pose at the year's highest sun, posing the sky moves a bed's
+season light on the default hours by +0.1 to +2.4 percent on the 2.09 m rows and by +0.4 to +5.5
+percent on the 4.19 m rows, and the ten beds' mean by +0.8 and +2.2 percent. The beds 2 m west of a
+row gain the most. Under plain tracking it moves a bed by -2.2 to -0.1 percent on the 2.09 m rows
+and by -3.1 to +0.4 percent on the 4.19 m rows, the ten beds' mean by -1.4 and -1.6 percent. A panel
+facing the sun intercepts the bright sky around it, which a panel close to level, as at the year's
+highest sun, lets through.
 
-On the default hours that sun stands in the tracking window, so the sky is baked past panels lying
-close to level, while in the edge-on hours the panels stand anywhere from level to the stop. The
-bake was repeated with the sky half posed at the stop, the far end of those poses, to either side,
-and the beam half left alone. On the 2.09 m rows a bed's season light moved by between -2.8 and
-+5.0 percent, and the ten beds' mean by -0.6 percent. On the 4.19 m rows a bed moved by between
--2.8 and +11.3 percent, and the mean by +0.6 percent. The gain goes to the beds 2 m from a row on
-the side its panels face, and every other bed moves by less than 3 percent.
-
-On "All day" the year's highest sun stands in the edge-on hours, so the sky half is baked with the
-panels at the stop, facing the way they face at that hour of the weather file: east at RAREC, whose
-highest hourly sun falls 27 minutes after solar noon, and west at a site where it falls before
-noon. Through a real day the panels face west until noon and east after it. The bake therefore
-favors the beds on one side of every row. Beds 2 m east of a row read 5 percent more light than
-their twins 2 m west of one on the 2.09 m rows, and 7 percent more on the 4.19 m rows. With the sky
-half posed as a plain tracker lies at that sun, the twins read within 1 percent of each other, and
-the ten beds' mean moves by 0.6 percent or less. The sky half keeps the highest sun's pose even so.
-On east-west rows that pose is where the panels stand through the middle of a summer day: at
-RAREC's latitude at midsummer they hold the stop facing north from 8:07 to 15:53 solar time, hours
-in which a plain tracker faces south.
+On "All day" the panels face west all morning and east all afternoon. A single pose at RAREC's
+highest hourly sun, 27 minutes after solar noon, faces them east all year, and there the beds 2 m
+east of a row read 5 and 7 percent more light than their twins 2 m west of one. Cast in 18 poses,
+the twins read within 0.12 percent of each other, and the ten beds' mean rises by 1.8 and 2.9
+percent.
 
 **Saved designs.** The schema is 7. A design saved on "Agro optimized" loads on the new setting
 with the default hours, its old stop and its axis along its rows. Backtracking stays off, as the

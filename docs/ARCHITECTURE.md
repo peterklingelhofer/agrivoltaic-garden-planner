@@ -513,7 +513,7 @@ that 550 ms, plus the surrounding one-off costs:
 | Per-bed aggregation | `src/sim/aggregate.ts` | 15 ms | polygon rasterization is cached per bed geometry |
 | Compliance | `src/sim/compliance.ts` | 5 ms | one pass over the growing-season raster |
 | Worker transfer | `src/sim/worker/*` | 10 ms | transferables |
-| **Total bake** | | **~550 ms** | matches Decision Record 5 |
+| **Total bake** | | **~550 ms** | fixed rows, matching Decision Record 5. A tracking array adds about 70 ms a sky pose, 1.8 s in all for one, and a bake casts at most 64 poses |
 
 Separate budgets outside the 550 ms:
 

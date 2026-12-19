@@ -354,6 +354,8 @@ describe('a full five-scenario run', () => {
       weather: tmyFixture(),
       catalog,
       backend: 'cpu-reference',
+      // a tracker's sky in one pose, so the full-resolution bake stays inside the time guard below
+      trackerSkyPoses: 1,
     }
     const started = Date.now()
     result = await suggestDesigns(answersFor(), deps)
@@ -657,6 +659,7 @@ describe('ranking answers to the objective weights', () => {
       catalog,
       backend: 'cpu-reference',
       targetCellSizeM: meters(0.5),
+      trackerSkyPoses: 1,
     }
   }, 300_000)
 
@@ -728,6 +731,7 @@ describe('the archetype names have to match the figures beside them', () => {
       catalog,
       backend: 'cpu-reference',
       targetCellSizeM: meters(0.5),
+      trackerSkyPoses: 1,
     }
   }, 300_000)
 

@@ -6,6 +6,11 @@ import type { SkySubdivision } from './weather'
 export interface RasterQuality {
   readonly subdivision: SkySubdivision
   readonly sunDirectionCount: number
+  // how many poses of the panels the sky was cast in: 1 for fixed rows, and for a tracking array
+  // one for each group of hours that share a pose, plus the night pose where the sky view factor
+  // needs one, and at most the bake's `maxSkyPoseCount` in all. A raster baked without it, such as
+  // the bundled examples, leaves it out
+  readonly skyPoseCount?: number
   readonly substepsPerHour: number
   readonly parFraction: Fraction
   readonly photonConversionUmolPerJ: number

@@ -12,13 +12,20 @@ import type { TimeWindowSpec } from '../types/light'
 import type { TmySeries } from '../types/weather'
 import { at, sinDeg } from './math'
 import {
+  annualFromMonthly,
   binSunDirections,
   cumulativeSky,
+  cumulativeSkySet,
+  hourlyPatchContributions,
   monthlyCumulativeSky,
+  type PatchWeights,
   parWeightedSky,
+  patchWeightsOfHours,
+  patchWeightsOfSkies,
   perezSkyRadianceDistribution1993,
   REINHART_MF2_PATCH_COUNT,
   sampleTimeWindows,
+  skyHoursOf,
   skyPatchGrid,
   TREGENZA_PATCH_COUNT,
 } from './skydome'
@@ -296,5 +303,128 @@ describe('time windows', () => {
     const after = coverageAt(1_800_000)
     expect(at(after, 9)).toBe(1)
     expect(at(after, 10)).toBe(0)
+  })
+})
+
+describe('patch weights of a set of hours', () => {
+  const weather = buildWeather()
+  const options = { substepsPerHour: 4, binningDeg: 2 as Degrees }
+  const sun = {
+    hourly: solarPositionSeries(irradianceInstants(weather), observer, 'nrel-spa'),
+    substeps: solarPositionSeries(irradianceInstants(weather, 4), observer, 'nrel-spa'),
+  }
+  // 9:15 to 12:30 cuts the hours at both ends, so the window carries fractions of an hour
+  const clipped: TimeWindowSpec = {
+    key: 'clipped',
+    label: 'Clipped',
+    basis: 'local-clock',
+    clauses: [{ months: [5], startHour: 9.25, endHour: 12.5 }],
+  }
+  const windowSampling = sampleTimeWindows(weather, sun.substeps, [clipped], 0 as Degrees)
+  const skies = cumulativeSkySet(weather, sun, 'reinhart-mf2', options, windowSampling)
+  const whole = patchWeightsOfSkies(annualFromMonthly(skies.monthly), skies.monthly, skies.windows)
+  const hours = skyHoursOf(weather, sun.hourly)
+  const contributions = hourlyPatchContributions(weather, sun.hourly, 'reinhart-mf2')
+
+  const sumOf = (parts: readonly PatchWeights[]): PatchWeights => {
+    const add = (pick: (weights: PatchWeights) => Float64Array): Float64Array =>
+      Float64Array.from(pick(whole), (_unused, i) =>
+        parts.reduce((total, part) => total + at(pick(part), i), 0),
+      )
+    return {
+      annual: add((weights) => weights.annual),
+      monthly: whole.monthly.map((_unused, m) =>
+        add((weights) => weights.monthly[m] ?? new Float64Array()),
+      ),
+      windows: whole.windows.map((_unused, w) =>
+        add((weights) => weights.windows[w] ?? new Float64Array()),
+      ),
+    }
+  }
+  const expectClose = (actual: Float64Array, expected: Float64Array, label: string): void => {
+    expect(actual).toHaveLength(expected.length)
+    for (let i = 0; i < expected.length; i += 1) {
+      const gap = Math.abs(at(actual, i) - at(expected, i))
+      expect(gap <= 1e-6 * Math.abs(at(expected, i)) || gap < 1e-9, `${label}[${i}]`).toBe(true)
+    }
+  }
+
+  it('lists the hours with diffuse light and the sun up, and no others', () => {
+    expect(hours.length).toBeGreaterThan(100)
+    expect(hours.length).toBeLessThan(HOURS)
+    for (let hour = 0; hour < HOURS; hour += 1) {
+      const carries = at(weather.dhiWM2, hour) > 0 && at(sun.hourly.apparentElevationDeg, hour) > 0
+      expect(hours.includes(hour)).toBe(carries)
+    }
+    expect(contributions.rowOfHour.filter((row) => row >= 0)).toHaveLength(hours.length)
+  })
+
+  it('sums every hour back to the year, each month and the window', () => {
+    const all = patchWeightsOfHours(contributions, [...hours], weather, windowSampling)
+    expectClose(all.annual, whole.annual, 'annual')
+    expect(all.monthly).toHaveLength(12)
+    for (const [m, month] of all.monthly.entries()) {
+      expectClose(month, whole.monthly[m] ?? new Float64Array(), `month ${m}`)
+    }
+    expect(all.windows).toHaveLength(1)
+    expectClose(
+      all.windows[0] ?? new Float64Array(),
+      whole.windows[0] ?? new Float64Array(),
+      'window',
+    )
+    // the window clips hours, so it holds less than the year and more than nothing
+    const windowTotal = (all.windows[0] ?? new Float64Array()).reduce(
+      (sum, value) => sum + value,
+      0,
+    )
+    const annualTotal = all.annual.reduce((sum, value) => sum + value, 0)
+    expect(windowTotal).toBeGreaterThan(0)
+    expect(windowTotal).toBeLessThan(annualTotal / 2)
+  })
+
+  it('adds up to the same from any grouping of the hours', () => {
+    for (const groups of [2, 3, 7]) {
+      const parts = Array.from({ length: groups }, (_unused, group) =>
+        patchWeightsOfHours(
+          contributions,
+          [...hours].filter((hour) => hour % groups === group),
+          weather,
+          windowSampling,
+        ),
+      )
+      const summed = sumOf(parts)
+      expectClose(summed.annual, whole.annual, `annual in ${groups}`)
+      for (const [m, month] of summed.monthly.entries()) {
+        expectClose(month, whole.monthly[m] ?? new Float64Array(), `month ${m} in ${groups}`)
+      }
+      for (const [w, window] of summed.windows.entries()) {
+        expectClose(window, whole.windows[w] ?? new Float64Array(), `window ${w} in ${groups}`)
+      }
+    }
+  })
+
+  it('gives a group of no hour no weight', () => {
+    const empty = patchWeightsOfHours(contributions, [], weather, windowSampling)
+    expect(empty.annual.every((value) => value === 0)).toBe(true)
+    expect(empty.monthly.every((month) => month.every((value) => value === 0))).toBe(true)
+    // an hour the sky has no light in adds nothing either
+    const unlit = Array.from({ length: HOURS }, (_unused, hour) => hour).find(
+      (hour) => !hours.includes(hour),
+    )
+    const none = patchWeightsOfHours(contributions, [unlit ?? 0], weather, windowSampling)
+    expect(none.annual.every((value) => value === 0)).toBe(true)
+  })
+
+  it('holds a float32 of each contribution, so a sum agrees with the double sum to 1e-6', () => {
+    // the whole year's weights, by the accumulation that never rounds a contribution
+    const all = patchWeightsOfHours(contributions, [...hours], weather, windowSampling)
+    let worst = 0
+    for (let i = 0; i < whole.annual.length; i += 1) {
+      const expected = at(whole.annual, i)
+      if (expected > 0) worst = Math.max(worst, Math.abs(at(all.annual, i) - expected) / expected)
+    }
+    expect(worst).toBeLessThan(1e-6)
+    expect(contributions.rows).toBeInstanceOf(Float32Array)
+    expect(contributions.rows).toHaveLength(hours.length * REINHART_MF2_PATCH_COUNT)
   })
 })

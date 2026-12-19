@@ -25,6 +25,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import type { PanelPolygon } from '../src/types/pv'
 import type { Degrees, EpochMillis, Fraction, Meters } from '../src/types/units'
 import { installPhysicsCore } from '../src/sim/core'
 import { createCpuReferenceBackend } from '../src/sim/cpu'
@@ -32,7 +33,12 @@ import { decompose, selectDecompositionModel } from '../src/sim/decomposition'
 import { panelSnapshot } from '../src/sim/geometry'
 import { at } from '../src/sim/math'
 import { rustCore } from '../src/sim/rust-core'
-import { annualFromMonthly, cumulativeSkySet, DEFAULT_SUN_BINNING_DEG } from '../src/sim/skydome'
+import {
+  annualFromMonthly,
+  cumulativeSkySet,
+  DEFAULT_SUN_BINNING_DEG,
+  patchWeightsOfSkies,
+} from '../src/sim/skydome'
 import { irradianceInstants, solarPositionSeries } from '../src/sim/solar'
 import {
   ARRAY,
@@ -307,7 +313,8 @@ const bakeStrips = async (rowCount: number) => {
     cols,
     rows,
   }
-  const request = {
+  const weights = patchWeightsOfSkies(sky, [], [])
+  const requestFor = (panels: readonly PanelPolygon[]) => ({
     grid,
     sky,
     monthlySkies: [],
@@ -315,13 +322,17 @@ const bakeStrips = async (rowCount: number) => {
     leafOnMonths: null,
     passesPerFrame: 40,
     frameBudgetMs: 8,
-    panels: snapshotFor(buildArray(rowCount, MODULES_PER_ROW)).panels,
+    panels,
     beamPanels: null,
-  }
+    poseGroups: [{ panels, weights, carriesSkyViewFactor: true }],
+  })
   const backend = createCpuReferenceBackend()
-  const under = await backend.accumulate(request, () => {})
+  const under = await backend.accumulate(
+    requestFor(snapshotFor(buildArray(rowCount, MODULES_PER_ROW)).panels),
+    () => {},
+  )
   // the same bake with the panels taken away, every cell of which is the open sky
-  const open = await backend.accumulate({ ...request, panels: [] }, () => {})
+  const open = await backend.accumulate(requestFor([]), () => {})
   backend.dispose()
 
   const strip = (firstRow: number) => {

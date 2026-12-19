@@ -319,16 +319,91 @@ export const binSunDirections = (
     normalizeBin(bin, bin.weight),
   )
 
-interface PatchAccumulation {
-  readonly patches: readonly SkyPatch[]
+/**
+ * The weight each sky patch carries, in Wh/m2 per unit visibility, for the year, for each calendar
+ * month and for each time window. Every array is index-aligned with the patch grid
+ */
+export interface PatchWeights {
   readonly annual: Float64Array
   readonly monthly: readonly Float64Array[]
   readonly windows: readonly Float64Array[]
 }
 
+interface PatchAccumulation extends PatchWeights {
+  readonly patches: readonly SkyPatch[]
+}
+
+/**
+ * The hours that carry sky light: some diffuse, with the sun above the horizon. `accumulatePatches`
+ * sums these and no others, and a tracking plot's pose groups partition them
+ */
+export const skyHoursOf = (
+  weather: Pick<TmySeries, 'utcMillis' | 'dhiWM2'>,
+  hourlyPosition: Pick<SolarPositionSeries, 'apparentElevationDeg'>,
+): Int32Array => {
+  const hours: number[] = []
+  for (let hour = 0; hour < weather.utcMillis.length; hour += 1) {
+    if (at(weather.dhiWM2, hour) <= 0) continue
+    if (at(hourlyPosition.apparentElevationDeg, hour) <= 0) continue
+    hours.push(hour)
+  }
+  return Int32Array.from(hours)
+}
+
 // each hour's sky is one Perez evaluation, built on the sun at the moment that row's irradiance
 // stands for (Decision Record 2.5a): `hourlyPosition[hour]`, one sun an hour where the sub-stepped
 // `position` carries the beam's several
+const hourContribution = (
+  patches: readonly SkyPatch[],
+  weather: Pick<TmySeries, 'dhiWM2' | 'dniWM2'>,
+  hourlyPosition: Pick<SolarPositionSeries, 'apparentElevationDeg' | 'azimuthDeg'>,
+  hour: number,
+  into: Float64Array,
+): void => {
+  const radiance = perezSkyRadianceDistribution1993(
+    patches,
+    at(weather.dhiWM2, hour),
+    at(weather.dniWM2, hour),
+    (90 - at(hourlyPosition.apparentElevationDeg, hour)) as Degrees,
+    at(hourlyPosition.azimuthDeg, hour) as Degrees,
+  )
+  for (let i = 0; i < patches.length; i += 1) {
+    const patch = patches[i]
+    // S_i = sum_h L_i cos(zenith_i) omega_i dt, dt = 1 h so the unit is Wh/m2 per unit visibility
+    into[i] =
+      patch === undefined ? 0 : at(radiance, i) * sinDeg(patch.altitudeDeg) * patch.solidAngleSr
+  }
+}
+
+const emptyWeights = (patchCount: number, windowSampling: WindowSampling): PatchWeights => ({
+  annual: new Float64Array(patchCount),
+  monthly: Array.from({ length: 12 }, () => new Float64Array(patchCount)),
+  windows: windowSampling.sampling.map(() => new Float64Array(patchCount)),
+})
+
+// one hour's contributions go to the year, to the hour's month and to every window, each window
+// clipped by the fraction of the hour's sub-steps inside it
+const addHour = (
+  weights: PatchWeights,
+  contribution: ArrayLike<number>,
+  hour: number,
+  weather: Pick<TmySeries, 'utcMillis'>,
+  windowSampling: WindowSampling,
+): void => {
+  const { annual, monthly, windows } = weights
+  const monthTarget = monthly[monthIndexOf(at(weather.utcMillis, hour))] ?? annual
+  for (let i = 0; i < annual.length; i += 1) {
+    const value = at(contribution, i)
+    annual[i] = at(annual, i) + value
+    monthTarget[i] = at(monthTarget, i) + value
+    for (let w = 0; w < windows.length; w += 1) {
+      const coverage = at(windowSampling.hourCoverage, w * windowSampling.hourCount + hour)
+      const target = windows[w]
+      if (coverage > 0 && target !== undefined) target[i] = at(target, i) + value * coverage
+    }
+  }
+}
+
 const accumulatePatches = (
   weather: TmySeries,
   hourlyPosition: SolarPositionSeries,
@@ -336,40 +411,78 @@ const accumulatePatches = (
   windowSampling: WindowSampling,
 ): PatchAccumulation => {
   const patches = skyPatchGrid(subdivision)
-  const annual = new Float64Array(patches.length)
-  const monthly = Array.from({ length: 12 }, () => new Float64Array(patches.length))
-  const windows = windowSampling.sampling.map(() => new Float64Array(patches.length))
-  for (let hour = 0; hour < weather.utcMillis.length; hour += 1) {
-    const dhi = at(weather.dhiWM2, hour)
-    if (dhi <= 0) continue
-    const elevation = at(hourlyPosition.apparentElevationDeg, hour)
-    if (elevation <= 0) continue
-    const radiance = perezSkyRadianceDistribution1993(
-      patches,
-      dhi,
-      at(weather.dniWM2, hour),
-      (90 - elevation) as Degrees,
-      at(hourlyPosition.azimuthDeg, hour) as Degrees,
-    )
-    const month = monthIndexOf(at(weather.utcMillis, hour))
-    const monthTarget = monthly[month] ?? annual
-    for (let i = 0; i < patches.length; i += 1) {
-      const patch = patches[i]
-      if (patch === undefined) continue
-      // S_i = sum_h L_i cos(zenith_i) omega_i dt, dt = 1 h so the unit is Wh/m2 per unit visibility
-      const contribution = at(radiance, i) * sinDeg(patch.altitudeDeg) * patch.solidAngleSr
-      annual[i] = at(annual, i) + contribution
-      monthTarget[i] = at(monthTarget, i) + contribution
-      for (let w = 0; w < windows.length; w += 1) {
-        // an hour is clipped by the fraction of its sub-steps inside the window
-        const coverage = at(windowSampling.hourCoverage, w * windowSampling.hourCount + hour)
-        const target = windows[w]
-        if (coverage > 0 && target !== undefined)
-          target[i] = at(target, i) + contribution * coverage
-      }
-    }
+  const weights = emptyWeights(patches.length, windowSampling)
+  const contribution = new Float64Array(patches.length)
+  for (const hour of skyHoursOf(weather, hourlyPosition)) {
+    hourContribution(patches, weather, hourlyPosition, hour, contribution)
+    addHour(weights, contribution, hour, weather, windowSampling)
   }
-  return { patches, annual, monthly, windows }
+  return { patches, ...weights }
+}
+
+/**
+ * Each sky hour's contribution to every patch, Float32, so a tracking plot can sum any set of
+ * hours into patch weights without another Perez evaluation. A float32's rounding is under 1e-7
+ * of the value, so the sum over every hour agrees with `accumulatePatches` to 1e-6
+ */
+export interface HourlyPatchContributions {
+  readonly patchCount: number
+  /** The row of `rows` that holds each hour, and -1 for an hour that carries no sky light */
+  readonly rowOfHour: Int32Array
+  /** One row of `patchCount` an hour, in the order of `skyHoursOf` */
+  readonly rows: Float32Array
+}
+
+export const hourlyPatchContributions = (
+  weather: Pick<TmySeries, 'utcMillis' | 'dhiWM2' | 'dniWM2'>,
+  hourlyPosition: Pick<SolarPositionSeries, 'apparentElevationDeg' | 'azimuthDeg'>,
+  subdivision: SkySubdivision,
+): HourlyPatchContributions => {
+  const patches = skyPatchGrid(subdivision)
+  const hours = skyHoursOf(weather, hourlyPosition)
+  const rowOfHour = new Int32Array(weather.utcMillis.length).fill(-1)
+  const rows = new Float32Array(hours.length * patches.length)
+  const contribution = new Float64Array(patches.length)
+  hours.forEach((hour, row) => {
+    hourContribution(patches, weather, hourlyPosition, hour, contribution)
+    rows.set(contribution, row * patches.length)
+    rowOfHour[hour] = row
+  })
+  return { patchCount: patches.length, rowOfHour, rows }
+}
+
+/** The weights of one set of hours, summed the way `accumulatePatches` sums the whole year */
+export const patchWeightsOfHours = (
+  contributions: HourlyPatchContributions,
+  hours: readonly number[],
+  weather: Pick<TmySeries, 'utcMillis'>,
+  windowSampling: WindowSampling,
+): PatchWeights => {
+  const { patchCount, rowOfHour, rows } = contributions
+  const weights = emptyWeights(patchCount, windowSampling)
+  for (const hour of hours) {
+    const row = at(rowOfHour, hour)
+    // an hour with no sky light has no row, and adds nothing
+    if (row < 0) continue
+    const contribution = rows.subarray(row * patchCount, (row + 1) * patchCount)
+    addHour(weights, contribution, hour, weather, windowSampling)
+  }
+  return weights
+}
+
+/** The weights a cumulative sky and its months and windows already carry, as arrays */
+export const patchWeightsOfSkies = (
+  sky: CumulativeSky,
+  monthly: readonly CumulativeSky[],
+  windows: readonly CumulativeSky[],
+): PatchWeights => {
+  const weightsOf = (from: CumulativeSky): Float64Array =>
+    Float64Array.from(from.patches, (patch) => patch.cumulativeRadianceWhPerM2)
+  return {
+    annual: weightsOf(sky),
+    monthly: monthly.map(weightsOf),
+    windows: windows.map(weightsOf),
+  }
 }
 
 const withWeights = (patches: readonly SkyPatch[], weights: Float64Array): readonly SkyPatch[] =>

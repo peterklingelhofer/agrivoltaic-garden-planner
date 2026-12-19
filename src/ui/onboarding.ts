@@ -290,7 +290,7 @@ export const PORTFOLIO_NOTE =
  * light thresholds, so the scale isn't presented as if it could
  */
 export const CONFIDENCE_CEILING =
-  'Confidence goes no higher than moderate anywhere in this comparison: the crop light thresholds behind it are provisional. It drops to low where a layout tracks the sun, casts deeper shade than the published crop studies cover, or sits on a site short of water'
+  'Confidence goes no higher than moderate anywhere in this comparison: the crop light thresholds behind it are provisional. It drops to low where a layout casts deeper shade than the published crop studies cover, or sits on a site short of water'
 
 /**
  * Estimate language only. No regime is self-verifiable, so neither of these reads as a

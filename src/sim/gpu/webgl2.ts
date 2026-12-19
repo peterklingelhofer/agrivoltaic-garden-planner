@@ -7,7 +7,7 @@ import type {
   AccumulationResult,
   SkyMatrixBackend,
 } from '../backend'
-import { sinDeg } from '../math'
+import { at, sinDeg } from '../math'
 import { sunUnitVector } from '../solar'
 
 export const isWebgl2Available = (): boolean => {
@@ -423,13 +423,14 @@ interface GpuDirection {
   readonly svfWeight: number
   readonly windowWeight: number
   readonly monthly: readonly number[]
-  // non-null only for a tracking array's beam directions, which is why the posed directions
-  // form a prefix of the list: the draw loop relies on that to batch the static tail
+  // null where the direction is cast against `request.panels`. Otherwise the array the direction
+  // is posed with: a tracking array's beam bin has one of its own, and a sky pose group's patches
+  // share their group's, so the draw loop batches a run of directions that hold the same array
   readonly panels: readonly Occluder[] | null
 }
 
 export const buildDirections = (request: AccumulationRequest): readonly GpuDirection[] => {
-  const { sky, monthlySkies, windowSkies, beamPanels } = request
+  const { sky, monthlySkies, windowSkies, beamPanels, poseGroups } = request
   const alignedTo = (skies: readonly CumulativeSky[]): readonly CumulativeSky[] =>
     skies.filter(
       (other) =>
@@ -453,21 +454,28 @@ export const buildDirections = (request: AccumulationRequest): readonly GpuDirec
       panels: beamPanels === null ? null : beamPanels(j),
     })
   })
-  sky.patches.forEach((patch, i) => {
-    if (patch.altitudeDeg <= 0) return
-    const dir = sunUnitVector(patch.altitudeDeg, patch.azimuthDeg)
-    dirs.push({
-      x: dir.x,
-      y: dir.y,
-      z: dir.z,
-      isBeam: 0,
-      annualWeight: patch.cumulativeRadianceWhPerM2,
-      svfWeight: (sinDeg(patch.altitudeDeg) * patch.solidAngleSr) / Math.PI,
-      windowWeight: window?.patches[i]?.cumulativeRadianceWhPerM2 ?? 0,
-      monthly: aligned.map((month) => month.patches[i]?.cumulativeRadianceWhPerM2 ?? 0),
-      panels: null,
+  for (const group of poseGroups) {
+    // a group posed as `request.panels` is posed that way, so a fixed plot's directions all hold null
+    const panels = group.panels === request.panels ? null : group.panels
+    const { weights } = group
+    sky.patches.forEach((patch, i) => {
+      if (patch.altitudeDeg <= 0) return
+      const dir = sunUnitVector(patch.altitudeDeg, patch.azimuthDeg)
+      dirs.push({
+        x: dir.x,
+        y: dir.y,
+        z: dir.z,
+        isBeam: 0,
+        annualWeight: at(weights.annual, i),
+        svfWeight: group.carriesSkyViewFactor
+          ? (sinDeg(patch.altitudeDeg) * patch.solidAngleSr) / Math.PI
+          : 0,
+        windowWeight: at(weights.windows[0] ?? [], i),
+        monthly: weights.monthly.map((month) => at(month, i)),
+        panels,
+      })
     })
-  })
+  }
   return dirs
 }
 
@@ -505,9 +513,23 @@ const yieldTask = (): Promise<void> =>
     setTimeout(resolve, 1)
   })
 
-// a posed direction carries its own panel layout, so it's a draw of its own inside the batch
-export const drawSpan = (posed: boolean, remaining: number, maxDraw: number): number =>
-  posed ? 1 : Math.max(1, Math.min(maxDraw, remaining))
+/**
+ * How many directions the draw at `offset` carries: the run that holds the same panels array, up
+ * to `remaining` and `maxDraw`, and never fewer than one. A beam bin posed on its own is a run of
+ * one, and so is a draw of its own inside the batch
+ */
+export const drawSpan = (
+  directions: readonly Pick<GpuDirection, 'panels'>[],
+  offset: number,
+  remaining: number,
+  maxDraw: number,
+): number => {
+  const limit = Math.max(1, Math.min(maxDraw, remaining))
+  const panels = directions[offset]?.panels
+  let span = 1
+  while (span < limit && directions[offset + span]?.panels === panels) span += 1
+  return span
+}
 
 const readAttachment = (
   gl: WebGL2RenderingContext,
@@ -597,7 +619,8 @@ export const createWebgl2Backend = (canvas: OffscreenCanvas): SkyMatrixBackend =
       gl.uniform1i(session.uLeafOnMask, leafOnMask(request.leafOnMonths))
 
       const directions = buildDirections(request)
-      const passesTotal = request.sky.sunDirections.length + request.sky.patches.length
+      const passesTotal =
+        request.sky.sunDirections.length + request.poseGroups.length * request.sky.patches.length
       const total = directions.length
       const maxDraw = Math.max(
         1,
@@ -652,10 +675,10 @@ export const createWebgl2Backend = (canvas: OffscreenCanvas): SkyMatrixBackend =
 
       while (offset < total) {
         const submittedAt = performance.now()
-        // a batch is whole draws: a posed direction is a draw of its own and an unposed run
-        // fills a draw to the cap, so every draw but the bake's last goes out at the size the
-        // cap was set for
-        const unit = directions[offset]?.panels === null ? maxDraw : 1
+        // a batch is whole draws: a run of directions on one panels array fills a draw to the
+        // cap, and a beam bin posed on its own is a draw of one, so every draw but the end of a
+        // run goes out at the size the cap was set for
+        const unit = drawSpan(directions, offset, total - offset, maxDraw)
         const draws =
           msPerDir === 0
             ? Math.max(1, Math.round(startingDirs / unit))
@@ -664,7 +687,7 @@ export const createWebgl2Backend = (canvas: OffscreenCanvas): SkyMatrixBackend =
         const count = end - offset
         while (offset < end) {
           const posed = directions[offset]?.panels ?? null
-          const n = drawSpan(posed !== null, end - offset, maxDraw)
+          const n = drawSpan(directions, offset, end - offset, maxDraw)
           bindPanels(posed ?? panels)
           const drawDirs = directions.slice(offset, offset + n)
           const dirData = buildDirTextureData(drawDirs)

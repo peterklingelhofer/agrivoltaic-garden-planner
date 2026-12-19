@@ -10,6 +10,7 @@ import { createCpuReferenceBackend } from './cpu'
 import { at } from './math'
 import { houseQuads, treeQuads } from './obstruction'
 import { beamVisibilityRaster } from './shading'
+import { patchWeightsOfSkies } from './skydome'
 import { sunUnitVector } from './solar'
 
 const cellAt = (grid: GridSpec, xM: number, yM: number): number => {
@@ -167,6 +168,7 @@ describe('houseQuads sky view factor', () => {
       binningDeg: 2 as Degrees,
     }
 
+    const weights = patchWeightsOfSkies(sky, [], [])
     const requestFor = (panels: AccumulationRequest['panels']): AccumulationRequest => ({
       grid,
       panels,
@@ -175,6 +177,7 @@ describe('houseQuads sky view factor', () => {
       windowSkies: [],
       leafOnMonths: null,
       beamPanels: null,
+      poseGroups: [{ panels, weights, carriesSkyViewFactor: true }],
       passesPerFrame: 999,
       frameBudgetMs: 8,
     })
@@ -369,14 +372,22 @@ describe('treeQuads, seasonal accumulation', () => {
     )
     const leafOnMonths = Array.from({ length: 12 }, (_unused, month) => month === 6)
 
+    const crown = treeQuads(tree)
     const request: AccumulationRequest = {
       grid,
-      panels: treeQuads(tree),
+      panels: crown,
       sky: skyFor(200),
       monthlySkies,
       windowSkies: [],
       leafOnMonths,
       beamPanels: null,
+      poseGroups: [
+        {
+          panels: crown,
+          weights: patchWeightsOfSkies(skyFor(200), monthlySkies, []),
+          carriesSkyViewFactor: true,
+        },
+      ],
       passesPerFrame: 999,
       frameBudgetMs: 8,
     }

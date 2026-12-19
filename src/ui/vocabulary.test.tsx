@@ -223,12 +223,16 @@ describe('the editor speaks the same language as the questions that led into it'
     expect(harness.get('action-source-jump-valle2017-controlled-tracking').textContent).toBe(
       'Valle et al. 2017',
     )
-    // the one pose the sky's light is computed at is a limit of the model, so it stays on the face
+    // the poses the sky's light is computed in are a limit of the model, so they stay on the face.
+    // The counts are written out here, so a change to `FINAL_OPTIONS.trackerSkyPoses` or
+    // `FINAL_OPTIONS.maxSkyPoseCount` fails this test and sends the measured figures back for a
+    // check
     const sky = harness.get('readout-array-crop-hours-sky').textContent ?? ''
-    expect(sky).toContain('one pose all year')
+    expect(sky).toContain('18 poses')
     expect(sky).toContain('north-south rows')
-    expect(sky).toContain('that light is computed with them facing one way')
-    expect(sky).toContain('2 m from a row')
+    expect(sky).toContain('within 0.2%')
+    expect(sky).toContain('at most 64 poses on a plot')
+    expect(sky).toContain('5 steps within 1.1%')
 
     await chooseHours('Mornings until 10')
     expect(tracker()).toEqual({ ...first, trackFromSolarHour: 10, trackUntilSolarHour: 24 })

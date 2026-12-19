@@ -113,11 +113,12 @@ export interface DesignDependencies {
   readonly obstructions: readonly Obstruction[]
   readonly targetCellSizeM: Meters
   /**
-   * The two other bake settings a test can override to run the search coarse and fast, for the
+   * The three other bake settings a test can override to run the search coarse and fast, for the
    * same reason `targetCellSizeM` is injectable
    */
   readonly subdivision: SimulationOptions['subdivision']
   readonly substepsPerHour: number
+  readonly trackerSkyPoses: number
   /**
    * Tilt forced on a named archetype, injectable for the same reason the bake settings are.
    * The rationale each candidate carries makes a claim about which way tilt moves the light on
@@ -1271,13 +1272,12 @@ const LAUB_TABULATED_ANCHOR_RSR = 0.4
  * Never `high`. Every scenario here rests on per-crop DLI absolutes that Decision Record 7
  * grades Tier C, so `moderate` is the ceiling this evidence supports and claiming the top of
  * the scale would be the false precision that record forbids.
- * A scenario falls to `low` when it adds an approximation of its own: a tracked array (whose
- * sky-patch pose is baked at peak elevation), shade past the 40 percent level where the crop
- * anchors are tabulated, a water-limited site (where the shade-benefit pathway is in play) or
- * a crop basket in which every entry's light threshold is an unmeasured class inference
+ * A scenario falls to `low` when it adds an approximation of its own: shade past the 40 percent
+ * level where the crop anchors are tabulated, a water-limited site (where the shade-benefit
+ * pathway is in play) or a crop basket in which every entry's light threshold is an unmeasured
+ * class inference
  */
 const confidenceOf = (evaluated: Evaluated, site: Site): DesignScenario['confidence'] =>
-  evaluated.candidate.tracker.mode !== 'fixed' ||
   evaluated.light.meanShadeRatio > LAUB_TABULATED_ANCHOR_RSR ||
   site.waterLimitation.limited ||
   evaluated.tierCShare >= 1
@@ -1399,6 +1399,7 @@ export const suggestDesigns = async (
     targetCellSizeM: overrides.targetCellSizeM ?? FINAL_OPTIONS.targetCellSizeM,
     subdivision: overrides.subdivision ?? FINAL_OPTIONS.subdivision,
     substepsPerHour: overrides.substepsPerHour ?? FINAL_OPTIONS.substepsPerHour,
+    trackerSkyPoses: overrides.trackerSkyPoses ?? FINAL_OPTIONS.trackerSkyPoses,
     tiltPlans: overrides.tiltPlans ?? {},
     run: overrides.run ?? runSimulation,
     onProgress: overrides.onProgress ?? (() => {}),
@@ -1458,6 +1459,7 @@ export const suggestDesigns = async (
         targetCellSizeM: deps.targetCellSizeM,
         subdivision: deps.subdivision,
         substepsPerHour: deps.substepsPerHour,
+        trackerSkyPoses: deps.trackerSkyPoses,
         backend: deps.backend,
       },
       (bake) => {

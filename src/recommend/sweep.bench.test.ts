@@ -71,6 +71,8 @@ describe.skipIf(!RUN)(
         // default: the trade `design.test.ts` already makes for its own tilt-band bakes, and twelve
         // of them run in this file
         targetCellSizeM: meters(0.5),
+        // the figures read below are fixed rows, so poses of a tracker's sky would only add time
+        trackerSkyPoses: 1,
       }
     }, 300_000)
 

@@ -72,6 +72,7 @@ describe('the bake every candidate costs is injectable', () => {
       catalog,
       backend: 'cpu-reference',
       targetCellSizeM: meters(0.5),
+      trackerSkyPoses: 1,
     }
     direct.calls = 0
   }, 300_000)
@@ -93,6 +94,8 @@ describe('the bake every candidate costs is injectable', () => {
     const set = await suggestDesigns(answersFor(), { ...deps, run })
     expect(set.scenarios).toHaveLength(2)
     expect(seen).toHaveLength(2)
+    // the pose count a test sets is the one every candidate's bake is given
+    expect(seen.map((args) => args[3].trackerSkyPoses)).toEqual([1, 1])
     expect(direct.calls).toBe(0)
     // the control is baked first, so the injected runner sees a plot with no array before one
     expect(seen[0]?.[1].arrays).toHaveLength(0)

@@ -23,10 +23,13 @@ import type {
 import type { TmySeries } from '../types/weather'
 import { cellIndicesInPolygon } from './aggregate'
 import { checkMassachusettsSmart } from './compliance'
+import { resolveWeather } from './decomposition'
 import { at } from './math'
 import { leafOnMonthsFor } from './obstruction'
 import { FINAL_OPTIONS, runSimulation } from './pipeline'
 import { monthlyRsrRaster } from './raster'
+import { groupSkyHours } from './sky-poses'
+import { skyHoursOf } from './skydome'
 import { irradianceInstants, observerFor, solarPositionSeries } from './solar'
 import { recordCoreCalls, sameInstants } from './testkit'
 import { monthValue } from './units'
@@ -584,4 +587,304 @@ describe('annual simulation pipeline', () => {
       simCacheKey(site, { ...plot, obstructions: [{ ...tree, evergreen: true }] }, series, options),
     ).not.toBe(treed)
   })
+})
+
+describe('the sky of a tracking array, cast in a pose for each group of hours', () => {
+  const series = weather()
+  const baked = (
+    arrays: readonly PvArray[],
+    poses: number,
+    beds = plot.beds,
+    year: TmySeries = series,
+    maxSkyPoseCount = FINAL_OPTIONS.maxSkyPoseCount,
+  ) =>
+    runSimulation(
+      site,
+      { ...plot, beds, arrays },
+      year,
+      {
+        ...FINAL_OPTIONS,
+        subdivision: 'tregenza-mf1',
+        substepsPerHour: 1,
+        windows: [],
+        targetCellSizeM: 1.5 as Meters,
+        backend: 'cpu-reference',
+        trackerSkyPoses: poses,
+        maxSkyPoseCount,
+      },
+      () => {},
+    )
+
+  // north-south rows 2 m wide and 6 m apart on an axis 2.6 m up, which turn about it
+  const turning = (tracker: PvArray['tracker']): PvArray => ({
+    ...pvArray,
+    geometry: { ...pvArray.geometry, rowAzimuthDeg: 0 as Degrees, clearanceHeightM: 2.6 as Meters },
+    tracker,
+  })
+  const FOLLOWING: PvArray['tracker'] = {
+    mode: 'single-axis-horizontal-ns',
+    axisTiltDeg: 0 as Degrees,
+    axisAzimuthDeg: 180 as Degrees,
+    maxRotationDeg: 60 as Degrees,
+    backtracking: true,
+  }
+  const ALL_DAY: PvArray['tracker'] = {
+    mode: 'single-axis-crop-favoring',
+    axisTiltDeg: 0 as Degrees,
+    axisAzimuthDeg: 180 as Degrees,
+    maxRotationDeg: 60 as Degrees,
+    backtracking: true,
+    trackFromSolarHour: 12,
+    trackUntilSolarHour: 12,
+  }
+
+  // the synthetic hours moved five hours later, so the sun's day is as long before solar noon as after
+  const shifted = (values: Float32Array) =>
+    Float32Array.from(values, (_value, hour) => at(values, (hour + HOURS - 5) % HOURS))
+  const centered: TmySeries = {
+    ...series,
+    // the bake keeps the last site's sky under the series' label, so a changed year needs its own
+    provenance: { ...series.provenance, datasetLabel: 'synthetic-tmy-centered' },
+    ghiWM2: shifted(series.ghiWM2),
+    dniWM2: shifted(series.dniWM2),
+    dhiWM2: shifted(series.dhiWM2),
+  }
+
+  const sameBytes = (a: Float32Array, b: Float32Array): boolean =>
+    Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(
+      Buffer.from(b.buffer, b.byteOffset, b.byteLength),
+    )
+
+  it("changes nothing for fixed rows, whatever the number of poses: one pose, the raster's own", async () => {
+    const one = await baked([pvArray], 1)
+    const nine = await baked([pvArray], 9)
+    expect(one.raster.quality.skyPoseCount).toBe(1)
+    expect(nine.raster.quality.skyPoseCount).toBe(1)
+    expect(
+      sameBytes(one.raster.annualUnderArrayMolM2Day, nine.raster.annualUnderArrayMolM2Day),
+    ).toBe(true)
+    expect(sameBytes(one.raster.skyViewFactor, nine.raster.skyViewFactor)).toBe(true)
+    for (let m = 0; m < 12; m += 1) {
+      expect(
+        sameBytes(
+          monthValue(one.raster.monthlyUnderArrayMolM2Day, m),
+          monthValue(nine.raster.monthlyUnderArrayMolM2Day, m),
+        ),
+      ).toBe(true)
+    }
+  }, 60_000)
+
+  it('casts the sky in a pose for each interval of rotation, and one at rest on its own', async () => {
+    // every synthetic hour with sky falls before solar noon, so no interval stands level and the
+    // pose at rest, which carries the sky view factor, is a group of its own
+    expect((await baked([turning(FOLLOWING)], 1)).raster.quality.skyPoseCount).toBe(2)
+    expect((await baked([turning(FOLLOWING)], 2)).raster.quality.skyPoseCount).toBe(3)
+    expect((await baked([turning(FOLLOWING)], 3)).raster.quality.skyPoseCount).toBe(4)
+  }, 120_000)
+
+  it('casts the sky in no more poses than the bake is allowed', async () => {
+    // three intervals cast four poses, as above, so a cap of three leaves two intervals and the
+    // pose at rest
+    const capped = await baked([turning(FOLLOWING)], 3, plot.beds, series, 3)
+    expect(capped.raster.quality.skyPoseCount).toBe(3)
+  }, 60_000)
+
+  it('lands within a fraction of a percent of the light many more poses give, on a year centered on solar noon', async () => {
+    for (const tracker of [FOLLOWING, ALL_DAY]) {
+      const arrays = [turning(tracker)]
+      const many = (await baked(arrays, 36, plot.beds, centered)).raster.annualUnderArrayMolM2Day
+      // a cell reading under 1 mol/m2/day is left out, since a percent of it is a few hundredths
+      const lit = Array.from(many.keys()).filter((cell) => at(many, cell) >= 1)
+      const against = async (poses: number) => {
+        const got = (await baked(arrays, poses, plot.beds, centered)).raster
+          .annualUnderArrayMolM2Day
+        const differences = lit.map(
+          (cell) => Math.abs(at(got, cell) - at(many, cell)) / at(many, cell),
+        )
+        return {
+          worst: Math.max(...differences),
+          mean: differences.reduce((sum, difference) => sum + difference, 0) / lit.length,
+        }
+      }
+      const one = await against(1)
+      const nine = await against(9)
+      // measured on this year at 0.8% and 0.14%, and 5% to 7% at one pose
+      expect(nine.worst).toBeLessThan(0.015)
+      expect(nine.mean).toBeLessThan(0.003)
+      expect(one.worst).toBeGreaterThan(3 * nine.worst)
+    }
+  }, 120_000)
+
+  it("is the sum of the skies of fixed rows posed as each group's, each given only its own hours", async () => {
+    // no light passes between the ground and the panels' backs, so the sky view factor, which a
+    // tracking plot reads at rest and a fixed row at its pose, doesn't enter
+    const tracker: PvArray = {
+      ...turning(FOLLOWING),
+      module: { ...pvArray.module, rearReflectance: 0 as Fraction },
+    }
+    const poses = 3
+    const instants = irradianceInstants(centered)
+    const position = solarPositionSeries(instants, observerFor(site), 'nrel-spa')
+    const closed = resolveWeather(centered, position)
+    const groups = groupSkyHours(
+      [tracker],
+      skyHoursOf(closed, position),
+      position,
+      closed.dhiWM2,
+      site.location.latitudeDeg,
+      poses,
+    )
+    expect(groups.filter((group) => group.hours.length > 0).length).toBeGreaterThan(1)
+
+    // one bed over every pose of the panels, so every bake has the same grid whichever pose it casts in
+    const [first] = plot.beds
+    if (first === undefined) throw new Error('the plot has no bed')
+    const everywhere = [
+      {
+        ...first,
+        footprint: {
+          exterior: [
+            { xM: -14 as Meters, yM: -10 as Meters },
+            { xM: 14 as Meters, yM: -10 as Meters },
+            { xM: 14 as Meters, yM: 10 as Meters },
+            { xM: -14 as Meters, yM: 10 as Meters },
+          ],
+          holes: [],
+        },
+      },
+    ]
+    const labeled = (year: TmySeries, label: string): TmySeries => ({
+      ...year,
+      provenance: { ...year.provenance, datasetLabel: label },
+    })
+    // the year's beam alone, from the year as the bake closes it, so what a bake's light has taken
+    // away leaves its diffuse
+    const withoutSky = (year: TmySeries, label: string): TmySeries => {
+      const sun = solarPositionSeries(irradianceInstants(year), observerFor(site), 'nrel-spa')
+      const { dniWM2 } = resolveWeather(year, sun)
+      return {
+        ...labeled(year, label),
+        dniWM2,
+        ghiWM2: Float32Array.from(dniWM2, (dni, hour) =>
+          Math.max(0, dni * Math.cos(((90 - at(sun.apparentElevationDeg, hour)) * Math.PI) / 180)),
+        ),
+        dhiWM2: new Float32Array(HOURS),
+      }
+    }
+    const diffuseOf = async (array: PvArray, year: TmySeries, label: string) => {
+      const total = (await baked([array], poses, everywhere, labeled(year, label))).raster
+      const beam = (await baked([array], poses, everywhere, withoutSky(year, `${label} beam`)))
+        .raster
+      return Float32Array.from(
+        total.annualUnderArrayMolM2Day,
+        (value, cell) => value - at(beam.annualUnderArrayMolM2Day, cell),
+      )
+    }
+
+    const whole = await diffuseOf(tracker, centered, 'whole')
+    const sum = new Float64Array(whole.length)
+    for (const [index, group] of groups.entries()) {
+      if (group.poseHour === null) continue
+      const hour = group.poseHour
+      const posed = actualGeometry.panelSnapshot(
+        [tracker],
+        at(instants, hour) as EpochMillis,
+        at(position.geometricElevationDeg, hour) as Degrees,
+        at(position.azimuthDeg, hour) as Degrees,
+        site.location.latitudeDeg,
+      ).panels
+      const [panel] = posed
+      if (panel === undefined) throw new Error('the tracking array has no panels')
+      // a fixed row standing as the tracker does at that hour
+      const stands: PvArray = {
+        ...tracker,
+        geometry: {
+          ...tracker.geometry,
+          clearanceHeightM: Math.min(
+            ...panel.corners.vertices.map((vertex) => vertex.zM),
+          ) as Meters,
+        },
+        tracker: {
+          mode: 'fixed',
+          tiltDeg: panel.tiltDeg,
+          surfaceAzimuthDeg: panel.surfaceAzimuthDeg,
+        },
+      }
+      const twin = actualGeometry.panelSnapshot(
+        [stands],
+        at(instants, hour) as EpochMillis,
+        30 as Degrees,
+        180 as Degrees,
+        site.location.latitudeDeg,
+      ).panels
+      for (const [row, quad] of posed.entries()) {
+        for (const [corner, vertex] of quad.corners.vertices.entries()) {
+          const other = twin[row]?.corners.vertices[corner]
+          expect(Math.abs((other?.xM ?? Number.NaN) - vertex.xM)).toBeLessThan(1e-9)
+          expect(Math.abs((other?.yM ?? Number.NaN) - vertex.yM)).toBeLessThan(1e-9)
+          expect(Math.abs((other?.zM ?? Number.NaN) - vertex.zM)).toBeLessThan(1e-9)
+        }
+      }
+      // the year with only this group's hours in it, each of them whole
+      const keep = new Set(group.hours)
+      const only = (values: Float32Array) =>
+        Float32Array.from(values, (value, at_) => (keep.has(at_) ? value : 0))
+      const part = await diffuseOf(
+        stands,
+        {
+          ...centered,
+          ghiWM2: only(centered.ghiWM2),
+          dniWM2: only(centered.dniWM2),
+          dhiWM2: only(centered.dhiWM2),
+        },
+        `group ${index}`,
+      )
+      for (let cell = 0; cell < sum.length; cell += 1) sum[cell] = (sum[cell] ?? 0) + at(part, cell)
+    }
+
+    let worst = 0
+    let lit = 0
+    for (let cell = 0; cell < whole.length; cell += 1) {
+      if (at(whole, cell) < 1) continue
+      lit += 1
+      worst = Math.max(worst, Math.abs((sum[cell] ?? 0) - at(whole, cell)) / at(whole, cell))
+    }
+    expect(lit).toBeGreaterThan(100)
+    // measured at 4e-7, the single-precision rasters' own rounding
+    expect(worst).toBeLessThan(1e-5)
+  }, 120_000)
+
+  it("reads a tracking plot's sky view factor off the panels at rest, as a flat fixed row's", async () => {
+    // the pose the tracker takes at night is the one a fixed row at no tilt, facing across the axis, has
+    const flat: PvArray = {
+      ...turning(FOLLOWING),
+      tracker: { mode: 'fixed', tiltDeg: 0 as Degrees, surfaceAzimuthDeg: 270 as Degrees },
+    }
+    const night = actualGeometry.panelSnapshot(
+      [turning(FOLLOWING)],
+      0 as EpochMillis,
+      -90 as Degrees,
+      0 as Degrees,
+      site.location.latitudeDeg,
+    ).panels
+    const level = actualGeometry.panelSnapshot(
+      [flat],
+      0 as EpochMillis,
+      30 as Degrees,
+      180 as Degrees,
+      site.location.latitudeDeg,
+    ).panels
+    expect(night.map((panel) => panel.corners)).toEqual(level.map((panel) => panel.corners))
+
+    // two poses stand either side of level, so the factor is built in a group of its own at the
+    // night pose, exactly
+    const [turned, fixed] = await Promise.all([baked([turning(FOLLOWING)], 2), baked([flat], 2)])
+    expect(turned.raster.quality.skyPoseCount).toBe(3)
+    const a = turned.raster.skyViewFactor
+    const b = fixed.raster.skyViewFactor
+    expect(a.length).toBe(b.length)
+    let worst = 0
+    for (let i = 0; i < a.length; i += 1) worst = Math.max(worst, Math.abs(at(a, i) - at(b, i)))
+    expect(worst).toBeLessThan(1e-6)
+  }, 120_000)
 })
