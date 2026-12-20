@@ -1,16 +1,16 @@
 {
-  "version": 6,
-  "savedAtUtcMillis": 1795728428609,
+  "version": 7,
+  "savedAtUtcMillis": 1797684774387,
   "sceneTimeUtcMillis": 1723491000000,
   "example": {
     "label": "Example agrivoltaic garden, Phoenix, Arizona",
-    "generatedAtUtc": "2026-11-26T21:27:08.609Z",
+    "generatedAtUtc": "2026-12-19T12:52:54.387Z",
     "generator": "scripts/bake-example-garden.mjs",
     "siteLabel": "Phoenix, Arizona",
     "weather": "open-meteo typical meteorological year, 8760 hours",
     "backend": "tregenza-mf1",
     "targetCellSizeM": 0.4,
-    "bakeElapsedMs": 2094,
+    "bakeElapsedMs": 2209,
     "quantizationErrorMolM2Day": 0.006313323974609375,
     "notes": [
       "70 x 90 cells at 0.4 m, baked on the CPU reference backend",

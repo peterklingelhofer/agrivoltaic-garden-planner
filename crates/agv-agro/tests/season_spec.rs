@@ -1738,7 +1738,7 @@ const OPEN_SEASON_TASKS: [&str; 4] = [
 const SOLANACEAE_REFUSED: &str = "This crop family grew here too recently and the soil still carries Verticillium and Fusarium wilts, early blight, bacterial canker. The family needs 3 years off this bed (Verticillium and Fusarium wilts, early blight, bacterial canker)";
 const BRASSICA_REFUSED: &str = "This crop family grew here too recently and the soil still carries clubroot. The family needs 3 years off this bed (Plasmodiophora brassicae (clubroot))";
 const TOO_DARK: &str = "Panels and anything drawn take 10 percent of this bed's light over the season, above the 10 percent limit set for this kind of crop";
-const FROST_CUT_AT_303: &str = "The harvest runs to day 303 and the first fall frost came on day 295, which cut it short. The yield drawn still counts the whole harvest window, with nothing taken off for the days lost";
+const FROST_CUT_AT_305: &str = "The harvest runs to day 305 and the first fall frost came on day 295, which cut it short. The yield drawn still counts the whole harvest window, with nothing taken off for the days lost";
 const STOOD: &str =
     "This perennial stood in the bed from last season, so the rotation rule doesn't apply to it";
 
@@ -1866,7 +1866,7 @@ fn replays_twelve_seasons_of_the_example_plot_on_its_saved_seed_as_the_typescrip
                 [
                     drawn(
                         "80%",
-                        &[FROST_CUT_AT_303, "Pests took 5%", &suppressed("70%")]
+                        &[FROST_CUT_AT_305, "Pests took 5%", &suppressed("70%")]
                     ),
                     TOO_DARK.to_owned(),
                     drawn("90%", &["Pests took 4%", &suppressed("50%")]),
@@ -1874,7 +1874,7 @@ fn replays_twelve_seasons_of_the_example_plot_on_its_saved_seed_as_the_typescrip
                     TOO_DARK.to_owned(),
                     drawn("80%", &["Pests took 5%"]),
                     drawn("90%", &["Pests took 5%"]),
-                    drawn("85%", &[FROST_CUT_AT_303, "Pests took 7%"]),
+                    drawn("85%", &[FROST_CUT_AT_305, "Pests took 7%"]),
                     drawn("65%", &["Pests took 3%"]),
                     drawn("90%", &["Pests took 3%"]),
                 ]
