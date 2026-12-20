@@ -1528,8 +1528,10 @@ has loaded (`BedLabel.tsx`). The classic Ubuntu face was passed over for its mis
 The share of rain a bed loses to the panels and the water the panels' drip lines bring it are
 computed from the array's plan geometry (`src/recommend/rain.ts`), because the bed's solar relative
 shade ratio stands for neither. A fixed row keeps its tilt and drips from its low edge. A tracker is
-taken lying flat in rain, its night stow, and sheds to both long edges, half each. Rotating a
-tracker out of the rain, Elamri's remedy, is a schedule no tracker here runs, and a note says so.
+taken at rest in rain, as it's parked at night. On a level axis it lies flat and sheds to both long
+edges, half each. On a sloped axis it's level across its row and still slopes along its axis, so
+each module sheds all its rain off its low end. Rotating a tracker out of the rain, Elamri's remedy,
+is a schedule no tracker here runs, and a note says so.
 
 **The rose and the projection.** The weather record carries the direction the wind blows from
 (`windDirectionDeg`, from Open-Meteo, NASA POWER, PVGIS and NSRDB alike). The rain field, the rain
@@ -1583,11 +1585,12 @@ landed on it. A flat tracker's half to each long edge is the expected value over
 since the paper says a nominally flat panel sends all of it to one outlet, so the notes say the
 strip is either twice what the field draws or nothing. Whether a bed catches a strip is the
 geometry's answer, and the bed's own switch adds the basin. The ground overlay carries the field as
-a channel, and every bed's water panel names the row that drips on it and the side it drips along.
-In the layout search the water term is the balance's own deficit saving on the placed beds,
-unweighted by the site's water limitation, which canceled it at both sites measured, and each bed
-slides onto a strip within the room its light band leaves it, where the balance says its plants
-would go short less (Record 10c).
+a channel, and every bed's water panel names the row that drips on it and the side it drips along,
+or says the row sheds across the bed where its modules shed off their low ends. In the layout search
+the water term is the balance's own deficit saving on the placed beds, unweighted by the site's
+water limitation, which canceled it at both sites measured, and each bed slides onto a strip within
+the room its light band leaves it, where the balance says its plants would go short less
+(Record 10c).
 
 **What it costs, and where the numbers live.** The field is built only where it's looked at, the
 rain channel, the water panel and a bed's panel. Its cell coarsens past 3,000 m² of extent, 0.2 m at
