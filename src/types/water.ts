@@ -70,9 +70,23 @@ export interface DripCrossing {
   readonly arrayId: ArrayId
   readonly rowIndex: number
   readonly rowCount: number
-  /** The side of the bed the strip runs along, in the plot frame */
+  /**
+   * The side of the bed's middle that the middle of the row's strips lies to, in the plot frame.
+   * For one strip along an edge of the bed that's the side the strip runs along
+   */
   readonly side: 'north' | 'south' | 'east' | 'west'
+  /**
+   * The width of the ground the row's runoff lands on in this bed, measured square to the edge it
+   * falls from: one strip's width, or the span from the first strip to the last where more than
+   * one lands in the bed. That's the span along the row on a crossing with `acrossRow`, and the
+   * span between the two long edges of a flat row that sheds into the bed from both
+   */
   readonly stripWidthM: Meters
+  /**
+   * Whether the row's modules shed from an edge that runs across the row, as they do on a sloped
+   * axis. Their strips then cross a bed that lies along the row
+   */
+  readonly acrossRow: boolean
 }
 
 export interface BedRain {

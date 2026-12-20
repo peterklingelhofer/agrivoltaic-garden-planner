@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'bun:test'
 import type { Obstruction } from '../types/garden'
 import { arrayId, obstructionId } from '../types/ids'
-import type { CropFavoringTracking, PvArray } from '../types/pv'
+import type { CropFavoringTracking, PvArray, SingleAxisTracking } from '../types/pv'
 import type {
   Degrees,
   DegreesLatitude,
@@ -13,7 +13,7 @@ import type {
   KilowattsDc,
   KilowattsAc,
 } from '../types/units'
-import { derivedArrayMetrics, panelSnapshot } from './geometry'
+import { derivedArrayMetrics, panelSnapshot, trackerRotationDeg } from './geometry'
 import { houseQuads, treeQuads } from './obstruction'
 import { rustCore, type RustCore } from './rust-core'
 import { beamVisibilityRaster } from './shading'
@@ -46,7 +46,11 @@ const load = async (): Promise<RustCore> => {
   return rustCore(await WebAssembly.instantiate(module, {}))
 }
 
-const arrayFor = (tracker: PvArray['tracker'], rowAzimuthDeg = 90 as Degrees): PvArray => {
+const arrayFor = (
+  tracker: PvArray['tracker'],
+  rowAzimuthDeg = 90 as Degrees,
+  moduleHeightM = 1.72,
+): PvArray => {
   const geometry = {
     collectorWidthM: 2.4 as Meters,
     pitchM: 6.5 as Meters,
@@ -59,7 +63,7 @@ const arrayFor = (tracker: PvArray['tracker'], rowAzimuthDeg = 90 as Degrees): P
   }
   const module = {
     widthM: 1.13 as Meters,
-    heightM: 1.72 as Meters,
+    heightM: moduleHeightM as Meters,
     nameplateWp: 430 as WattsPeak,
     bifacialityFactor: 0.7 as Fraction,
     transmittanceFraction: 0 as Fraction,
@@ -280,6 +284,171 @@ describe('the kernels that are still implemented twice', () => {
       }
     }
     for (const [kind, count] of Object.entries(kinds)) expect(count, kind).toBeGreaterThan(100)
+  })
+
+  /**
+   * Single-axis rows on a sloped axis, at the sloped axes the planner's editor and its tests use and
+   * more: tilted 20, 10, 30 and -15 degrees (a negative tilt climbs toward its own azimuth), the
+   * axis pointing four ways, on rows that run along it as the planner keeps them, at two latitudes
+   * a hemisphere apart. The pose is pvlib's `calc_surface_orientation` and the corners are built
+   * from the axis, so both languages run the same dozen trigonometric calls on an axis frame
+   */
+  it.skipIf(!HAVE_WASM)('puts every sloped-axis panel in the same place', async () => {
+    const core = await load()
+    const kinds = { positive: 0, negative: 0, atTheStop: 0 }
+    for (const latitude of [39.495, -35.281]) {
+      for (const sun of sunsAt(latitude)) {
+        for (const axisTiltDeg of [20, 10, 30, -15]) {
+          for (const axisAzimuthDeg of [180, 0, 90, 225]) {
+            const tracker: SingleAxisTracking = {
+              mode: 'single-axis-tilted',
+              axisTiltDeg: axisTiltDeg as Degrees,
+              axisAzimuthDeg: axisAzimuthDeg as Degrees,
+              maxRotationDeg: 55 as Degrees,
+              backtracking: axisTiltDeg > 15,
+            }
+            const array = arrayFor(tracker, axisAzimuthDeg as Degrees)
+            const ts = tsCorners(array, sun.elevation, sun.azimuth, latitude)
+            const rs = core.panelSnapshot(array, sun.elevation, sun.azimuth, latitude)
+            expect(
+              largestGap(ts, rs),
+              `latitude ${String(latitude)}, hour ${String(sun.hour)}, axis ${String(axisTiltDeg)} at ${String(axisAzimuthDeg)}`,
+            ).toBeLessThan(1e-12)
+            const rotation = trackerRotationDeg(
+              array,
+              sun.elevation as Degrees,
+              sun.azimuth as Degrees,
+              latitude as DegreesLatitude,
+            )
+            if (Math.abs(rotation) >= 55 - 1e-9) kinds.atTheStop += 1
+            else if (rotation > 0) kinds.positive += 1
+            else kinds.negative += 1
+          }
+        }
+      }
+    }
+    // the sweep turns the rows both ways and to the stop, or a pose that held one sign would pass
+    for (const [kind, count] of Object.entries(kinds)) expect(count, kind).toBeGreaterThan(100)
+  })
+
+  /**
+   * The module plane's height above a single-axis tracker's axis, which the page resolves and
+   * sends in slot 23: on a level axis, a sloped one and a crop-favoring one, stored at 0.35 m and at
+   * 0 and left to the default for one module high and for two, under suns through a year at two
+   * latitudes. A slot `read_array` doesn't read leaves the Rust on the axis, and every quad it
+   * poses then stands the height away from the TypeScript's, which the sweep sees as a gap
+   */
+  it.skipIf(!HAVE_WASM)(
+    'puts every panel in the same place with its plane above the axis',
+    async () => {
+      const core = await load()
+      const level: SingleAxisTracking = {
+        mode: 'single-axis-horizontal-ns',
+        axisTiltDeg: 0 as Degrees,
+        axisAzimuthDeg: 180 as Degrees,
+        maxRotationDeg: 55 as Degrees,
+        backtracking: true,
+      }
+      const sloped: SingleAxisTracking = {
+        mode: 'single-axis-tilted',
+        axisTiltDeg: 20 as Degrees,
+        axisAzimuthDeg: 225 as Degrees,
+        maxRotationDeg: 55 as Degrees,
+        backtracking: false,
+      }
+      const cropFavoring: CropFavoringTracking = {
+        mode: 'single-axis-crop-favoring',
+        axisTiltDeg: 0 as Degrees,
+        axisAzimuthDeg: 160 as Degrees,
+        maxRotationDeg: 50 as Degrees,
+        backtracking: true,
+        trackFromSolarHour: 11,
+        trackUntilSolarHour: 15,
+      }
+      /** The height each variant stands at, and the array: stored, or left to its module stack */
+      const variants = (tracker: SingleAxisTracking | CropFavoringTracking) => {
+        const rows = tracker.axisAzimuthDeg
+        return [
+          ['stored 0.35 m', 0.35, arrayFor({ ...tracker, panelsAboveAxisM: 0.35 as Meters }, rows)],
+          ['stored 0', 0, arrayFor({ ...tracker, panelsAboveAxisM: 0 as Meters }, rows)],
+          // 2.4 m of collector over 1.72 m modules is one high, and over 1.2 m modules is two high
+          ['one high, by default', 0.1, arrayFor(tracker, rows)],
+          ['two high, by default', 0.2, arrayFor(tracker, rows, 1.2)],
+        ] as const
+      }
+      let compared = 0
+      let moved = 0
+      for (const tracker of [level, sloped, cropFavoring]) {
+        for (const [what, planeM, array] of variants(tracker)) {
+          for (const latitude of [39.495, -35.281]) {
+            for (const sun of sunsAt(latitude)) {
+              const ts = tsCorners(array, sun.elevation, sun.azimuth, latitude)
+              const rs = core.panelSnapshot(array, sun.elevation, sun.azimuth, latitude)
+              expect(
+                largestGap(ts, rs),
+                `${tracker.mode}, ${what}, latitude ${String(latitude)}, hour ${String(sun.hour)}`,
+              ).toBeLessThan(1e-12)
+              compared += 1
+              // the height has to move the quads, or a lost slot would compare equal
+              if (planeM > 0) {
+                const onAxis = arrayFor(
+                  { ...tracker, panelsAboveAxisM: 0 as Meters },
+                  tracker.axisAzimuthDeg,
+                  array.module.heightM,
+                )
+                const away = largestGap(ts, tsCorners(onAxis, sun.elevation, sun.azimuth, latitude))
+                expect(away, what).toBeGreaterThan(planeM / 2)
+                moved += 1
+              }
+            }
+          }
+        }
+      }
+      expect(compared).toBeGreaterThan(1_000)
+      expect(moved).toBeGreaterThan(800)
+    },
+  )
+
+  /**
+   * Dual-axis rows on four row directions, under suns that stand above the lowest elevation, where
+   * the panel faces the sun at a tilt of its zenith angle or its stop, and under suns below it,
+   * where it lies level and square to its rows
+   */
+  it.skipIf(!HAVE_WASM)('puts every dual-axis panel in the same place', async () => {
+    const core = await load()
+    const kinds = { tracking: 0, atTheStop: 0, level: 0 }
+    const dualAxis: PvArray['tracker'] = {
+      mode: 'dual-axis',
+      maxRotationDeg: 60 as Degrees,
+      minElevationDeg: 5 as Degrees,
+    }
+    const resting = [
+      [3, 80],
+      [4.9, 280],
+      [-20, 10],
+      [0, 90],
+    ] as const
+    for (const rowAzimuthDeg of [0, 90, 135, 200]) {
+      const array = arrayFor(dualAxis, rowAzimuthDeg as Degrees)
+      for (const latitude of [39.495, -35.281]) {
+        const suns = [
+          ...sunsAt(latitude).map((sun) => [sun.elevation, sun.azimuth] as const),
+          ...resting,
+        ]
+        for (const [elevation, azimuth] of suns) {
+          const ts = tsCorners(array, elevation, azimuth, latitude)
+          const rs = core.panelSnapshot(array, elevation, azimuth, latitude)
+          expect(
+            largestGap(ts, rs),
+            `rows ${String(rowAzimuthDeg)}, latitude ${String(latitude)}, sun ${String(elevation)} at ${String(azimuth)}`,
+          ).toBeLessThan(1e-12)
+          if (elevation < 5) kinds.level += 1
+          else if (90 - elevation >= 60) kinds.atTheStop += 1
+          else kinds.tracking += 1
+        }
+      }
+    }
+    for (const [kind, count] of Object.entries(kinds)) expect(count, kind).toBeGreaterThan(30)
   })
 
   /**

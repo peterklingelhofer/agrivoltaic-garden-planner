@@ -11,7 +11,12 @@ import {
   MA_TRACKING_CLEARANCE_M,
 } from '../sim/compliance'
 import { resolveWeather } from '../sim/decomposition'
-import { derivedArrayMetrics, edgeReachM, equatorFacingAzimuth } from '../sim/geometry'
+import {
+  defaultPanelsAboveAxisM,
+  derivedArrayMetrics,
+  edgeReachM,
+  equatorFacingAzimuth,
+} from '../sim/geometry'
 import { cosDeg, radiansToDegrees, sinDeg } from '../sim/math'
 import type { SimulationOptions } from '../sim/pipeline'
 import { FINAL_OPTIONS, runSimulation } from '../sim/pipeline'
@@ -303,6 +308,11 @@ interface HeightModel {
   readonly unitM: number
   /** A fixed bank rises its whole slant width. A tracker pivots about its center */
   readonly riseFactor: number
+  /**
+   * How far a tracker's module plane stands above its axis for a stack this deep, which lifts the
+   * top by its upward part at the stop. A fixed bank has no axis and reads 0
+   */
+  readonly planeAboveAxisM: (stackCount: number) => number
   readonly tiltAdjustable: boolean
   readonly minTiltDeg: number
   /**
@@ -312,8 +322,14 @@ interface HeightModel {
   readonly clearanceNoun: string
 }
 
+/** A fixed bank's plane, which stands on no axis */
+const ON_NO_AXIS = (): number => 0
+
+// the top `edgeReachM` reads off the array once it's built, for a plan that isn't one yet
 const envelopeHeightM = (plan: HeightPlan, model: HeightModel): number =>
-  plan.clearanceM + plan.stackCount * model.unitM * sinDeg(degrees(plan.tiltDeg)) * model.riseFactor
+  plan.clearanceM +
+  plan.stackCount * model.unitM * sinDeg(degrees(plan.tiltDeg)) * model.riseFactor +
+  model.planeAboveAxisM(plan.stackCount) * cosDeg(degrees(plan.tiltDeg))
 
 interface Fitted {
   readonly plan: HeightPlan
@@ -461,9 +477,11 @@ const tracksFor = (answers: OnboardingAnswers, site: Site, heightRoomM: number |
   answers.mounting !== 'ground-rows' &&
   Math.abs(site.location.latitudeDeg) <= TRACKING_MAX_LATITUDE_DEG &&
   (heightRoomM === null ||
+    // the least a tracker stands: one module, turned to its stop on an axis at the floor
     heightRoomM >=
       MA_TRACKING_CLEARANCE_M +
-        (DESIGN_MODULE.heightM * sinDeg(degrees(TRACKER_MAX_ROTATION_DEG))) / 2)
+        (DESIGN_MODULE.heightM * sinDeg(degrees(TRACKER_MAX_ROTATION_DEG))) / 2 +
+        defaultPanelsAboveAxisM(1) * cosDeg(degrees(TRACKER_MAX_ROTATION_DEG)))
 
 /**
  * How `energy-first` is to be built, measured on the site's own weather and never asserted.
@@ -505,6 +523,7 @@ const tiltedCandidate = (
   const model: HeightModel = {
     unitM: DESIGN_MODULE.heightM,
     riseFactor: tracking ? 0.5 : 1,
+    planeAboveAxisM: tracking ? defaultPanelsAboveAxisM : ON_NO_AXIS,
     tiltAdjustable: !tracking,
     minTiltDeg: REFERENCE_MIN_TILT_DEG,
     clearanceNoun: tracking ? 'the axis' : 'the headroom under the panels',
@@ -570,7 +589,7 @@ const tiltedCandidate = (
           : `Panels are fixed at ${finalTiltDeg.toFixed(0)} degrees, which is ${TILT_LATITUDE_FACTOR[archetype].toFixed(2)} of the site latitude of ${latitude.toFixed(0)} degrees, a published rule of thumb anchored on the energy optimum near 0.85 of latitude. Nothing on this plot was measured to arrive at it. Tilting steeper from here shrinks each row's footprint on the ground and brings the rows closer together, how much light that leaves the beds is the measured figure beside this design`,
     `Rows sit ${pitchM.toFixed(1)} m apart, which puts about ${(projected * 100).toFixed(0)} percent of the ground under panel as seen from overhead. That's the footprint the shade budget for this planting allows. The light the plot loses is a separate figure, measured over the whole year and reported with this design. It comes out lower than the footprint where light reaches in from the sides, and higher where ${geometry.rowCount === 1 ? 'the rows are close enough for their shadows to sweep most of the ground' : `all ${String(geometry.rowCount)} rows put a moving shadow over most of the plot`}`,
     tracking
-      ? `The panels turn on an axis ${plan.clearanceM.toFixed(2)} m up, and at the steepest turn their lower edge comes down to ${edgeReachM({ geometry, tracker }).lowerM.toFixed(2)} m`
+      ? `The panels turn on an axis ${plan.clearanceM.toFixed(2)} m up, and at the steepest turn their lower edge comes down to ${edgeReachM({ geometry, tracker, module: DESIGN_MODULE }).lowerM.toFixed(2)} m`
       : `Headroom under the lowest panel edge is ${plan.clearanceM.toFixed(2)} m`,
     ...compromises,
   ].join('. ')
@@ -589,6 +608,7 @@ const verticalCandidate = (answers: OnboardingAnswers): ArrayCandidate => {
   const model: HeightModel = {
     unitM: DESIGN_MODULE.widthM,
     riseFactor: 1,
+    planeAboveAxisM: ON_NO_AXIS,
     tiltAdjustable: false,
     minTiltDeg: 90,
     clearanceNoun: 'the headroom under the panels',

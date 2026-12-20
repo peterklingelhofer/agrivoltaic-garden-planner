@@ -1442,7 +1442,7 @@ export const useAppStore = create<AppState>()(
       upsertArray: (array) =>
         set((s) => {
           const previous = s.plot?.arrays.find((a) => a.id === array.id)
-          const next = withDerived(withAxisAlongRows(array, previous))
+          const next = withDerived(withAxisAlongRows(array, previous, s.location.latitudeDeg))
           patchPlot(s, (plot) => ({
             ...plot,
             arrays: plot.arrays.some((a) => a.id === array.id)
@@ -1589,7 +1589,8 @@ export const useAppStore = create<AppState>()(
        * One season of the garden on the year chosen, as `src/simulation/season.ts` computes it.
        *
        * Synchronous on purpose: the science it runs is the recommendation's own and already
-       * loaded, and the one costly part, the PV chain over 8,760 hours, is tens of milliseconds.
+       * loaded, and the one costly part, the PV chain over 8,760 hours, is tens of milliseconds
+       * for rows and about 0.4 s for a dual-axis array, whose panels are counted one by one.
        * The measured years are turned into sites once per resolved site and kept on the store,
        * because ten water balances are the slow part and the place doesn't change between presses
        */

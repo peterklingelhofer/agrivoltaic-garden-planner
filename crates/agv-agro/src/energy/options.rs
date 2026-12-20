@@ -13,7 +13,7 @@ use crate::types::{
 };
 
 /// The `shading` line once the layout models row-to-row shading itself
-const SHADING_MODELED_LABEL: &str = "Shading: counted in the row-to-row shading line below";
+const SHADING_MODELED_LABEL: &str = "Shading: counted in its own line below";
 
 /// A physics loss component's mirror and the label `PVWATTS_DEFAULT_LOSSES` gives it
 fn labeled(component: losses::LossComponent) -> (LossComponent, &'static str) {

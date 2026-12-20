@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { cropById, loadCropCatalog } from '../data/crops'
+import { defaultPanelsAboveAxisM, edgeReachM } from '../sim/geometry'
 import { cosDeg, sinDeg } from '../sim/math'
 import { irradianceInstants } from '../sim/solar'
 import { recordCoreCalls, sameInstants } from '../sim/testkit'
@@ -26,6 +27,7 @@ import {
   ARCHETYPE_ORDER,
   bedsFitSentence,
   candidatesFor,
+  DESIGN_MODULE,
   type DesignDependencies,
   fitToMaxHeight,
   groundLightPlan,
@@ -98,12 +100,13 @@ const projectedCoverage = (candidate: ArrayCandidate): number =>
 const tiltOf = (candidate: ArrayCandidate): number =>
   candidate.tracker.mode === 'fixed' ? candidate.tracker.tiltDeg : 0
 
+/** The highest any edge of the built array reaches, which is what a height limit is held against */
 const envelopeHeightM = (candidate: ArrayCandidate): number =>
-  candidate.geometry.clearanceHeightM +
-  candidate.geometry.collectorWidthM *
-    (candidate.tracker.mode === 'fixed'
-      ? cosDeg(degrees(90 - candidate.tracker.tiltDeg))
-      : cosDeg(degrees(90 - candidate.tracker.maxRotationDeg)) / 2)
+  edgeReachM({
+    geometry: candidate.geometry,
+    tracker: candidate.tracker,
+    module: DESIGN_MODULE,
+  }).upperM
 
 describe('geometry is derived from the answers', () => {
   it('raises tilt with latitude and clamps it into the shippable band', () => {
@@ -244,11 +247,42 @@ describe('the height limit is a hard limit', () => {
     expect(envelopeHeightM(candidate)).toBeLessThanOrEqual(2.4 + 1e-9)
   })
 
+  it("holds a tracker's top, with its panels standing above the axis, under the limit", () => {
+    const site = siteAt(42.37)
+    const tracked = (maxHeightM: number | null): ArrayCandidate =>
+      pick(
+        'energy-first',
+        answersFor({
+          location: site.location,
+          maxHeightM: maxHeightM === null ? null : meters(maxHeightM),
+        }),
+        site,
+      )
+    const free = tracked(null)
+    if (free.tracker.mode === 'fixed') throw new Error('the energy-first design tracks here')
+    // two modules deep on an axis 10 ft up, its panels 0.2 m above the axis: the top at the stop
+    // stands the plane's upward part higher than half the bank's rise alone
+    const stopDeg = free.tracker.maxRotationDeg
+    const onAxisM =
+      free.geometry.clearanceHeightM + (free.geometry.collectorWidthM * sinDeg(stopDeg)) / 2
+    expect(envelopeHeightM(free)).toBeCloseTo(onAxisM + 0.2 * cosDeg(stopDeg), 12)
+    // 4.5 m clears the bank about its axis and falls short of its lifted plane, so the bank gives up
+    // a module
+    expect(onAxisM).toBeLessThan(4.5)
+    expect(envelopeHeightM(free)).toBeGreaterThan(4.5)
+    const held = tracked(4.5)
+    expect(held.tracker.mode).toBe(free.tracker.mode)
+    expect(envelopeHeightM(held)).toBeLessThanOrEqual(4.5 + 1e-9)
+    expect(held.geometry.collectorWidthM).toBeLessThan(free.geometry.collectorWidthM)
+    expect(held.rationale).toContain('modules deep')
+  })
+
   it('calls the clearance the axis on a tracker and the headroom on a fixed row', () => {
     const plan = { clearanceM: 3.4, tiltDeg: 55, stackCount: 2 }
     const tracker = {
       unitM: 1.762,
       riseFactor: 0.5,
+      planeAboveAxisM: defaultPanelsAboveAxisM,
       tiltAdjustable: false,
       minTiltDeg: 10,
       clearanceNoun: 'the axis',
@@ -257,6 +291,7 @@ describe('the height limit is a hard limit', () => {
     const fixed = {
       unitM: 1.762,
       riseFactor: 1,
+      planeAboveAxisM: () => 0,
       tiltAdjustable: true,
       minTiltDeg: 30,
       clearanceNoun: 'the headroom under the panels',

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'bun:test'
 import type { Bed, Planting } from '../types/garden'
 import { makeArray, makeBed, makeHouse } from './defaults'
 import { lightGeometryKey, lightIsStale } from './light-freshness'
+import { degrees, meters } from '../types/units'
 import { ready } from './slices'
 import { resetAppStore, useAppStore } from './store'
 
@@ -61,6 +62,37 @@ describe('the light geometry key', () => {
    * growing in it is downstream of that answer. Planting a bed must
    * not send a grower back to the simulation
    */
+  /**
+   * The key spreads each array whole, so the height of a tracker's module plane above its axis is in
+   * it with no field named. A tracker with none stored poses at the default for its module stack,
+   * and storing that same height is another array to the key
+   */
+  it("moves when a tracker's module plane is raised or lowered", () => {
+    const tracker = {
+      mode: 'single-axis-horizontal-ns',
+      axisTiltDeg: degrees(0),
+      axisAzimuthDeg: degrees(180),
+      maxRotationDeg: degrees(55),
+      backtracking: true,
+    } as const
+    const plotWith = (panelsAboveAxisM?: number) => ({
+      ...state().plot!,
+      arrays: [
+        makeArray(1, {
+          tracker:
+            panelsAboveAxisM === undefined
+              ? tracker
+              : { ...tracker, panelsAboveAxisM: meters(panelsAboveAxisM) },
+        }),
+      ],
+    })
+    const byStack = lightGeometryKey(plotWith())
+    expect(lightGeometryKey(plotWith())).toBe(byStack)
+    expect(lightGeometryKey(plotWith(0.35))).not.toBe(byStack)
+    expect(lightGeometryKey(plotWith(0))).not.toBe(byStack)
+    expect(lightGeometryKey(plotWith(0.35))).not.toBe(lightGeometryKey(plotWith(0.4)))
+  })
+
   it("doesn't move when a bed gains a planting", () => {
     const plot = state().plot!
     const bed = plot.beds[0]!

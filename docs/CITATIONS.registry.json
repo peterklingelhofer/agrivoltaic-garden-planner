@@ -1,5 +1,5 @@
 {
-  "checked": "2026-11-08T04:46:51.696Z",
+  "checked": "2026-12-20T16:53:48.907Z",
   "dois": {
     "adhikary2025-clubroot-review": {
       "agrees": {
@@ -5667,6 +5667,52 @@
       "registry": "crossref",
       "status": 200
     },
+    "martinez-moreno2010-shading-losses": {
+      "agrees": {
+        "authors": true,
+        "containerTitle": true,
+        "page": true,
+        "title": true,
+        "volume": true,
+        "year": true
+      },
+      "checked": "2026-12-20T05:14:22.599Z",
+      "doi": "10.1016/j.solmat.2010.07.029",
+      "ledger": {
+        "authors": [
+          "Martínez-Moreno",
+          "Muñoz",
+          "Lorenzo"
+        ],
+        "containerTitle": "Solar Energy Materials and Solar Cells",
+        "issue": "12",
+        "page": "2298",
+        "title": "Experimental model to estimate shading losses on PV arrays",
+        "volume": "94",
+        "year": 2010,
+        "years": [
+          2010
+        ]
+      },
+      "record": {
+        "authors": [
+          "Martínez-Moreno",
+          "Muñoz",
+          "Lorenzo"
+        ],
+        "containerTitle": "Solar Energy Materials and Solar Cells",
+        "issue": "12",
+        "page": "2298-2303",
+        "title": "Experimental model to estimate shading losses on PV arrays",
+        "volume": "94",
+        "year": 2010,
+        "years": [
+          2010
+        ]
+      },
+      "registry": "crossref",
+      "status": 200
+    },
     "mata2026-rutgers-solanaceous": {
       "agrees": {
         "authors": true,
@@ -6031,6 +6077,56 @@
         "year": 1988,
         "years": [
           1988
+        ]
+      },
+      "registry": "crossref",
+      "status": 200
+    },
+    "mikofski2019-bifacial-large-arrays": {
+      "agrees": {
+        "authors": true,
+        "containerTitle": true,
+        "page": true,
+        "title": true,
+        "volume": true,
+        "year": true
+      },
+      "checked": "2026-12-20T16:53:48.978Z",
+      "doi": "10.1109/PVSC40753.2019.8980572",
+      "ledger": {
+        "authors": [
+          "Mikofski",
+          "Darawali",
+          "Hamer",
+          "Neubert",
+          "Newmiller"
+        ],
+        "containerTitle": "2019 IEEE 46th Photovoltaic Specialists Conference (PVSC)",
+        "issue": null,
+        "page": "1282",
+        "title": "Bifacial Performance Modeling in Large Arrays",
+        "volume": null,
+        "year": 2019,
+        "years": [
+          2019
+        ]
+      },
+      "record": {
+        "authors": [
+          "Mikofski",
+          "Darawali",
+          "Hamer",
+          "Neubert",
+          "Newmiller"
+        ],
+        "containerTitle": "2019 IEEE 46th Photovoltaic Specialists Conference (PVSC)",
+        "issue": null,
+        "page": "1282-1287",
+        "title": "Bifacial Performance Modeling in Large Arrays",
+        "volume": null,
+        "year": 2019,
+        "years": [
+          2019
         ]
       },
       "registry": "crossref",

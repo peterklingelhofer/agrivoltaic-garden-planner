@@ -2,6 +2,7 @@ import type { GardenPlot } from '../../types/garden'
 import type { Site } from '../../types/site'
 import type { TmySeries } from '../../types/weather'
 import type { AccumulationProgress } from '../backend'
+import { panelsAboveAxisM } from '../geometry'
 import { handleSimRequest } from './entry'
 import type { SimulationOptions, SimulationResult } from '../pipeline'
 import type { SimRequest, SimRequestId, SimResponse } from './protocol'
@@ -50,6 +51,9 @@ export const simCacheKey = (
     array.module.transmittanceFraction,
     array.module.rearReflectance,
     JSON.stringify(array.tracker),
+    // the height of the module plane above the axis as the bake poses it: the tracker's own, or the
+    // default its module stack gives, which reads the module's height as well as the collector's
+    panelsAboveAxisM(array),
   ])
   const beds = plot.beds.map((bed) => [
     bed.id,

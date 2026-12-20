@@ -17,20 +17,30 @@ in a test file a reader can run.
 | Solar position | NREL/TP-560-34302 worked example, `pvlib.solarposition.spa_python` | `src/sim/solar.test.ts` (`< 0.001 deg` on every angle), `crates/agv-sim/tests/nrel_spa.rs` |
 | Irradiance decomposition (Erbs, DISC, DIRINT, Engerer2) | Erbs 1982's published polynomial, `pvlib`'s published DIRINT and DISC output | `crates/agv-sim/tests/pvlib_decomposition.rs` |
 | Plane-of-array transposition (Perez 1990) | `pvlib.irradiance.perez`, all eight sky-clearness bins | `crates/agv-sim/tests/pvlib_transposition.rs` (`< 0.1 W/m2`) |
-| Single-axis tracker rotation, backtracking on | `pvlib.tracking.singleaxis` (`tracker_theta`), level and tilted axes, three ground cover ratios | `crates/agv-sim/tests/pvlib_tracking.rs`, `src/sim/geometry.test.ts` (`< 1e-6 deg`) |
+| Single-axis tracker rotation, backtracking on, and the pose of a row on a level or sloped axis | `pvlib.tracking.singleaxis` (`tracker_theta`) and `pvlib.tracking.calc_surface_orientation`, level and tilted axes, three ground cover ratios | `crates/agv-sim/tests/pvlib_tracking.rs`, `src/sim/geometry.test.ts` (`< 1e-6 deg` on the rotation, `< 1e-8 deg` on the pose) |
+| Both faces of rows that never end: shaded fractions, view factors, each face's light | `pvlib.bifacial.infinite_sheds.get_irradiance` (Hay-Davies) and `pvlib.bifacial.utils`, pvlib 0.16.1 | `crates/agv-sim/tests/pvlib_infinite_sheds.rs` (`1e-9`) |
+| The row ahead's shade on a sloped axis | `pvlib.shading.shaded_fraction1d` with the axis tilt | `crates/agv-sim/src/pv/chain.rs` (`the_shade_across_a_sloped_axis_matches_pvlib_and_rays_between_two_posed_rows`, `1e-9`) |
+| Shade on a module's cells behind its bypass diodes | `pvlib.shading.direct_martinez` | `crates/agv-sim/src/pv/sheds.rs` (`martinez_reduces_to_linear_with_no_shade_and_matches_pvlib_where_there_is_some`, `1e-9`) |
 | Ground/module view factor (degenerate infinite-row case) | `pvlib.bifacial.utils.vf_ground_sky_2d` | `src/sim/shading.test.ts` (`vfGroundSky2dOracle`, `0.002` absolute) |
 | PV chain loss stack | PVWatts v5's own documented default combined loss (14.08%) | `src/sim/pv/chain.test.ts` (`combinedLossFraction(PVWATTS_DEFAULT_LOSSES)`) |
 | Module temperature, inverter clipping | Faiman 2008, King et al. 2007 (Sandia inverter model), by formula | `crates/agv-sim/tests/geometry_spec.rs` (both thermal models reduce to air temperature in the dark, and the inverter clips at its rating), cited in `PV_CHAIN_PROVENANCE` |
 
 Two qualifications on that table:
 
-- The view-factor oracle is a **unit-test oracle only**. Decision Record 2.1 in `00-DECISIONS.md`
-  is explicit that `vf_ground_sky_2d` is valid solely for the degenerate infinite-row case, and that
-  the production ground-shading path is an explicit per-panel polygon projection. Pvlib doesn't
-  ship a finite-array model, so there's no pvlib equivalent to diff the production path against.
-  The polygon projection is checked against PVsyst and SketchUp by Zainali et al. 2023 (R² 0.99 to
-  1.00, 0.3% daily error on a clear-sky day), which is literature backing for the method. The
-  production path has no oracle test of its own.
+- The view-factor oracle is a **unit-test oracle only**. Decision Record 2.1 in `00-DECISIONS.md` is
+  explicit that `vf_ground_sky_2d` is valid solely for the degenerate infinite-row case, and that
+  the production ground-shading path is an explicit per-panel polygon projection. Pvlib doesn't ship
+  a finite-array model, so there's no pvlib equivalent to diff the production path against. The
+  polygon projection is checked against PVsyst and SketchUp by Zainali et al. 2023 (R² 0.99 to 1.00,
+  0.3% daily error on a clear-sky day), which is literature backing for the method. The production
+  path has no oracle test of its own. The PV chain does read pvlib's infinite-row model, for both
+  faces of a row, and the table's row for it holds the port to pvlib's own output. pvlib's
+  `shaded_fraction1d` answers neither a sun under the plane a sloped axis's rows lie in nor a lit
+  back face, so those cases are pinned to rays cast between two posed rows (`1e-4`), which is this
+  project's own check. The share of the horizon band a face on a sloped axis sees is pinned the same
+  way, to rays along the horizon (`1e-4`). A dual-axis array's panel grid has no pvlib counterpart:
+  it's held to rays cast at the app's own panel geometry, and its ground to pvlib's closed forms
+  where the panels stand square to their rows.
 - The plane-of-array transposition (Perez 1990, `crates/agv-sim/src/transposition.rs`) is checked
   by `crates/agv-sim/tests/pvlib_transposition.rs`, which diffs fourteen skies against
   `pvlib.irradiance.perez` and agrees to better than a tenth of a watt on sky diffuse figures that

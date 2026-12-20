@@ -20,26 +20,91 @@ disagrees with this file, this file wins. Every source named here has an entry i
 ### 2.1 Ground shading: per-panel polygon projection
 
 Explicit per-panel polygon projection along the solar vector is the production ground model, because
-edge rows dominate at garden scale and a finite array needs the explicit projection: Zainali et al. 2023
-(Applied Energy 339:120981) validate it at R^2 0.99-1.00 against PVsyst, 0.3% daily error.
-`pvlib.bifacial.infinite_sheds.vf_ground_sky_2d` is a unit-test oracle for the degenerate infinite-row
-case and reaches no user path.
+edge rows dominate at garden scale and a finite array needs the explicit projection: Zainali et al.
+2023 (Applied Energy 339:120981) validate it at R^2 0.99-1.00 against PVsyst, 0.3% daily error. For
+the ground, `pvlib.bifacial.infinite_sheds.vf_ground_sky_2d` is a unit-test oracle for the
+degenerate infinite-row case, and no light a crop reads passes through it.
 
-The PV chain is a separate surface and does ship infinite-row formulations on the user path:
-`rear_poa_wm2` in `crates/agv-sim/src/pv/bifacial.rs` takes the unshaded ground fraction as `1 -
-GCR` (Marion et al. 2017), where GCR is the ground coverage ratio, and `row_self_shade_fraction` in
-`crates/agv-sim/src/shading.rs` shades every row alike. A three-row array is nearly all edge, so
-both understate rear-side gain and overstate row-shading loss. The overstated row shading costs
-0.13% of the year on the shipped default array at its wide 9 m pitch, and the understated rear gain
-is unquantified, a known limit.
+The PV chain is a separate surface and does ship an infinite-row formulation on the user path:
+pvlib's infinite sheds model, ported in `crates/agv-sim/src/pv/sheds.rs`. Each face of a row, the
+back standing at 180 degrees less the tilt, takes the beam and Perez's circumsolar light on the
+share of it the row ahead leaves in the sun, Perez's evenly spread sky through its view of the sky
+past that row, and the ground's reflected light through its view of the ground. The ground takes the
+beam on its unshaded share and the sky through its own view of it. The back counts at the module's
+bifaciality. In level rows that never end every point of a face stands between the facing row's
+lower and upper edges, so that row hides Perez's horizon band, which pvlib's model leaves out too.
+With the Hay-Davies sky in place of Perez the Rust lands on pvlib's own answer to 1e-9 on both faces
+(`tests/pvlib_infinite_sheds.rs`).
+
+Of n rows, n - 1 have a row in front of each face, and the outer row's face looks out over open
+ground, so a face's light is (n - 1)/n of a face's between rows and 1/n of an outer face's, which
+sees the open sky and horizon and is shaded by nothing. Every face sees ground lit and shaded as it
+is between the rows, since most of what a face sees of the ground lies close under its row. A lone
+row loses nothing to neighbors. The horizon band stays hidden at any spacing between level rows.
+
+A dual-axis array's columns turn out of their rows, so its panels are counted where they stand on
+the grid the rows and columns make (`crates/agv-sim/src/pv/grid.rs`). Every panel takes the same
+pose each hour, so each neighbor is the panel's own rectangle moved by a step of that grid. The
+beam's shade on a face is the union of the rectangles its neighbors cast on its plane, and the diode
+factor counts the blocks the union touches, so a thin strip of shade down a module's side costs its
+whole outer column of blocks. The sky, the horizon band and the ground a face sees past its
+neighbors are read from slices of its view through its normal, kept on a table of poses 10 degrees
+apart. The ground under the panels is lit and sees the sky as under a grid of them that never ends.
+An array of up to 128 panels counts every panel. A larger one counts neighbors out to at least 5
+grid steps, which reads 10 rows of 50 columns 2.7 percent high.
+
+The columns stand a module's width apart, so they shade each other whenever the sun is off square to
+the rows. On New Brunswick's typical year the default array as dual axis, 3 rows of 12 columns,
+loses 51 percent of its light to its own panels, 30 percent by shaded area alone, and makes 1,002
+kWh per kWp where the same array at its fixed tilt makes 1,480.
+
+On a sloped axis the rows stand a pitch apart and level with each other across their axes, so what
+they do to each other is read in the plane across the axis, at the row's turn about its axis and the
+sun's angle in that plane: the row ahead's shade, the ground's lit share and what the rows hide of
+each view. What a face sees with no neighbors is read at its true tilt. A backtracking row then
+stands clear of the row ahead's shadow at any axis tilt. With the sun under the plane the axes lie
+in, which only a sloped axis meets, no row stands between the sun and the ground under the rows. The
+rows also climb along their length, so part of Perez's horizon band passes over and under the row
+ahead. The share of the band a face sees is Hottel's crossed strings between the face and that row,
+in the plane across the axis with its distances across the rows shrunk by the sine of the axis tilt:
+all of the band with no turn, and 61 percent of it at a turn of 55 degrees on the default rows at an
+axis tilt of 20 degrees. On those rows turned north to south with the axis down to the south, New
+Brunswick's typical year puts backtracking 0.4 percent above plain tracking.
+
+A shaded front loses more than its shaded share, because a bypass diode switches off the whole block
+of cells it protects. The front's beam and circumsolar light are cut by Martinez-Moreno et al.
+2010's factor as `pvlib.shading.direct_martinez` has it, `(1 - f)(1 - shaded blocks / (blocks +
+1))`, f being the shaded share. Every module is taken as half-cut with three diodes, laid out as
+pvlib's notes lay one out: 3 blocks across and 2 up a module in portrait, 2 across and 3 up one in
+landscape. The blocks are counted on one column of the module stack, where a long string would lose
+slightly more. The back takes its shaded share alone. On three rows of RAREC's geometry at 2.09 and
+4.19 m of collector, and on rows 6.1 m apart at 2.03 m, New Brunswick's typical year puts
+backtracking 0.6 to 1.4 percent above plain tracking.
+
+Against the chain it replaced, whose back face caught only ground-reflected light and whose row
+ahead took only the beam, by its shaded share, the same year gives ten vertical rows facing east and
+west, 20 ft apart, 40 percent more electricity and the shipped default array 1.2 percent less. The
+replaced chain put backtracking 0.3 to 1.1 percent below plain tracking on those tracker rows. The
+default array as dual axis reads 33 percent less, since the replaced chain faced it one way all day
+and counted no shade between its columns. The default array's rows turned north to south on an axis
+20 degrees down to the south read 8.7 percent more, since the replaced chain posed a sloped axis as
+a level one.
 
 A fixed row stands on its lower edge, which sits at the clearance height. A tracking row turns about
-its torque tube, so in every tracking mode the clearance height is the axis, and at a rotation theta
-the lower edge dips `(W/2) sin theta` below it while the upper edge rises as far above, W being the
-collector width. The Massachusetts tracker floor is measured at the horizontal position, which puts
-it at the axis. The editor, the saved-design loader and the agent keep a tracker's axis at least
-that dip above the ground and its pitch at least the collector width, since its rows pass through
-flat.
+its torque tube, so in every tracking mode the clearance height is the axis. A single-axis tracker's
+module plane stands above that axis: 0.1 m for one module up the slope and 0.2 m for two or more,
+worked out from the dimensions on the side views in Arctech's SkyLine II and SkySmart II datasheets
+(102 and 195 mm), unless the array stores its own figure. At a rotation theta the plane's middle
+stands `d cos theta` above the axis, d being that height, the lower edge dips `(W/2) sin theta`
+below the middle and the upper edge rises as far above it, W being the collector width. A tilted
+single axis slopes along its row, posed as pvlib's `calc_surface_orientation` poses it: the axis
+descends toward its azimuth, its low end stands at the clearance height, and the row's length on the
+ground is its length times the cosine of the axis tilt. A dual-axis array faces the sun, each column
+of modules turning about its own center at the clearance height, out to its stop and down to its
+lowest elevation, below which it rests level. The Massachusetts tracker floor is measured at the
+horizontal position, which this checks at the axis, 0.1 to 0.2 m under the modules' lowest edge. The
+editor, the saved-design loader and the agent keep a tracker's axis at least as high as its lower
+edge dips at the stop and its pitch at least the collector width, since its rows pass through flat.
 
 ### 2.2 Ray tracing: a validation reference only
 
@@ -183,9 +248,10 @@ rewrites. A year that carries no beam or diffuse is split by the model its times
 the report read zeros before. The bake and the layout search read such a year the same way now,
 where they closed all of it into the diffuse: on Amherst 2023 with its DNI and DHI removed the
 horizontal beam is 56% of the annual global, where it was 0% (the file's own components give 64%).
-Annual AC of one fixed array in kWh, as the planner printed it before the timing fix and as it
-prints now: PVGIS-ERA5 Amherst 45,806.4 and 45,844.7 (+0.08%), NSRDB 2022 New Brunswick 46,100.2 and
-46,391.7 (+0.63%), and the Open-Meteo Amherst typical year 46,451.1 and 46,563.1 (+0.24%).
+Annual AC of one fixed array in kWh, as the planner printed it before the timing fix and after it,
+on the PV chain of that time (2.1 gives what the chain's replacement moved): PVGIS-ERA5 Amherst
+45,806.4 and 45,844.7 (+0.08%), NSRDB 2022 New Brunswick 46,100.2 and 46,391.7 (+0.63%), and the
+Open-Meteo Amherst typical year 46,451.1 and 46,563.1 (+0.24%).
 
 The coarse tile driver is held to a year with a nonzero offset: `coarse-light.json` carries three
 tiles the TypeScript driver answers for the fixture year standing half an hour into each hour, and
@@ -255,8 +321,9 @@ That term's denominator is stated verbatim in `REFERENCE_DEFINITION` (`src/sim/p
 sole-use monoculture-equivalent fixed-tilt plant on the same land, GCR 0.40 with 0.35-0.45 as band
 width, equator-facing, tilt equal to site latitude clamped to 10-35 deg, DC:AC 1.20, and modules,
 inverter and loss stack identical to the agrivoltaic array, with numerator and denominator both in
-annual AC kWh per m2 of land, where land is module aperture over GCR. Identical hardware isolates
-the design decision of pitch, tilt, clearance and tracking.
+annual AC kWh per m2 of land, where land is module aperture over GCR. A row on a sloped axis covers
+less ground than its length, so its land is that figure times the cosine of the axis tilt. Identical
+hardware isolates the design decision of pitch, tilt, clearance and tracking.
 
 ## 3. Physics constants and formulas
 
@@ -319,16 +386,18 @@ visibility from space-invariant weather.
   psi` form fails both checks. A single-axis tracker set to backtrack turns back from its ideal
   rotation by that amount before its stop applies, the order pvlib's `tracking.singleaxis` uses.
   The editor's switch for it is on by default.
-- A tracking array's sky is cast in 18 poses, or in fewer where several arrays would pass the cap
-  below. The daylight-coefficient factorization needs geometry that holds still, so
-  `groupSkyHours` (`src/sim/sky-poses.ts`) cuts each tracking array's swing over the year into 18
-  equal steps of rotation and groups the sky hours by the step the panels stand in, by every
-  array's step at once where there are several. Each group's 577 patches are cast against the
-  panels posed at the group's hour nearest its DHI-weighted mean rotation, weighted by the Perez
-  sky of that group's hours alone. The beam half poses every 2 degree sun bin. The sky view factor
-  is read with the panels level, as they rest at night, which takes a cast of its own when no group
-  stands within half a degree of level. Fixed rows make a single group, which casts the year's sky
-  once.
+- A tracking array's sky is cast in 18 poses, or in fewer where 18 would pass the cap below. The
+  daylight-coefficient factorization needs geometry that holds still, so `groupSkyHours`
+  (`src/sim/sky-poses.ts`) cuts each tracking array's swing over the year into 18 equal steps of
+  rotation and groups the sky hours by the step the panels stand in, by every array's step at once
+  where there are several. A dual-axis array turns two ways, so its year is cut into the same number
+  of steps of tilt and of the direction its panels face, and its hours are grouped by both. Counted
+  on New Brunswick's typical year, one dual-axis array needs 117 poses at 18 steps, so the cap gives
+  it 11 (60 poses). Each group's 577 patches are cast against the panels posed at the group's hour
+  nearest its DHI-weighted mean rotation, weighted by the Perez sky of that group's hours alone. The
+  beam half poses every 2 degree sun bin. The sky view factor is read with the panels level, as they
+  rest at night, which takes a cast of its own when no group stands within half a degree of level.
+  Fixed rows make a single group, which casts the year's sky once.
 - Measured on three rows of RAREC's geometry (10.36 m apart, axis 2.44 m up, a 60 degree stop,
   backtracking) on New Brunswick's typical year, at 2.09 and 4.18 m of collector, under
   sun-following and under "Before 11 and after 3", "Mornings until 10" and "All day", against
@@ -342,15 +411,18 @@ visibility from space-invariant weather.
   fall. Panels standing edge-on intercept less of it: on "All day" the aisles' diffuse light rises
   by 6 to 11 percent.
 - Tracking arrays that point different ways or use different settings need a pose for each
-  combination of steps their panels stand in at the same hour, so a bake casts at most 64 poses,
-  the level one included. Where 18 steps would need more, every array's step count drops to the
-  largest that needs 64 poses or fewer. Counted on RAREC's rows on New Brunswick's typical year,
-  two sun-following arrays keep 18 steps with their axes 7 degrees apart (62 poses) and get 9 with
-  them at right angles (63). Three with axes 45 degrees apart get 5 (56), four get 4 (51), six at
-  30 degree steps get 3 (64) and eight at 22.5 degree steps get 2 (13). Three north-south arrays
-  under sun-following, "Before 11 and after 3" and "All day" get 13 (60). The measurements above
-  are of one array, where 4 steps put every bed's season light within 1.5 percent of 288 poses, 3
-  steps within 2.6 and 2 steps within 3.7.
+  combination of steps their panels stand in at the same hour, so a bake casts at most 64 poses, the
+  level one included. Where 18 steps would need more, every array's step count drops to the largest
+  that needs 64 poses or fewer. Counted on RAREC's rows on New Brunswick's typical year, two
+  sun-following arrays keep 18 steps with their axes 7 degrees apart (62 poses) and get 9 with them
+  at right angles (63). Three with axes 45 degrees apart get 5 (56), four get 4 (51), six at 30
+  degree steps get 3 (64) and eight at 22.5 degree steps get 2 (13). Three north-south arrays under
+  sun-following, "Before 11 and after 3" and "All day" get 13 (60). The measurements above are of
+  one array, where 4 steps put every bed's season light within 1.5 percent of 288 poses, 3 steps
+  within 2.6 and 2 steps within 3.7. Where even 2 steps would need more than 64 poses, every array
+  takes 1 step. On one array, 1 step put every bed's season light within 10.6 percent of 288 poses,
+  and in five of the eight cases measured it came closer than the single pose at the year's highest
+  sun.
 - Engerer2 reads Haurwitz clear-sky GHI. Ineichen-Perez with Linke turbidity is the upgrade path.
 - `'nrel-spa'` and `'michalsky'` are the real solar-position modes. `'psa'` and `'grena3'` throw,
   because a throw is safer than unvalidated physics.
@@ -1105,10 +1177,11 @@ south (0). The beds are laid across (cos, -sin) of it. Every candidate's rows si
 (`design.test.ts`).
 
 A single-axis tracker's torque tube lies along its rows, so its axis follows them. When the row
-direction is edited, the axis lands on the new direction in the sense it already ran along the rows
-(`withAxisAlongRows` in `src/state/derive.ts`). Both senses occur: the layout search writes rows at
-0 with the axis at the equator-facing 180, and a tilted axis depends on which end is low. A design
-saved with its axis off its rows keeps that axis until its rows are next edited.
+direction is edited, a level axis lands on the new direction in the sense it already ran along the
+rows (`withAxisAlongRows` in `src/state/derive.ts`), and a sloped axis lands with its low end the
+way along the rows that looks to the equator, since the editor has no field for which end is low.
+Rows that run east to west look to the equator neither way, and a sloped axis on them keeps the end
+it has. A design saved with its axis off its rows keeps that axis until its rows are next edited.
 
 Measured on the CPU reference backend at 42.4 N with ground rows, season RSR falls as tilt rises at
 a fixed row count: 0.256, 0.243 and 0.218 on 16 by 12 m at 10, 20 and 35 degrees. On 30 by 60 m, the
@@ -1715,17 +1788,17 @@ plain tracking.
 
 | Bed, ft from the central row | 2.09 m rows, tracking | 2.09 m rows, default hours | 4.19 m rows, tracking | 4.19 m rows, default hours |
 |---|---|---|---|---|
-| 6.75 | 72.4 | 88.8 | 48.8 | 72.9 |
-| 12.25 | 82.3 | 96.5 | 66.6 | 89.8 |
-| 17.25 | 84.7 | 97.6 | 71.4 | 93.7 |
-| 22.25 | 82.1 | 96.3 | 66.2 | 89.3 |
-| 27.25 | 73.0 | 89.2 | 49.5 | 72.5 |
-| All ten beds | 78.9 | 93.7 | 60.5 | 83.7 |
-| The year's electricity, percent of tracking's | 100.0 | 52.7 | 100.0 | 54.3 |
+| 6.75 | 72.4 | 88.9 | 49.1 | 73.1 |
+| 12.25 | 82.3 | 96.4 | 66.7 | 89.7 |
+| 17.25 | 84.8 | 97.5 | 71.6 | 93.6 |
+| 22.25 | 82.2 | 96.3 | 66.4 | 89.2 |
+| 27.25 | 73.1 | 89.3 | 49.8 | 72.7 |
+| All ten beds | 79.0 | 93.7 | 60.7 | 83.7 |
+| The year's electricity, percent of tracking's | 100.0 | 53.5 | 100.0 | 55.9 |
 
-Every bed gains light, and the electricity falls by 47 and 46 percent. The ten beds' light rises
-by 19 percent on the narrow rows and 38 percent on the wide ones. Valle et al., whose light at the
-crop is ray-traced and checked against sensors, report that controlled tracking "resulted in a
+Every bed gains light, and the electricity falls by 46 and 44 percent. The ten beds' light rises by
+19 percent on the narrow rows and 38 percent on the wide ones. Valle et al., whose light at the crop
+is ray-traced and checked against sensors, report that controlled tracking "resulted in a
 substantially higher fraction of transmitted radiation by about 30% compared to ST" (p. 1498,
 section 3.2.1), on strips 1.98 m wide and 6.4 m apart with a 50 degree stop, a ground cover ratio
 between the two here.
@@ -1733,7 +1806,7 @@ between the two here.
 A row's two sides differ under the default hours, which the averages don't show. The panels follow
 the sun from one hour before solar noon to three after it, so a tracking panel's shadow falls east
 of its row for three of the four hours. On the 2.09 m rows the beds 2 m west of a row read 95.9
-and 96.0 percent, and the beds 2 m east of one read 81.8 and 82.5.
+and 96.0 percent, and the beds 2 m east of one read 81.8 and 82.6.
 
 The menu's two other schedules, run with `--law=ct --limit=60 --hours=10-24` and with
 `--hours=12-12`, fall to either side of the default. Each row gives the ten beds' light as a
@@ -1742,10 +1815,10 @@ first run.
 
 | Hours | 2.09 m rows, light | 2.09 m rows, electricity | 4.19 m rows, light | 4.19 m rows, electricity |
 |---|---|---|---|---|
-| Tracking | 78.9 | 100.0 | 60.5 | 100.0 |
-| "Mornings until 10" | 86.7 | 75.6 | 72.7 | 76.4 |
-| "Before 11 and after 3" | 93.7 | 52.7 | 83.7 | 54.3 |
-| "All day" | 96.7 | 28.8 | 93.6 | 28.9 |
+| Tracking | 79.0 | 100.0 | 60.7 | 100.0 |
+| "Mornings until 10" | 86.7 | 76.0 | 72.8 | 77.3 |
+| "Before 11 and after 3" | 93.7 | 53.5 | 83.7 | 55.9 |
+| "All day" | 96.8 | 30.1 | 93.7 | 30.9 |
 
 **The sky half is cast in 18 poses.** Record 5b gives the method: each tracking array's swing is cut
 into 18 equal steps, and each hour's sky is cast against the panels in the pose of its step. The
@@ -1760,7 +1833,7 @@ highest sun, lets through.
 On "All day" the panels face west all morning and east all afternoon. A single pose at RAREC's
 highest hourly sun, 27 minutes after solar noon, faces them east all year, and there the beds 2 m
 east of a row read 5 and 7 percent more light than their twins 2 m west of one. Cast in 18 poses,
-the twins read within 0.12 percent of each other, and the ten beds' mean rises by 1.8 and 2.9
+the twins read within 0.16 percent of each other, and the ten beds' mean rises by 1.8 and 2.9
 percent.
 
 **Saved designs.** The schema is 7. A design saved on "Agro optimized" loads on the new setting

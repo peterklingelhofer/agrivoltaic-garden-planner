@@ -159,9 +159,17 @@ pub struct DripCrossing {
     pub array_id: String,
     pub row_index: u32,
     pub row_count: u32,
-    /// The side of the bed the strip runs along, in the plot frame
+    /// The side of the bed's middle that the middle of the row's strips lies to, in the plot
+    /// frame. For one strip along an edge of the bed that's the side the strip runs along
     pub side: DripSide,
+    /// The width of the ground the row's runoff lands on in this bed, measured square to the edge
+    /// it falls from: one strip's width, or the span from the first strip to the last where more
+    /// than one lands in the bed
     pub strip_width_m: f64,
+    /// Whether the row's modules shed from an edge that runs across the row, as they do on a
+    /// sloped axis. Their strips then cross a bed that lies along the row
+    #[serde(default)]
+    pub across_row: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

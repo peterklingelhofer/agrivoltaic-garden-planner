@@ -19,11 +19,13 @@ the Bright & Engerer 2019 global fits. Every path ends in the component-closure 
 
 Array geometry and shade: row layout and the four tracker modes, panel snapshots, shadow projection
 onto the ground, the infinite-row closed forms for shaded ground fraction, crossed-strings view
-factors, interreflection, rear-side POA, and the albedo of ground under snow.
+factors, interreflection, and the albedo of ground under snow.
 
-The PV chain end to end: cell temperature (Faiman and SAPM), PVWatts DC, the loss stack, and the
-inverter with clipping. `agv_annual_chain` takes a whole year across the wasm boundary in one call
-because the alternative is 8,760 crossings for arithmetic that costs less than the crossing.
+The PV chain end to end: both faces of a row in rows that never end (pvlib's infinite sheds, in
+`pv/sheds.rs`), a dual-axis array's panels where they stand on their grid (`pv/grid.rs`), cell
+temperature (Faiman and SAPM), PVWatts DC, the loss stack, and the inverter with clipping.
+`agv_annual_chain` takes a whole year across the wasm boundary in one call because the alternative
+is 8,760 crossings for arithmetic that costs less than the crossing.
 
 **This crate is the only implementation.** `bun run test` and `bun run build` both run
 `bun run rust:wasm` first, and there's nothing to fall back to. A build with the core switched off
@@ -38,17 +40,22 @@ different row and give a different result.
 
 ## What holds it up
 
-Four kinds of test hold it up, and each makes a different claim. Read what each one can't detect
+Five kinds of test hold it up, and each makes a different claim. Read what each one can't detect
 before trusting any of them.
 
-- `tests/nrel_spa.rs`, `tests/pvlib_transposition.rs` and `tests/pvlib_decomposition.rs` check the
-  Rust against **published worked examples**: NREL Appendix A.5 to better than 0.001 degrees,
-  pvlib's Perez sky diffuse to within a tenth of a watt in all eight clearness bins, and pvlib's own
-  DISC and DIRINT output to within a watt. These say the port is *right*.
+- `tests/nrel_spa.rs`, `tests/pvlib_transposition.rs`, `tests/pvlib_decomposition.rs` and
+  `tests/pvlib_infinite_sheds.rs` check the Rust against **published worked examples**: NREL
+  Appendix A.5 to better than 0.001 degrees, pvlib's Perez sky diffuse to within a tenth of a watt
+  in all eight clearness bins, pvlib's own DISC and DIRINT output to within a watt, and pvlib's
+  infinite sheds, its view factors and both faces of a row, to 1e-9. These say the port is *right*.
 - `tests/geometry_spec.rs` checks geometry, shading, view factors and the PV chain against **closed
   forms and PVWatts' published defaults**: the 14.08% loss total, nameplate at standard test
   conditions (STC), crossed strings integrating to 0.5 over the hemisphere. These are the only
   independent check those modules have.
+- The tests in `src/pv/grid.rs` check the dual-axis grid against **rays cast at `panel_snapshot`'s
+  own quads**: the shade on every panel, the sky, ground and horizon band each face sees past its
+  neighbors, and the sun and sky that reach the ground under turned panels. These say the grid
+  agrees with the geometry the bake draws. They can't say the bypass-diode model fits a real module.
 - `src/sim/rust-geometry-parity.test.ts` holds `panelSnapshot` in `geometry.ts` and
   `beamVisibilityRaster` in `shading.ts` to their Rust counterparts. It says they haven't
   *diverged*, and can't say either is right. `viewfactor.ts`, and `albedoUnderSnow` in

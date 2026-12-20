@@ -451,13 +451,48 @@ const shelterQuad = (
   }
 }
 
-interface DripEdge {
+export interface DripEdge {
   readonly ax: number
   readonly ay: number
   readonly bx: number
   readonly by: number
   readonly share: number
   readonly z: number
+}
+
+/** A module whose four corners stand within this of one height has no low edge */
+const FLAT_MODULE_TOLERANCE_M = 1e-3
+
+/**
+ * The edges a module sheds its rain from, and the share each takes.
+ *
+ * A flat module sheds half from each of its two edges along the row. Any other module sheds all of
+ * it from the edge whose two corners stand lowest. That's the lower edge along the row for a
+ * module that tilts across the row, and the downhill short edge for a module that slopes along the
+ * row, as every module on a sloped axis does at rest. The corners come in order round the module
+ */
+export const dripEdgesOf = (
+  corners: readonly [Vec3M, Vec3M, Vec3M, Vec3M],
+): readonly DripEdge[] => {
+  const [v0, v1, v2, v3] = corners
+  const heights = [v0.zM, v1.zM, v2.zM, v3.zM]
+  if (Math.max(...heights) - Math.min(...heights) < FLAT_MODULE_TOLERANCE_M) {
+    return [
+      { ax: v0.xM, ay: v0.yM, bx: v1.xM, by: v1.yM, share: 0.5, z: v0.zM },
+      { ax: v3.xM, ay: v3.yM, bx: v2.xM, by: v2.yM, share: 0.5, z: v2.zM },
+    ]
+  }
+  const around: readonly (readonly [Vec3M, Vec3M])[] = [
+    [v0, v1],
+    [v1, v2],
+    [v2, v3],
+    [v3, v0],
+  ]
+  // the first of two edges that tie is the one taken
+  const [a, b] = around.reduce((low, edge) =>
+    edge[0].zM + edge[1].zM < low[0].zM + low[1].zM ? edge : low,
+  )
+  return [{ ax: a.xM, ay: a.yM, bx: b.xM, by: b.yM, share: 1, z: (a.zM + b.zM) / 2 }]
 }
 
 /**
@@ -502,7 +537,7 @@ interface RowGroup {
   readonly rowIndex: number
   readonly xs: number[]
   readonly ys: number[]
-  /** The row's low edge direction (v0->v1 of the first panel seen), turned 90 degrees */
+  /** The direction of the first drip edge of the first panel seen, turned 90 degrees */
   readonly normal: Point
 }
 
@@ -542,9 +577,13 @@ const bedRainOf = (
     const [cx, cy] = cellCenter(grid, i)
     const group = groups.get(key)
     if (group === undefined) {
-      const [rowV0, rowV1] = panel.corners.vertices
-      const ux = rowV0 !== undefined && rowV1 !== undefined ? rowV1.xM - rowV0.xM : 1
-      const uy = rowV0 !== undefined && rowV1 !== undefined ? rowV1.yM - rowV0.yM : 0
+      const [v0, v1, v2, v3] = panel.corners.vertices
+      const edge =
+        v0 !== undefined && v1 !== undefined && v2 !== undefined && v3 !== undefined
+          ? dripEdgesOf([v0, v1, v2, v3])[0]
+          : undefined
+      const ux = edge !== undefined ? edge.bx - edge.ax : 1
+      const uy = edge !== undefined ? edge.by - edge.ay : 0
       const uLen = Math.hypot(ux, uy) || 1
       groups.set(key, {
         arrayId: panel.arrayId,
@@ -574,12 +613,19 @@ const bedRainOf = (
     const dy = mean(group.ys) - bedCenter.yM
     const side: DripCrossing['side'] =
       Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : dy > 0 ? 'north' : 'south'
+    // the row runs along (sin a, cos a) in the plot frame, and the edge stands more than 45
+    // degrees off it where its turned copy, `normal`, lies within 45 degrees of it
+    const rowAzimuthDeg = array?.geometry.rowAzimuthDeg
+    const acrossRow =
+      rowAzimuthDeg !== undefined &&
+      Math.abs(nx * sinDeg(rowAzimuthDeg) + ny * cosDeg(rowAzimuthDeg)) > Math.SQRT1_2
     return {
       arrayId: group.arrayId,
       rowIndex: group.rowIndex,
       rowCount: array?.geometry.rowCount ?? 1,
       side,
       stripWidthM: (maxProj - minProj + grid.cellSizeM) as Meters,
+      acrossRow,
     }
   })
 
@@ -593,8 +639,9 @@ const bedRainOf = (
 
 /**
  * The rain the rows shed and keep off the ground, over the plot's own panel geometry: sheltered
- * under the panels, concentrated into a drip strip along each row's low edge (both long edges,
- * half each, for a flat panel that has no low edge), open everywhere else. `plot.northOffsetDeg`
+ * under the panels, concentrated into a drip strip along each module's lowest edge (the downhill
+ * short edge, for a module on a sloped axis, and both long edges, half each, for a flat module
+ * that has no low edge), open everywhere else. `plot.northOffsetDeg`
  * is ignored, the way the light bake ignores it: `panelSnapshot`'s plot frame is +x east, +y north
  * already. None of it depends on where a bed sits, so `rainGround` builds it once per plot and
  * `rainOnBed` reads it for as many footprints as a search needs to try
@@ -618,8 +665,8 @@ export interface RainGround {
  * `rainOnBed` reads for one bed at a time, plus the panel snapshot it reads them against
  */
 export const rainGround = (plot: GardenPlot, wind: RainWind): RainGround => {
-  // the sun below the horizon lays every tracker level, and no pose with the sun down reads the
-  // latitude, so it's 0
+  // the sun below the horizon lays every tracker at rest, level across its rows and, on a sloped
+  // axis, still sloping along it, and no pose with the sun down reads the latitude, so it's 0
   const snapshot = panelSnapshot(
     plot.arrays,
     0 as EpochMillis,
@@ -687,14 +734,8 @@ export const rainGround = (plot: GardenPlot, wind: RainWind): RainGround => {
     ) {
       continue
     }
-    const flat = v2.zM - v0.zM < 1e-3
     const midZ = (v0.zM + v2.zM) / 2
-    const edges: readonly DripEdge[] = flat
-      ? [
-          { ax: v0.xM, ay: v0.yM, bx: v1.xM, by: v1.yM, share: 0.5, z: v0.zM },
-          { ax: v3.xM, ay: v3.yM, bx: v2.xM, by: v2.yM, share: 0.5, z: v2.zM },
-        ]
-      : [{ ax: v0.xM, ay: v0.yM, bx: v1.xM, by: v1.yM, share: 1, z: v0.zM }]
+    const edges = dripEdgesOf([v0, v1, v2, v3])
 
     for (let k = 0; k < wind.bins.length; k += 1) {
       const bin = wind.bins[k]

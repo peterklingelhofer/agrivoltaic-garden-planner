@@ -100,7 +100,7 @@ Each hop names the module that owns it. No hop is owned by two modules.
 | 4 | 0-3 assembled into one `Site` | `src/data/site.ts` | `resolveSite` |
 | 5 | 8760 instants, each the moment its row's irradiance stands for -> solar position, air mass, `E_0` | `src/sim/solar.ts` | `irradianceInstants`, `solarPositionSeries` |
 | 6 | GHI-only source -> DNI + DHI (inert when all three present), then GHI, DNI and DHI closed against the sun for the bake, the layout search and the PV report | `src/sim/decomposition.ts` | `resolveWeather`, `decompose`, `selectDecompositionModel` |
-| 7 | POA transposition for the PV plane | `crates/agv-sim/src/transposition.rs`, run inside `agv_annual_chain` | `perez_transposition_1990` |
+| 7 | The light on both faces of a PV row, or of a dual-axis array's panels | `crates/agv-sim/src/transposition.rs`, `crates/agv-sim/src/pv/sheds.rs` and `crates/agv-sim/src/pv/grid.rs`, run inside `agv_annual_chain` | `perez_sky_state`, `face_light`, `PanelGrid::light` |
 | 8 | `PvArray` + tracker + time -> `PanelPolygon[]` | `src/sim/geometry.ts` | `panelSnapshot` |
 | 9 | sky discretization + cumulative weights + sun direction binning | `src/sim/skydome.ts` | `cumulativeSky`, `binSunDirections` |
 | 10 | GPU cumulative-sky accumulation, with each cell's sky view factor | `src/sim/backend.ts` + `src/sim/gpu/*` + `src/sim/cpu.ts` | `SkyMatrixBackend.accumulate` |
@@ -127,11 +127,11 @@ Each hop names the module that owns it. No hop is owned by two modules.
 | 23 | store -> scene graph | `src/scene/*` | `GardenScene` |
 | 24 | store -> panels, band formatting | `src/ui/*` | `formatBandPercent`, `bandBasisLabel` |
 
-Two Perez models exist and must not be collapsed: `perez_transposition_1990` in
-`crates/agv-sim/src/transposition.rs` (48-coefficient `allsitescomposite1990` POA transposition) and
-`perezSkyRadianceDistribution1993` in `src/sim/skydome.ts` (the sky radiance dome feeding the 577
-patches). Decision Record 2.3 requires PV yield and ground DLI to read one sky, and that shared sky
-is `CumulativeSky`.
+Two Perez models exist and must not be collapsed: the 1990 model in
+`crates/agv-sim/src/transposition.rs` (48-coefficient `allsitescomposite1990`, whose sky split
+`perez_sky_state` feeds both faces of a PV row) and `perezSkyRadianceDistribution1993` in
+`src/sim/skydome.ts` (the sky radiance dome feeding the 577 patches). Decision Record 2.3 requires
+PV yield and ground DLI to read one sky, and that shared sky is `CumulativeSky`.
 
 RSR (relative shade ratio) and "shade fraction" are the same quantity. The canonical name is RSR,
 and `src/sim/units.ts#relativeShadeRatio` is the single definition.

@@ -160,6 +160,17 @@
       ]
     },
     {
+      "id": "arctech2021-tracker-datasheets",
+      "authors": [
+        "Arctech Solar"
+      ],
+      "year": 2021,
+      "title": "SkyLine II and SkySmart II tracker datasheets",
+      "container": "Arctech Solar",
+      "tier": null,
+      "quotes": []
+    },
+    {
       "id": "arena2024-vertical-bifacial",
       "authors": [
         "Arena",
@@ -1611,6 +1622,20 @@
       "quotes": []
     },
     {
+      "id": "martinez-moreno2010-shading-losses",
+      "authors": [
+        "Martínez-Moreno",
+        "Muñoz",
+        "Lorenzo"
+      ],
+      "year": 2010,
+      "title": "Experimental model to estimate shading losses on PV arrays",
+      "container": "Solar Energy Materials and Solar Cells",
+      "doi": "10.1016/j.solmat.2010.07.029",
+      "tier": "B",
+      "quotes": []
+    },
+    {
       "id": "maxwell1987-disc",
       "authors": [
         "Maxwell"
@@ -1700,6 +1725,22 @@
       "title": "The Astronomical Almanac's algorithm for approximate solar position (1950-2050)",
       "container": "Solar Energy",
       "doi": "10.1016/0038-092X(88)90045-X",
+      "tier": null,
+      "quotes": []
+    },
+    {
+      "id": "mikofski2019-bifacial-large-arrays",
+      "authors": [
+        "Mikofski",
+        "Darawali",
+        "Hamer",
+        "Neubert",
+        "Newmiller"
+      ],
+      "year": 2019,
+      "title": "Bifacial Performance Modeling in Large Arrays",
+      "container": "2019 IEEE 46th Photovoltaic Specialists Conference (PVSC)",
+      "doi": "10.1109/PVSC40753.2019.8980572",
       "tier": null,
       "quotes": []
     },

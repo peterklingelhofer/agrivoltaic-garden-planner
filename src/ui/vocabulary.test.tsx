@@ -4,7 +4,7 @@ import { loadCitations } from '../data/citations'
 import type { OverlayChannel } from '../state/slices'
 import { getAppState, resetAppStore, useAppStore } from '../state/store'
 import type { CropFavoringTracking } from '../types/pv'
-import { degrees } from '../types/units'
+import { degrees, degreesLatitude } from '../types/units'
 import { ArrayPanel } from './ArrayPanel'
 import { GroundPanel } from './BedPanel'
 import { OverlayPanel } from './OverlayPanel'
@@ -338,6 +338,65 @@ describe('the editor speaks the same language as the questions that led into it'
       trackFromSolarHour: 11,
       trackUntilSolarHour: 15,
     })
+    await harness.unmount()
+  })
+
+  /**
+   * A sloped axis has its low end toward its azimuth, so the tilted tracker's axis starts along the
+   * rows in the way that looks to the equator. Rows that run east to west look to it neither way
+   * and keep their own direction, and the level axis starts in the rows' own direction
+   */
+  it("starts the tilted tracker's axis along the rows, with its low end toward the equator", async () => {
+    const harness = await mount(<ArrayPanel />)
+    const choose = (mode: string): Promise<void> =>
+      setSelect(harness, 'control-array-tracking', mode)
+    // sets the rows, starts the tracker over from the fixed tilt, and reads the axis it seeds
+    const seeded = async (rowsDeg: number, mode: string): Promise<number | undefined> => {
+      const array = getAppState().plot?.arrays[0]
+      if (array === undefined) throw new Error('no array')
+      await act(async () => {
+        getAppState().upsertArray({
+          ...array,
+          geometry: { ...array.geometry, rowAzimuthDeg: degrees(rowsDeg) },
+        })
+      })
+      await choose('fixed')
+      await choose(mode)
+      const tracker = getAppState().plot?.arrays[0]?.tracker
+      return tracker !== undefined && 'axisAzimuthDeg' in tracker
+        ? tracker.axisAzimuthDeg
+        : undefined
+    }
+
+    // the store's own place is at 42 degrees north
+    for (const [rowsDeg, axisDeg] of [
+      [0, 180],
+      [180, 180],
+      [45, 225],
+      [135, 135],
+      [90, 90],
+      [270, 270],
+    ] as const) {
+      expect(await seeded(rowsDeg, 'single-axis-tilted'), `north, rows ${String(rowsDeg)}`).toBe(
+        axisDeg,
+      )
+    }
+    expect(await seeded(0, 'single-axis-horizontal-ns'), 'north, level axis, rows 0').toBe(0)
+
+    await act(async () => {
+      getAppState().setLocation(
+        { ...getAppState().location, latitudeDeg: degreesLatitude(-33.87) },
+        'south',
+      )
+    })
+    for (const [rowsDeg, axisDeg] of [
+      [180, 0],
+      [0, 0],
+    ] as const) {
+      expect(await seeded(rowsDeg, 'single-axis-tilted'), `south, rows ${String(rowsDeg)}`).toBe(
+        axisDeg,
+      )
+    }
     await harness.unmount()
   })
 

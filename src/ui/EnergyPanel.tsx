@@ -73,7 +73,13 @@ const Reference = ({ report }: { readonly report: PvEnergyReport }): ReactElemen
   </>
 )
 
-const LossStack = ({ report }: { readonly report: PvEnergyReport }): ReactElement => (
+const LossStack = ({
+  report,
+  dualAxis,
+}: {
+  readonly report: PvEnergyReport
+  readonly dualAxis: boolean
+}): ReactElement => (
   <>
     <h3>Loss stack</h3>
     <ul className="list" data-testid="list-energy-losses">
@@ -83,7 +89,9 @@ const LossStack = ({ report }: { readonly report: PvEnergyReport }): ReactElemen
         </li>
       ))}
       <li data-testid="readout-energy-loss-row-shading">
-        Row-to-row shading, modeled from pitch, tilt and profile angle:{' '}
+        {dualAxis
+          ? 'Shading between panels, the sun, sky and ground each takes from its neighbors:'
+          : 'Row-to-row shading, the sun, sky and ground each row takes from the next:'}{' '}
         {percent(report.rowShadingLossFraction)}
       </li>
       <li data-testid="readout-energy-loss-clipping">
@@ -139,6 +147,9 @@ const Provenance = ({ report }: { readonly report: PvEnergyReport }): ReactEleme
 export const EnergyPanel = (): ReactElement => {
   const energy = useAppStore((s) => s.energy)
   const runEnergy = useAppStore((s) => s.runEnergy)
+  const dualAxis = useAppStore(
+    (s) => s.plot?.arrays.some((array) => array.tracker.mode === 'dual-axis') ?? false,
+  )
   const report = energy.status === 'ready' ? energy.value : null
 
   return (
@@ -206,7 +217,7 @@ export const EnergyPanel = (): ReactElement => {
               value={`${report.annualAcKwhPerM2Land.toFixed(1)} kWh/m²`}
             />
           </div>
-          <LossStack report={report} />
+          <LossStack report={report} dualAxis={dualAxis} />
           <Ler report={report} />
           <Reference report={report} />
           <Provenance report={report} />

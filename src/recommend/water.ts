@@ -23,6 +23,7 @@ import {
   type BalanceDay,
   type BalanceOptions,
 } from '../data/water'
+import { slopedAxisOf } from '../sim/geometry'
 import { rustDailyWeatherAndMethod } from '../sim/rust-agro'
 import { rainField, rainWind } from './rain'
 import { banded, interval, widenBand } from '../types/band'
@@ -129,9 +130,22 @@ export interface WaterBalanceShared {
   readonly rainfall: readonly number[]
   readonly catalog: readonly Crop[]
   readonly rain: RainField
-  /** Whether any array in the plot tracks the sun, so `trackerRainNote` applies to every bed alike */
-  readonly anyTrackingArray: boolean
+  /**
+   * Whether any array in the plot tracks the sun and `slopedAxisOf` finds no sloped axis for it (a
+   * level single axis, a crop-favoring tracker, a dual-axis one), so `trackerRainNote` applies to
+   * every bed alike
+   */
+  readonly anyFlatTracker: boolean
+  /**
+   * Whether any array in the plot tracks the sun on a sloped axis (`slopedAxisOf`), so
+   * `SLOPED_TRACKER_RAIN_NOTE` applies to every bed alike
+   */
+  readonly anySlopedTracker: boolean
 }
+
+/** Printed for a tracker on a sloped axis, which `trackerRainNote` doesn't describe */
+export const SLOPED_TRACKER_RAIN_NOTE =
+  "A tracker on a sloped axis is taken to rest in rain as it's parked at night, level across its row and still sloping along its axis, so each module sheds all its rain off its low end"
 
 const share = (value: number): string => `${Math.round(value * 100)}%`
 
@@ -230,12 +244,19 @@ export const bedWaterBalance = (
   const saving =
     openSky.cropEtMm <= 0 ? 0 : Math.max(1 - underPanels.cropEtMm / openSky.cropEtMm, 0)
 
+  // rows of two arrays can share a number and a count and then read the same, and the list prints
+  // each sentence once
   const crossingNotes =
     split.crossings.length > 0
-      ? split.crossings.map(
-          (crossing) =>
-            `Row ${crossing.rowIndex + 1} of ${crossing.rowCount} sheds its rain along this bed's ${crossing.side} edge. It lands in a strip ${crossing.stripWidthM.toFixed(1)} m wide, given this site's wind when it rains. That strip gets water equal to ${resolvedRain.dripMultiple.toFixed(1)} times what falls on the bed itself, and the bed keeps ${share(capture)} of it. Mulch the strip and keep seedlings a hand's width back from it`,
-        )
+      ? [
+          ...new Set(
+            split.crossings.map((crossing) =>
+              crossing.acrossRow
+                ? `Row ${crossing.rowIndex + 1} of ${crossing.rowCount} sheds its rain off the low end of each module, in strips that cross this bed. Those strips get water equal to ${resolvedRain.dripMultiple.toFixed(1)} times what falls on the bed itself, and the bed keeps ${share(capture)} of it. Mulch them and keep seedlings a hand's width back from them`
+                : `Row ${crossing.rowIndex + 1} of ${crossing.rowCount} sheds its rain along this bed's ${crossing.side} edge. It lands in a strip ${crossing.stripWidthM.toFixed(1)} m wide, given this site's wind when it rains. That strip gets water equal to ${resolvedRain.dripMultiple.toFixed(1)} times what falls on the bed itself, and the bed keeps ${share(capture)} of it. Mulch the strip and keep seedlings a hand's width back from it`,
+            ),
+          ),
+        ]
       : ['No panel sheds its rain onto this bed']
 
   return {
@@ -269,7 +290,8 @@ export const bedWaterBalance = (
     notes: [
       `Crop coefficients follow ${crop.label}`,
       ...crossingNotes,
-      ...(shared.anyTrackingArray ? [trackerRainNote()] : []),
+      ...(shared.anyFlatTracker ? [trackerRainNote()] : []),
+      ...(shared.anySlopedTracker ? [SLOPED_TRACKER_RAIN_NOTE] : []),
       shadeEtNote(),
     ],
   }
@@ -313,7 +335,10 @@ export const waterBalanceShared = (input: WaterBalanceInput): WaterBalanceShared
     rainfall: dailyRainfallFromNormals(input.site.normals.monthlyPrecipMm),
     catalog: input.catalog,
     rain: input.rain ?? rainField(input.plot, rainWind(input.weather)),
-    anyTrackingArray: input.plot.arrays.some((array) => array.tracker.mode !== 'fixed'),
+    anyFlatTracker: input.plot.arrays.some(
+      (array) => array.tracker.mode !== 'fixed' && slopedAxisOf(array.tracker) === null,
+    ),
+    anySlopedTracker: input.plot.arrays.some((array) => slopedAxisOf(array.tracker) !== null),
   }
 }
 

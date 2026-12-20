@@ -187,23 +187,3 @@ pub fn shaded_ground_fraction_infinite_rows(
         * (cos_deg(tilt_deg) + (side * sin_deg(tilt_deg)) / profile_angle_rad.tan()).abs();
     shaded.min(1.0)
 }
-
-/// How much of a row its neighbor shades: a loss the array takes
-pub fn row_self_shade_fraction(
-    collector_width_m: f64,
-    pitch_m: f64,
-    tilt_deg: f64,
-    profile_angle_rad: f64,
-    side: f64,
-) -> f64 {
-    if profile_angle_rad <= 0.0 {
-        return 0.0;
-    }
-    let d = collector_width_m
-        * (cos_deg(tilt_deg) + (side * sin_deg(tilt_deg)) / profile_angle_rad.tan()).abs();
-    if d <= pitch_m {
-        0.0
-    } else {
-        1.0 - pitch_m / d
-    }
-}

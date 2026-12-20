@@ -8,7 +8,7 @@ import type { ClimateNormals } from '../types/weather'
  *
  * The PV chain held the ground at one albedo for all 8,760 hours. At a site with real winters
  * that is wrong in a direction and by an amount that matters: snow is the brightest surface a
- * garden ever has, the rear side of a bifacial module sees the ground and almost nothing else,
+ * garden ever has, the back of a tilted bifacial module looks mostly at the ground,
  * and treating a snowfield as grass understates the modeled year by around three percent at
  * Amherst. That snow is seasonal and dominates monthly ground reflectivity where it falls is the
  * established result Thevenard and Haddad set out for building simulation, and it's why a single

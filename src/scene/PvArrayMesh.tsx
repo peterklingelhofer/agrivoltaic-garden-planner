@@ -20,7 +20,7 @@ import {
   postGeometry,
   torqueTubeGeometry,
 } from './panelGeometry'
-import { moduleQuaternion } from './sceneMath'
+import { moduleQuaternion, slopedModuleQuaternion, slopedTubeQuaternion } from './sceneMath'
 import { useArrayDrag } from './useGroundDrag'
 import { useRenderQuality } from './useRenderQuality'
 
@@ -118,10 +118,16 @@ export const PvArrayMesh = ({
   const { widthM, heightM } = array.module
   const frame = moduleFrameGeometry(widthM, heightM)
   const laminateMesh = laminateGeometry(widthM, heightM)
-  const quaternion = moduleQuaternion(
-    layout.orientation.tiltDeg,
-    layout.orientation.surfaceAzimuthDeg,
-  )
+  // a sloped axis lays its modules along the axis, which no tilt and facing azimuth alone can say
+  const { slopedAxis } = layout
+  const quaternion =
+    slopedAxis === null
+      ? moduleQuaternion(layout.orientation.tiltDeg, layout.orientation.surfaceAzimuthDeg)
+      : slopedModuleQuaternion(
+          slopedAxis.tiltDeg,
+          slopedAxis.azimuthDeg,
+          layout.orientation.rotationDeg,
+        )
   const spanM = Math.min(array.geometry.rowLengthM, array.geometry.modulesPerRow * widthM)
   const postHeight = Math.max(0.4, layout.postHeightM)
 
@@ -231,8 +237,13 @@ export const PvArrayMesh = ({
         castShadow
       >
         <meshStandardMaterial {...steelMaterial} />
-        {layout.posts.map((p) => (
-          <Instance key={`post-${p.join(':')}`} position={[...p]} />
+        {layout.posts.map((p, index) => (
+          <Instance
+            key={`post-${p.join(':')}`}
+            position={[...p]}
+            // each post reaches the tube where it stands, so on a sloped axis they differ
+            scale={[1, Math.max(0.4, layout.postHeightsM[index] ?? postHeight) / postHeight, 1]}
+          />
         ))}
       </Instances>
       <Instances
@@ -242,13 +253,21 @@ export const PvArrayMesh = ({
         castShadow
       >
         <meshStandardMaterial {...steelMaterial} />
-        {layout.torqueTubes.map((p) => (
-          <Instance
-            key={`tube-${p.join(':')}`}
-            position={[...p]}
-            rotation={[0, -((array.geometry.rowAzimuthDeg * Math.PI) / 180) + Math.PI / 2, 0]}
-          />
-        ))}
+        {layout.torqueTubes.map((p) =>
+          slopedAxis === null ? (
+            <Instance
+              key={`tube-${p.join(':')}`}
+              position={[...p]}
+              rotation={[0, -((array.geometry.rowAzimuthDeg * Math.PI) / 180) + Math.PI / 2, 0]}
+            />
+          ) : (
+            <Instance
+              key={`tube-${p.join(':')}`}
+              position={[...p]}
+              quaternion={[...slopedTubeQuaternion(slopedAxis.tiltDeg, slopedAxis.azimuthDeg)]}
+            />
+          ),
+        )}
       </Instances>
     </group>
   )

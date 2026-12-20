@@ -7,12 +7,17 @@
 //! So every assertion below is against something outside this repository, or against a limit the
 //! geometry fixes analytically. Where neither exists, the test says exactly what it's claiming
 
+use agv_sim::decomposition::DecompositionSample;
 use agv_sim::geom::{Extent2D, GridSpec, UnitVec3, Vec2M, Vec3M};
 use agv_sim::geometry::{
-    derived_array_metrics, grid_for_extent, ground_cover_ratio, module_count, panel_snapshot,
-    projected_ground_cover_ratio, solar_time_hours, surface_orientation, tracker_rotation_deg,
-    ModuleSpec, PvArray, RowGeometry, Tracker,
+    axis_climb_m, axis_slope_deg, default_panels_above_axis_m, derived_array_metrics,
+    edge_heights_m, edge_reach_m, grid_for_extent, ground_cover_ratio, module_count,
+    panel_snapshot, panels_above_axis_m, projected_ground_cover_ratio, row_center_height_m,
+    solar_time_hours, surface_orientation, tracker_rotation_deg, ModuleSpec, PvArray, RowGeometry,
+    Tracker, PANELS_ABOVE_AXIS_ONE_HIGH_M, PANELS_ABOVE_AXIS_STACKED_M,
 };
+use agv_sim::math::{cos_deg, sin_deg};
+use agv_sim::pv::chain::{run_annual_chain, ChainHour, PvChainOptions};
 use agv_sim::pv::dc::{pvwatts_dc, PVWATTS_GAMMA_PDC_PER_C};
 use agv_sim::pv::inverter::{pvwatts_ac, PVWATTS_INVERTER};
 use agv_sim::pv::losses::{combined_loss_fraction, PVWATTS_DEFAULT_LOSSES};
@@ -20,7 +25,7 @@ use agv_sim::pv::temperature::{
     faiman_cell_temperature, sapm_cell_temperature, FAIMAN_DEFAULT, SAPM_OPEN_RACK_GLASS_GLASS,
 };
 use agv_sim::shading::{
-    beam_visibility_raster, point_in_polygon, project_panel_to_ground, row_self_shade_fraction,
+    beam_visibility_raster, point_in_polygon, project_panel_to_ground,
     shaded_ground_fraction_infinite_rows,
 };
 use agv_sim::viewfactor::{crossed_strings_view_factor, interreflection_gain};
@@ -91,6 +96,7 @@ fn a_horizontal_tracker_follows_the_sun_across_the_sky() {
         axis_azimuth_deg: 0.0,
         max_rotation_deg: 60.0,
         backtracking: false,
+        panels_above_axis_m: 0.0,
     };
     let morning = tracker_rotation_deg(&array(tracker), 20.0, 90.0, NO_SITE_LATITUDE_DEG);
     let noon = tracker_rotation_deg(&array(tracker), 60.0, 180.0, NO_SITE_LATITUDE_DEG);
@@ -114,6 +120,7 @@ fn every_tracker_parks_below_the_horizon() {
             axis_azimuth_deg: 0.0,
             max_rotation_deg: 60.0,
             backtracking: false,
+            panels_above_axis_m: 0.0,
         },
         Tracker::DualAxis {
             max_rotation_deg: 60.0,
@@ -126,6 +133,7 @@ fn every_tracker_parks_below_the_horizon() {
             backtracking: false,
             track_from_solar_hour: 12.0,
             track_until_solar_hour: 12.0,
+            panels_above_axis_m: 0.0,
         },
     ] {
         assert_eq!(
@@ -228,6 +236,7 @@ fn the_pose_is_one_answer_for_the_snapshot_and_the_chain() {
             axis_azimuth_deg: 0.0,
             max_rotation_deg: 60.0,
             backtracking: false,
+            panels_above_axis_m: 0.0,
         }),
         20.0,
         90.0,
@@ -236,6 +245,371 @@ fn the_pose_is_one_answer_for_the_snapshot_and_the_chain() {
     // rotated east, so the surface faces 90 degrees round from the axis
     assert!((tracked.surface_azimuth_deg - 90.0).abs() < 1e-9);
     assert!(tracked.tilt_deg > 0.0);
+}
+
+// The sloped axis and the dual-axis panel that faces the sun
+
+/// A single-axis array on a sloped axis, rows along it as the planner keeps them, with no
+/// backtracking so the rotation is the sun's own and the stop holds it
+fn sloped(axis_tilt_deg: f64, axis_azimuth_deg: f64, stop_deg: f64) -> PvArray {
+    along_its_rows(
+        Tracker::SingleAxis {
+            horizontal_ns: false,
+            axis_tilt_deg,
+            axis_azimuth_deg,
+            max_rotation_deg: stop_deg,
+            backtracking: false,
+            panels_above_axis_m: 0.0,
+        },
+        axis_azimuth_deg,
+    )
+}
+
+/// A dual-axis array on this file's rows, which run east to west, with a 60 degree stop
+fn dual_axis() -> PvArray {
+    array(Tracker::DualAxis {
+        max_rotation_deg: 60.0,
+        min_elevation_deg: 5.0,
+    })
+}
+
+fn min_max_z(panels: &[agv_sim::geometry::PanelPolygon]) -> (f64, f64) {
+    let heights = panels.iter().flat_map(|p| p.corners.iter().map(|c| c.z_m));
+    heights.fold((f64::MAX, f64::MIN), |(low, high), z| {
+        (low.min(z), high.max(z))
+    })
+}
+
+/// A row on a sloped axis stands with the low end of its axis at the clearance height, and the high
+/// end climbs the row's length times the sine of the axis tilt. At rest the panel is the plane the
+/// axis lies in, so its lowest corner is the clearance and its highest the climb above it. Turned
+/// to the stop, each edge sits half the collector width times cos(axis tilt) times sin(stop) off the
+/// axis, the low end of the row dipping that far under the clearance and the high end reaching that
+/// far over the climb. The reach, the height readout and the middle of the axis read the same row
+#[test]
+fn a_sloped_axis_stands_with_its_low_end_at_the_clearance_and_climbs_along_the_row() {
+    let climb = 10.0 * 20.0f64.to_radians().sin();
+    let swing = (2.0 / 2.0) * 20.0f64.to_radians().cos() * 60.0f64.to_radians().sin();
+    for axis_azimuth in [180.0, 0.0, 90.0, 225.0] {
+        let tracked = sloped(20.0, axis_azimuth, 60.0);
+        // the sun below the horizon, so the row lies at rest
+        let (low, high) = min_max_z(&panel_snapshot(
+            &[tracked],
+            -90.0,
+            0.0,
+            NO_SITE_LATITUDE_DEG,
+        ));
+        assert!(
+            (low - 2.5).abs() < 1e-12,
+            "axis {axis_azimuth}: low end {low}"
+        );
+        assert!(
+            (high - (2.5 + climb)).abs() < 1e-12,
+            "axis {axis_azimuth}: high end {high}"
+        );
+        // a low sun in the east and a low sun in the west turn the row to its stop each way
+        for sun_azimuth in [axis_azimuth + 90.0, axis_azimuth - 90.0] {
+            let pose = surface_orientation(&tracked, 5.0, sun_azimuth, NO_SITE_LATITUDE_DEG);
+            assert!((pose.rotation_deg.abs() - 60.0).abs() < 1e-12, "{pose:?}");
+            let (low, high) = min_max_z(&panel_snapshot(
+                &[tracked],
+                5.0,
+                sun_azimuth,
+                NO_SITE_LATITUDE_DEG,
+            ));
+            assert!(
+                (low - (2.5 - swing)).abs() < 1e-12,
+                "axis {axis_azimuth}: {low}"
+            );
+            assert!(
+                (high - (2.5 + climb + swing)).abs() < 1e-12,
+                "axis {axis_azimuth}: {high}"
+            );
+        }
+        let reach = edge_reach_m(&tracked);
+        assert!((reach.0 - (2.5 - swing)).abs() < 1e-12, "{reach:?}");
+        assert!((reach.1 - (2.5 + climb + swing)).abs() < 1e-12, "{reach:?}");
+        let tallest = derived_array_metrics(&tracked).max_height_m;
+        assert!((tallest - reach.1).abs() < 1e-15, "{tallest}");
+        // the middle of the axis stands half the climb above its low end, whatever the turn
+        for rotation in [0.0, 30.0, 60.0] {
+            let middle = row_center_height_m(&tracked, rotation);
+            assert!((middle - (2.5 + climb / 2.0)).abs() < 1e-12, "{middle}");
+        }
+    }
+    // a level axis has no climb, and a fixed row's middle is halfway up its slope
+    let level = along_its_rows(
+        Tracker::SingleAxis {
+            horizontal_ns: true,
+            axis_tilt_deg: 0.0,
+            axis_azimuth_deg: 180.0,
+            max_rotation_deg: 60.0,
+            backtracking: false,
+            panels_above_axis_m: 0.0,
+        },
+        180.0,
+    );
+    assert_eq!(edge_reach_m(&level).1, 2.5 + 60.0f64.to_radians().sin());
+    assert!((row_center_height_m(&array(FIXED_30), 30.0) - 3.0).abs() < 1e-12);
+}
+
+/// A sloped row rests level across its rows, so from straight overhead it covers its whole collector
+/// width of each pitch, as a level axis does. A fixed row's tilt still narrows it
+#[test]
+fn a_sloped_row_projects_its_whole_collector_width_across_the_rows() {
+    for axis_tilt_deg in [20.0, -15.0, 45.0] {
+        let metrics = derived_array_metrics(&sloped(axis_tilt_deg, 180.0, 60.0));
+        assert_eq!(metrics.ground_cover_ratio, 2.0 / 5.0, "{axis_tilt_deg}");
+        assert_eq!(
+            metrics.projected_ground_cover_ratio, metrics.ground_cover_ratio,
+            "{axis_tilt_deg}"
+        );
+    }
+    let fixed = derived_array_metrics(&array(FIXED_30));
+    assert!((fixed.projected_ground_cover_ratio - 0.4 * 30.0f64.to_radians().cos()).abs() < 1e-15);
+}
+
+/// At rest a sloped row's plan length is its length times the cosine of the axis tilt, centered where
+/// the row's center is, and it runs the way the axis points. Across the axis the collector lies
+/// square to it, its whole width, and the rows keep their pitch
+#[test]
+fn a_sloped_row_is_shorter_in_plan_by_the_cosine_of_the_axis_tilt_and_centered_where_it_was() {
+    for (axis_azimuth, along) in [
+        (180.0f64, [0.0, -1.0]),
+        (90.0, [1.0, 0.0]),
+        (0.0, [0.0, 1.0]),
+    ] {
+        let tracked = sloped(20.0, axis_azimuth, 60.0);
+        let panels = panel_snapshot(&[tracked], -90.0, 0.0, NO_SITE_LATITUDE_DEG);
+        // the rows step one pitch apart across the axis, on the side the rows' own direction says
+        let across = [-along[1], along[0]];
+        for row in 0..2 {
+            let mine: Vec<_> = panels.iter().filter(|p| p.row_index == row).collect();
+            let reach = |direction: [f64; 2]| {
+                mine.iter()
+                    .flat_map(|p| p.corners.iter())
+                    .map(|c| c.x_m * direction[0] + c.y_m * direction[1])
+                    .fold((f64::MAX, f64::MIN), |(low, high), v| {
+                        (low.min(v), high.max(v))
+                    })
+            };
+            let (low, high) = reach(along);
+            assert!(
+                ((high - low) - 10.0 * 20.0f64.to_radians().cos()).abs() < 1e-12,
+                "axis {axis_azimuth}, row {row}: {}",
+                high - low
+            );
+            assert!(
+                ((low + high) / 2.0).abs() < 1e-12,
+                "axis {axis_azimuth}, row {row}: the middle moved to {}",
+                (low + high) / 2.0
+            );
+            let (near, far) = reach(across);
+            assert!(((far - near) - 2.0).abs() < 1e-12, "{}", far - near);
+            let want_center = -(row as f64 - 0.5) * 5.0;
+            assert!(
+                ((near + far) / 2.0 - want_center).abs() < 1e-12,
+                "axis {axis_azimuth}, row {row}: centered at {}",
+                (near + far) / 2.0
+            );
+        }
+    }
+}
+
+/// Every quad on a sloped axis is a rectangle in the plane the pose puts it in: its plane's normal
+/// is the pose's unit normal, tilted by the pose's tilt toward the pose's azimuth and wound so the
+/// corners go round it counterclockwise seen from above the face. Each is a module's length by the
+/// collector's width, wherever the sun is, on an axis pointing every way and a sloped axis pointing
+/// the other way down
+#[test]
+fn every_quad_on_a_sloped_axis_lies_in_the_plane_of_its_pose() {
+    let mut checked = 0;
+    for (axis_tilt, axis_azimuth) in [
+        (20.0, 180.0),
+        (20.0, 0.0),
+        (10.0, 90.0),
+        (30.0, 225.0),
+        (-15.0, 180.0),
+    ] {
+        let tracked = sloped(axis_tilt, axis_azimuth, 60.0);
+        for (elevation, azimuth) in [
+            (5.0, 70.0),
+            (20.0, 100.0),
+            (45.0, 150.0),
+            (60.0, 180.0),
+            (35.0, 235.0),
+            (10.0, 290.0),
+            (70.0, 10.0),
+            (-5.0, 0.0),
+        ] {
+            let pose = surface_orientation(&tracked, elevation, azimuth, NO_SITE_LATITUDE_DEG);
+            let (tilt, az) = (
+                pose.tilt_deg.to_radians(),
+                pose.surface_azimuth_deg.to_radians(),
+            );
+            let want = [az.sin() * tilt.sin(), az.cos() * tilt.sin(), tilt.cos()];
+            for panel in panel_snapshot(&[tracked], elevation, azimuth, NO_SITE_LATITUDE_DEG) {
+                let normal = plane_normal(&panel.corners);
+                let face = [panel.normal.x, panel.normal.y, panel.normal.z];
+                for axis in 0..3 {
+                    assert!(
+                        (normal[axis] - want[axis]).abs() < 1e-12,
+                        "{panel:?}: {normal:?} against {want:?}"
+                    );
+                    assert!(
+                        (face[axis] - want[axis]).abs() < 1e-12,
+                        "{panel:?}: {face:?} against {want:?}"
+                    );
+                }
+                let edge = |from: usize, to: usize| {
+                    let (a, b) = (panel.corners[from], panel.corners[to]);
+                    [b.x_m - a.x_m, b.y_m - a.y_m, b.z_m - a.z_m]
+                };
+                let (along, down) = (edge(0, 1), edge(0, 3));
+                let length = |v: [f64; 3]| v.iter().map(|c| c * c).sum::<f64>().sqrt();
+                assert!(
+                    (length(along) - 2.5).abs() < 1e-12,
+                    "a module is 2.5 m of axis: {}",
+                    length(along)
+                );
+                assert!(
+                    (length(down) - 2.0).abs() < 1e-12,
+                    "the collector is 2 m wide: {}",
+                    length(down)
+                );
+                let dot: f64 = along.iter().zip(down).map(|(a, b)| a * b).sum();
+                assert!(dot.abs() < 1e-12, "the corners make a rectangle: {dot}");
+                checked += 1;
+            }
+        }
+    }
+    assert_eq!(checked, 5 * 8 * 8);
+}
+
+/// The slope drops the way the axis points: a sloped axis pointing south has its low end in the
+/// south, and the same row pointing the other way has it in the north
+#[test]
+fn a_sloped_axis_descends_toward_its_azimuth() {
+    for (axis_azimuth, toward_y) in [(180.0, -1.0), (0.0, 1.0)] {
+        let tracked = sloped(20.0, axis_azimuth, 60.0);
+        let panels = panel_snapshot(&[tracked], -90.0, 0.0, NO_SITE_LATITUDE_DEG);
+        let lowest = panels
+            .iter()
+            .flat_map(|p| p.corners.iter())
+            .min_by(|a, b| a.z_m.total_cmp(&b.z_m))
+            .unwrap();
+        let highest = panels
+            .iter()
+            .flat_map(|p| p.corners.iter())
+            .max_by(|a, b| a.z_m.total_cmp(&b.z_m))
+            .unwrap();
+        assert!(
+            (highest.y_m - lowest.y_m) * toward_y < 0.0,
+            "axis {axis_azimuth}: low end y {}, high end y {}",
+            lowest.y_m,
+            highest.y_m
+        );
+    }
+}
+
+/// A dual-axis column turns about its own center, which stands on the row line at the clearance
+/// height, so the mean of its four corners is that point whatever the turn. Its horizontal edge is
+/// a module long and square to the way it faces, which is the sun's azimuth while it tracks, its
+/// slope runs the collector width down toward the sun, and the plane the corners span has the
+/// pose's normal
+#[test]
+fn a_dual_axis_column_turns_about_its_own_center_square_to_the_sun() {
+    let tracked = dual_axis();
+    let mut tracking = 0;
+    for (elevation, azimuth) in [
+        (60.0, 180.0),
+        (35.0, 120.0),
+        (35.0, 250.0),
+        (20.0, 90.0),
+        (12.0, 280.0),
+        (45.0, 0.0),
+        (7.0, 355.0),
+        (3.0, 80.0),
+        (-20.0, 10.0),
+    ] {
+        let pose = surface_orientation(&tracked, elevation, azimuth, NO_SITE_LATITUDE_DEG);
+        let panels = panel_snapshot(&[tracked], elevation, azimuth, NO_SITE_LATITUDE_DEG);
+        assert_eq!(panels.len(), 2 * 4);
+        let facing = pose.surface_azimuth_deg.to_radians();
+        let facing_h = [facing.sin(), facing.cos()];
+        for panel in &panels {
+            // the column's own center: the rows run east to west, a column is 2.5 m of a 10 m row,
+            // and the two rows stand 5 m apart on the north-south line
+            let center = (
+                (panel.column_index as f64 - 1.5) * 2.5,
+                -(panel.row_index as f64 - 0.5) * 5.0,
+            );
+            let mean = |pick: fn(&agv_sim::geom::Vec3M) -> f64| {
+                panel.corners.iter().map(pick).sum::<f64>() / 4.0
+            };
+            assert!((mean(|c| c.x_m) - center.0).abs() < 1e-12);
+            assert!((mean(|c| c.y_m) - center.1).abs() < 1e-12);
+            assert!((mean(|c| c.z_m) - 2.5).abs() < 1e-12);
+
+            let (lower_a, lower_b, upper_a) =
+                (panel.corners[0], panel.corners[1], panel.corners[3]);
+            // the horizontal edge: a module long, level, and square to the way the column faces
+            let edge = [lower_b.x_m - lower_a.x_m, lower_b.y_m - lower_a.y_m];
+            assert!(((edge[0] * edge[0] + edge[1] * edge[1]).sqrt() - 2.5).abs() < 1e-12);
+            assert!((lower_b.z_m - lower_a.z_m).abs() < 1e-15);
+            assert!((edge[0] * facing_h[0] + edge[1] * facing_h[1]).abs() < 1e-12);
+            // the slope: the collector's width, from the upper edge down to the lower one
+            let slope = [
+                lower_a.x_m - upper_a.x_m,
+                lower_a.y_m - upper_a.y_m,
+                lower_a.z_m - upper_a.z_m,
+            ];
+            let width = slope.iter().map(|c| c * c).sum::<f64>().sqrt();
+            assert!(
+                (width - 2.0).abs() < 1e-12,
+                "the collector is 2 m wide: {width}"
+            );
+            let tilt = pose.tilt_deg.to_radians();
+            assert!(
+                (slope[2] + 2.0 * tilt.sin()).abs() < 1e-12,
+                "it drops {} m",
+                -slope[2]
+            );
+            // and the lower edge is on the side the column faces
+            assert!(
+                (slope[0] * facing_h[0] + slope[1] * facing_h[1] - 2.0 * tilt.cos()).abs() < 1e-12
+            );
+
+            let normal = plane_normal(&panel.corners);
+            let want = [
+                facing.sin() * tilt.sin(),
+                facing.cos() * tilt.sin(),
+                tilt.cos(),
+            ];
+            let face = [panel.normal.x, panel.normal.y, panel.normal.z];
+            for axis in 0..3 {
+                assert!(
+                    (normal[axis] - want[axis]).abs() < 1e-12,
+                    "{normal:?} against {want:?}"
+                );
+                assert!((face[axis] - want[axis]).abs() < 1e-12);
+            }
+        }
+        if elevation >= 5.0 {
+            // facing the sun's own azimuth, and square to the sun's rays along the way it tilts
+            assert!(
+                (pose.surface_azimuth_deg - azimuth).rem_euclid(360.0) < 1e-12
+                    || (360.0 - (pose.surface_azimuth_deg - azimuth).rem_euclid(360.0)) < 1e-12
+            );
+            tracking += 1;
+        } else {
+            // below the lowest elevation the panel lies level, square to the rows it stands in:
+            // rows run along 90, so it faces 180
+            assert_eq!(pose.tilt_deg, 0.0);
+            assert!((pose.surface_azimuth_deg - 180.0).abs() < 1e-12);
+        }
+    }
+    assert_eq!(tracking, 7);
 }
 
 // The crop-favoring schedule
@@ -269,6 +643,7 @@ fn crop_favoring(axis_azimuth_deg: f64, backtracking: bool, schedule: (f64, f64)
             backtracking,
             track_from_solar_hour: schedule.0,
             track_until_solar_hour: schedule.1,
+            panels_above_axis_m: 0.0,
         },
         axis_azimuth_deg,
     )
@@ -283,6 +658,7 @@ fn horizontal_single_axis(axis_azimuth_deg: f64, backtracking: bool) -> PvArray 
             axis_azimuth_deg,
             max_rotation_deg: STOP_DEG,
             backtracking,
+            panels_above_axis_m: 0.0,
         },
         axis_azimuth_deg,
     )
@@ -827,20 +1203,6 @@ fn infinite_row_shading_matches_its_closed_form() {
     );
 }
 
-/// A row shades its neighbor only once the shadow is longer than the pitch, which is what makes
-/// this a loss to the array
-#[test]
-fn a_row_shades_its_neighbor_only_once_the_shadow_reaches_it() {
-    // a high sun casts a short shadow and nothing reaches the next row
-    assert_eq!(
-        row_self_shade_fraction(2.0, 5.0, 30.0, std::f64::consts::FRAC_PI_2, 1.0),
-        0.0
-    );
-    // a low sun casts a long one, and the fraction is 1 - pitch / shadow
-    let low = row_self_shade_fraction(2.0, 5.0, 30.0, 0.15, 1.0);
-    assert!(low > 0.0 && low < 1.0, "{low}");
-}
-
 /// Crossed strings between the horizon and the zenith is a half, which is the hemisphere split in
 /// two: the analytic value Hottel's method gives for that pair of limits
 #[test]
@@ -934,4 +1296,294 @@ fn the_grid_covers_its_extent_and_respects_the_cap() {
     let capped = grid_for_extent(&huge, 0.5);
     assert!(capped.cols <= 1024 && capped.rows <= 1024);
     assert!(capped.cell_size_m > 0.5);
+}
+
+// The module plane above a single-axis tracker's axis
+
+/// A height clear of both defaults, so a default can't pass for it
+const PLANE_M: f64 = 0.3;
+
+/// The three kinds of single-axis tracker on this file's array, each with its module plane stood
+/// `plane_m` above the axis. They track all day and never backtrack, so a low sun turns each to its
+/// stop each way. As (what it is, the azimuth of its axis, the array)
+fn plane_kinds(plane_m: f64) -> [(&'static str, f64, PvArray); 3] {
+    [
+        (
+            "a level axis",
+            180.0,
+            along_its_rows(
+                Tracker::SingleAxis {
+                    horizontal_ns: true,
+                    axis_tilt_deg: 0.0,
+                    axis_azimuth_deg: 180.0,
+                    max_rotation_deg: 60.0,
+                    backtracking: false,
+                    panels_above_axis_m: plane_m,
+                },
+                180.0,
+            ),
+        ),
+        (
+            "a crop-favoring axis",
+            180.0,
+            along_its_rows(
+                Tracker::CropFavoring {
+                    axis_azimuth_deg: 180.0,
+                    max_rotation_deg: 60.0,
+                    backtracking: false,
+                    track_from_solar_hour: 0.0,
+                    track_until_solar_hour: 24.0,
+                    panels_above_axis_m: plane_m,
+                },
+                180.0,
+            ),
+        ),
+        (
+            "a sloped axis",
+            90.0,
+            along_its_rows(
+                Tracker::SingleAxis {
+                    horizontal_ns: false,
+                    axis_tilt_deg: 20.0,
+                    axis_azimuth_deg: 90.0,
+                    max_rotation_deg: 60.0,
+                    backtracking: false,
+                    panels_above_axis_m: plane_m,
+                },
+                90.0,
+            ),
+        ),
+    ]
+}
+
+/// At rest, at the stop each way and at turns between, as (sun elevation, sun azimuth)
+fn plane_poses(axis_azimuth_deg: f64) -> [(f64, f64); 6] {
+    [
+        (-90.0, 0.0),
+        (5.0, axis_azimuth_deg + 90.0),
+        (5.0, axis_azimuth_deg - 90.0),
+        (30.0, axis_azimuth_deg + 60.0),
+        (50.0, axis_azimuth_deg - 150.0),
+        (20.0, axis_azimuth_deg + 20.0),
+    ]
+}
+
+/// The default height is 0.1 m for one module up the slope and 0.2 m for two or more, and an array
+/// reads the figure it stores, a stored 0 included. A fixed row and a dual-axis column have none
+#[test]
+fn the_default_height_of_the_plane_follows_the_module_stack() {
+    assert_eq!(PANELS_ABOVE_AXIS_ONE_HIGH_M, 0.1);
+    assert_eq!(PANELS_ABOVE_AXIS_STACKED_M, 0.2);
+    // a 2 m collector over modules 2, 1.4, 1.3, 1 and 0.7 m high stacks one, one, two, two and three
+    for (module_height_m, want) in [(2.0, 0.1), (1.4, 0.1), (1.3, 0.2), (1.0, 0.2), (0.7, 0.2)] {
+        assert_eq!(
+            default_panels_above_axis_m(2.0, module_height_m),
+            want,
+            "{module_height_m} m modules"
+        );
+    }
+    for plane_m in [PLANE_M, 0.0, 1.2] {
+        for (label, _, tracked) in plane_kinds(plane_m) {
+            assert_eq!(panels_above_axis_m(&tracked), plane_m, "{label}");
+        }
+    }
+    assert_eq!(panels_above_axis_m(&array(FIXED_30)), 0.0);
+    assert_eq!(panels_above_axis_m(&dual_axis()), 0.0);
+}
+
+/// Every corner of every panel moves by the height along the panel's own normal, whatever the turn,
+/// on a level axis, a crop-favoring one and a sloped one, at rest and at the stop each way. The
+/// plane's normal read off its corners is the pose's, so the move is along the plane's own normal
+#[test]
+fn a_tracker_panel_stands_its_height_off_its_axis_along_its_own_normal() {
+    let (mut compared, mut turned) = (0, 0);
+    for ((label, axis_azimuth, lifted), (_, _, on_axis)) in
+        plane_kinds(PLANE_M).into_iter().zip(plane_kinds(0.0))
+    {
+        for (elevation, azimuth) in plane_poses(axis_azimuth) {
+            let before = panel_snapshot(&[on_axis], elevation, azimuth, NO_SITE_LATITUDE_DEG);
+            let after = panel_snapshot(&[lifted], elevation, azimuth, NO_SITE_LATITUDE_DEG);
+            assert_eq!(after.len(), before.len());
+            for (panel, was) in after.iter().zip(&before) {
+                assert_eq!(panel.normal, was.normal, "{label}");
+                assert_eq!(panel.tilt_deg, was.tilt_deg, "{label}");
+                assert_eq!(
+                    panel.surface_azimuth_deg, was.surface_azimuth_deg,
+                    "{label}"
+                );
+                let geometric = plane_normal(&panel.corners);
+                let dot = geometric[0] * panel.normal.x
+                    + geometric[1] * panel.normal.y
+                    + geometric[2] * panel.normal.z;
+                assert!((dot.abs() - 1.0).abs() < 1e-12, "{label}: {dot}");
+                for (corner, origin) in panel.corners.iter().zip(&was.corners) {
+                    let moved = [
+                        corner.x_m - origin.x_m,
+                        corner.y_m - origin.y_m,
+                        corner.z_m - origin.z_m,
+                    ];
+                    let want = [
+                        PLANE_M * panel.normal.x,
+                        PLANE_M * panel.normal.y,
+                        PLANE_M * panel.normal.z,
+                    ];
+                    for axis in 0..3 {
+                        assert!(
+                            (moved[axis] - want[axis]).abs() < 1e-12,
+                            "{label}, axis {axis}: moved {} of {}",
+                            moved[axis],
+                            want[axis]
+                        );
+                    }
+                }
+                compared += 1;
+                if panel.tilt_deg > 1.0 {
+                    turned += 1;
+                }
+            }
+        }
+    }
+    // 2 rows of 4 panels, 6 poses and 3 kinds, and the turned poses are most of them
+    assert_eq!(compared, 3 * 6 * 8);
+    assert!(turned > 50, "{turned} panels were turned");
+}
+
+/// The reach, the height readout, the middle of the row and the edge heights at a turn all read the
+/// plane where it stands: the lowest edge dips less than the axis alone puts it and the highest
+/// stands higher, by the height's upward part. They agree with the quads at rest and at the stop
+/// each way, and with the closed forms
+#[test]
+fn the_reach_the_height_and_the_middle_read_off_the_plane_where_it_stands() {
+    for (label, axis_azimuth, _) in plane_kinds(0.0) {
+        for plane_m in [0.0, 0.1, 0.2, PLANE_M, 0.45] {
+            let tracked = plane_kinds(plane_m)
+                .into_iter()
+                .find(|(kind, _, _)| *kind == label)
+                .map(|(_, _, array)| array)
+                .expect("the kind is there");
+            let (lowest, highest) = plane_poses(axis_azimuth)
+                .iter()
+                .map(|&(elevation, azimuth)| {
+                    min_max_z(&panel_snapshot(
+                        &[tracked],
+                        elevation,
+                        azimuth,
+                        NO_SITE_LATITUDE_DEG,
+                    ))
+                })
+                .fold((f64::MAX, f64::MIN), |(low, high), (a, b)| {
+                    (low.min(a), high.max(b))
+                });
+            let reach = edge_reach_m(&tracked);
+            let metrics = derived_array_metrics(&tracked);
+            let where_ = format!("{label}, {plane_m} m");
+            assert!((reach.0 - lowest).abs() < 1e-12, "{where_}: {reach:?}");
+            assert!((reach.1 - highest).abs() < 1e-12, "{where_}: {reach:?}");
+            assert!((metrics.max_height_m - highest).abs() < 1e-12, "{where_}");
+            // and the heights at a turn, edge by edge, and the middle of the row
+            let slope = cos_deg(axis_slope_deg(&tracked.tracker));
+            for tilt in [0.0, 30.0, 60.0] {
+                let lift = plane_m * cos_deg(tilt) * slope;
+                let rise = sin_deg(tilt) * slope;
+                let (lower, upper) = edge_heights_m(&tracked, tilt);
+                assert!(
+                    (lower - (2.5 - rise + lift)).abs() < 1e-12,
+                    "{where_}, tilt {tilt}"
+                );
+                assert!(
+                    (upper - (2.5 + rise + lift)).abs() < 1e-12,
+                    "{where_}, tilt {tilt}"
+                );
+                let middle = row_center_height_m(&tracked, tilt);
+                let want = 2.5 + lift + axis_climb_m(&tracked) / 2.0;
+                assert!(
+                    (middle - want).abs() < 1e-12,
+                    "{where_}, tilt {tilt}: {middle}"
+                );
+            }
+        }
+    }
+    // the closed forms on the level axis: half the 2 m collector times sin 60 either side of the
+    // 2.5 m axis, and the plane's own lift of its height times cos 60 on top of both
+    let level = &plane_kinds(PLANE_M)[0].2;
+    let half_rise = 60.0f64.to_radians().sin();
+    let lift = PLANE_M * 60.0f64.to_radians().cos();
+    let reach = edge_reach_m(level);
+    assert!(
+        (reach.0 - (2.5 - half_rise + lift)).abs() < 1e-12,
+        "{reach:?}"
+    );
+    assert!(
+        (reach.1 - (2.5 + half_rise + lift)).abs() < 1e-12,
+        "{reach:?}"
+    );
+}
+
+/// The chain lays the neighbors its faces see out from the height of the row's middle, so a plane
+/// stood above the axis moves the year's light on the faces, by about a part in ten million at this
+/// spacing. Only a comparison of the bits sees that the height got there, so that's what this
+/// compares. A sloped axis moves as much as the level ones, since its faces read the rows across
+/// the axis, where a row that has turned little lies nearly flat and the height sets how many rows
+/// the ground's view of the sky sums over
+#[test]
+fn the_annual_chain_reads_the_height_of_the_plane_above_the_axis() {
+    // ten hours from sunrise to sunset: elevation, azimuth, DNI and DHI
+    let suns = [
+        (70.0, 180.0, 900.0, 90.0),
+        (50.0, 120.0, 850.0, 110.0),
+        (35.0, 230.0, 700.0, 140.0),
+        (20.0, 95.0, 450.0, 130.0),
+        (12.0, 265.0, 250.0, 90.0),
+        (60.0, 150.0, 300.0, 200.0),
+        (45.0, 210.0, 60.0, 180.0),
+        (30.0, 100.0, 0.0, 120.0),
+        (8.0, 80.0, 120.0, 40.0),
+        (25.0, 280.0, 500.0, 110.0),
+    ];
+    let hours: Vec<ChainHour> = suns
+        .iter()
+        .map(|&(elevation, azimuth, dni, dhi)| ChainHour {
+            sample: DecompositionSample {
+                utc_millis: 0.0,
+                ghi_wm2: dni * sin_deg(elevation) + dhi,
+                dni_wm2: dni,
+                dhi_wm2: dhi,
+                geometric_elevation_deg: elevation,
+                apparent_elevation_deg: elevation + 0.02,
+                absolute_air_mass: 1.5,
+                extraterrestrial_normal_wm2: 1361.0,
+            },
+            azimuth_deg: azimuth,
+            dry_bulb_c: 15.0,
+            wind_speed_ms: 2.0,
+        })
+        .collect();
+    let options = PvChainOptions {
+        ground_albedo: 0.25,
+        ..PvChainOptions::default()
+    };
+    for (label, _, _) in plane_kinds(0.0) {
+        let year = |plane_m: f64| {
+            let tracked = plane_kinds(plane_m)
+                .into_iter()
+                .find(|(kind, _, _)| *kind == label)
+                .map(|(_, _, array)| array)
+                .expect("the kind is there");
+            run_annual_chain(&tracked, &hours, &options, 40.0)
+        };
+        let (on_axis, lifted) = (year(0.0), year(PLANE_M));
+        let moved = (lifted.annual_poa_kwh_per_m2 / on_axis.annual_poa_kwh_per_m2 - 1.0).abs();
+        assert_ne!(
+            on_axis.annual_poa_kwh_per_m2.to_bits(),
+            lifted.annual_poa_kwh_per_m2.to_bits(),
+            "{label}: the light on the faces didn't read the plane's height"
+        );
+        // a part in a thousand would be the plane's height read as something else
+        assert!(
+            moved > 1e-9 && moved < 1e-3,
+            "{label}: the light moved {moved}"
+        );
+        assert_eq!(on_axis.module_count, lifted.module_count);
+        assert_eq!(on_axis.nameplate_dc_kw, lifted.nameplate_dc_kw);
+    }
 }

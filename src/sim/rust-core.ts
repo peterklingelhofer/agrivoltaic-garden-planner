@@ -19,6 +19,7 @@
 import type { PvChainOptions } from '../types/energy'
 import type { PvArray, TrackingMode } from '../types/pv'
 import type { ClosureComponent, DecompositionModel } from '../types/weather'
+import { panelsAboveAxisM } from './geometry'
 
 /** Nine f64s per sample, in the field order `agv-web` writes them. Neither side may reorder */
 export const FIELDS_PER_SAMPLE = 9
@@ -73,10 +74,11 @@ export interface RustIrradianceSeries {
 }
 
 /**
- * Twenty-three f64s describing one array: its row geometry, its tracker and its module, then the
- * crop-favoring mode's two solar hours. `agv-web`'s `read_array` is the other half of this
+ * Twenty-four f64s describing one array: its row geometry, its tracker and its module, then the
+ * crop-favoring mode's two solar hours and the height the module plane stands above the axis.
+ * `agv-web`'s `read_array` is the other half of this
  */
-export const ARRAY_FIELDS = 23
+export const ARRAY_FIELDS = 24
 /** Twelve per hour: the eight of a decomposition sample, then azimuth, air, wind and snow */
 export const CHAIN_HOUR_FIELDS = 12
 /** Twenty-four, the last ten being the loss fractions in `PVWATTS_DEFAULT_LOSSES` order */
@@ -276,7 +278,9 @@ export interface AgroCore {
  * tilt, slot 11 the surface azimuth or the axis azimuth. That mirrors the TypeScript union, where
  * the same two properties are also the ones that differ, and the Rust decodes them straight into
  * enum variants where the overlap disappears. Slots 21 and 22 are the crop-favoring mode's solar
- * hours, after the module's six so every earlier slot keeps its place, and 0 for every other mode
+ * hours, after the module's six so every earlier slot keeps its place, and 0 for every other mode.
+ * Slot 23 is the height the module plane stands above the axis, already resolved from the stored
+ * figure or the module stack (`panelsAboveAxisM`), and 0 for a fixed row and a dual-axis one
  */
 const flattenArray = (array: PvArray): Float64Array => {
   const { geometry: g, tracker, module } = array
@@ -316,6 +320,7 @@ const flattenArray = (array: PvArray): Float64Array => {
   flat[18] = module.bifacialityFactor
   flat[19] = module.transmittanceFraction
   flat[20] = module.rearReflectance
+  flat[23] = panelsAboveAxisM(array)
   return flat
 }
 

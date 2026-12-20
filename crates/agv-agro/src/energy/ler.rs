@@ -82,13 +82,22 @@ pub fn reference_definition_contribution() -> UncertaintyContribution {
     }
 }
 
-/// `ROW_SHADING_CONTRIBUTION`: the infinite-row shading model's error, which the dense reference
-/// suffers more than the sparse array, so it stays in the ratio
-pub fn row_shading_contribution() -> UncertaintyContribution {
+/// `rowShadingContribution`: the row shading model's error, which the reference and the array
+/// suffer by different amounts, so it stays in the ratio. A plot with a dual-axis array adds that
+/// the bypass-diode rule moves its year by more than this band
+pub fn row_shading_contribution(arrays: &[PvArray]) -> UncertaintyContribution {
+    let note = "Row-to-row shading is averaged across the row spacing, with the outer row open on its outward side, and a dual-axis array's panels are counted one by one. The row ahead cuts each face's direct sunlight and hides part of its sky and ground, and a shaded front loses each block of cells behind a bypass diode the shade touches. It leaves out how the modules are wired into strings. The reference and the array shade themselves by different amounts, so this error doesn't cancel out of the ratio";
+    let dual_axis = arrays
+        .iter()
+        .any(|array| matches!(array.tracker, TrackerConfig::DualAxis { .. }));
     UncertaintyContribution {
         source: UncertaintySource::OpticalGeometry,
         half_width_fraction: 0.03,
-        note: "Row-to-row shading is averaged across the row spacing, as if the rows ran on forever, and cuts direct sunlight only. It leaves out electrical mismatch and bypass-diode behavior. The dense reference shades itself far more than a widely spaced agrivoltaic array, so this error doesn't cancel out of the ratio".to_owned(),
+        note: if dual_axis {
+            format!("{note}. For a dual-axis array the bypass-diode rule moves the year by far more than this band, which carries the rows' error only")
+        } else {
+            note.to_owned()
+        },
     }
 }
 
@@ -219,7 +228,7 @@ pub fn energy_ratio(
 
     let ratio = [
         reference_definition_contribution(),
-        row_shading_contribution(),
+        row_shading_contribution(arrays),
         cell_temperature_contribution,
     ]
     .into_iter()

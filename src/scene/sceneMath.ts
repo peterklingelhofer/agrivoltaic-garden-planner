@@ -1,7 +1,7 @@
 import type { ThreeEvent } from '@react-three/fiber'
-import { Color, Quaternion, Shape, Vector3, type Ray } from 'three'
-import { edgeReachM } from '../sim/geometry'
-import { clamp } from '../sim/math'
+import { Color, Matrix4, Quaternion, Shape, Vector3, type Ray } from 'three'
+import { axisFrame, edgeReachM, slopedAxisOf } from '../sim/geometry'
+import { clamp, cosDeg } from '../sim/math'
 import type { BedLook } from '../state/bed-look'
 import { HARVEST_S, PLANTING_S } from '../state/scene-effects'
 import { pointInPolygon, polygonOf, rectangleRing } from '../state/geom'
@@ -13,6 +13,7 @@ import type { Crop } from '../types/crop'
 import type { Bed, GardenPlot, Planting } from '../types/garden'
 import type { Polygon2D, Ring2D } from '../types/geo'
 import type { PvArray } from '../types/pv'
+import { degrees } from '../types/units'
 import type { PlantingOutcome } from '../types/simulation'
 
 export const GROUND_SIZE_M = 240
@@ -46,6 +47,7 @@ export const rayGroundHit = (ray: Ray): readonly [number, number] | null => {
 
 const AXIS_Y = new Vector3(0, 1, 0)
 const AXIS_X = new Vector3(1, 0, 0)
+const AXIS_Z = new Vector3(0, 0, 1)
 
 export const moduleQuaternion = (
   tiltDeg: number,
@@ -57,6 +59,48 @@ export const moduleQuaternion = (
   )
   const pitch = new Quaternion().setFromAxisAngle(AXIS_X, (tiltDeg * Math.PI) / 180 - Math.PI / 2)
   const q = yaw.multiply(pitch)
+  return [q.x, q.y, q.z, q.w]
+}
+
+/**
+ * The turn that lays a module on a sloped axis, as `moduleQuaternion` lays one on a level axis: its
+ * width along the axis, its height across the axis in the panel's plane and its face along the
+ * normal the bake poses the panel at (`axisFrame`, in scene coordinates, which are east, up and
+ * south)
+ */
+export const slopedModuleQuaternion = (
+  axisTiltDeg: number,
+  axisAzimuthDeg: number,
+  rotationDeg: number,
+): readonly [number, number, number, number] => {
+  const frame = axisFrame(degrees(axisTiltDeg), degrees(axisAzimuthDeg), degrees(rotationDeg))
+  const [along, across, normal] = [frame.along, frame.across, frame.normal]
+  // a right-handed basis whichever way the slope runs: the module's height runs against the frame's
+  // slope vector, up the slope at a positive rotation and down it at a negative one
+  const q = new Quaternion().setFromRotationMatrix(
+    new Matrix4().makeBasis(
+      new Vector3(along[0], along[2], -along[1]),
+      new Vector3(-across[0], -across[2], across[1]),
+      new Vector3(normal[0], normal[2], -normal[1]),
+    ),
+  )
+  return [q.x, q.y, q.z, q.w]
+}
+
+/**
+ * The turn that lays the torque tube's cylinder, which lies along x, along a sloped axis: a yaw to
+ * the axis's azimuth, then the tilt down toward it
+ */
+export const slopedTubeQuaternion = (
+  axisTiltDeg: number,
+  axisAzimuthDeg: number,
+): readonly [number, number, number, number] => {
+  const yaw = new Quaternion().setFromAxisAngle(
+    AXIS_Y,
+    Math.PI / 2 - (axisAzimuthDeg * Math.PI) / 180,
+  )
+  const lean = new Quaternion().setFromAxisAngle(AXIS_Z, -(axisTiltDeg * Math.PI) / 180)
+  const q = yaw.multiply(lean)
   return [q.x, q.y, q.z, q.w]
 }
 
@@ -185,7 +229,9 @@ const panelCeilings = (arrays: readonly PvArray[], bedHeightM: number): readonly
         rectangleRing(
           g.originM,
           (g.rowCount - 1) * g.pitchM + g.collectorWidthM,
-          Math.min(g.rowLengthM, g.modulesPerRow * array.module.widthM),
+          // a sloped axis lies shorter in plan by the cosine of its tilt
+          Math.min(g.rowLengthM, g.modulesPerRow * array.module.widthM) *
+            cosDeg(slopedAxisOf(array.tracker)?.axisTiltDeg ?? 0),
           // `rectangleRing` turns its local x onto (cos, sin) and the across-row direction is
           // (cos, -sin) of the row azimuth, which is the same turn taken the other way
           -g.rowAzimuthDeg,

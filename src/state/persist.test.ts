@@ -318,6 +318,8 @@ describe('what is persisted', () => {
         axisAzimuthDeg: degrees(180),
         maxRotationDeg: degrees(55),
         backtracking: true,
+        // the plane stands on the axis here. The panels above it have tests of their own below
+        panelsAboveAxisM: meters(0),
       },
     }
     const back = roundTrip({ ...design, plot: { ...plot, arrays: [stored] } })
@@ -667,6 +669,14 @@ describe('corrupt and partial payloads', () => {
     return loadDesign(storage)
   }
 
+  const loadedWith = (stored: Record<string, unknown>): ReturnType<typeof loadDesign> => {
+    const raw = JSON.parse(encodeDesign(realisticDesign(), AT)) as {
+      design: { plot: { arrays: { tracker: unknown }[] } }
+    }
+    for (const array of raw.design.plot.arrays) array.tracker = stored
+    return loadedFrom(JSON.stringify(raw))
+  }
+
   it("falls back to defaults with a notice when the payload isn't JSON", () => {
     const loaded = loadedFrom('{not json at all')
     expect(loaded.design).toBeNull()
@@ -724,13 +734,6 @@ describe('corrupt and partial payloads', () => {
       trackFromSolarHour: 11,
       trackUntilSolarHour: 15,
     }
-    const loadedWith = (stored: Record<string, unknown>): ReturnType<typeof loadDesign> => {
-      const raw = JSON.parse(encodeDesign(realisticDesign(), AT)) as {
-        design: { plot: { arrays: { tracker: unknown }[] } }
-      }
-      for (const array of raw.design.plot.arrays) array.tracker = stored
-      return loadedFrom(JSON.stringify(raw))
-    }
     expect(loadedWith(tracker).status.outcome).toBe('restored')
     for (const missing of [
       'axisTiltDeg',
@@ -744,6 +747,80 @@ describe('corrupt and partial payloads', () => {
       expect(loaded.status.outcome, missing).toBe('repaired')
       expect(loaded.design?.plot, missing).toEqual(defaultDesign().plot)
     }
+  })
+
+  /**
+   * The height of the module plane above a single-axis tracker's axis is optional, and absent means
+   * the default for the module stack. A design saved before it existed is read as it was, with
+   * nothing written into it, and a stored height has to be a height
+   */
+  it('reads a tracker with no module plane height as it stands, and keeps a stored one', () => {
+    const tracker = {
+      mode: 'single-axis-horizontal-ns',
+      axisTiltDeg: 0,
+      axisAzimuthDeg: 180,
+      maxRotationDeg: 55,
+      backtracking: true,
+    }
+    const heldBy = (loaded: ReturnType<typeof loadDesign>): readonly unknown[] =>
+      (loaded.design?.plot?.arrays ?? []).map((array) =>
+        'panelsAboveAxisM' in array.tracker ? array.tracker.panelsAboveAxisM : 'absent',
+      )
+    for (const mode of [
+      'single-axis-horizontal-ns',
+      'single-axis-tilted',
+      'single-axis-crop-favoring',
+    ]) {
+      const base = {
+        ...tracker,
+        mode,
+        ...(mode === 'single-axis-crop-favoring'
+          ? { trackFromSolarHour: 11, trackUntilSolarHour: 15 }
+          : {}),
+      }
+      const loaded = loadedWith(base)
+      expect(loaded.status.outcome, mode).toBe('restored')
+      expect(heldBy(loaded), mode).toEqual(['absent', 'absent'])
+      for (const height of [0, 0.15, 0.4]) {
+        const kept = loadedWith({ ...base, panelsAboveAxisM: height })
+        expect(kept.status.outcome, `${mode} at ${height}`).toBe('restored')
+        expect(heldBy(kept), `${mode} at ${height}`).toEqual([height, height])
+      }
+      for (const stored of [-0.1, '0.2', null, true]) {
+        const loaded = loadedWith({ ...base, panelsAboveAxisM: stored })
+        expect(loaded.status.outcome, `${mode} at ${String(stored)}`).toBe('repaired')
+        expect(loaded.design?.plot, `${mode} at ${String(stored)}`).toEqual(defaultDesign().plot)
+      }
+    }
+  })
+
+  /**
+   * A single-axis pose reads the axis tilt and direction, and a dual-axis pose reads the lowest
+   * elevation it tracks from, so a tracker missing what its pose reads can't be used
+   */
+  it('drops a plot whose tracker lacks the axis or the lowest elevation its pose reads', () => {
+    const without = (stored: Record<string, unknown>, missing: string): Record<string, unknown> =>
+      Object.fromEntries(Object.entries(stored).filter(([name]) => name !== missing))
+    for (const mode of ['single-axis-horizontal-ns', 'single-axis-tilted']) {
+      const tracker = {
+        mode,
+        axisTiltDeg: mode === 'single-axis-tilted' ? 20 : 0,
+        axisAzimuthDeg: 180,
+        maxRotationDeg: 55,
+        backtracking: true,
+      }
+      expect(loadedWith(tracker).status.outcome, mode).toBe('restored')
+      for (const missing of ['axisTiltDeg', 'axisAzimuthDeg']) {
+        const loaded = loadedWith(without(tracker, missing))
+        expect(loaded.status.outcome, `${mode} without ${missing}`).toBe('repaired')
+        expect(loaded.design?.plot, `${mode} without ${missing}`).toEqual(defaultDesign().plot)
+      }
+    }
+    const dual = { mode: 'dual-axis', maxRotationDeg: 60, minElevationDeg: 5 }
+    expect(loadedWith(dual).status.outcome).toBe('restored')
+    const loaded = loadedWith(without(dual, 'minElevationDeg'))
+    expect(loaded.status.outcome).toBe('repaired')
+    expect(loaded.design?.plot).toEqual(defaultDesign().plot)
   })
 
   /** Four corners or it isn't the box the bake would shade with, so the whole plot is unreadable */

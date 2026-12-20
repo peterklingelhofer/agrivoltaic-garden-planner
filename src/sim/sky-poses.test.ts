@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import type { PvArray, TrackerConfig } from '../types/pv'
 import type { Degrees, DegreesLatitude } from '../types/units'
-import { trackerRotationDeg } from './geometry'
+import { surfaceOrientation, trackerRotationDeg } from './geometry'
 import { at } from './math'
 import { groupSkyHours, NIGHT_ELEVATION_DEG } from './sky-poses'
 import { skyHoursOf } from './skydome'
@@ -49,6 +49,11 @@ const FIXED: TrackerConfig = {
   tiltDeg: 25 as Degrees,
   surfaceAzimuthDeg: 180 as Degrees,
 }
+const DUAL: TrackerConfig = {
+  mode: 'dual-axis',
+  maxRotationDeg: 60 as Degrees,
+  minElevationDeg: 5 as Degrees,
+}
 
 const groupsOf = (arrays: readonly PvArray[], poses: number, maxGroups?: number) =>
   groupSkyHours(arrays, counted, sun, dhiWM2, LATITUDE, poses, maxGroups)
@@ -75,7 +80,13 @@ describe('groupSkyHours', () => {
   })
 
   it.each([1, 3, 5, 9])('puts every sky hour in exactly one group at %i poses', (poses) => {
-    for (const trackers of [[FOLLOWING], [ALL_DAY], [FOLLOWING, ALL_DAY]]) {
+    for (const trackers of [
+      [FOLLOWING],
+      [ALL_DAY],
+      [FOLLOWING, ALL_DAY],
+      [DUAL],
+      [DUAL, FOLLOWING],
+    ]) {
       const groups = groupsOf(trackers.map(arrayWith), poses)
       const placed = groups.flatMap((group) => [...group.hours]).sort((a, b) => a - b)
       expect(placed).toEqual([...counted])
@@ -194,7 +205,13 @@ describe('groupSkyHours', () => {
           )
 
     it('is carried by exactly one group, in every case', () => {
-      for (const trackers of [[FOLLOWING], [ALL_DAY], [FOLLOWING, ALL_DAY]]) {
+      for (const trackers of [
+        [FOLLOWING],
+        [ALL_DAY],
+        [FOLLOWING, ALL_DAY],
+        [DUAL],
+        [DUAL, FOLLOWING],
+      ]) {
         for (const poses of [1, 2, 3, 5, 9]) {
           const groups = groupsOf(trackers.map(arrayWith), poses)
           expect(groups.filter((group) => group.carriesSkyViewFactor)).toHaveLength(1)
@@ -304,6 +321,154 @@ describe('groupSkyHours', () => {
     const groups = groupsOf(arrays, 18, 2)
     expect(groups.length).toBeLessThanOrEqual(2)
     expect(placedHours(groups)).toEqual([...counted])
+  })
+
+  /**
+   * A dual-axis array turns in azimuth as well as in tilt, so its cell has two digits, the tilt and
+   * the way the panel faces, each split into the same number of intervals. The panel lies level
+   * below its lowest elevation, where its facing means nothing, so those hours share a cell
+   */
+  describe('a dual-axis array', () => {
+    const array = arrayWith(DUAL)
+    const levelAt = (hour: number): boolean => rotationAt(array, hour) === 0
+    const facingAt = (hour: number): number =>
+      surfaceOrientation(
+        array,
+        at(sun.geometricElevationDeg, hour) as Degrees,
+        at(sun.azimuthDeg, hour) as Degrees,
+        LATITUDE,
+      ).surfaceAzimuthDeg
+    const tracking = [...counted].filter((hour) => !levelAt(hour))
+
+    it('has a level pose for part of the year and a tracking pose for the rest', () => {
+      expect(tracking.length).toBeGreaterThan(3500)
+      expect(counted.length - tracking.length).toBeGreaterThan(50)
+      // facing the sun's own azimuth while it tracks
+      for (const hour of tracking) {
+        const off = ((((facingAt(hour) - at(sun.azimuthDeg, hour)) % 360) + 540) % 360) - 180
+        expect(Math.abs(off)).toBeLessThan(1e-9)
+      }
+    })
+
+    it('splits the tilt and the facing into equal intervals, one group in each pair', () => {
+      const poses = 5
+      const tilts = [...counted].map((hour) => rotationAt(array, hour))
+      const lowestTilt = Math.min(...tilts)
+      const tiltStep = (Math.max(...tilts) - lowestTilt) / poses
+      // the sun here never passes north of the zenith, so the facing's range doesn't wrap
+      const facings = tracking.map(facingAt)
+      const lowestFacing = Math.min(...facings)
+      const facingStep = (Math.max(...facings) - lowestFacing) / poses
+      const intervalOf = (value: number, lowest: number, step: number): number =>
+        Math.min(poses - 1, Math.floor((value - lowest) / step))
+      const cells = new Set<string>()
+      for (const group of holding(groupsOf([array], poses))) {
+        const own = group.hours.filter((hour) => !levelAt(hour))
+        if (own.length === 0) continue
+        const pairs = new Set(
+          own.map(
+            (hour) =>
+              `${intervalOf(rotationAt(array, hour), lowestTilt, tiltStep)},${intervalOf(facingAt(hour), lowestFacing, facingStep)}`,
+          ),
+        )
+        // every tracking hour of a group is in one pair of intervals, and no two groups share one
+        expect(pairs.size).toBe(1)
+        const [pair] = [...pairs]
+        expect(cells.has(pair as string)).toBe(false)
+        cells.add(pair as string)
+      }
+      // more than a single angle's five, and fewer than the 25 cells the pairs allow
+      expect(cells.size).toBeGreaterThan(poses)
+      expect(cells.size).toBeLessThanOrEqual(poses * poses)
+    })
+
+    it('holds the level hours in one group, and nothing else but hours near level', () => {
+      const withLevel = holding(groupsOf([array], 9)).filter((group) => group.hours.some(levelAt))
+      expect(withLevel).toHaveLength(1)
+      for (const hour of withLevel[0]?.hours ?? []) {
+        expect(rotationAt(array, hour)).toBeLessThan(60 / 9)
+      }
+    })
+
+    it('makes more groups than a sun-following row at the same number of poses', () => {
+      for (const poses of [3, 5, 9]) {
+        const dual = holding(groupsOf([array], poses)).length
+        const following = holding(groupsOf([arrayWith(FOLLOWING)], poses)).length
+        expect(dual).toBeGreaterThan(2 * following)
+      }
+    })
+
+    it('makes the groups of one array from two that face the same way', () => {
+      const one = groupsOf([array], 9)
+      const two = groupsOf([array, arrayWith(DUAL)], 9)
+      expect(two.map((group) => group.hours)).toEqual(one.map((group) => group.hours))
+    })
+
+    it('reads the facing round the circular mean, so the sun crossing 0 or 360 splits no group', () => {
+      // turn every azimuth the same way: the panel's poses are the same set of poses, turned, so
+      // the groups hold the same hours, whether the turn takes the sun's path across north or not
+      const groups = groupsOf([array], 9).map((group) => group.hours)
+      for (const turn of [37, 90, 180, 270, 330]) {
+        const turned = {
+          geometricElevationDeg: sun.geometricElevationDeg,
+          azimuthDeg: Float32Array.from(sun.azimuthDeg, (azimuth) => (azimuth + turn) % 360),
+        }
+        const found = groupSkyHours([array], counted, turned, dhiWM2, LATITUDE, 9).map(
+          (group) => group.hours,
+        )
+        expect(found, `turned by ${String(turn)}`).toEqual(groups)
+      }
+    })
+
+    it('counts the combined cells against the cap, and splits both angles into fewer intervals', () => {
+      const arrays = [array]
+      const cap = 64
+      // the poses of one array are over the cap, which a level array's never are
+      expect(groupsOf(arrays, 18).length).toBeGreaterThan(cap)
+      const capped = groupsOf(arrays, 18, cap)
+      expect(capped.length).toBeLessThanOrEqual(cap)
+      expect(placedHours(capped)).toEqual([...counted])
+      let fitting = 18
+      while (groupsOf(arrays, fitting).length > cap) fitting -= 1
+      // the groups are those of the most intervals that fit, and that's well under 18
+      expect(fitting).toBeLessThan(18)
+      expect(fitting).toBeGreaterThan(5)
+      expect(capped).toEqual(groupsOf(arrays, fitting))
+      // and a level array, whose cell has one angle, makes no more groups than it has intervals
+      expect(groupsOf([arrayWith(FOLLOWING)], 18).length).toBeLessThanOrEqual(19)
+    })
+
+    it('is posed at one of its own hours, level for the level group and tilted for the rest', () => {
+      for (const group of holding(groupsOf([array], 9))) {
+        expect(group.hours).toContain(group.poseHour as number)
+      }
+      const carrier = groupsOf([array], 9).find((group) => group.carriesSkyViewFactor)
+      expect(carrier).toBeDefined()
+      const poseHour = carrier?.poseHour
+      expect(
+        poseHour === null || poseHour === undefined ? 0 : rotationAt(array, poseHour),
+      ).toBeLessThanOrEqual(0.5)
+    })
+
+    it('rests only in an hour it lies level in, with the sun 0.2 degrees from the zenith too', () => {
+      // the panel turns 0.2 degrees to face that sun, which is inside the half degree a level pose
+      // allows, and the other two hours stand well off level
+      const overhead = {
+        geometricElevationDeg: Float32Array.from([89.8, 89.8, 60, 30]),
+        azimuthDeg: Float32Array.from([90, 92, 120, 100]),
+      }
+      const groups = groupSkyHours(
+        [array],
+        [0, 1, 2, 3],
+        overhead,
+        Float32Array.from([100, 100, 100, 100]),
+        LATITUDE,
+        18,
+      )
+      expect(groups).toHaveLength(5)
+      expect(groups[4]).toEqual({ hours: [], poseHour: null, carriesSkyViewFactor: true })
+      expect(groups.slice(0, 4).some((group) => group.carriesSkyViewFactor)).toBe(false)
+    })
   })
 
   it('refuses a cap under 2, or one that is not a number', () => {

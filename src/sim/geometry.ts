@@ -7,6 +7,7 @@ import {
   type PanelSnapshot,
   type PvArray,
   type RowGeometry,
+  type SingleAxisTracking,
   type TrackerConfig,
 } from '../types/pv'
 import type {
@@ -41,20 +42,78 @@ export const projectedGroundCoverRatio: (
   tiltDeg: Degrees,
 ) => number = (collectorWidthM, pitchM, tiltDeg) => (collectorWidthM * cosDeg(tiltDeg)) / pitchM
 
-const referenceTiltDeg = (tracker: TrackerConfig): Degrees => {
-  switch (tracker.mode) {
-    case 'fixed':
-      return tracker.tiltDeg
-    case 'single-axis-tilted':
-      return tracker.axisTiltDeg
-    default:
-      return 0 as Degrees
-  }
-}
+/**
+ * The tilt across the rows that the projected ground cover ratio reads: a fixed row's own. Every
+ * tracker rests level across its rows, a sloped axis included, since its slope runs along them
+ */
+const referenceTiltDeg = (tracker: TrackerConfig): Degrees =>
+  tracker.mode === 'fixed' ? tracker.tiltDeg : (0 as Degrees)
 
 /** The steepest a row ever stands: a fixed row's own tilt, and a tracker's stop */
 const steepestTiltDeg = (tracker: TrackerConfig): Degrees =>
   tracker.mode === 'fixed' ? tracker.tiltDeg : tracker.maxRotationDeg
+
+/**
+ * How steeply a single-axis tracker's torque tube slopes along its row, from horizontal. Only the
+ * two single-axis modes carry a slope: the crop-favoring mode's axis is level, and so is every
+ * other mode's. The rotation already reads this slope for both single-axis modes
+ */
+const axisSlopeDeg = (tracker: TrackerConfig): Degrees =>
+  tracker.mode === 'single-axis-horizontal-ns' || tracker.mode === 'single-axis-tilted'
+    ? tracker.axisTiltDeg
+    : (0 as Degrees)
+
+/**
+ * How much higher a sloped axis stands at its high end than at its low end, which stands at the
+ * clearance height: the row's length along the axis times the sine of the axis tilt. Zero for a
+ * level axis and for every mode with no axis to slope
+ */
+export const axisClimbM: (array: Pick<PvArray, 'geometry' | 'tracker'>) => Meters = (array) => {
+  const slopeDeg = axisSlopeDeg(array.tracker)
+  return (slopeDeg === 0 ? 0 : array.geometry.rowLengthM * Math.abs(sinDeg(slopeDeg))) as Meters
+}
+
+/**
+ * How far a single-axis tracker's module plane stands above its rotation axis when nobody has set
+ * it, by how many modules stack up the slope. Neither of Arctech's datasheets prints the height.
+ * The dimensions on SkyLine II's side view work out to 0.102 m for one module high and those on
+ * SkySmart II's to 0.195 m for two high, which this rounds to 0.1 m and to 0.2 m for two or more.
+ * `crates/agv-sim/src/geometry.rs` carries the same two
+ */
+export const PANELS_ABOVE_AXIS_ONE_HIGH_M = 0.1 as Meters
+export const PANELS_ABOVE_AXIS_STACKED_M = 0.2 as Meters
+
+/**
+ * The default for a stack `stackCount` modules deep. The layout search reads it for a tracker
+ * bank it's still fitting under a height limit, before any array exists to ask
+ */
+export const defaultPanelsAboveAxisM = (stackCount: number): Meters =>
+  stackCount === 1 ? PANELS_ABOVE_AXIS_ONE_HIGH_M : PANELS_ABOVE_AXIS_STACKED_M
+
+/**
+ * How far a row's module plane stands above its axis, along the plane's normal, so it turns with
+ * the panels. A single-axis tracker reads the figure it stores, or the default for its module stack
+ * where it stores none. A fixed row has no axis and a dual-axis column turns about its own center,
+ * so both read 0. Every reader of the offset goes through here, and `agv-web` sends the resolved
+ * value across the wasm boundary
+ */
+export const panelsAboveAxisM: (array: Pick<PvArray, 'geometry' | 'tracker' | 'module'>) => Meters =
+  (array) => {
+    const { tracker } = array
+    if (!isSingleAxisTracker(tracker)) return 0 as Meters
+    return tracker.panelsAboveAxisM ?? defaultPanelsAboveAxisM(moduleStackCount(array))
+  }
+
+/**
+ * How far above its axis the middle of a tracker's module plane stands at a turn of `tiltDeg`: the
+ * offset along the plane's normal, whose upward part is the cosine of the turn and, on a sloped
+ * axis, of the axis tilt as well. Exactly 0 where the plane stands on its axis, which keeps the
+ * heights below the same bits as before the offset existed
+ */
+const planeLiftM = (array: Pick<PvArray, 'geometry' | 'tracker' | 'module'>, tiltDeg: Degrees) => {
+  const planeM = panelsAboveAxisM(array)
+  return planeM === 0 ? 0 : planeM * cosDeg(tiltDeg) * cosDeg(axisSlopeDeg(array.tracker))
+}
 
 export interface EdgeHeights {
   readonly lowerM: Meters
@@ -62,17 +121,23 @@ export interface EdgeHeights {
 }
 
 /**
- * How high a row's lower and upper edges stand at a tilt. A fixed row stands on its lower edge at
- * the clearance height and rises its whole slant width from there. Every tracking mode turns
- * about its torque tube, so for those the clearance height is the axis, and the two edges dip and
- * rise half the collector width about it
+ * How high a row's lower and upper edges stand at a tilt about its axis, where the axis stands at
+ * the clearance height. A tracker's module plane may stand above that axis, and `edgeHeightsM`
+ * adds that. The torque tube and the posts stand on the axis, so the picture reads this one.
+ *
+ * `tiltDeg` is a fixed row's own tilt and a tracker's rotation from level. A fixed row stands on
+ * its lower edge at the clearance height and rises its whole slant width from there. Every
+ * tracking mode turns about its torque tube, so for those the clearance height is the axis, and
+ * the two edges dip and rise half the collector width about it. On a sloped axis that's the
+ * axis's low end, and a turn lifts each edge by cos(axis tilt) of what the same turn lifts it
+ * about a level axis, since the turn is about the axis and the axis leans
  */
-export const edgeHeightsM: (
+export const edgeHeightsAboutAxisM: (
   array: Pick<PvArray, 'geometry' | 'tracker'>,
   tiltDeg: Degrees,
 ) => EdgeHeights = (array, tiltDeg) => {
   const { clearanceHeightM, collectorWidthM } = array.geometry
-  const riseM = collectorWidthM * sinDeg(tiltDeg)
+  const riseM = collectorWidthM * sinDeg(tiltDeg) * cosDeg(axisSlopeDeg(array.tracker))
   return array.tracker.mode === 'fixed'
     ? { lowerM: clearanceHeightM, upperM: (clearanceHeightM + riseM) as Meters }
     : {
@@ -81,21 +146,52 @@ export const edgeHeightsM: (
       }
 }
 
-/** The lowest and the highest any part of a row ever reaches, posed at its steepest */
-export const edgeReachM: (array: Pick<PvArray, 'geometry' | 'tracker'>) => EdgeHeights = (array) =>
-  edgeHeightsM(array, steepestTiltDeg(array.tracker))
+/**
+ * How high a row's lower and upper edges stand at a tilt, which is where the module plane has
+ * them. A single-axis tracker's plane stands `panelsAboveAxisM` above the axis along its normal, so
+ * both edges stand that offset's upward part higher than they do about the axis
+ * (`edgeHeightsAboutAxisM`). Every other mode has its edges about the axis
+ */
+export const edgeHeightsM: (
+  array: Pick<PvArray, 'geometry' | 'tracker' | 'module'>,
+  tiltDeg: Degrees,
+) => EdgeHeights = (array, tiltDeg) => {
+  const about = edgeHeightsAboutAxisM(array, tiltDeg)
+  const liftM = planeLiftM(array, tiltDeg)
+  return liftM === 0
+    ? about
+    : { lowerM: (about.lowerM + liftM) as Meters, upperM: (about.upperM + liftM) as Meters }
+}
+
+/**
+ * The lowest and the highest any part of a row ever reaches, posed at its steepest. A sloped axis
+ * dips at its low end and reaches highest at its high end, its whole climb above it. A tracker's
+ * module plane stands above its axis in every pose, so both reaches are read off the lifted plane
+ * at the stop, either way: the lowest edge dips less than the axis alone puts it, and the highest
+ * stands higher. The lower edge is lowest at the stop for any stop up to 90 degrees. The upper
+ * edge peaks a little before the stop where the stop passes the arctangent of half the collector
+ * width over the height of the plane, 83.5 degrees at 3.524 m and 0.2 m, and there this reads the
+ * pose at the stop, up to 11 mm under the peak at a 90 degree stop
+ */
+export const edgeReachM: (array: Pick<PvArray, 'geometry' | 'tracker' | 'module'>) => EdgeHeights =
+  (array) => {
+    const { lowerM, upperM } = edgeHeightsM(array, steepestTiltDeg(array.tracker))
+    return { lowerM, upperM: (upperM + axisClimbM(array)) as Meters }
+  }
 
 /**
  * The lowest the clearance height can be set before an edge goes underground. A fixed row stands
  * on its lower edge, so that is 0, and a tracker's axis has to stand as high as its lower edge
- * dips at the stop
+ * dips at the stop. That edge dips less where the module plane stands above the axis, and the axis
+ * itself never stands below the ground, so the floor stops at 0
  */
-export const minClearanceHeightM: (array: Pick<PvArray, 'geometry' | 'tracker'>) => Meters = (
-  array,
-) => (array.geometry.clearanceHeightM - edgeReachM(array).lowerM) as Meters
+export const minClearanceHeightM: (
+  array: Pick<PvArray, 'geometry' | 'tracker' | 'module'>,
+) => Meters = (array) =>
+  Math.max(0, array.geometry.clearanceHeightM - edgeReachM(array).lowerM) as Meters
 
 /** How many modules stack up the slope, implied by collector width over module height */
-export const moduleStackCount: (array: PvArray) => number = (array) =>
+export const moduleStackCount: (array: Pick<PvArray, 'geometry' | 'module'>) => number = (array) =>
   Math.max(1, Math.round(array.geometry.collectorWidthM / array.module.heightM))
 
 export const moduleCount: (array: PvArray) => number = (array) =>
@@ -130,7 +226,65 @@ export interface SurfaceOrientation {
 }
 
 /**
+ * The frame a single-axis row turns in, in east, north and up, as pvlib 0.16.1's `_unit_normal`
+ * builds it for `calc_surface_orientation`: the rotation `Rz(-axis azimuth) Rx(-axis tilt)
+ * Ry(rotation)` applied to the panel's own axes. `axisFrame` in `crates/agv-sim/src/geometry.rs` is
+ * the Rust's half.
+ *
+ * At a positive axis tilt the axis points toward the axis azimuth and descends toward it, so its
+ * low end is the end that way, and a negative tilt climbs toward it instead. A positive rotation
+ * turns the face toward the axis azimuth plus 90 degrees
+ */
+export interface AxisFrame {
+  /** The axis, a unit vector */
+  readonly along: readonly [number, number, number]
+  /**
+   * The panel's slope, a unit vector across the axis that runs from the panel's upper edge to its
+   * lower one for a positive rotation and the other way for a negative one
+   */
+  readonly across: readonly [number, number, number]
+  /** The panel's unit normal */
+  readonly normal: readonly [number, number, number]
+}
+
+export const axisFrame = (
+  axisTiltDeg: Degrees,
+  axisAzimuthDeg: Degrees,
+  rotationDeg: Degrees,
+): AxisFrame => {
+  const [sinTilt, cosTilt] = [sinDeg(axisTiltDeg), cosDeg(axisTiltDeg)]
+  const [sinAz, cosAz] = [sinDeg(axisAzimuthDeg), cosDeg(axisAzimuthDeg)]
+  const [sinTurn, cosTurn] = [sinDeg(rotationDeg), cosDeg(rotationDeg)]
+  return {
+    along: [sinAz * cosTilt, cosAz * cosTilt, -sinTilt],
+    across: [
+      cosTurn * cosAz - sinTurn * sinTilt * sinAz,
+      -cosTurn * sinAz - sinTurn * sinTilt * cosAz,
+      -sinTurn * cosTilt,
+    ],
+    normal: [
+      sinTurn * cosAz + cosTurn * sinTilt * sinAz,
+      -sinTurn * sinAz + cosTurn * sinTilt * cosAz,
+      cosTurn * cosTilt,
+    ],
+  }
+}
+
+/** A single-axis tracker whose axis slopes, or null for every level axis and every other mode */
+export const slopedAxisOf = (tracker: TrackerConfig): SingleAxisTracking | null =>
+  (tracker.mode === 'single-axis-horizontal-ns' || tracker.mode === 'single-axis-tilted') &&
+  tracker.axisTiltDeg !== 0
+    ? tracker
+    : null
+
+/**
  * Single source of the tracker pose used by both the panel snapshot and the PV energy chain.
+ *
+ * A single-axis row on a sloped axis stands at pvlib's `calc_surface_orientation`: the slope tilts
+ * the face as well as the turn does, and swings its azimuth off the square to the axis. A
+ * dual-axis panel faces the sun while it tracks, and rests level facing across the rows below its
+ * lowest elevation.
+ *
  * `latitudeDeg` is the site's. The crop-favoring schedule reads its solar time with it, and every
  * other mode ignores it
  */
@@ -142,6 +296,19 @@ export const surfaceOrientation: (
 ) => SurfaceOrientation = (array, solarElevationDeg, solarAzimuthDeg, latitudeDeg) => {
   const { geometry, tracker } = array
   const rotationDeg = trackerRotationDeg(array, solarElevationDeg, solarAzimuthDeg, latitudeDeg)
+  const sloped = slopedAxisOf(tracker)
+  if (sloped !== null) {
+    const [east, north, up] = axisFrame(
+      sloped.axisTiltDeg,
+      sloped.axisAzimuthDeg,
+      rotationDeg,
+    ).normal
+    return {
+      rotationDeg,
+      tiltDeg: (Math.atan2(Math.sqrt(east * east + north * north), up) * RAD_TO_DEG) as Degrees,
+      surfaceAzimuthDeg: normalizeDegrees(Math.atan2(east, north) * RAD_TO_DEG) as Degrees,
+    }
+  }
   const axisAzimuthDeg = isSingleAxisTracker(tracker)
     ? tracker.axisAzimuthDeg
     : geometry.rowAzimuthDeg
@@ -151,11 +318,14 @@ export const surfaceOrientation: (
     // every tracking mode here turns about an axis that runs ALONG the rows, so the face it
     // presents is perpendicular to that axis, on whichever side it has turned toward. Returning
     // `rowAzimuthDeg` itself for the dual-axis mode would aim the panel straight down its own
-    // torque tube
+    // torque tube. A dual-axis panel faces the sun while it tracks. Below its lowest elevation it
+    // lies level, and a level panel's azimuth is the one square to the rows
     surfaceAzimuthDeg:
       tracker.mode === 'fixed'
         ? tracker.surfaceAzimuthDeg
-        : (normalizeDegrees(axisAzimuthDeg + (rotationDeg >= 0 ? 90 : -90)) as Degrees),
+        : tracker.mode === 'dual-axis' && solarElevationDeg >= tracker.minElevationDeg
+          ? (normalizeDegrees(solarAzimuthDeg) as Degrees)
+          : (normalizeDegrees(axisAzimuthDeg + (rotationDeg >= 0 ? 90 : -90)) as Degrees),
   }
 }
 
@@ -306,6 +476,176 @@ export const minimumPitchM: (
 ) => Meters = (collectorWidthM, tiltDeg, minProfileAngleRad) =>
   (collectorWidthM * (cosDeg(tiltDeg) + sinDeg(tiltDeg) / Math.tan(minProfileAngleRad))) as Meters
 
+/**
+ * The panels of a dual-axis array, posed. Each module column turns about its own center, which
+ * stands on the row line at the clearance height, so the column's horizontal edge runs square to
+ * the way it faces and its slope runs the collector width down toward the sun. The columns keep
+ * their spacing along the row whatever their turn, so two neighbors overlap in plan where the
+ * collector is wider than the columns are spaced. `push_dual_axis_panels` in
+ * `crates/agv-sim/src/geometry.rs` is the Rust's half
+ */
+const dualAxisPanels = (
+  array: PvArray,
+  pose: SurfaceOrientation,
+  utcMillis: EpochMillis,
+): PanelPolygon[] => {
+  const { geometry } = array
+  const { tiltDeg, surfaceAzimuthDeg } = pose
+  // `a` is the direction the columns are laid along and `u` the direction the rows step along, as
+  // in the other modes
+  const ax = sinDeg(geometry.rowAzimuthDeg)
+  const ay = cosDeg(geometry.rowAzimuthDeg)
+  const ux = cosDeg(geometry.rowAzimuthDeg)
+  const uy = -sinDeg(geometry.rowAzimuthDeg)
+  // the way the column faces, and its horizontal edge, a quarter turn counterclockwise from it,
+  // which keeps the corners' winding up
+  const fx = sinDeg(surfaceAzimuthDeg)
+  const fy = cosDeg(surfaceAzimuthDeg)
+  const ex = -fy
+  const ey = fx
+
+  const halfSpanW = (geometry.collectorWidthM * cosDeg(tiltDeg)) / 2
+  const moduleLengthM = geometry.rowLengthM / geometry.modulesPerRow
+  const halfLen = moduleLengthM / 2
+  const { lowerM: lowerZ, upperM: upperZ } = edgeHeightsM(array, tiltDeg)
+  const normal = { x: fx * sinDeg(tiltDeg), y: fy * sinDeg(tiltDeg), z: cosDeg(tiltDeg) }
+
+  const panels: PanelPolygon[] = []
+  for (let k = 0; k < geometry.rowCount; k += 1) {
+    const rowOffset = (k - (geometry.rowCount - 1) / 2) * geometry.pitchM
+    const rowCenterX = geometry.originM.xM + ux * rowOffset
+    const rowCenterY = geometry.originM.yM + uy * rowOffset
+    for (let j = 0; j < geometry.modulesPerRow; j += 1) {
+      const colOffset = (j - (geometry.modulesPerRow - 1) / 2) * moduleLengthM
+      const baseX = rowCenterX + ax * colOffset
+      const baseY = rowCenterY + ay * colOffset
+      const lowerX = baseX + fx * halfSpanW
+      const lowerY = baseY + fy * halfSpanW
+      const upperX = baseX - fx * halfSpanW
+      const upperY = baseY - fy * halfSpanW
+      const vertices: Vec3M[] = [
+        {
+          xM: (lowerX - ex * halfLen) as Meters,
+          yM: (lowerY - ey * halfLen) as Meters,
+          zM: lowerZ,
+        },
+        {
+          xM: (lowerX + ex * halfLen) as Meters,
+          yM: (lowerY + ey * halfLen) as Meters,
+          zM: lowerZ,
+        },
+        {
+          xM: (upperX + ex * halfLen) as Meters,
+          yM: (upperY + ey * halfLen) as Meters,
+          zM: upperZ,
+        },
+        {
+          xM: (upperX - ex * halfLen) as Meters,
+          yM: (upperY - ey * halfLen) as Meters,
+          zM: upperZ,
+        },
+      ]
+      panels.push({
+        id: panelId(`${array.id}-r${k}-c${j}`),
+        arrayId: array.id,
+        rowIndex: k,
+        columnIndex: j,
+        corners: { vertices },
+        normal,
+        tiltDeg,
+        surfaceAzimuthDeg,
+        atUtcMillis: utcMillis,
+      })
+    }
+  }
+  return panels
+}
+
+/**
+ * The panels of a single-axis array on a sloped axis, posed. The modules lie end to end along the
+ * axis, `rowLengthM / modulesPerRow` each, so a row's plan length is its length times the cosine
+ * of the axis tilt, centered where the row's center is. The axis's low end stands at the clearance
+ * height and its high end climbs `axisClimbM` above it. Each panel is the rectangle the axis and
+ * the frame's slope span, so its plane's normal is the pose's, and the plane stands
+ * `panelsAboveAxisM` off the axis along that normal. `push_sloped_axis_panels` in
+ * `crates/agv-sim/src/geometry.rs` is the Rust's half
+ */
+const slopedAxisPanels = (
+  array: PvArray,
+  pose: SurfaceOrientation,
+  tracker: SingleAxisTracking,
+  utcMillis: EpochMillis,
+): PanelPolygon[] => {
+  const { geometry } = array
+  const frame = axisFrame(tracker.axisTiltDeg, tracker.axisAzimuthDeg, pose.rotationDeg)
+  // the rows step across the rows' own direction, as in the other modes
+  const ux = cosDeg(geometry.rowAzimuthDeg)
+  const uy = -sinDeg(geometry.rowAzimuthDeg)
+  const moduleLengthM = geometry.rowLengthM / geometry.modulesPerRow
+  const halfLen = moduleLengthM / 2
+  const halfSpanW = geometry.collectorWidthM / 2
+  // the axis's height at its middle: its low end is at the clearance height
+  const middleZ = geometry.clearanceHeightM + axisClimbM(array) / 2
+  // the lower edge is the one the slope runs down to, and the corners start on it with the axis
+  // taken the way that keeps their winding up
+  const side = pose.rotationDeg >= 0 ? 1 : -1
+  const normal = { x: frame.normal[0], y: frame.normal[1], z: frame.normal[2] }
+  const planeM = panelsAboveAxisM(array)
+
+  const panels: PanelPolygon[] = []
+  for (let k = 0; k < geometry.rowCount; k += 1) {
+    const rowOffset = (k - (geometry.rowCount - 1) / 2) * geometry.pitchM
+    const rowCenterX = geometry.originM.xM + ux * rowOffset
+    const rowCenterY = geometry.originM.yM + uy * rowOffset
+    for (let j = 0; j < geometry.modulesPerRow; j += 1) {
+      // how far along the axis, toward its azimuth, this module's middle is
+      const alongM = (j - (geometry.modulesPerRow - 1) / 2) * moduleLengthM
+      const onAxis = [
+        rowCenterX + frame.along[0] * alongM,
+        rowCenterY + frame.along[1] * alongM,
+        middleZ + frame.along[2] * alongM,
+      ] as const
+      // the plane's middle stands off the axis along the normal. Left alone where the offset is 0,
+      // so those corners keep the bits they had before it existed
+      const pivot =
+        planeM === 0
+          ? onAxis
+          : ([
+              onAxis[0] + planeM * normal.x,
+              onAxis[1] + planeM * normal.y,
+              onAxis[2] + planeM * normal.z,
+            ] as const)
+      const corner = (acrossM: number, lengthwiseM: number): Vec3M => ({
+        xM: (pivot[0] + frame.across[0] * acrossM + frame.along[0] * lengthwiseM) as Meters,
+        yM: (pivot[1] + frame.across[1] * acrossM + frame.along[1] * lengthwiseM) as Meters,
+        zM: (pivot[2] + frame.across[2] * acrossM + frame.along[2] * lengthwiseM) as Meters,
+      })
+      const lower = side * halfSpanW
+      const upper = -side * halfSpanW
+      const reach = side * halfLen
+      panels.push({
+        id: panelId(`${array.id}-r${k}-c${j}`),
+        arrayId: array.id,
+        rowIndex: k,
+        columnIndex: j,
+        corners: {
+          vertices: [
+            corner(lower, -reach),
+            corner(lower, reach),
+            corner(upper, reach),
+            corner(upper, -reach),
+          ],
+        },
+        normal,
+        tiltDeg: pose.tiltDeg,
+        surfaceAzimuthDeg: pose.surfaceAzimuthDeg,
+        atUtcMillis: utcMillis,
+      })
+    }
+  }
+  return panels
+}
+
 /** Every panel of every array, posed for one instant at a site at `latitudeDeg` */
 export const panelSnapshot: (
   arrays: readonly PvArray[],
@@ -317,12 +657,17 @@ export const panelSnapshot: (
   const panels: PanelPolygon[] = []
   for (const array of arrays) {
     const { geometry } = array
-    const { tiltDeg, surfaceAzimuthDeg } = surfaceOrientation(
-      array,
-      solarElevationDeg,
-      solarAzimuthDeg,
-      latitudeDeg,
-    )
+    const pose = surfaceOrientation(array, solarElevationDeg, solarAzimuthDeg, latitudeDeg)
+    if (array.tracker.mode === 'dual-axis') {
+      panels.push(...dualAxisPanels(array, pose, utcMillis))
+      continue
+    }
+    const sloped = slopedAxisOf(array.tracker)
+    if (sloped !== null) {
+      panels.push(...slopedAxisPanels(array, pose, sloped, utcMillis))
+      continue
+    }
+    const { tiltDeg, surfaceAzimuthDeg } = pose
 
     // `rowAzimuthDeg` is the direction the rows RUN. That's what the editor calls it ("Which
     // way the rows run"), what `arrayLayout` in `state/derive.ts` draws, and what a single-axis
@@ -344,8 +689,13 @@ export const panelSnapshot: (
     const halfSpanW = (geometry.collectorWidthM * cosDeg(tiltDeg)) / 2
     const moduleLengthM = geometry.rowLengthM / geometry.modulesPerRow
     const halfLen = moduleLengthM / 2
+    // the edge heights already carry the plane's lift, the upward part of its offset along the
+    // normal, so only the sideways part of that offset is added to the corners below
     const { lowerM: lowerZ, upperM: upperZ } = edgeHeightsM(array, tiltDeg)
     const normal = { x: fx * sinDeg(tiltDeg), y: fy * sinDeg(tiltDeg), z: cosDeg(tiltDeg) }
+    const planeM = panelsAboveAxisM(array)
+    const sideX = planeM * normal.x
+    const sideY = planeM * normal.y
 
     for (let k = 0; k < geometry.rowCount; k += 1) {
       const rowOffset = (k - (geometry.rowCount - 1) / 2) * geometry.pitchM
@@ -359,7 +709,7 @@ export const panelSnapshot: (
         const lowerY = baseY + fy * halfSpanW
         const upperX = baseX - fx * halfSpanW
         const upperY = baseY - fy * halfSpanW
-        const vertices: Vec3M[] = [
+        const corners: Vec3M[] = [
           {
             xM: (lowerX - ax * halfLen) as Meters,
             yM: (lowerY - ay * halfLen) as Meters,
@@ -381,6 +731,15 @@ export const panelSnapshot: (
             zM: upperZ,
           },
         ]
+        // left alone where the offset is 0, so those corners keep the bits they had before it
+        const vertices =
+          planeM === 0
+            ? corners
+            : corners.map((corner) => ({
+                xM: (corner.xM + sideX) as Meters,
+                yM: (corner.yM + sideY) as Meters,
+                zM: corner.zM,
+              }))
         panels.push({
           id: panelId(`${array.id}-r${k}-c${j}`),
           arrayId: array.id,

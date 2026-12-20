@@ -21,6 +21,7 @@ use agv_sim::geometry::{panel_snapshot, ModuleSpec, PvArray, RowGeometry, Tracke
 use agv_sim::pv::chain::{run_annual_chain, ChainHour, PvChainOptions};
 use agv_sim::pv::inverter::InverterModel;
 use agv_sim::pv::losses::PVWATTS_DEFAULT_LOSSES;
+use agv_sim::pv::sheds::DirectLightModel;
 use agv_sim::pv::temperature::{CellTemperatureModel, FaimanCoefficients, SapmThermalCoefficients};
 use agv_sim::shading::beam_visibility_raster;
 use agv_sim::solar::{spa_position, Observer};
@@ -174,9 +175,11 @@ pub unsafe extern "C" fn agv_decompose_series_with_closure(
     );
 }
 
-/// Twenty-three f64s describing one array: its row geometry, its tracker and its module, then the
-/// crop-favoring mode's two solar hours, which every other mode leaves at 0
-pub const ARRAY_FIELDS: usize = 23;
+/// Twenty-four f64s describing one array: its row geometry, its tracker and its module, then the
+/// crop-favoring mode's two solar hours, which every other mode leaves at 0, and the height the
+/// module plane stands above the axis, which the page has already resolved and a fixed row and a
+/// dual-axis one leave at 0
+pub const ARRAY_FIELDS: usize = 24;
 /// Twelve f64s per hour: the eight of `DecompositionSample`, then azimuth, air temperature, wind
 /// and the ground's snow fraction
 pub const CHAIN_HOUR_FIELDS: usize = 12;
@@ -194,6 +197,7 @@ fn read_array(f: &[f64]) -> PvArray {
             axis_azimuth_deg: f[11],
             max_rotation_deg: f[12],
             backtracking: f[14] != 0.0,
+            panels_above_axis_m: f[23],
         },
         3 => Tracker::DualAxis {
             max_rotation_deg: f[12],
@@ -206,6 +210,7 @@ fn read_array(f: &[f64]) -> PvArray {
             backtracking: f[14] != 0.0,
             track_from_solar_hour: f[21],
             track_until_solar_hour: f[22],
+            panels_above_axis_m: f[23],
         },
         _ => Tracker::Fixed {
             tilt_deg: f[10],
@@ -241,14 +246,14 @@ fn read_array(f: &[f64]) -> PvArray {
 /// One array's year of AC energy, the whole chain in one crossing.
 ///
 /// Batched to this extent on purpose: it exercises the array geometry, the tracker, Perez
-/// transposition, row self-shading, the bifacial rear term, snow albedo, cell temperature, the DC
+/// sky, both faces of a row between its neighbors, snow albedo, cell temperature, the DC
 /// model, the loss stack and the inverter, for every hour of the year, and crossing the boundary
 /// once an hour would cost more than that arithmetic.
 ///
 /// `latitude_deg` is the site's, which the crop-favoring schedule reads its solar time with.
 ///
 /// # Safety
-/// `array` must point at 23 readable f64s, `hours` at `count * 12`, `options` at 24, and `out` at
+/// `array` must point at 24 readable f64s, `hours` at `count * 12`, `options` at 24, and `out` at
 /// 17 writable ones
 #[no_mangle]
 pub unsafe extern "C" fn agv_annual_chain(
@@ -308,6 +313,8 @@ pub unsafe extern "C" fn agv_annual_chain(
         },
         bifacial: o[10] != 0.0,
         row_shading: o[11] != 0.0,
+        // no slot of the flat array names a bypass-diode model, so the default stands
+        direct_light: DirectLightModel::default(),
         ground_albedo: o[12],
         // positional, in the order PVWATTS_DEFAULT_LOSSES declares. Only the arithmetic crosses
         losses: PVWATTS_DEFAULT_LOSSES
@@ -347,7 +354,7 @@ pub const PANEL_CORNER_FIELDS: usize = 12;
 /// Every panel of one array, posed for one instant at a site at `latitude_deg`.
 ///
 /// # Safety
-/// `array` must point at 23 readable f64s and `out` at `panels * 12` writable ones, where
+/// `array` must point at 24 readable f64s and `out` at `panels * 12` writable ones, where
 /// `panels` is `row_count * modules_per_row`
 #[no_mangle]
 pub unsafe extern "C" fn agv_panel_snapshot(

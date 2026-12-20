@@ -55,8 +55,22 @@ export const REFERENCE_DEFINITION_CONTRIBUTION: UncertaintyContribution = {
 export const ROW_SHADING_CONTRIBUTION: UncertaintyContribution = {
   source: 'optical-geometry',
   halfWidthFraction: 0.03 as Fraction,
-  note: "Row-to-row shading is averaged across the row spacing, as if the rows ran on forever, and cuts direct sunlight only. It leaves out electrical mismatch and bypass-diode behavior. The dense reference shades itself far more than a widely spaced agrivoltaic array, so this error doesn't cancel out of the ratio",
+  note: "Row-to-row shading is averaged across the row spacing, with the outer row open on its outward side, and a dual-axis array's panels are counted one by one. The row ahead cuts each face's direct sunlight and hides part of its sky and ground, and a shaded front loses each block of cells behind a bypass diode the shade touches. It leaves out how the modules are wired into strings. The reference and the array shade themselves by different amounts, so this error doesn't cancel out of the ratio",
 }
+
+/**
+ * `ROW_SHADING_CONTRIBUTION` itself, or for a plot with a dual-axis array the same band with a
+ * sentence added: the bypass-diode rule moves that array's year by far more than the band, which
+ * carries the rows' error only. The Rust twin is `row_shading_contribution`, and the two notes
+ * match byte for byte
+ */
+export const rowShadingContribution = (arrays: readonly PvArray[]): UncertaintyContribution =>
+  arrays.some((array) => array.tracker.mode === 'dual-axis')
+    ? {
+        ...ROW_SHADING_CONTRIBUTION,
+        note: `${ROW_SHADING_CONTRIBUTION.note}. For a dual-axis array the bypass-diode rule moves the year by far more than this band, which carries the rows' error only`,
+      }
+    : ROW_SHADING_CONTRIBUTION
 
 const energyPerLandArea = (energies: readonly ArrayEnergy[]): number => {
   const land = energies.reduce((total, entry) => total + entry.landAreaM2, 0)
@@ -144,7 +158,7 @@ export const energyRatio = (
 
   const contributions = [
     REFERENCE_DEFINITION_CONTRIBUTION,
-    ROW_SHADING_CONTRIBUTION,
+    rowShadingContribution(arrays),
     cellTemperatureContribution,
   ]
   const ratio = contributions.reduce(

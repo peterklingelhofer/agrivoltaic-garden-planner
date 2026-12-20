@@ -26,12 +26,12 @@ import { DEFAULT_PV_CHAIN_OPTIONS, runAnnualChain } from './chain'
 
 /**
  * The ground's albedo is a term in the ground-reflected component of the plane-of-array irradiance
- * and it's the WHOLE of the rear-side irradiance of a bifacial module, so holding it fixed, at 0.2
- * for every garden, would tell a grower who mulched with straw and a grower who left bare soil the
- * same number.
+ * and sets most of the light on the back of a tilted bifacial module, which faces the ground, so
+ * holding it fixed, at 0.2 for every garden, would tell a grower who mulched with straw and a
+ * grower who left bare soil the same number.
  *
  * These measure the size of what was being hidden, without asserting a chosen answer: the
- * relationship each one checks follows from the physics in the core's `transposition.rs` and `pv/bifacial.rs`,
+ * relationship each one checks follows from the physics in the core's `transposition.rs` and `pv/sheds.rs`,
  * and what makes them worth having is that they fail loudly if the cover ever stops reaching the
  * chain again, which is the defect that was actually there
  */
@@ -160,13 +160,20 @@ describe('the ground cover reaching the chain', () => {
 
   /**
    * Nearly all of the movement is rear-side, which is why this is worth separating: the front
-   * face only sees the ground through the (1 - cos tilt) / 2 term of the transposition, and at
-   * 25 degrees that is under 5% of the hemisphere
+   * face sees the ground through at most (1 - cos tilt) / 2 of its view, less where the row ahead
+   * stands in the way, and at 25 degrees that's under 5% of the hemisphere
    */
   it('lands almost entirely on the backs of the panels', () => {
-    const dark = yearAt(GROUND_COVER_ALBEDO['bare-soil'])
-    const bright = yearAt(GROUND_COVER_ALBEDO['light-gravel'])
-    expect(bright.bifacialGainFraction - dark.bifacialGainFraction).toBeGreaterThan(0.15)
+    // the year's light per square meter of module, split into its front and its back, from the
+    // total and the back's share of the front
+    const faces = (year: ReturnType<typeof yearAt>) => {
+      const front = year.annualPoaKwhPerM2 / (1 + year.bifacialGainFraction)
+      return { front, back: year.annualPoaKwhPerM2 - front }
+    }
+    const dark = faces(yearAt(GROUND_COVER_ALBEDO['bare-soil']))
+    const bright = faces(yearAt(GROUND_COVER_ALBEDO['light-gravel']))
+    const backGain = bright.back - dark.back
+    expect(backGain / (backGain + bright.front - dark.front)).toBeGreaterThan(0.9)
   })
 
   it('changes nothing at all when the modules have no rear cells to catch it', () => {

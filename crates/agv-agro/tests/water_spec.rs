@@ -1207,6 +1207,7 @@ fn a_basin_keeps_more_of_the_drip_strip_than_a_plain_bed() {
             row_count: 2,
             side: DripSide::South,
             strip_width_m: 0.3,
+            across_row: false,
         }],
     };
     let plain = panel_rain_split(&rain, false);

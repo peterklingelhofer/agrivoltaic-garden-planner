@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'bun:test'
 import { banded, interval } from '../../types/band'
 import { arrayId, siteId } from '../../types/ids'
@@ -29,6 +30,8 @@ import {
   REFERENCE_GROUND_COVER_RATIO,
   referenceArray,
   referenceTiltDeg,
+  ROW_SHADING_CONTRIBUTION,
+  rowShadingContribution,
 } from './ler'
 import { combinedLossFraction, PVWATTS_DEFAULT_LOSSES } from './losses'
 import { pvEnergyReport } from './report'
@@ -172,6 +175,17 @@ const position = solarPositionSeries(tmy.utcMillis, observerFor(site), 'nrel-spa
 describe('PVWatts v5 loss stack', () => {
   it('combines multiplicatively to the published 14.08%', () => {
     expect(combinedLossFraction(PVWATTS_DEFAULT_LOSSES)).toBeCloseTo(0.1408, 4)
+  })
+
+  it("labels the modeled shading line as the Rust core's default options do", () => {
+    const shading = DEFAULT_PV_CHAIN_OPTIONS.losses.find((loss) => loss.component === 'shading')
+    if (shading === undefined) throw new Error('no shading line')
+    // the Rust twin holds the label as a whole literal, so neither side drifts alone
+    const rust = readFileSync(
+      `${import.meta.dir}/../../../crates/agv-agro/src/energy/options.rs`,
+      'utf8',
+    )
+    expect(rust).toContain(`const SHADING_MODELED_LABEL: &str = "${shading.label}";`)
   })
 })
 
@@ -356,6 +370,36 @@ describe('land equivalent ratio, electricity term', () => {
     }
     expect(result.ratio.interval.upper).toBeGreaterThan(result.ratio.interval.lower)
   })
+
+  // pure: the note reads the trackers and runs no year
+  it('adds the bypass-diode sentence to the row shading note for a dual-axis array only', () => {
+    const dual: PvArray = {
+      ...array,
+      tracker: { mode: 'dual-axis', maxRotationDeg: 60 as Degrees, minElevationDeg: 5 as Degrees },
+    }
+    // the fixed array's ratio carries the constant itself
+    expect(result.ratio.contributions).toContain(ROW_SHADING_CONTRIBUTION)
+    expect(rowShadingContribution([array])).toBe(ROW_SHADING_CONTRIBUTION)
+    // one dual-axis array in the plot is enough, and the band and its source stay the same
+    for (const arrays of [[dual], [array, dual]]) {
+      const longer = rowShadingContribution(arrays)
+      expect(longer.note).toBe(
+        `${ROW_SHADING_CONTRIBUTION.note}. For a dual-axis array the bypass-diode rule moves the year by far more than this band, which carries the rows' error only`,
+      )
+      expect(longer.note.endsWith('.')).toBe(false)
+      expect(longer.halfWidthFraction).toBe(ROW_SHADING_CONTRIBUTION.halfWidthFraction)
+      expect(longer.source).toBe(ROW_SHADING_CONTRIBUTION.source)
+    }
+    // the Rust twin holds the same two strings as whole literals, so neither side drifts alone
+    const rust = readFileSync(
+      `${import.meta.dir}/../../../crates/agv-agro/src/energy/ler.rs`,
+      'utf8',
+    )
+    expect(rust).toContain(`"${ROW_SHADING_CONTRIBUTION.note}"`)
+    expect(rust).toContain(
+      `"{note}. For a dual-axis array the bypass-diode rule moves the year by far more than this band, which carries the rows' error only"`,
+    )
+  })
 })
 
 describe('energy report', () => {
@@ -439,7 +483,8 @@ describe('what the chain says about its own sources', () => {
       'pvwatts-v5-dc',
       'pvwatts-v5-inverter',
       'pvwatts-v5-losses',
-      'infinite-shed-rear-poa',
+      'infinite-sheds-both-faces',
+      'martinez-shaded-blocks',
       'ground-cover-albedo-with-seasonal-snow',
     ]) {
       expect(models, stage).toContain(stage)

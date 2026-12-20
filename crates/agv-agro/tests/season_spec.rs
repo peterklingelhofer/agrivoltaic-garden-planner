@@ -1648,51 +1648,51 @@ fn gives_the_same_season_for_the_same_seed_and_garden_and_moves_a_draw_for_anoth
 const REPLAY: [(f64, &str); 12] = [
     (
         0.6724276527653408,
-        "about 65% of full yield, about 33,000 kWh, below the crop's light minimum (2 of 10)",
+        "about 65% of full yield, about 35,000 kWh, below the crop's light minimum (2 of 10)",
     ),
     (
         0.3244368145790925,
-        "about 30% of full yield, about 33,000 kWh, not planted, rotation rule (4 of 10)",
+        "about 30% of full yield, about 35,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.3206096459501457,
-        "about 30% of full yield, about 33,000 kWh, not planted, rotation rule (4 of 10)",
+        "about 30% of full yield, about 35,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.7085114799082642,
-        "about 70% of full yield, about 33,000 kWh, below the crop's light minimum (2 of 10)",
+        "about 70% of full yield, about 35,000 kWh, below the crop's light minimum (2 of 10)",
     ),
     (
         0.33764621418438573,
-        "about 35% of full yield, about 33,000 kWh, not planted, rotation rule (4 of 10)",
+        "about 35% of full yield, about 35,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.3327609765011852,
-        "about 35% of full yield, about 33,000 kWh, not planted, rotation rule (4 of 10)",
+        "about 35% of full yield, about 35,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.6773975207132837,
-        "about 70% of full yield, about 33,000 kWh, below the crop's light minimum (2 of 10)",
+        "about 70% of full yield, about 35,000 kWh, below the crop's light minimum (2 of 10)",
     ),
     (
         0.3350808790004586,
-        "about 35% of full yield, about 33,000 kWh, not planted, rotation rule (4 of 10)",
+        "about 35% of full yield, about 35,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.3260237446408964,
-        "about 35% of full yield, about 33,000 kWh, not planted, rotation rule (4 of 10)",
+        "about 35% of full yield, about 35,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.6600820070831585,
-        "about 65% of full yield, about 33,000 kWh, below the crop's light minimum (2 of 10)",
+        "about 65% of full yield, about 35,000 kWh, below the crop's light minimum (2 of 10)",
     ),
     (
         0.3427853566922053,
-        "about 35% of full yield, about 33,000 kWh, not planted, rotation rule (4 of 10)",
+        "about 35% of full yield, about 35,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.33018757399045784,
-        "about 35% of full yield, about 33,000 kWh, not planted, rotation rule (4 of 10)",
+        "about 35% of full yield, about 35,000 kWh, not planted, rotation rule (4 of 10)",
     ),
 ];
 
@@ -1754,8 +1754,8 @@ fn drawn(share: &str, rest: &[&str]) -> String {
 }
 
 /// Native libm differs by platform in the last place, so the replay matches the TypeScript to 12
-/// digits, and exactly on macOS
-fn assert_replayed_index(got: Option<f64>, wanted: f64, season: u32) {
+/// digits, and exactly on macOS. The harvest index and the year's electricity both go through it
+fn assert_replayed(got: Option<f64>, wanted: f64, season: u32) {
     assert!(
         got.is_some_and(|index| (index - wanted).abs() <= wanted.abs() * 1e-12),
         "season {season}: got {got:?}, wanted {wanted}"
@@ -1766,7 +1766,9 @@ fn assert_replayed_index(got: Option<f64>, wanted: f64, season: u32) {
 /// ground remembering. Every season's records are the plantings that went into the ground,
 /// harvested or lost, and the history grows by exactly those, while a refused planting leaves no
 /// trace. The TypeScript ran the same twelve seasons on the same fixtures, and every kind, draw,
-/// line, advice, job and count below is what it printed, to the bit
+/// line, advice, job and count below is what it printed, to the bit. The year's electricity is the
+/// exception: the chain now counts both faces of a row and the sky and ground the next row hides,
+/// so its kilowatt-hours are the chain's own
 #[test]
 fn replays_twelve_seasons_of_the_example_plot_on_its_saved_seed_as_the_typescript_did() {
     use OutcomeKind::{Harvested, Refused, TooDark};
@@ -1823,10 +1825,10 @@ fn replays_twelve_seasons_of_the_example_plot_on_its_saved_seed_as_the_typescrip
                 *count += usize::from(outcome.kind == *kind);
             }
         }
-        assert_replayed_index(report.harvest_index, harvest_index, season);
+        assert_replayed(report.harvest_index, harvest_index, season);
         assert_eq!(season_line(report), line, "season {season}");
-        assert_eq!(report.energy_kwh, Some(32654.74436795429));
-        assert_eq!(report.energy_share, Some(1.0005122923889447));
+        assert_replayed(report.energy_kwh, 35259.64238649003, season);
+        assert_replayed(report.energy_share, 0.9917537617716378, season);
         assert_eq!(
             result.tried.len(),
             if open { 18 } else { 9 },
@@ -2031,7 +2033,8 @@ fn says_the_line_and_the_advice_of_three_reports_byte_for_byte_as_the_typescript
 }
 
 /// The outcomes the replay never meets, in the words the TypeScript's season printed on these
-/// fixtures, with the two tomato draws of the seed case and the advice of four plain seasons
+/// fixtures, with the two tomato draws of the seed case and the advice of four plain seasons. The
+/// status line's kilowatt-hours are the chain's own, which now counts both faces of a row
 #[test]
 fn says_what_the_typescripts_season_said_on_these_fixtures_word_for_word() {
     let tomato = one_bed(vec![sown("a", "tomato")]);
@@ -2133,7 +2136,7 @@ fn says_what_the_typescripts_season_said_on_these_fixtures_word_for_word() {
         ]))),
         (
             "status".to_owned(),
-            "3 of 3 plantings harvested in a typical year, averaging about 60% of full yield across all 3. The panels made about 1,200 kWh.".to_owned(),
+            "3 of 3 plantings harvested in a typical year, averaging about 60% of full yield across all 3. The panels made about 1,300 kWh.".to_owned(),
             None,
         )
     );

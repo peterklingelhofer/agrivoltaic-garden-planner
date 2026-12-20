@@ -1,5 +1,4 @@
-//! View factors: crossed strings, and the two terms the PV chain's rear side reads,
-//! inter-reflection and rear-side POA
+//! View factors: crossed strings, and the inter-reflection gain the PV chain's ground light reads
 
 use crate::math::clamp;
 
@@ -10,7 +9,13 @@ pub fn crossed_strings_view_factor(start_zenith_rad: f64, end_zenith_rad: f64) -
 
 /// Two-surface enclosure, `E / (1 - rho_g (1 - SVF) rho_m)`.
 ///
-/// The geometric series is already summed, so no iteration is needed (Decision Record section 3)
+/// The geometric series is already summed, so no iteration is needed (Decision Record section 3).
+///
+/// CAVEAT, kept here because it's a provenance claim: the inter-reflection term's published 3-8%
+/// magnitude for white backsheets is UNVERIFIABLE (Decision Record section 3). The two-surface
+/// radiosity formula is valid theory, but no PV paper states that range, so the gain here is a
+/// modeled quantity. With the glass-glass default rear reflectance of 0.05 it moves the answer by
+/// well under 1%
 pub fn interreflection_gain(
     sky_view_factor: f64,
     ground_albedo: f64,
@@ -23,21 +28,6 @@ pub fn interreflection_gain(
     } else {
         1.0 / (1.0 - loss)
     }
-}
-
-/// The module rear sees the ground through `1 - SVF_rear`, the reciprocal of the ground kernel
-pub fn rear_side_poa(
-    ground_irradiance: &[f64],
-    ground_albedo: f64,
-    rear_sky_view_factor: f64,
-    bifaciality_factor: f64,
-) -> f64 {
-    let mean = if ground_irradiance.is_empty() {
-        0.0
-    } else {
-        ground_irradiance.iter().sum::<f64>() / ground_irradiance.len() as f64
-    };
-    bifaciality_factor * ground_albedo * mean * (1.0 - clamp(rear_sky_view_factor, 0.0, 1.0))
 }
 
 /// Rows either side of a ground point that `vf_ground_sky_2d_oracle` sums over, standing in for

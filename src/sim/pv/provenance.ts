@@ -60,13 +60,20 @@ export const PV_CHAIN_PROVENANCE: readonly Cited<string>[] = [
     'The shading component is set to zero by default because row-to-row shading is modeled from the layout. The snow component is zero because it’s about snow on the modules, and the albedo term below handles snow on the ground',
   ),
   citedComputed(
-    'Rear-side irradiance from the pitch-averaged ground reflection seen through the rear view factor (1 + cos tilt) / 2',
+    'Both faces of a row from pvlib’s infinite sheds model: each face takes the sun on its unshaded part, the sky past the row ahead and the light the ground reflects, the back at the module’s bifaciality',
     'B',
-    ['marion2017-bifacial', 'pvlib-python'],
-    'infinite-shed-rear-poa',
-    // the 3-8% magnitude has no PV-literature source, and the GCR reading is Decision Record 2.1.
+    ['mikofski2019-bifacial-large-arrays', 'pvlib-python'],
+    'infinite-sheds-both-faces',
+    // the 3-8% magnitude has no PV-literature source, and the rows' model is Decision Record 2.1.
     // The pointers live here so the sentence on a phone stays short
-    'The two-surface inter-reflection term it reuses has an unverifiable 3-8% magnitude: the formula is valid theory, and the range appears in no PV publication. The unshaded ground fraction is taken as 1 - GCR (ground cover ratio), as if the rows ran on forever. A garden array is nearly all edge, so this understates the rear-side gain',
+    'The rows are taken as rows that never end, except that the outer row’s outward face has no row in front of it, and the ground every face sees is lit and shaded as it is between the rows. A dual-axis array’s panels are counted one by one, each shaded and hidden by the neighbors that stand in front of it. Between level rows the row ahead hides the sky’s bright band along the horizon at any spacing, and on a sloped axis it hides part of it. The two-surface inter-reflection term it reuses has an unverifiable 3-8% magnitude: the formula is valid theory, and the range appears in no PV publication',
+  ),
+  citedComputed(
+    'Shade on a module’s cells, Martinez-Moreno et al. 2010: a shaded front keeps (1 - shaded share) (1 - shaded blocks / (blocks + 1)) of its direct light, a block being the cells behind one bypass diode',
+    'B',
+    ['martinez-moreno2010-shading-losses', 'pvlib-python'],
+    'martinez-shaded-blocks',
+    'Every module is taken as half-cut with three bypass diodes: 3 blocks across and 2 up a module standing in portrait, 2 across and 3 up one lying in landscape. The blocks are counted on one column of modules, where a long string would lose slightly more, and the back face loses its shaded share only',
   ),
   citedComputed(
     'Ground albedo from the plot’s ground cover, blended hour by hour toward settled snow from the site’s monthly temperature and precipitation normals',

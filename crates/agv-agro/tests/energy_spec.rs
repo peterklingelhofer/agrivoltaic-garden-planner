@@ -312,7 +312,7 @@ fn a_clear_year_reports_finite_positive_energy_for_the_example_plot() {
     ] {
         assert!((0.0..=1.0).contains(&fraction), "{name} is {fraction}");
     }
-    assert_eq!(report.provenance.len(), 8);
+    assert_eq!(report.provenance.len(), 9);
     assert_eq!(report.provenance, pv_chain_provenance());
 }
 
@@ -373,7 +373,7 @@ fn the_energy_ratio_measures_the_spread_between_faiman_and_sandia() {
     let contributions = &report.energy_ratio.contributions;
     assert_eq!(contributions.len(), 3);
     assert_eq!(contributions[0], reference_definition_contribution());
-    assert_eq!(contributions[1], row_shading_contribution());
+    assert_eq!(contributions[1], row_shading_contribution(&plot.arrays));
 
     let (faiman, spread) =
         measured_ratio(&plot.arrays, &options, latitude, mild_closed(), positions);
@@ -409,6 +409,30 @@ fn the_energy_ratio_measures_the_spread_between_faiman_and_sandia() {
     );
 }
 
+/// One dual-axis array anywhere in the plot adds the bypass-diode sentence, and the band stays
+#[test]
+fn the_row_shading_note_adds_a_sentence_for_a_dual_axis_array_only() {
+    let plot = fixture_plot();
+    let fixed = row_shading_contribution(&plot.arrays);
+    let mut dual = plot.arrays[0].clone();
+    dual.tracker = TrackerConfig::DualAxis {
+        max_rotation_deg: 60.0,
+        min_elevation_deg: 5.0,
+    };
+    let mut both = plot.arrays.clone();
+    both.push(dual.clone());
+    for arrays in [vec![dual], both] {
+        let longer = row_shading_contribution(&arrays);
+        assert_eq!(
+            longer.note,
+            format!("{}. For a dual-axis array the bypass-diode rule moves the year by far more than this band, which carries the rows' error only", fixed.note)
+        );
+        assert_eq!(longer.half_width_fraction, fixed.half_width_fraction);
+        assert_eq!(longer.source, fixed.source);
+    }
+    assert!(!fixed.note.contains("bypass-diode rule moves"));
+}
+
 /// Two arrays, the example's and a tracker beside it, sum their energy and weight their fractions
 /// by DC nameplate
 #[test]
@@ -424,6 +448,7 @@ fn a_plot_of_two_arrays_sums_them_and_weights_by_nameplate() {
         axis_azimuth_deg: 180.0,
         max_rotation_deg: 55.0,
         backtracking: true,
+        panels_above_axis_m: None,
     };
     let arrays = vec![plot.arrays[0].clone(), tracker];
     let options = chain_options_for(&site, mild_year(), plot.ground_cover);
@@ -827,7 +852,7 @@ fn the_default_options_write_the_typescript_defaults_and_null_snow() {
         "gammaPdcPerC": -0.0047,
         "losses": [
             { "component": "soiling", "fraction": 0.02, "label": "Soiling: dust, pollen and bird droppings on the glass" },
-            { "component": "shading", "fraction": 0, "label": "Shading: counted in the row-to-row shading line below" },
+            { "component": "shading", "fraction": 0, "label": "Shading: counted in its own line below" },
             { "component": "snow", "fraction": 0, "label": "Snow: modules covered by settled snow" },
             { "component": "mismatch", "fraction": 0.02, "label": "Mismatch: manufacturing spread between series-connected modules" },
             { "component": "wiring", "fraction": 0.02, "label": "Wiring: resistive losses in DC and AC conductors" },
@@ -1088,6 +1113,7 @@ fn a_crop_favoring_year_matches_single_axis_over_a_whole_day_and_makes_less_by_d
             backtracking: true,
             track_from_solar_hour,
             track_until_solar_hour,
+            panels_above_axis_m: None,
         })
     };
     let single_axis = on_rows_along_the_axis(TrackerConfig::SingleAxisHorizontalNs {
@@ -1095,6 +1121,7 @@ fn a_crop_favoring_year_matches_single_axis_over_a_whole_day_and_makes_less_by_d
         axis_azimuth_deg: 180.0,
         max_rotation_deg: 60.0,
         backtracking: true,
+        panels_above_axis_m: None,
     });
     assert_eq!(crop_favoring(0.0, 24.0), single_axis);
     let by_default = crop_favoring(11.0, 15.0).annual_ac_kwh;
@@ -1299,7 +1326,8 @@ fn the_chain_covers_every_stage_it_actually_runs_the_ground_included() {
         "pvwatts-v5-dc",
         "pvwatts-v5-inverter",
         "pvwatts-v5-losses",
-        "infinite-shed-rear-poa",
+        "infinite-sheds-both-faces",
+        "martinez-shaded-blocks",
         "ground-cover-albedo-with-seasonal-snow",
     ] {
         assert!(models.iter().any(|model| model == stage), "{stage}");
@@ -1382,13 +1410,22 @@ fn the_ground_cover_raises_the_year_monotonically_with_the_albedo_at_every_cover
     }
 }
 
-/// The front face sees the ground only through the (1 - cos tilt) / 2 term of the transposition,
-/// under 5% of the hemisphere at 25 degrees, so nearly all of the movement is rear-side
+/// The front face sees the ground through at most (1 - cos tilt) / 2 of its view, less where the
+/// row ahead stands in the way, under 5% of the hemisphere at 25 degrees, so nearly all of the
+/// movement is rear-side
 #[test]
 fn the_ground_cover_lands_almost_entirely_on_the_backs_of_the_panels() {
-    let dark = year_at(GroundCover::BareSoil.albedo());
-    let bright = year_at(GroundCover::LightGravel.albedo());
-    assert!(bright.bifacial_gain_fraction - dark.bifacial_gain_fraction > 0.15);
+    // the year's light per square meter of module, split into its front and its back, from the
+    // total and the back's share of the front
+    let faces = |year: &ArrayEnergy| {
+        let front = year.annual_poa_kwh_per_m2 / (1.0 + year.bifacial_gain_fraction);
+        (front, year.annual_poa_kwh_per_m2 - front)
+    };
+    let (dark_front, dark_back) = faces(&year_at(GroundCover::BareSoil.albedo()));
+    let (bright_front, bright_back) = faces(&year_at(GroundCover::LightGravel.albedo()));
+    let back_gain = bright_back - dark_back;
+    let share = back_gain / (back_gain + bright_front - dark_front);
+    assert!(share > 0.9, "{share}");
 }
 
 #[test]

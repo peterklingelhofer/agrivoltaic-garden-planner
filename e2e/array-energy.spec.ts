@@ -256,11 +256,11 @@ test('the energy panel reports a whole chain and stays internally consistent', a
   // rounded specific-yield and nameplate readouts can express
   expect(Math.abs(specific - annual / dc) / specific).toBeLessThan(0.05)
 
-  // the loss stack names every component, and the two the panel derives directly are called out
-  // with the geometry they came from
+  // the loss stack names every component, and the two the panel derives directly each say what
+  // they count
   await expect(page.getByTestId('list-energy-losses').locator('li').first()).toBeVisible()
   await expect(page.getByTestId('readout-energy-loss-row-shading')).toContainText(
-    /pitch, tilt and profile angle/i,
+    /the sun, sky and ground each row takes from the next/i,
   )
   await expect(page.getByTestId('readout-energy-loss-clipping')).toContainText(/DC:AC ratio/i)
   await expect(page.getByTestId('readout-energy-gain-bifacial')).toContainText(

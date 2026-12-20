@@ -46,14 +46,21 @@ pub fn pv_chain_provenance() -> Vec<Cited<String>> {
             "pvwatts-v5-losses",
             Some("The shading component is set to zero by default because row-to-row shading is modeled from the layout. The snow component is zero because it’s about snow on the modules, and the albedo term below handles snow on the ground"),
         ),
-        // the 3-8% magnitude has no PV-literature source, and the GCR reading is Decision Record
+        // the 3-8% magnitude has no PV-literature source, and the rows' model is Decision Record
         // 2.1. The pointers live here so the sentence on a phone stays short
         cited_computed(
-            "Rear-side irradiance from the pitch-averaged ground reflection seen through the rear view factor (1 + cos tilt) / 2".to_owned(),
+            "Both faces of a row from pvlib’s infinite sheds model: each face takes the sun on its unshaded part, the sky past the row ahead and the light the ground reflects, the back at the module’s bifaciality".to_owned(),
             DataTier::B,
-            &["marion2017-bifacial", "pvlib-python"],
-            "infinite-shed-rear-poa",
-            Some("The two-surface inter-reflection term it reuses has an unverifiable 3-8% magnitude: the formula is valid theory, and the range appears in no PV publication. The unshaded ground fraction is taken as 1 - GCR (ground cover ratio), as if the rows ran on forever. A garden array is nearly all edge, so this understates the rear-side gain"),
+            &["mikofski2019-bifacial-large-arrays", "pvlib-python"],
+            "infinite-sheds-both-faces",
+            Some("The rows are taken as rows that never end, except that the outer row’s outward face has no row in front of it, and the ground every face sees is lit and shaded as it is between the rows. A dual-axis array’s panels are counted one by one, each shaded and hidden by the neighbors that stand in front of it. Between level rows the row ahead hides the sky’s bright band along the horizon at any spacing, and on a sloped axis it hides part of it. The two-surface inter-reflection term it reuses has an unverifiable 3-8% magnitude: the formula is valid theory, and the range appears in no PV publication"),
+        ),
+        cited_computed(
+            "Shade on a module’s cells, Martinez-Moreno et al. 2010: a shaded front keeps (1 - shaded share) (1 - shaded blocks / (blocks + 1)) of its direct light, a block being the cells behind one bypass diode".to_owned(),
+            DataTier::B,
+            &["martinez-moreno2010-shading-losses", "pvlib-python"],
+            "martinez-shaded-blocks",
+            Some("Every module is taken as half-cut with three bypass diodes: 3 blocks across and 2 up a module standing in portrait, 2 across and 3 up one lying in landscape. The blocks are counted on one column of modules, where a long string would lose slightly more, and the back face loses its shaded share only"),
         ),
         // the values are `GroundCover::albedo` and the seasonal blend is `agv_sim::snow`
         cited_computed(

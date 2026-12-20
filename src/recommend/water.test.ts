@@ -1,19 +1,27 @@
 import { describe, expect, it } from 'bun:test'
 import { loadCropCatalog } from '../data/crops'
-import { shadeBenefitScale, shadeBenefitStatusOf, waterLimitedIndex } from '../data/water'
+import {
+  shadeBenefitScale,
+  shadeBenefitStatusOf,
+  shadeEtNote,
+  trackerRainNote,
+  waterLimitedIndex,
+} from '../data/water'
 import { cosDeg } from '../sim/math'
 import { DEFAULT_ROW_GEOMETRY, makeArray } from '../state/defaults'
 import { polygonOf, rectangleRing, vec2 } from '../state/geom'
 import type { Crop } from '../types/crop'
 import type { Planting } from '../types/garden'
-import type { BedId, CropId, PlantingId } from '../types/ids'
+import type { ArrayId, BedId, CropId, PlantingId } from '../types/ids'
+import type { PvArray } from '../types/pv'
 import type { Site } from '../types/site'
-import type { DayOfYear, Fraction } from '../types/units'
+import { degrees, type DayOfYear, type Fraction, type Meters } from '../types/units'
 import type { BedRain } from '../types/water'
 import { bedFixture, bedLightFixture, plotFixture, siteFixture, tmyFixture } from './testkit'
 import {
   bedShortfallMm,
   bedWaterBalance,
+  SLOPED_TRACKER_RAIN_NOTE,
   waterBalanceShared,
   waterBalances,
   type WaterBalanceShared,
@@ -174,6 +182,130 @@ describe('per-bed water balance', () => {
     expect(plain.irrigationUnderPanelsMm.interval.lower).toBeLessThan(
       none.irrigationUnderPanelsMm.interval.lower,
     )
+  })
+
+  it('writes the strips that cross the bed where the modules shed across the row, and the bed edge where they shed along it', () => {
+    const bed = bedFixture('bed-a')
+    const light = bedLightFixture('bed-a', 0.3)
+    const shared = waterBalanceShared({
+      site: siteFixture(),
+      weather: tmyFixture(),
+      plot: plotFixture([bed]),
+      bedLight: [light],
+      catalog: [],
+    })
+    const rainWith = (acrossRow: boolean): BedRain => ({
+      bedId: bed.id,
+      shelteredFraction: 0.4 as Fraction,
+      dripMultiple: 0.9,
+      crossings: [
+        {
+          arrayId: 'array-1' as ArrayId,
+          rowIndex: 0,
+          rowCount: 3,
+          side: 'east',
+          stripWidthM: 6.6 as Meters,
+          acrossRow,
+        },
+      ],
+    })
+    // a plain bed keeps half of the strip's water
+    const across =
+      "Row 1 of 3 sheds its rain off the low end of each module, in strips that cross this bed. Those strips get water equal to 0.9 times what falls on the bed itself, and the bed keeps 50% of it. Mulch them and keep seedlings a hand's width back from them"
+    const along =
+      "Row 1 of 3 sheds its rain along this bed's east edge. It lands in a strip 6.6 m wide, given this site's wind when it rains. That strip gets water equal to 0.9 times what falls on the bed itself, and the bed keeps 50% of it. Mulch the strip and keep seedlings a hand's width back from it"
+
+    const acrossNotes = bedWaterBalance(shared, bed, light, rainWith(true)).notes
+    expect(acrossNotes).toContain(across)
+    expect(acrossNotes).not.toContain(along)
+
+    const alongNotes = bedWaterBalance(shared, bed, light, rainWith(false)).notes
+    expect(alongNotes).toContain(along)
+    expect(alongNotes).not.toContain(across)
+
+    // rows of two arrays with one number and one count read the same, so the notes hold that
+    // sentence once
+    const [row] = rainWith(true).crossings
+    if (row === undefined) throw new Error('no crossing')
+    const twoAcross: BedRain = {
+      ...rainWith(true),
+      crossings: [row, { ...row, arrayId: 'array-2' as ArrayId }],
+    }
+    const twoAcrossNotes = bedWaterBalance(shared, bed, light, twoAcross).notes
+    expect(twoAcrossNotes.filter((note) => note === across).length).toBe(1)
+
+    // two rows that shed along it name different edges, so both sentences stay
+    const eastAndWest: BedRain = {
+      ...rainWith(false),
+      crossings: [
+        { ...row, acrossRow: false },
+        { ...row, acrossRow: false, side: 'west' },
+      ],
+    }
+    const alongSentences = bedWaterBalance(shared, bed, light, eastAndWest).notes.filter((note) =>
+      note.startsWith('Row 1 of 3 sheds its rain along'),
+    )
+    expect(alongSentences.length).toBe(2)
+    expect(new Set(alongSentences).size).toBe(2)
+  })
+
+  it('writes the flat-tracker note for a tracker on a level axis and its own note for one on a sloped axis', () => {
+    const axis = { axisAzimuthDeg: degrees(90), maxRotationDeg: degrees(60), backtracking: false }
+    const level = makeArray(1, {
+      tracker: { mode: 'single-axis-horizontal-ns', axisTiltDeg: degrees(0), ...axis },
+    })
+    const sloped = makeArray(2, {
+      tracker: { mode: 'single-axis-tilted', axisTiltDeg: degrees(20), ...axis },
+    })
+    const levelModeSloped = makeArray(4, {
+      tracker: { mode: 'single-axis-horizontal-ns', axisTiltDeg: degrees(15), ...axis },
+    })
+    const dual = makeArray(5, {
+      tracker: { mode: 'dual-axis', maxRotationDeg: degrees(60), minElevationDeg: degrees(5) },
+    })
+    const favoring = makeArray(3, {
+      tracker: {
+        mode: 'single-axis-crop-favoring',
+        axisTiltDeg: degrees(20),
+        trackFromSolarHour: 11,
+        trackUntilSolarHour: 15,
+        ...axis,
+      },
+    })
+    const notesOf = (arrays: readonly PvArray[]): readonly string[] => {
+      const balance = waterBalances({
+        site: siteFixture(),
+        weather: tmyFixture(),
+        plot: { ...plotFixture([bedFixture('bed-a')]), arrays },
+        bedLight: [bedLightFixture('bed-a', 0.3)],
+        catalog: [],
+      })[0]
+      if (balance === undefined) throw new Error('no balance')
+      return balance.notes
+    }
+    const carried = (arrays: readonly PvArray[]) => {
+      const notes = notesOf(arrays)
+      return {
+        flat: notes.includes(trackerRainNote()),
+        sloped: notes.includes(SLOPED_TRACKER_RAIN_NOTE),
+      }
+    }
+
+    expect(carried([makeArray(1)])).toEqual({ flat: false, sloped: false })
+    expect(carried([level])).toEqual({ flat: true, sloped: false })
+    expect(carried([sloped])).toEqual({ flat: false, sloped: true })
+    expect(carried([level, sloped])).toEqual({ flat: true, sloped: true })
+    // a crop-favoring tracker is posed level whatever tilt it stores, so it rests flat
+    expect(carried([favoring])).toEqual({ flat: true, sloped: false })
+    expect(carried([dual])).toEqual({ flat: true, sloped: false })
+    // the pose slopes any single axis that stores a tilt, whichever of the two modes names it
+    expect(carried([levelModeSloped])).toEqual({ flat: false, sloped: true })
+
+    // on one plot the flat note comes first, the sloped note right after it, both ahead of the ET note
+    const both = notesOf([level, sloped])
+    const flatAt = both.indexOf(trackerRainNote())
+    expect(both[flatAt + 1]).toBe(SLOPED_TRACKER_RAIN_NOTE)
+    expect(both[flatAt + 2]).toBe(shadeEtNote())
   })
 
   it('falls back to Hargreaves-Samani when the source ships no humidity or wind', () => {

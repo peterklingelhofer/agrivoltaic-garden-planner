@@ -1,12 +1,15 @@
 import { useMemo, type ReactElement } from 'react'
-import { derivedArrayMetrics, minClearanceHeightM } from '../sim/geometry'
+import { derivedArrayMetrics, minClearanceHeightM, panelsAboveAxisM } from '../sim/geometry'
 import { FINAL_OPTIONS } from '../sim/pipeline'
 import { makeArray, nextArrayIndex } from '../state/defaults'
+import { equatorwardAlongRows } from '../state/derive'
+import type { LengthUnit } from '../state/slices'
 import { useAppStore } from '../state/store'
 import {
   isSingleAxisTracker,
   type CropFavoringTracking,
   type PvArray,
+  type SingleAxisTracking,
   type TrackingMode,
 } from '../types/pv'
 import { degrees, fraction, meters, wattsPeak } from '../types/units'
@@ -15,7 +18,7 @@ import { CROP_HOURS, cropHoursOf } from './crop-hours'
 import { formatDegrees, formatLength } from './format'
 import { InfoTip } from './InfoTip'
 import { lengthStep, showLength, showLimit, toMeters, useLengthUnit } from './length-units'
-import { roundTenth } from './onboarding'
+import { metersToFeet, roundTenth } from './onboarding'
 import { Panel, Readout } from './Panel'
 import { SourceLink } from './SourcesPanel'
 
@@ -27,7 +30,7 @@ const TRACKING: readonly (readonly [TrackingMode, string])[] = [
   ['single-axis-crop-favoring', 'Single axis, crop-favoring hours'],
 ]
 
-const withTracking = (array: PvArray, mode: TrackingMode): PvArray => {
+const withTracking = (array: PvArray, mode: TrackingMode, latitudeDeg: number): PvArray => {
   if (mode === 'fixed') {
     return {
       ...array,
@@ -41,8 +44,10 @@ const withTracking = (array: PvArray, mode: TrackingMode): PvArray => {
     }
   }
   // the horizontal tracker and the crop-favoring one differ by the schedule alone, so a change
-  // between the two keeps the axis, the stop and the backtracking as they stand. Every other
-  // change starts them over
+  // between the two keeps the axis, the stop, the backtracking and the height of the panels above
+  // the axis as they stand. Every other change starts them over, the tilted tracker's axis with its
+  // low end toward the equator, and a tracker that stores no height takes the default for its
+  // module stack
   const was = array.tracker
   const kept =
     (was.mode === 'single-axis-horizontal-ns' && mode === 'single-axis-crop-favoring') ||
@@ -50,9 +55,14 @@ const withTracking = (array: PvArray, mode: TrackingMode): PvArray => {
       ? was
       : null
   const axis = {
-    axisAzimuthDeg: kept?.axisAzimuthDeg ?? array.geometry.rowAzimuthDeg,
+    axisAzimuthDeg:
+      kept?.axisAzimuthDeg ??
+      (mode === 'single-axis-tilted'
+        ? equatorwardAlongRows(array.geometry.rowAzimuthDeg, latitudeDeg)
+        : array.geometry.rowAzimuthDeg),
     maxRotationDeg: kept?.maxRotationDeg ?? degrees(55),
     backtracking: kept?.backtracking ?? true,
+    ...(kept?.panelsAboveAxisM === undefined ? {} : { panelsAboveAxisM: kept.panelsAboveAxisM }),
   }
   if (mode === 'single-axis-crop-favoring') {
     const { trackFromSolarHour, trackUntilSolarHour } = CROP_HOURS[0]
@@ -124,6 +134,41 @@ const CropHoursFields = ({
     </>
   )
 }
+
+const round2 = (value: number): number => Math.round(value * 100) / 100
+
+/**
+ * How far the module plane stands above a single-axis tracker's axis, along the plane's normal. It
+ * shows the height in use, the stored one or the default for the module stack, and writes the
+ * stored one. It's set in centimeters, so it shows hundredths and steps in twentieths in either
+ * unit, finer than the other length fields
+ */
+const PanelsAboveAxisField = ({
+  array,
+  tracker,
+  unit,
+  onChange,
+}: {
+  readonly array: PvArray
+  readonly tracker: SingleAxisTracking | CropFavoringTracking
+  readonly unit: LengthUnit
+  onChange(next: PvArray): void
+}): ReactElement => (
+  <NumberField
+    testId="control-array-panels-above-axis"
+    label="Panels above the axis"
+    unit={unit}
+    min={0}
+    step={0.05}
+    value={round2(unit === 'm' ? panelsAboveAxisM(array) : metersToFeet(panelsAboveAxisM(array)))}
+    onChange={(value) =>
+      onChange({
+        ...array,
+        tracker: { ...tracker, panelsAboveAxisM: meters(Math.max(0, toMeters(value, unit))) },
+      })
+    }
+  />
+)
 
 /**
  * Every meter and degree field shows one decimal. A geometry the layout search wrote carries
@@ -199,6 +244,7 @@ const TrackerFields = ({
 
 export const ArrayPanel = (): ReactElement => {
   const plot = useAppStore((s) => s.plot)
+  const latitudeDeg = useAppStore((s) => s.location.latitudeDeg)
   const unit = useLengthUnit()
   const selectedArrayId = useAppStore((s) => s.selectedArrayId)
   const selectArray = useAppStore((s) => s.selectArray)
@@ -257,7 +303,7 @@ export const ArrayPanel = (): ReactElement => {
             label="How the panels follow the sun"
             value={array.tracker.mode}
             options={TRACKING}
-            onChange={(mode) => upsertArray(withTracking(array, mode))}
+            onChange={(mode) => upsertArray(withTracking(array, mode, latitudeDeg))}
           />
           <TrackerFields array={array} onChange={upsertArray} />
           <div className="row">
@@ -298,6 +344,14 @@ export const ArrayPanel = (): ReactElement => {
                 patchGeometry({ clearanceHeightM: meters(toMeters(value, unit)) })
               }
             />
+            {isSingleAxisTracker(array.tracker) ? (
+              <PanelsAboveAxisField
+                array={array}
+                tracker={array.tracker}
+                unit={unit}
+                onChange={upsertArray}
+              />
+            ) : null}
             <NumberField
               testId="control-array-row-azimuth"
               label="Direction the rows run"
@@ -359,9 +413,9 @@ export const ArrayPanel = (): ReactElement => {
             }
           />
           {/*
-            The rear side, which the energy chain has always modeled (`crates/agv-sim/src/pv/bifacial.rs`
-            reads the ground's reflected light through the rear view factor) and nothing let a
-            visitor set. Zero is a one-sided panel. The datasheet figure for a bifacial module is
+            The rear side, which the energy chain has always modeled (`crates/agv-sim/src/pv/sheds.rs`
+            gives it the sun, the sky and the ground's reflected light, as it gives the front) and
+            nothing let a visitor set. Zero is a one-sided panel. The datasheet figure for a bifacial module is
             0.65 to 0.95
           */}
           <SliderField
@@ -387,9 +441,9 @@ export const ArrayPanel = (): ReactElement => {
             }
           />
           <p className="panel-sub" data-testid="readout-array-bifaciality-help">
-            The rear side catches light reflected off the ground under the rows. The annual energy
-            report below says how much it added, and the ground cover on the ground step sets how
-            bright that ground is.
+            The rear side catches the sun when it's behind the panels, the sky it faces and the
+            light the ground reflects. The annual energy report below says how much it added, and
+            the ground cover on the ground step sets how bright that ground is.
           </p>
           <div className="readouts">
             <Readout

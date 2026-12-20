@@ -37,8 +37,11 @@ pvlib-python (BSD-3-Clause), https://github.com/pvlib/pvlib-python
 
 The NREL SPA periodic terms in crates/agv-sim/src/spa_tables.rs, the DIRINT
 coefficient table in crates/agv-sim/src/dirint_tables.rs, the DISC kn
-polynomial in crates/agv-sim/src/decomposition.rs and the delta-T polynomials
-in crates/agv-sim/src/time.rs were transcribed from pvlib-python.
+polynomial in crates/agv-sim/src/decomposition.rs, the delta-T polynomials
+in crates/agv-sim/src/time.rs, the infinite sheds shaded fractions, view
+factors and face irradiance in crates/agv-sim/src/pv/sheds.rs, and the
+single-axis surface orientation in crates/agv-sim/src/geometry.rs and
+src/sim/geometry.ts were transcribed from pvlib-python.
 
 BSD 3-Clause License
 

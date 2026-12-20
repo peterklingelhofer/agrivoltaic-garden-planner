@@ -589,6 +589,58 @@ describe('annual simulation pipeline', () => {
   })
 })
 
+describe('the memo key of a tracker whose module plane stands above its axis', () => {
+  const series = weather()
+  const options = { ...FINAL_OPTIONS, backend: 'cpu-reference' as const }
+  const following: PvArray['tracker'] = {
+    mode: 'single-axis-horizontal-ns',
+    axisTiltDeg: 0 as Degrees,
+    axisAzimuthDeg: 180 as Degrees,
+    maxRotationDeg: 60 as Degrees,
+    backtracking: true,
+  }
+  const keyOf = (tracker: PvArray['tracker'], moduleHeightM = 2): string =>
+    simCacheKey(
+      site,
+      {
+        ...plot,
+        arrays: [
+          { ...pvArray, tracker, module: { ...pvArray.module, heightM: moduleHeightM as Meters } },
+        ],
+      },
+      series,
+      options,
+    )
+
+  it("keys the memo on the height the bake poses the plane at, stored or by the module's stack", () => {
+    // the 2 m collector over 2 m modules is one high, so the default is 0.1 m
+    const byStack = keyOf(following)
+    expect(keyOf(following)).toBe(byStack)
+    expect(keyOf({ ...following, panelsAboveAxisM: 0.35 as Meters })).not.toBe(byStack)
+    expect(keyOf({ ...following, panelsAboveAxisM: 0 as Meters })).not.toBe(byStack)
+    // the same tracker over modules that stack two high is posed at the stacked default, which the
+    // tracker's own fields don't say
+    expect(keyOf(following, 1)).not.toBe(byStack)
+    // and modules that stack the same height read the same, whatever their own height
+    expect(keyOf(following, 1.4)).toBe(byStack)
+    // a stored height equal to the default keys apart from the default, which costs a re-bake and
+    // no wrong figure
+    expect(keyOf({ ...following, panelsAboveAxisM: 0.1 as Meters })).not.toBe(byStack)
+    expect(keyOf({ ...following, panelsAboveAxisM: 0.1 as Meters }, 1.4)).toBe(
+      keyOf({ ...following, panelsAboveAxisM: 0.1 as Meters }),
+    )
+  })
+
+  it('leaves a fixed row alone, whatever its module stacks', () => {
+    const fixed: PvArray['tracker'] = {
+      mode: 'fixed',
+      tiltDeg: 30 as Degrees,
+      surfaceAzimuthDeg: 180 as Degrees,
+    }
+    expect(keyOf(fixed, 1)).toBe(keyOf(fixed))
+  })
+})
+
 describe('the sky of a tracking array, cast in a pose for each group of hours', () => {
   const series = weather()
   const baked = (
@@ -621,12 +673,16 @@ describe('the sky of a tracking array, cast in a pose for each group of hours', 
     geometry: { ...pvArray.geometry, rowAzimuthDeg: 0 as Degrees, clearanceHeightM: 2.6 as Meters },
     tracker,
   })
+  // the module plane stands on the axis in both, which is what makes a tracker at a pose the same
+  // quads as a fixed row at that tilt, as these tests hold it to be. A plane above the axis is a
+  // tracker's alone, and has its own tests
   const FOLLOWING: PvArray['tracker'] = {
     mode: 'single-axis-horizontal-ns',
     axisTiltDeg: 0 as Degrees,
     axisAzimuthDeg: 180 as Degrees,
     maxRotationDeg: 60 as Degrees,
     backtracking: true,
+    panelsAboveAxisM: 0 as Meters,
   }
   const ALL_DAY: PvArray['tracker'] = {
     mode: 'single-axis-crop-favoring',
@@ -636,6 +692,7 @@ describe('the sky of a tracking array, cast in a pose for each group of hours', 
     backtracking: true,
     trackFromSolarHour: 12,
     trackUntilSolarHour: 12,
+    panelsAboveAxisM: 0 as Meters,
   }
 
   // the synthetic hours moved five hours later, so the sun's day is as long before solar noon as after

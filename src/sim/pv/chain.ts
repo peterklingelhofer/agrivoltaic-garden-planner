@@ -34,7 +34,7 @@ export const DEFAULT_PV_CHAIN_OPTIONS: PvChainOptions = {
     PVWATTS_DEFAULT_LOSSES,
     'shading',
     0,
-    'Shading: counted in the row-to-row shading line below',
+    'Shading: counted in its own line below',
   ),
   dcAcRatio: DEFAULT_DC_AC_RATIO,
   inverter: PVWATTS_INVERTER,
@@ -67,8 +67,8 @@ export const chainOptionsFor = (
 /**
  * One year of the single-node chain, computed by `crates/agv-sim`.
  *
- * Perez POA -> row shading -> rear-side gain -> cell temperature -> PVWatts DC -> loss stack ->
- * inverter with clipping, all inside `crates/agv-sim/src/pv/chain.rs`. Solar position is never
+ * Perez sky split -> both faces of a row in rows that never end -> cell temperature -> PVWatts DC ->
+ * loss stack -> inverter with clipping, all inside `crates/agv-sim/src/pv/chain.rs`. Solar position is never
  * re-derived there either: it arrives already computed.
  *
  * The whole year crosses the boundary in one call, and that is the reason the chain moved as one

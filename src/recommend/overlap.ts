@@ -19,8 +19,9 @@ export const overlapsAHouse = (footprint: Polygon2D, houses: readonly House[]): 
 
 /**
  * The ground rectangle an array's rows stand on: across from the center of the first row to the
- * last with the collector's own width added either side, and the row's own length along it. The
- * same shape `panelCeilings` builds for what a plant may stand under (`scene/sceneMath.ts`)
+ * last with the collector's own width added either side, and the row's own length along it.
+ * `panelCeilings` builds the same shape for what a plant may stand under (`scene/sceneMath.ts`),
+ * with a sloped row shortened to its length on the ground
  */
 export const rowsFootprint = (geometry: RowGeometry): Polygon2D =>
   polygonOf(

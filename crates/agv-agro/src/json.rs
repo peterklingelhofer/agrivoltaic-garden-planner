@@ -1013,6 +1013,7 @@ mod tests {
                 row_count: 3,
                 side: DripSide::North,
                 strip_width_m: 0.3,
+                across_row: false,
             }],
         };
         let rsr = [0.1, 0.5, 1.2, -0.1];

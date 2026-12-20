@@ -20,7 +20,8 @@ use agv_agro::stages::{
 use agv_agro::types::{
     partition_companion_rules, rule_endpoint_matches, Bed, CanopyTier, CompanionRule, Crop,
     GardenPlot, LimitingFactor, LimitingFactorKind, PartitionedCompanionRules, PipelineStage,
-    PlantingScale, RefType, ResolvedCompanions, ScorableCompanionRule, ScorableGrade, Valence,
+    PlantingScale, PvArray, RefType, ResolvedCompanions, ScorableCompanionRule, ScorableGrade,
+    TrackerConfig, Valence,
 };
 use agv_sim::geometry::{self as sim, derived_array_metrics};
 use serde::Deserialize;
@@ -529,7 +530,9 @@ fn the_example_arrays_convert_to_the_physics_and_give_back_their_saved_metrics()
 }
 
 /// `flattenArray` in `src/sim/rust-core.ts` packs an array and `agv-web` unpacks it. The
-/// conversion maps the same fields, the two single-axis modes onto one variant
+/// conversion maps the same fields, the two single-axis modes onto one variant. A tracker that
+/// stores no height for its module plane above the axis takes the default for its module stack,
+/// which is 0.2 m on these two modules high, and one that stores a height keeps it, 0 included
 #[test]
 fn every_tracker_mode_converts_as_the_browser_packs_it() {
     let base = plot().arrays.remove(0);
@@ -576,6 +579,25 @@ fn every_tracker_mode_converts_as_the_browser_packs_it() {
                 axis_azimuth_deg: 180.0,
                 max_rotation_deg: 60.0,
                 backtracking: true,
+                panels_above_axis_m: 0.2,
+            },
+        ),
+        (
+            json!({
+                "mode": "single-axis-horizontal-ns",
+                "axisTiltDeg": 0,
+                "axisAzimuthDeg": 180,
+                "maxRotationDeg": 60,
+                "backtracking": true,
+                "panelsAboveAxisM": 0.35,
+            }),
+            sim::Tracker::SingleAxis {
+                horizontal_ns: true,
+                axis_tilt_deg: 0.0,
+                axis_azimuth_deg: 180.0,
+                max_rotation_deg: 60.0,
+                backtracking: true,
+                panels_above_axis_m: 0.35,
             },
         ),
         (
@@ -592,6 +614,7 @@ fn every_tracker_mode_converts_as_the_browser_packs_it() {
                 axis_azimuth_deg: 180.0,
                 max_rotation_deg: 45.0,
                 backtracking: false,
+                panels_above_axis_m: 0.2,
             },
         ),
         (
@@ -618,6 +641,28 @@ fn every_tracker_mode_converts_as_the_browser_packs_it() {
                 backtracking: true,
                 track_from_solar_hour: 11.0,
                 track_until_solar_hour: 15.0,
+                panels_above_axis_m: 0.2,
+            },
+        ),
+        // a stored 0 is a height, and the default doesn't replace it
+        (
+            json!({
+                "mode": "single-axis-crop-favoring",
+                "axisTiltDeg": 0,
+                "axisAzimuthDeg": 180,
+                "maxRotationDeg": 60,
+                "backtracking": true,
+                "trackFromSolarHour": 11,
+                "trackUntilSolarHour": 15,
+                "panelsAboveAxisM": 0,
+            }),
+            sim::Tracker::CropFavoring {
+                axis_azimuth_deg: 180.0,
+                max_rotation_deg: 60.0,
+                backtracking: true,
+                track_from_solar_hour: 11.0,
+                track_until_solar_hour: 15.0,
+                panels_above_axis_m: 0.0,
             },
         ),
     ];
@@ -628,6 +673,66 @@ fn every_tracker_mode_converts_as_the_browser_packs_it() {
         assert_eq!(converted.tracker, expected);
         assert_eq!(converted.geometry, sim::PvArray::from(&base).geometry);
     }
+}
+
+/// The default height of the module plane above a tracker's axis follows the module stack: 0.1 m
+/// for one module up the slope and 0.2 m for two or more, a fixed row and a dual-axis column have
+/// none, and an array that stores nothing serializes without the field
+#[test]
+fn a_tracker_that_stores_no_plane_height_takes_the_default_for_its_module_stack() {
+    let tracker = || {
+        serde_json::from_value(json!({
+            "mode": "single-axis-horizontal-ns",
+            "axisTiltDeg": 0,
+            "axisAzimuthDeg": 180,
+            "maxRotationDeg": 60,
+            "backtracking": true,
+        }))
+        .expect("a tracker reads")
+    };
+    let mut array = plot().arrays.remove(0);
+    array.tracker = tracker();
+    let plane = |array: &PvArray| match sim::PvArray::from(array).tracker {
+        sim::Tracker::SingleAxis {
+            panels_above_axis_m,
+            ..
+        } => panels_above_axis_m,
+        other => panic!("not a single-axis tracker: {other:?}"),
+    };
+    // a 3.524 m collector of 1.762 m modules is two high, and of 3.524 m modules one high
+    assert_eq!(plane(&array), 0.2);
+    array.module.height_m = 3.524;
+    assert_eq!(plane(&array), 0.1);
+    array.module.height_m = 1.0;
+    assert_eq!(plane(&array), 0.2);
+    // the field is optional on the way in and absent on the way out
+    let sent = serde_json::to_value(array.tracker).expect("a tracker writes");
+    assert!(sent.get("panelsAboveAxisM").is_none(), "{sent}");
+    array.tracker = serde_json::from_value(json!({
+        "mode": "single-axis-horizontal-ns",
+        "axisTiltDeg": 0,
+        "axisAzimuthDeg": 180,
+        "maxRotationDeg": 60,
+        "backtracking": true,
+        "panelsAboveAxisM": 0.15,
+    }))
+    .expect("a tracker reads");
+    let sent = serde_json::to_value(array.tracker).expect("a tracker writes");
+    assert_eq!(sent.get("panelsAboveAxisM"), Some(&json!(0.15)), "{sent}");
+    assert_eq!(plane(&array), 0.15);
+    // a fixed row and a dual-axis column have no axis for the plane to stand off
+    array.tracker = serde_json::from_value(json!({
+        "mode": "dual-axis",
+        "maxRotationDeg": 80,
+        "minElevationDeg": 5,
+    }))
+    .expect("a tracker reads");
+    assert_eq!(sim::panels_above_axis_m(&sim::PvArray::from(&array)), 0.0);
+    array.tracker = TrackerConfig::Fixed {
+        tilt_deg: 25.0,
+        surface_azimuth_deg: 180.0,
+    };
+    assert_eq!(sim::panels_above_axis_m(&sim::PvArray::from(&array)), 0.0);
 }
 
 /// TEK rule 1 keys the tiers to the lowest panel edge. The example's fixed rows stand on their

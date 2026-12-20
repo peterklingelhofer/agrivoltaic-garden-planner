@@ -6,7 +6,7 @@ import type { Planting } from '../types/garden'
 import { bedId, cropId, plantingId } from '../types/ids'
 import type { BedId, CropId, PlantingId } from '../types/ids'
 import type { OutcomeKind, PlantingOutcome } from '../types/simulation'
-import { dayOfYear, type Fraction } from '../types/units'
+import { dayOfYear, degrees, type Fraction } from '../types/units'
 import {
   applyLook,
   bedThirst,
@@ -174,6 +174,30 @@ describe('a plant standing under an array', () => {
     const along = drawn(bedAt(9, 0), [array])
     for (const item of across) expect(item.heightM).toBeLessThan(3)
     for (const item of along) expect(item.heightM).toBeCloseTo(3, 10)
+  })
+
+  /**
+   * A sloped axis lies shorter in plan by the cosine of its tilt, so the footprint a row holds over
+   * the ground stops that much short of where a level row's does. The default row is 13.6 m, so its
+   * half is 6.8 m from the middle, and on a 20 degree axis 6.8 cos 20 = 6.39 m. This bed reaches from
+   * 6.5 m to 10.5 m
+   */
+  it('stops short of the end of a row on a sloped axis', () => {
+    const axisOf = (axisTiltDeg: number) =>
+      makeArray(1, {
+        tracker: {
+          mode: 'single-axis-tilted',
+          axisTiltDeg: degrees(axisTiltDeg),
+          axisAzimuthDeg: degrees(90),
+          maxRotationDeg: degrees(55),
+          backtracking: false,
+        },
+      })
+    const bed = bedAt(8.5, 0)
+    expect(drawn(bed, [axisOf(0)]).some((item) => item.heightM < 3)).toBe(true)
+    const sloped = drawn(bed, [axisOf(20)])
+    expect(sloped.length).toBeGreaterThan(0)
+    for (const item of sloped) expect(item.heightM).toBeCloseTo(3, 10)
   })
 })
 

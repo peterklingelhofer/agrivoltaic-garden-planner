@@ -20,6 +20,7 @@ import type { Crop } from '../types/crop'
 import type { Bed, CanopyTier, Planting, PlantingRole } from '../types/garden'
 import { irrigationOf } from '../types/garden'
 import { IRRIGATION_OPTIONS } from './irrigation-options'
+import { bedDripLine } from './bed-drip-line'
 import type { Polygon2D } from '../types/geo'
 import type { BedId, CropId, PlantingId } from '../types/ids'
 import type { PvArray } from '../types/pv'
@@ -1341,9 +1342,7 @@ export const GroundPanel = (): ReactElement => {
               }
             />
             <p className="readout-note" data-testid="readout-bed-drip">
-              {bedRain !== null && bedRain.crossings[0] !== undefined
-                ? `Row ${bedRain.crossings[0].rowIndex + 1} of ${bedRain.crossings[0].rowCount} sheds onto this bed's ${bedRain.crossings[0].side} edge: the rain that runs off its panels lands in a strip of ground there`
-                : 'No panel sheds its rain onto this bed'}
+              {bedDripLine(bedRain)}
             </p>
             <SliderField
               testId="control-bed-plant-year"

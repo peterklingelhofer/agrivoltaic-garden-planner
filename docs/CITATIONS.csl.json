@@ -464,6 +464,35 @@
     }
   },
   {
+    "id": "arctech2021-tracker-datasheets",
+    "type": "report",
+    "title": "SkyLine II and SkySmart II tracker datasheets",
+    "author": [
+      {
+        "literal": "Arctech Solar"
+      }
+    ],
+    "genre": "Product datasheets",
+    "publisher": "Arctech Solar",
+    "issued": {
+      "date-parts": [
+        [
+          2021
+        ]
+      ]
+    },
+    "custom": {
+      "group": "solar",
+      "verification": "unverified",
+      "accessLevel": "open-access",
+      "evidenceTier": null,
+      "backsClaims": [
+        "the height of a single-axis tracker's module plane above its axis, 0.1 m for one module up the slope and 0.2 m for two or more"
+      ],
+      "caveat": "Arctech sends these datasheets on request, so there's no public link. Neither prints the height: it's worked out from the side views' dimensions, 102 mm on SkyLine II and 195 mm on SkySmart II, and rounded."
+    }
+  },
+  {
     "id": "arena2024-vertical-bifacial",
     "type": "article-journal",
     "title": "Optimal Photovoltaic Array Layout of Agrivoltaic Systems Based on Vertical Bifacial Photovoltaic Modules",
@@ -4982,6 +5011,57 @@
     }
   },
   {
+    "id": "martinez-moreno2010-shading-losses",
+    "type": "article-journal",
+    "title": "Experimental model to estimate shading losses on PV arrays",
+    "author": [
+      {
+        "family": "Martínez-Moreno",
+        "given": "F."
+      },
+      {
+        "family": "Muñoz",
+        "given": "J."
+      },
+      {
+        "family": "Lorenzo",
+        "given": "E."
+      }
+    ],
+    "container-title": "Solar Energy Materials and Solar Cells",
+    "volume": "94",
+    "issue": "12",
+    "page": "2298-2303",
+    "issued": {
+      "date-parts": [
+        [
+          2010
+        ]
+      ]
+    },
+    "DOI": "10.1016/j.solmat.2010.07.029",
+    "accessed": {
+      "date-parts": [
+        [
+          2026,
+          12,
+          20
+        ]
+      ]
+    },
+    "custom": {
+      "group": "solar",
+      "verification": "crossref-verified",
+      "accessLevel": "paywalled",
+      "evidenceTier": "B",
+      "backsClaims": [
+        "the loss a shaded front's direct light takes through its bypass diodes in the PV energy chain",
+        "equation 6: the direct and circumsolar light on a shaded generator is multiplied by (1 - shaded share)(1 - shaded blocks / (total blocks + 1)), a block being the cells one bypass diode protects"
+      ],
+      "caveat": "Elsevier paywalls the full text. The equation and the meaning of a block are taken from pvlib's shading.direct_martinez and its documentation, which state them in full. How a module's blocks are laid out is this app's reading of pvlib's notes on half-cut modules, and no module a user selects was measured."
+    }
+  },
+  {
     "id": "maxwell1987-disc",
     "type": "report",
     "title": "A Quasi-Physical Model for Converting Hourly Global Horizontal to Direct Normal Insolation",
@@ -5257,6 +5337,64 @@
         "candidate low-cost solar position algorithm, rejected on accuracy grounds"
       ],
       "caveat": null
+    }
+  },
+  {
+    "id": "mikofski2019-bifacial-large-arrays",
+    "type": "paper-conference",
+    "title": "Bifacial Performance Modeling in Large Arrays",
+    "author": [
+      {
+        "family": "Mikofski",
+        "given": "Mark A."
+      },
+      {
+        "family": "Darawali",
+        "given": "Renn"
+      },
+      {
+        "family": "Hamer",
+        "given": "Mike"
+      },
+      {
+        "family": "Neubert",
+        "given": "Anja"
+      },
+      {
+        "family": "Newmiller",
+        "given": "Jeff"
+      }
+    ],
+    "container-title": "2019 IEEE 46th Photovoltaic Specialists Conference (PVSC)",
+    "page": "1282-1287",
+    "publisher": "IEEE",
+    "issued": {
+      "date-parts": [
+        [
+          2019
+        ]
+      ]
+    },
+    "DOI": "10.1109/PVSC40753.2019.8980572",
+    "URL": "https://doi.org/10.1109/PVSC40753.2019.8980572",
+    "accessed": {
+      "date-parts": [
+        [
+          2026,
+          12,
+          20
+        ]
+      ]
+    },
+    "custom": {
+      "group": "solar",
+      "verification": "crossref-verified",
+      "accessLevel": "paywalled",
+      "evidenceTier": null,
+      "backsClaims": [
+        "the light on both faces of a row in rows that never end, as pvlib's infinite sheds model has it"
+      ],
+      "caveat": "IEEE paywalls the full text. The model is taken from pvlib's bifacial.infinite_sheds and its documentation, which name this paper as their reference."
     }
   },
   {
@@ -6353,8 +6491,8 @@
       "accessLevel": "open-access",
       "evidenceTier": null,
       "backsClaims": [
-        "the BSD-3 reference implementation of SPA, the Perez transposition model, DIRINT and bifacial.infinite_sheds",
-        "decision 2.1: infinite_sheds.vf_ground_sky_2d is used only as a unit-test oracle"
+        "the BSD-3 reference implementation of SPA, the Perez transposition model, DIRINT, bifacial.infinite_sheds and shading.direct_martinez",
+        "decision 2.1: the PV chain's two faces are pvlib's infinite sheds, and for the ground vf_ground_sky_2d is a unit-test oracle only"
       ],
       "caveat": null,
       "archived": "https://web.archive.org/web/20261017210708/https://pvlib-python.readthedocs.io/"
@@ -8693,7 +8831,7 @@
       "backsClaims": [
         "explicit polygon projection is required for finite arrays because edge rows dominate at garden scale",
         "R^2 0.99-1.00 vs PVsyst, 0.3% daily error",
-        "decision 2.1: pvlib infinite_sheds 2-D view factor is a unit-test oracle only, never a user path"
+        "decision 2.1: for the ground, pvlib's infinite sheds 2-D view factor is a unit-test oracle only"
       ],
       "caveat": "The 0.3% daily-error figure comes from a single clear-sky day. No published seasonal validation of any analytic ground-PAR model against distributed field PAR sensors was located. The arXiv preprint (2208.04886) confirms the R^2 0.99-1.00 range. The literal '0.3% daily error' couldn't be located anywhere in the accessible text, and the reported beam shading-factor MBE and RMSE are absolute quantities, so the 0.3% figure is untraced."
     }

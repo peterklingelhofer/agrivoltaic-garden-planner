@@ -372,11 +372,19 @@ const TRACKING_MODES = [
 const isTracker = (value: unknown): boolean => {
   if (!isRecord(value) || !oneOf(TRACKING_MODES, value.mode)) return false
   if (value.mode === 'fixed') return num(value.tiltDeg) && num(value.surfaceAzimuthDeg)
-  // the schedule poses from its axis and both hours, and the crop-science core reads the axis
-  // tilt with them, so a payload missing one of them can't be used. A missing backtracking flag
+  if (value.mode === 'dual-axis') return num(value.maxRotationDeg) && num(value.minElevationDeg)
+  // the height of the module plane above a single-axis tracker's axis is optional, and absent
+  // means the default for the module stack, so a design saved before it existed still loads with
+  // no migration and its tracker takes that default. One that is stored has to be a height
+  const planeOk =
+    value.panelsAboveAxisM === undefined ||
+    (num(value.panelsAboveAxisM) && value.panelsAboveAxisM >= 0)
+  // a single-axis pose reads the axis, and the crop-favoring schedule reads both hours with it, so
+  // a payload missing its tilt, its direction or an hour can't be used. A missing backtracking flag
   // is filled in by `normalizePlot`
   if (value.mode === 'single-axis-crop-favoring') {
     return (
+      planeOk &&
       num(value.maxRotationDeg) &&
       num(value.axisTiltDeg) &&
       num(value.axisAzimuthDeg) &&
@@ -384,7 +392,7 @@ const isTracker = (value: unknown): boolean => {
       num(value.trackUntilSolarHour)
     )
   }
-  return num(value.maxRotationDeg)
+  return planeOk && num(value.maxRotationDeg) && num(value.axisTiltDeg) && num(value.axisAzimuthDeg)
 }
 
 // pitch and module size divide in the layout and the ground cover ratio, so a stored zero

@@ -1,6 +1,6 @@
 # Citation corpus
 
-558 sources (179 crossref-verified, 1 datacite-verified, 16 unverified, 362 url-verified). Machine-readable companion: [`CITATIONS.csl.json`](./CITATIONS.csl.json) (CSL-JSON).
+561 sources (181 crossref-verified, 1 datacite-verified, 17 unverified, 362 url-verified). Machine-readable companion: [`CITATIONS.csl.json`](./CITATIONS.csl.json) (CSL-JSON).
 A record enters this corpus verified against the Crossref REST API, against the DataCite REST API,
 or by a fetch of the authoritative publisher, standards-body or government URL, with an Internet
 Archive snapshot standing in where a live page withholds its text.
@@ -69,24 +69,24 @@ lookup folds the spellings together.
 
 | Verification | n |
 |---|---|
-| crossref-verified | 179 |
+| crossref-verified | 181 |
 | datacite-verified | 1 |
-| unverified | 16 |
+| unverified | 17 |
 | url-verified | 362 |
-| **total** | **558** |
+| **total** | **561** |
 
 | Access level | n |
 |---|---|
-| open-access | 104 |
-| paywalled | 117 |
+| open-access | 105 |
+| paywalled | 119 |
 | public-domain | 337 |
 
 | Evidence tier | n |
 |---|---|
 | A | 44 |
-| B | 99 |
+| B | 100 |
 | C | 320 |
-| null (not applicable) | 95 |
+| null (not applicable) | 97 |
 
 ---
 
@@ -559,7 +559,7 @@ Zainali, Sebastian; Ma Lu, Silvia; Stridh, Bengt; Avelin, Anders; Amaducci, Stef
 - Backs:
   - explicit polygon projection is required for finite arrays because edge rows dominate at garden scale
   - R^2 0.99-1.00 vs PVsyst, 0.3% daily error
-  - decision 2.1: pvlib infinite_sheds 2-D view factor is a unit-test oracle only, never a user path
+  - decision 2.1: for the ground, pvlib's infinite sheds 2-D view factor is a unit-test oracle only
 - **Caveat:** The 0.3% daily-error figure comes from a single clear-sky day. No published seasonal validation of any analytic ground-PAR model against distributed field PAR sensors was located. The arXiv preprint (2208.04886) confirms the R^2 0.99-1.00 range. The literal '0.3% daily error' couldn't be located anywhere in the accessible text, and the reported beam shading-factor MBE and RMSE are absolute quantities, so the 0.3% figure is untraced.
 
 #### `zhang2025-tipping-points`
@@ -582,7 +582,16 @@ Zhang, Yuxin; Hendriks, Chantal; Uchanski, Mark; Page, Ellie. (2025). *Climatic 
 
 ## Solar engineering
 
-51 sources.
+54 sources.
+
+#### `arctech2021-tracker-datasheets`
+
+Arctech Solar. (2021). *SkyLine II and SkySmart II tracker datasheets*. Arctech Solar
+
+- Verification: UNVERIFIED | Access: open-access
+- Backs:
+  - the height of a single-axis tracker's module plane above its axis, 0.1 m for one module up the slope and 0.2 m for two or more
+- **Caveat:** Arctech sends these datasheets on request, so there's no public link. Neither prints the height: it's worked out from the side views' dimensions, 102 mm on SkyLine II and 195 mm on SkySmart II, and rounded.
 
 #### `arena2024-vertical-bifacial`
 
@@ -840,6 +849,17 @@ Marion, Bill; MacAlpine, Sara; Deline, Chris; Asgharzadeh, Amir; Toor, Fatima; R
 - Backs:
   - bifacial rear-side irradiance and the ground-reflected component that modifies ground light distribution
 
+#### `martinez-moreno2010-shading-losses`
+
+Martínez-Moreno, F.; Muñoz, J.; Lorenzo, E. (2010). *Experimental model to estimate shading losses on PV arrays*. Solar Energy Materials and Solar Cells 94: 2298-2303
+
+- DOI: [10.1016/j.solmat.2010.07.029](https://doi.org/10.1016/j.solmat.2010.07.029)
+- Verification: Crossref-verified | Access: paywalled, evidence tier **B**
+- Backs:
+  - the loss a shaded front's direct light takes through its bypass diodes in the PV energy chain
+  - equation 6: the direct and circumsolar light on a shaded generator is multiplied by (1 - shaded share)(1 - shaded blocks / (total blocks + 1)), a block being the cells one bypass diode protects
+- **Caveat:** Elsevier paywalls the full text. The equation and the meaning of a block are taken from pvlib's shading.direct_martinez and its documentation, which state them in full. How a module's blocks are laid out is this app's reading of pvlib's notes on half-cut modules, and no module a user selects was measured.
+
 #### `maxwell1987-disc`
 
 Maxwell, Eugene L. (1987). *A Quasi-Physical Model for Converting Hourly Global Horizontal to Direct Normal Insolation*. Solar Energy Research Institute SERI/TR-215-3087
@@ -888,6 +908,16 @@ Michalsky, Joseph J. (1988). *The Astronomical Almanac's algorithm for approxima
 - Verification: Crossref-verified | Access: paywalled
 - Backs:
   - candidate low-cost solar position algorithm, rejected on accuracy grounds
+
+#### `mikofski2019-bifacial-large-arrays`
+
+Mikofski, Mark A.; Darawali, Renn; Hamer, Mike; Neubert, Anja; Newmiller, Jeff. (2019). *Bifacial Performance Modeling in Large Arrays*. 2019 IEEE 46th Photovoltaic Specialists Conference (PVSC) 1282-1287
+
+- DOI: [10.1109/PVSC40753.2019.8980572](https://doi.org/10.1109/PVSC40753.2019.8980572)
+- Verification: Crossref-verified | Access: paywalled
+- Backs:
+  - the light on both faces of a row in rows that never end, as pvlib's infinite sheds model has it
+- **Caveat:** IEEE paywalls the full text. The model is taken from pvlib's bifacial.infinite_sheds and its documentation, which name this paper as their reference.
 
 #### `mulla2024-solar-farm-soil-moisture`
 
@@ -7479,8 +7509,8 @@ Hijmans, Robert J. (n.d.). *Recocrop: ECOCROP model parameters (inst/parameters/
 - Archived: <https://web.archive.org/web/20261017210708/https://pvlib-python.readthedocs.io/>
 - Verification: UNVERIFIED | Access: open-access
 - Backs:
-  - the BSD-3 reference implementation of SPA, the Perez transposition model, DIRINT and bifacial.infinite_sheds
-  - decision 2.1: infinite_sheds.vf_ground_sky_2d is used only as a unit-test oracle
+  - the BSD-3 reference implementation of SPA, the Perez transposition model, DIRINT, bifacial.infinite_sheds and shading.direct_martinez
+  - decision 2.1: the PV chain's two faces are pvlib's infinite sheds, and for the ground vf_ground_sky_2d is a unit-test oracle only
 
 #### `react-three-fiber`
 

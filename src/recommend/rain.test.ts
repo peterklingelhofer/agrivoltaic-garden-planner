@@ -4,20 +4,24 @@ import { panelSnapshot } from '../sim/geometry'
 import { cosDeg, sinDeg, tanDeg } from '../sim/math'
 import { makeArray, makePlot } from '../state/defaults'
 import { polygonAreaM2, polygonOf, rectangleRing, ringAreaM2, vec2 } from '../state/geom'
+import type { Vec3M } from '../types/geo'
 import type { Bed, GardenPlot } from '../types/garden'
-import type { PvArray, RowGeometry, TrackerConfig } from '../types/pv'
+import type { PanelPolygon, PvArray, RowGeometry, TrackerConfig } from '../types/pv'
 import {
   degrees,
   type Degrees,
   type DegreesLatitude,
   type EpochMillis,
+  meters,
   type Meters,
 } from '../types/units'
 import type { RainField, RainWind } from '../types/water'
 import type { TmySeries } from '../types/weather'
 import {
   DRIP_FALL_MS,
+  type DripEdge,
   dripDriftM,
+  dripEdgesOf,
   dropDiameterMm,
   fallSpeedMS,
   rainClassFallSpeedsMS,
@@ -269,6 +273,14 @@ describe('rainField: shelter and drip over a single row', () => {
     expect(south.crossings[0]?.rowCount).toBe(1)
   })
 
+  it('marks the crossing of a fixed row, whose modules shed along the row, as not across it', () => {
+    const bed = rectBed('south-strip', 10, LOW_EDGE_Y - 1, 16, 2.6)
+    const field = rainField(plotWith([bed], [rowArray(SOUTH_FACING)]), stillAir())
+    const south = field.beds.find((entry) => entry.bedId === bed.id)
+    expect(south?.crossings).toHaveLength(1)
+    expect(south?.crossings[0]?.acrossRow).toBe(false)
+  })
+
   it('drips north instead when the same row faces north', () => {
     const southBed = rectBed('south-of-row', 10, LOW_EDGE_Y - 1, 16, 2.6)
     const northBed = rectBed('north-of-row', 10, HIGH_EDGE_Y + 1, 16, 2.6)
@@ -461,6 +473,266 @@ describe('rainField: the field is sized to hold every strip', () => {
     expect(windy.grid.extent.maxYM - windy.grid.extent.minYM).toBeGreaterThan(
       still.grid.extent.maxYM - still.grid.extent.minYM,
     )
+  })
+})
+
+/** A panel's four corners, which every snapshot builds */
+const cornersOf = (panel: PanelPolygon): readonly [Vec3M, Vec3M, Vec3M, Vec3M] => {
+  const [v0, v1, v2, v3] = panel.corners.vertices
+  if (v0 === undefined || v1 === undefined || v2 === undefined || v3 === undefined) {
+    throw new Error('a panel has four corners')
+  }
+  return [v0, v1, v2, v3]
+}
+
+/**
+ * The drip edges `rainGround` read before it looked for a module's lowest edge: a module whose
+ * far corner stood no more than a millimeter above its first was flat, and every other shed all its
+ * rain from its first edge
+ */
+const headDripEdges = ([v0, v1, v2, v3]: readonly [
+  Vec3M,
+  Vec3M,
+  Vec3M,
+  Vec3M,
+]): readonly DripEdge[] =>
+  v2.zM - v0.zM < 1e-3
+    ? [
+        { ax: v0.xM, ay: v0.yM, bx: v1.xM, by: v1.yM, share: 0.5, z: v0.zM },
+        { ax: v3.xM, ay: v3.yM, bx: v2.xM, by: v2.yM, share: 0.5, z: v2.zM },
+      ]
+    : [{ ax: v0.xM, ay: v0.yM, bx: v1.xM, by: v1.yM, share: 1, z: v0.zM }]
+
+describe('dripEdgesOf', () => {
+  const corner = (xM: number, yM: number, zM: number): Vec3M => ({
+    xM: xM as Meters,
+    yM: yM as Meters,
+    zM: zM as Meters,
+  })
+
+  it('reads the same edges as before for every fixed row and every level axis, in any pose', () => {
+    const suns = [
+      [5, 80],
+      [20, 110],
+      [45, 150],
+      [62, 180],
+      [40, 220],
+      [12, 285],
+      [70, 10],
+      [-90, 0],
+    ] as const
+    let compared = 0
+    let shedFromOneEdge = 0
+    for (const rowAzimuthDeg of [90, 0, 33]) {
+      const axisAzimuthDeg = degrees(rowAzimuthDeg)
+      const trackers: readonly TrackerConfig[] = [
+        { mode: 'fixed', tiltDeg: degrees(0), surfaceAzimuthDeg: degrees(180) },
+        // 0.2 mm and 1.2 mm of rise across the collector, either side of the millimeter
+        { mode: 'fixed', tiltDeg: degrees(0.003), surfaceAzimuthDeg: degrees(180) },
+        { mode: 'fixed', tiltDeg: degrees(0.02), surfaceAzimuthDeg: degrees(180) },
+        SOUTH_FACING,
+        NORTH_FACING,
+        { mode: 'fixed', tiltDeg: degrees(60), surfaceAzimuthDeg: degrees(250) },
+        { mode: 'fixed', tiltDeg: degrees(90), surfaceAzimuthDeg: degrees(90) },
+        {
+          mode: 'single-axis-horizontal-ns',
+          axisTiltDeg: degrees(0),
+          axisAzimuthDeg,
+          maxRotationDeg: degrees(60),
+          backtracking: true,
+        },
+        {
+          mode: 'single-axis-tilted',
+          axisTiltDeg: degrees(0),
+          axisAzimuthDeg,
+          maxRotationDeg: degrees(45),
+          backtracking: false,
+        },
+        {
+          mode: 'single-axis-crop-favoring',
+          axisTiltDeg: degrees(0),
+          axisAzimuthDeg,
+          maxRotationDeg: degrees(60),
+          backtracking: true,
+          trackFromSolarHour: 11,
+          trackUntilSolarHour: 15,
+        },
+        { mode: 'dual-axis', maxRotationDeg: degrees(60), minElevationDeg: degrees(5) },
+      ]
+      for (const tracker of trackers) {
+        const array = makeArray(1, {
+          geometry: { ...ROW_GEOMETRY, rowCount: 2, rowAzimuthDeg: degrees(rowAzimuthDeg) },
+          tracker,
+        })
+        for (const [elevation, azimuth] of suns) {
+          const { panels } = panelSnapshot(
+            [array],
+            0 as EpochMillis,
+            elevation as Degrees,
+            azimuth as Degrees,
+            40 as DegreesLatitude,
+          )
+          for (const panel of panels) {
+            const corners = cornersOf(panel)
+            const edges = dripEdgesOf(corners)
+            expect(edges).toEqual(headDripEdges(corners))
+            compared += 1
+            if (edges.length === 1) shedFromOneEdge += 1
+          }
+        }
+      }
+    }
+    // 3 row directions, 11 trackers, 8 suns, 2 rows of 12 modules, and both kinds of module met
+    expect(compared).toBe(3 * 11 * 8 * 24)
+    expect(shedFromOneEdge).toBeGreaterThan(0)
+    expect(shedFromOneEdge).toBeLessThan(compared)
+  })
+
+  it('calls a module flat only where all four corners stand within a millimeter', () => {
+    // a module 1 m along the row and 2 m across it, its corners at these heights in order round it
+    const quad = (a: number, b: number, c: number, d: number) =>
+      [corner(0, 0, a), corner(1, 0, b), corner(1, 2, c), corner(0, 2, d)] as const
+    // flat: half from each of the edges along the row
+    expect(dripEdgesOf(quad(3, 3, 3.0005, 3.0005)).map((edge) => edge.share)).toEqual([0.5, 0.5])
+    // two millimeters of rise across the row: all of it from the lower edge
+    expect(dripEdgesOf(quad(3, 3, 3.002, 3.002))).toEqual([
+      { ax: 0, ay: 0, bx: 1, by: 0, share: 1, z: 3 },
+    ])
+    // the same two millimeters along the row: all of it from the downhill short edge
+    expect(dripEdgesOf(quad(3.002, 3, 3, 3.002))).toEqual([
+      { ax: 1, ay: 0, bx: 1, by: 2, share: 1, z: 3 },
+    ])
+    // one corner two millimeters up isn't flat, and two edges tie as the lowest: the first is taken
+    expect(dripEdgesOf(quad(3, 3, 3.002, 3))).toEqual([
+      { ax: 0, ay: 0, bx: 1, by: 0, share: 1, z: 3 },
+    ])
+  })
+
+  it('sheds a module on a sloped axis at rest from its downhill short edge, whichever way the axis leans', () => {
+    for (const axisTiltDeg of [20, -15]) {
+      const array = makeArray(1, {
+        geometry: ROW_GEOMETRY,
+        tracker: {
+          mode: 'single-axis-tilted',
+          axisTiltDeg: degrees(axisTiltDeg),
+          // the axis points east, and descends toward it at a positive tilt
+          axisAzimuthDeg: degrees(90),
+          maxRotationDeg: degrees(60),
+          backtracking: false,
+        },
+      })
+      const { panels } = panelSnapshot(
+        [array],
+        0 as EpochMillis,
+        -90 as Degrees,
+        0 as Degrees,
+        0 as DegreesLatitude,
+      )
+      expect(panels).toHaveLength(12)
+      for (const panel of panels) {
+        const corners = cornersOf(panel)
+        const edges = dripEdgesOf(corners)
+        expect(edges).toHaveLength(1)
+        const edge = edges[0]
+        if (edge === undefined) throw new Error('a sloped module has a drip edge')
+        expect(edge.share).toBe(1)
+        // both corners of the edge are the module's lowest
+        const lowestM = Math.min(...corners.map((c) => c.zM))
+        expect(edge.z).toBeCloseTo(lowestM, 12)
+        // a short edge: the collector's width, running across the axis
+        expect(Math.hypot(edge.bx - edge.ax, edge.by - edge.ay)).toBeCloseTo(3.524, 9)
+        expect(edge.bx).toBeCloseTo(edge.ax, 9)
+        // and the module's downhill end, which is east for a positive tilt and west for a negative
+        const middleX = corners.reduce((sum, c) => sum + c.xM, 0) / 4
+        expect(Math.sign(edge.ax - middleX)).toBe(axisTiltDeg > 0 ? 1 : -1)
+      }
+    }
+  })
+})
+
+describe('rainField: a row on a sloped axis at rest', () => {
+  // the module plane stands on the axis here. Lifted off it along its normal, a plane on a sloped
+  // axis moves sideways as well, by the height times the sine of the axis tilt, and the drip with it
+  const sloped = (axisTiltDeg: number): PvArray =>
+    rowArray({
+      mode: 'single-axis-tilted',
+      axisTiltDeg: degrees(axisTiltDeg),
+      axisAzimuthDeg: degrees(90),
+      maxRotationDeg: degrees(60),
+      backtracking: false,
+      panelsAboveAxisM: meters(0),
+    })
+
+  it('lays the drip across the row at each downhill module end, and none along the long edges', () => {
+    for (const axisTiltDeg of [20, -15]) {
+      const array = sloped(axisTiltDeg)
+      const field = rainField(plotWith([], [array]), stillAir())
+      // the modules lie end to end along the axis, 13.6 m of it, so each is this long in plan, and
+      // the axis points east, so its downhill end is the east end for a positive tilt
+      const planM = (13.6 / 12) * cosDeg(axisTiltDeg)
+      const downhill = axisTiltDeg > 0 ? 1 : -1
+      const ends = Array.from(
+        { length: 12 },
+        (_, j) => 10 + (j - 5.5) * planM + (downhill * planM) / 2,
+      )
+      const halfStripM = Math.max(STILL_AIR_STRIP_M.value / 2, field.grid.cellSizeM / 2)
+      let laid = 0
+      for (let i = 0; i < field.drip.length; i += 1) {
+        if ((field.drip[i] ?? 0) <= 0) continue
+        laid += 1
+        const col = i % field.grid.cols
+        const x = field.grid.extent.minXM + (col + 0.5) * field.grid.cellSizeM
+        const nearest = Math.min(...ends.map((end) => Math.abs(x - end)))
+        expect(nearest).toBeLessThanOrEqual(halfStripM + 1e-9)
+      }
+      expect(laid).toBeGreaterThan(0)
+      // every module's own end has drip on it, and the water it sheds is the panels' catchment
+      for (const end of ends) {
+        const col = Math.floor((end - field.grid.extent.minXM) / field.grid.cellSizeM)
+        const row = Math.floor((10 - field.grid.extent.minYM) / field.grid.cellSizeM)
+        expect(field.drip[row * field.grid.cols + col] ?? 0).toBeGreaterThan(0)
+      }
+      const plan = planAreaM2([array])
+      expect(Math.abs(dripTotalM2(field) - plan) / plan).toBeLessThan(0.01)
+    }
+  })
+
+  it('gives the bed past the downhill end of the row its drip, and the bed past the uphill end none', () => {
+    for (const axisTiltDeg of [20, -15]) {
+      const array = sloped(axisTiltDeg)
+      const halfRowM = (13.6 * cosDeg(axisTiltDeg)) / 2
+      const downhill = axisTiltDeg > 0 ? 1 : -1
+      // each bed reaches 0.3 m under its end of the row and 0.9 m past it, over the row's whole
+      // width and the long edges' strips with it
+      const bedAt = (id: string, side: number) =>
+        rectBed(id, 10 + side * (halfRowM + 0.3), 10, 1.2, 4.2)
+      const down = bedAt('downhill-end', downhill)
+      const up = bedAt('uphill-end', -downhill)
+      const field = rainField(plotWith([down, up], [array]), stillAir())
+      const downRain = field.beds.find((entry) => entry.bedId === down.id)
+      const upRain = field.beds.find((entry) => entry.bedId === up.id)
+      if (downRain === undefined || upRain === undefined) throw new Error('no bed rain')
+      expect(downRain.dripMultiple).toBeGreaterThan(0)
+      expect(upRain.dripMultiple).toBe(0)
+      // the strip it crosses runs along the end of the module, so its width is the strip's own,
+      // where it would read the collector's 3.5 m if it were taken across the long edge
+      expect(downRain.crossings).toHaveLength(1)
+      expect(downRain.crossings[0]?.stripWidthM).toBeLessThan(0.5)
+    }
+  })
+
+  it('marks the crossing at the downhill end of the row as across the row', () => {
+    for (const axisTiltDeg of [20, -15]) {
+      const array = sloped(axisTiltDeg)
+      const halfRowM = (13.6 * cosDeg(axisTiltDeg)) / 2
+      const downhill = axisTiltDeg > 0 ? 1 : -1
+      // the bed reaches 0.3 m under the downhill end of the row and 0.9 m past it
+      const bed = rectBed('downhill-end', 10 + downhill * (halfRowM + 0.3), 10, 1.2, 4.2)
+      const field = rainField(plotWith([bed], [array]), stillAir())
+      const rain = field.beds.find((entry) => entry.bedId === bed.id)
+      expect(rain?.crossings).toHaveLength(1)
+      expect(rain?.crossings[0]?.acrossRow).toBe(true)
+    }
   })
 })
 
@@ -980,6 +1252,7 @@ describe('rainField over the default plot', () => {
       readonly rowCount: number
       readonly side: 'north' | 'south' | 'east' | 'west'
       readonly stripWidthM: number
+      readonly acrossRow: boolean
     }
     type ExpectedBed = {
       readonly bedId: string
@@ -1033,7 +1306,14 @@ describe('rainField over the default plot', () => {
             sheltered: 0.286,
             dripMultiple: 0.049,
             crossings: [
-              { arrayId: 'array-1', rowIndex: 1, rowCount: 3, side: 'north', stripWidthM: 0.1 },
+              {
+                arrayId: 'array-1',
+                rowIndex: 1,
+                rowCount: 3,
+                side: 'north',
+                stripWidthM: 0.1,
+                acrossRow: false,
+              },
             ],
           },
           { bedId: 'bed-2', sheltered: 0.378, dripMultiple: 0, crossings: [] },

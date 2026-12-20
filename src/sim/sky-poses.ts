@@ -1,8 +1,8 @@
 import type { PvArray } from '../types/pv'
 import type { Degrees, DegreesLatitude } from '../types/units'
 import type { SolarPositionSeries } from '../types/weather'
-import { trackerRotationDeg } from './geometry'
-import { at } from './math'
+import { surfaceOrientation, trackerRotationDeg } from './geometry'
+import { at, cosDeg, RAD_TO_DEG, sinDeg } from './math'
 
 /**
  * The sun's elevation for the night pose: straight below, where every tracking mode lies level.
@@ -42,9 +42,17 @@ export interface HourGroup {
  * The beam does the same with its bins of sun direction. A plot with no tracking array has one
  * group holding every hour.
  *
+ * A dual-axis array turns in azimuth as well as in tilt, so it adds a second index to the cell, the
+ * way the panel faces, split into the same number of intervals as its tilt. The facing is read in
+ * the half turn either side of the circular mean of the azimuths the panel takes while it tracks,
+ * so a sun that passes north or south of the zenith doesn't split at 0 degrees, and while the
+ * panel lies level, where its facing means nothing, it takes that mean. A plot with no dual-axis
+ * array has the same cells as before
+ *
  * The sky view factor is read with the panels at rest, which is the night pose. A group whose pose
- * stands within half a degree of it on every tracking array carries the factor, and when none does
- * a last group, posed at night, holds no hour and carries the factor alone
+ * stands within half a degree of it on every tracking array carries the factor, and a dual-axis
+ * array counts as at rest only in an hour it lies level in. When no group does, a last group,
+ * posed at night, holds no hour and carries the factor alone
  *
  * Each group costs a pass for every patch of the sky, and arrays that turn differently multiply
  * the cells: four arrays with axes at 45 degree steps make over 500 groups at 18 poses. So the
@@ -81,8 +89,11 @@ export const groupSkyHours = (
   const tracking = arrays.filter((array) => array.tracker.mode !== 'fixed')
   if (tracking.length === 0) return [{ hours: held, poseHour: null, carriesSkyViewFactor: true }]
 
-  const width = tracking.length
-  // every tracking array's rotation in every hour, hour by hour
+  // each tracking array's rotation, then the facing of each dual-axis array, in every hour, hour by
+  // hour. The rotation columns come first, so a plot with no dual-axis array has no other column
+  const arrayCount = tracking.length
+  const dual = tracking.flatMap((array, a) => (array.tracker.mode === 'dual-axis' ? [a] : []))
+  const width = arrayCount + dual.length
   const rotation = new Float64Array(held.length * width)
   held.forEach((hour, k) => {
     tracking.forEach((array, a) => {
@@ -92,6 +103,33 @@ export const groupSkyHours = (
         at(sun.azimuthDeg, hour) as Degrees,
         latitudeDeg,
       )
+    })
+  })
+  dual.forEach((a, d) => {
+    const array = tracking[a] as PvArray
+    // the way the panel faces while it tracks, in the hours it stands tilted
+    const facing = new Float64Array(held.length).fill(Number.NaN)
+    let sine = 0
+    let cosine = 0
+    held.forEach((hour, k) => {
+      if (at(rotation, k * width + a) <= 0) return
+      const azimuth = surfaceOrientation(
+        array,
+        at(sun.geometricElevationDeg, hour) as Degrees,
+        at(sun.azimuthDeg, hour) as Degrees,
+        latitudeDeg,
+      ).surfaceAzimuthDeg
+      facing[k] = azimuth
+      sine += sinDeg(azimuth)
+      cosine += cosDeg(azimuth)
+    })
+    // read from the circular mean, in the half turn either side of it
+    const center = Math.atan2(sine, cosine) * RAD_TO_DEG
+    held.forEach((_hour, k) => {
+      const azimuth = at(facing, k)
+      rotation[k * width + arrayCount + d] = Number.isNaN(azimuth)
+        ? 0
+        : ((azimuth - center + 540) % 360) - 180
     })
   })
 
@@ -161,10 +199,15 @@ export const groupSkyHours = (
       }
       let offNight = 0
       let level = true
-      for (let a = 0; a < width; a += 1) {
+      // the panels at rest are every array's rotation of the night, and a facing has no rest
+      for (let a = 0; a < arrayCount; a += 1) {
         const off = at(rotation, nearest * width + a) - (night[a] ?? 0)
         offNight += off * off
         if (Math.abs(off) > LEVEL_TOLERANCE_DEG) level = false
+      }
+      // a dual-axis panel faces the sun however little it tilts, so only an hour it rests in is level
+      for (const a of dual) {
+        if (at(rotation, nearest * width + a) > 0) level = false
       }
       groups.push({
         hours: members.map((k) => held[k] ?? 0),

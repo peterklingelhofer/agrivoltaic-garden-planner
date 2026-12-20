@@ -44,12 +44,23 @@ export interface FixedTilt {
   readonly surfaceAzimuthDeg: Degrees
 }
 
+/**
+ * A torque tube along the rows. Its tilt is pvlib's `axis_tilt`: the axis points toward its azimuth
+ * and descends toward it, so on a tilted axis the end that way is the low one, standing at the
+ * clearance height, and the other end climbs the row's length times the sine of the tilt above it
+ */
 export interface SingleAxisTracking {
   readonly mode: 'single-axis-horizontal-ns' | 'single-axis-tilted'
   readonly axisTiltDeg: Degrees
   readonly axisAzimuthDeg: Degrees
   readonly maxRotationDeg: Degrees
   readonly backtracking: boolean
+  /**
+   * How far the module plane stands above the rotation axis, along the plane's normal, so it turns
+   * with the panels. Absent means the default for the module stack (`panelsAboveAxisM` in
+   * `src/sim/geometry.ts`). The crop-favoring mode carries it too, through the `Omit` below
+   */
+  readonly panelsAboveAxisM?: Meters
 }
 
 export interface DualAxisTracking {

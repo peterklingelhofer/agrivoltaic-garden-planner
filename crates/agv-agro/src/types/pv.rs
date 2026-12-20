@@ -2,7 +2,7 @@
 //! `src/types/pv.ts`
 
 use agv_sim::geometry as sim;
-use agv_sim::pv::{chain, inverter, losses, temperature};
+use agv_sim::pv::{chain, inverter, losses, sheds, temperature};
 use serde::{Deserialize, Serialize};
 
 use super::energy::{CellTemperatureModel, LossComponent, PvChainOptions};
@@ -43,7 +43,11 @@ pub struct RowGeometry {
 
 /// How the rows face the sun, tagged by `mode`. The two single-axis modes are the TypeScript's
 /// one `SingleAxisTracking` interface, so they carry the same fields, and the crop-favoring mode
-/// carries those and its two solar hours
+/// carries those and its two solar hours.
+///
+/// `panels_above_axis_m` is how far a single-axis tracker's module plane stands above its axis,
+/// along the plane's normal. Absent means the default for the module stack, which the conversion
+/// to the physics' own array resolves (`default_panels_above_axis_m`)
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "mode",
@@ -60,12 +64,16 @@ pub enum TrackerConfig {
         axis_azimuth_deg: f64,
         max_rotation_deg: f64,
         backtracking: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        panels_above_axis_m: Option<f64>,
     },
     SingleAxisTilted {
         axis_tilt_deg: f64,
         axis_azimuth_deg: f64,
         max_rotation_deg: f64,
         backtracking: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        panels_above_axis_m: Option<f64>,
     },
     DualAxis {
         max_rotation_deg: f64,
@@ -80,6 +88,8 @@ pub enum TrackerConfig {
         backtracking: bool,
         track_from_solar_hour: f64,
         track_until_solar_hour: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        panels_above_axis_m: Option<f64>,
     },
 }
 
@@ -137,10 +147,13 @@ pub struct Occluder {
 /// them, so a figure read here is the one the browser gets. The two single-axis modes become one
 /// `SingleAxis`, told apart by `horizontal_ns`. The physics has no use for the id, the label, the
 /// backsheet, the crop-favoring mode's axis tilt, which is always 0, or the derived metrics, which
-/// it computes
+/// it computes. A tracker that stores no height for its module plane above the axis takes the
+/// default for its module stack, as the browser resolves it before it sends the array
 impl From<&PvArray> for sim::PvArray {
     fn from(array: &PvArray) -> Self {
         let g = &array.geometry;
+        let default_plane_m =
+            sim::default_panels_above_axis_m(g.collector_width_m, array.module.height_m);
         let tracker = match array.tracker {
             TrackerConfig::Fixed {
                 tilt_deg,
@@ -154,24 +167,28 @@ impl From<&PvArray> for sim::PvArray {
                 axis_azimuth_deg,
                 max_rotation_deg,
                 backtracking,
+                panels_above_axis_m,
             } => sim::Tracker::SingleAxis {
                 horizontal_ns: true,
                 axis_tilt_deg,
                 axis_azimuth_deg,
                 max_rotation_deg,
                 backtracking,
+                panels_above_axis_m: panels_above_axis_m.unwrap_or(default_plane_m),
             },
             TrackerConfig::SingleAxisTilted {
                 axis_tilt_deg,
                 axis_azimuth_deg,
                 max_rotation_deg,
                 backtracking,
+                panels_above_axis_m,
             } => sim::Tracker::SingleAxis {
                 horizontal_ns: false,
                 axis_tilt_deg,
                 axis_azimuth_deg,
                 max_rotation_deg,
                 backtracking,
+                panels_above_axis_m: panels_above_axis_m.unwrap_or(default_plane_m),
             },
             TrackerConfig::DualAxis {
                 max_rotation_deg,
@@ -186,6 +203,7 @@ impl From<&PvArray> for sim::PvArray {
                 backtracking,
                 track_from_solar_hour,
                 track_until_solar_hour,
+                panels_above_axis_m,
                 ..
             } => sim::Tracker::CropFavoring {
                 axis_azimuth_deg,
@@ -193,6 +211,7 @@ impl From<&PvArray> for sim::PvArray {
                 backtracking,
                 track_from_solar_hour,
                 track_until_solar_hour,
+                panels_above_axis_m: panels_above_axis_m.unwrap_or(default_plane_m),
             },
         };
         Self {
@@ -256,6 +275,8 @@ impl From<&PvChainOptions> for chain::PvChainOptions {
             },
             bifacial: options.bifacial,
             row_shading: options.row_shading,
+            // the JSON options have no bypass-diode field either, so the default stands
+            direct_light: sheds::DirectLightModel::default(),
             ground_albedo: options.ground_albedo,
             snow_cover: options.snow_cover.clone().unwrap_or_default(),
         }
