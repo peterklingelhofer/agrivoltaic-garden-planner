@@ -17,6 +17,9 @@
  * "the shading model is wrong" names two suspects at once, and only the CPU backend's separate
  * `beamWhPerM2` and `diffuseWhPerM2` accumulators can tell them apart.
  *
+ * The driver counts no light mirrored off the panels' glass, so every bake here is handed the quads
+ * without their normals, which is what a quad needs to mirror.
+ *
  * The window measured is strictly INTERIOR. A box `rowCount * pitch` deep is a third open ground
  * for two rows, so averaging over it would flatter the bake and manufacture most of the apparent
  * convergence. This insets the panel bounding box, so every cell measured has rows on both sides of
@@ -24,8 +27,9 @@
  */
 import { describe, expect, it } from 'bun:test'
 import type { UnitVec3 } from '../types/geo'
-import type { PanelPolygon } from '../types/pv'
+import type { Occluder, PanelPolygon } from '../types/pv'
 import type { Degrees, EpochMillis, Fraction, Meters } from '../types/units'
+import type { SkySubdivision } from '../types/weather'
 import { createCpuReferenceBackend, monteCarloSkyViewFactor } from './cpu'
 import { decompose, selectDecompositionModel } from './decomposition'
 import { gridForExtent, panelSnapshot, sceneExtent } from './geometry'
@@ -60,6 +64,10 @@ const coarse = createCoarseLight(weather, OBSERVER)
 
 const toDli = (whPerM2: number): number =>
   molPerM2FromWhPerM2(whPerM2, PAR_FRACTION) / DAYS_PER_YEAR
+
+/** The panels as quads alone, which mirror nothing */
+const unmirrored = (panels: readonly PanelPolygon[]): readonly Occluder[] =>
+  panels.map(({ corners }) => ({ corners }))
 
 /** The bounding box of the panels themselves, which is the only region the driver speaks for */
 const panelBounds = (panels: readonly PanelPolygon[]) => {
@@ -133,6 +141,7 @@ const bake = async (
   const extent = sceneExtent([array], [], 5 as Meters)
   const grid = gridForExtent(extent, CELL_SIZE_M)
   const snapshot = snapshotFor(array)
+  const quads = unmirrored(snapshot.panels)
 
   const backend = createCpuReferenceBackend()
   const result = await backend.accumulate(
@@ -144,11 +153,11 @@ const bake = async (
       leafOnMonths: null,
       passesPerFrame: 40,
       frameBudgetMs: 8,
-      panels: snapshot.panels,
+      panels: quads,
       beamPanels: null,
       poseGroups: [
         {
-          panels: snapshot.panels,
+          panels: quads,
           weights: patchWeightsOfSkies(sky, [], []),
           carriesSkyViewFactor: true,
         },
@@ -238,20 +247,22 @@ describe('the coarse driver against the full raster bake', () => {
  * independent 2D calculation of an infinite row array puts the true mean at 0.6495, which is the
  * driver's answer to within 0.1%. That pointed at the bake, so this looks at the bake.
  *
- * Three estimators, ONE ground point, ONE array, and the same `beamVisibilityRaster` doing every
+ * Four estimators, ONE ground point, ONE array, and the same `beamVisibilityRaster` doing every
  * intersection. The geometry is therefore identical by construction and can't explain a
  * disagreement. The only thing that differs is how the hemisphere is sampled:
  *
- * - **Tregenza mf1, 145 patches**, one ray at each patch center. It's the coarser of the two domes
- *   the bake supports, and only tests use it.
- * - **Reinhart mf2, 577 patches**, the same scheme four times finer. This is what `FINAL_OPTIONS`
- *   uses, so it's not a hypothetical.
+ * - **Tregenza mf1, 145 patches**, one ray at each patch center. It's the coarsest of the three
+ *   domes, and the shipped examples are baked with it.
+ * - **Reinhart mf2, 577 patches**, the same scheme four times finer, which casts a plot with a
+ *   dual axis.
+ * - **Reinhart mf4, 2,305 patches**, four times finer again. This is what `FINAL_OPTIONS` uses, so
+ *   it's not a hypothetical.
  * - **Monte Carlo**, cosine-weighted, from `monteCarloSkyViewFactor` in `cpu.ts`, which is
  *   unbiased by construction and is used by nothing on a user path.
  *
- * All three agree, and they agree with the exact 2D integral for the same point. So the sky
- * weighting, the intersection routine and both quadratures are sound, and the only thing that was
- * ever wrong was the array they were being asked about
+ * All four agree, and they agree with the exact 2D integral for the same point. So the sky
+ * weighting, the intersection routine and the three quadratures are sound, and the only thing
+ * that was ever wrong was the array they were being asked about
  */
 describe('the sky view factor, arbitrated', () => {
   it('agrees between quadratures, or the bake has a bias', async () => {
@@ -277,7 +288,7 @@ describe('the sky view factor, arbitrated', () => {
         ? 0
         : at(beamVisibilityRaster(grid, panels, { x, y, z } as UnitVec3, 0 as Fraction, 1), 0)
 
-    const byPatches = (subdivision: 'tregenza-mf1' | 'reinhart-mf2'): number => {
+    const byPatches = (subdivision: SkySubdivision): number => {
       let svf = 0
       for (const patch of skyPatchGrid(subdivision)) {
         if (patch.altitudeDeg <= 0) continue
@@ -292,17 +303,23 @@ describe('the sky view factor, arbitrated', () => {
 
     const tregenza = byPatches('tregenza-mf1')
     const reinhart = byPatches('reinhart-mf2')
+    const finest = byPatches('reinhart-mf4')
     const mc = monteCarloSkyViewFactor((x, y, z) => visible(x, y, z), 20_000, 12_345)
 
     // one ground point at the center of a 21 x 20 array, one intersection routine: Tregenza mf1
-    // 0.6019, Reinhart mf2 0.5931 (what the bake reports), Monte Carlo 0.5980 +/- 0.0069
-    // (unbiased). 21 rows is odd, so the center of the array is directly UNDER a row, and the
-    // number to compare against is the closed form's value there: the exact 2D integral gives
-    // 0.5910 under a row and 0.6495 averaged across one, and the driver uses the mean because a
-    // tile is a patch of ground
+    // 0.6019, Reinhart mf2 0.5931, Reinhart mf4 0.6014 (what the bake reports), Monte Carlo
+    // 0.5980 +/- 0.0069 (unbiased). 21 rows is odd, so the center of the array is directly UNDER
+    // a row, and the number to compare against is the closed form's value there: the exact 2D
+    // integral gives 0.5910 under a row and 0.6495 averaged across one, and the driver uses the
+    // mean because a tile is a patch of ground
 
-    // the claim: `FINAL_OPTIONS` uses Reinhart mf2, and a 577-patch quadrature of this geometry
-    // must land on the unbiased estimate, because both are estimating one number
+    // the claim: a bake casts Reinhart mf4, or mf2 where the plot has a dual axis, and each
+    // quadrature of this geometry must land on the unbiased estimate, because all of them are
+    // estimating one number
+    expect(
+      Math.abs(finest - mc.svf),
+      `Reinhart mf4 ${finest.toFixed(4)} against Monte Carlo ${mc.svf.toFixed(4)}`,
+    ).toBeLessThan(4 * mc.standardError + 0.005)
     expect(
       Math.abs(reinhart - mc.svf),
       `Reinhart mf2 ${reinhart.toFixed(4)} against Monte Carlo ${mc.svf.toFixed(4)}`,
@@ -435,7 +452,7 @@ describe('one row, then three, against the bake', () => {
       rows,
     }
     const weights = patchWeightsOfSkies(sky, [], [])
-    const requestFor = (panels: readonly PanelPolygon[]) => ({
+    const requestFor = (panels: readonly Occluder[]) => ({
       grid,
       sky,
       monthlySkies: [],
@@ -449,7 +466,7 @@ describe('one row, then three, against the bake', () => {
     })
     const backend = createCpuReferenceBackend()
     const under = await backend.accumulate(
-      requestFor(snapshotFor(buildArray(rowCount, MODULES_PER_ROW)).panels),
+      requestFor(unmirrored(snapshotFor(buildArray(rowCount, MODULES_PER_ROW)).panels)),
       () => {},
     )
     // the same bake with the panels taken away, every cell of which is the open sky

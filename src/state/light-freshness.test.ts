@@ -58,11 +58,6 @@ describe('the light geometry key', () => {
   })
 
   /**
-   * Plantings are the one exclusion, and it's deliberate: light falls on a bed, and what is
-   * growing in it is downstream of that answer. Planting a bed must
-   * not send a grower back to the simulation
-   */
-  /**
    * The key spreads each array whole, so the height of a tracker's module plane above its axis is in
    * it with no field named. A tracker with none stored poses at the default for its module stack,
    * and storing that same height is another array to the key
@@ -91,6 +86,30 @@ describe('the light geometry key', () => {
     expect(lightGeometryKey(plotWith(0.35))).not.toBe(byStack)
     expect(lightGeometryKey(plotWith(0))).not.toBe(byStack)
     expect(lightGeometryKey(plotWith(0.35))).not.toBe(lightGeometryKey(plotWith(0.4)))
+  })
+
+  /**
+   * Light falls on a bed's outline, and what is growing in it, what it's called and what its soil
+   * and its water are is downstream of that answer. Planting a bed must not send a grower back to
+   * the simulation, nor typing its pH throw away a precise light
+   */
+  it("doesn't move when a bed is renamed or its soil, its water or its height is set", () => {
+    const plot = state().plot!
+    const bed = plot.beds[0]!
+    const described = {
+      ...plot,
+      beds: [
+        {
+          ...bed,
+          label: 'Tomatoes',
+          soil: { ...bed.soil, phUnits: 7.1 },
+          irrigation: { ...bed.irrigation, method: 'sprinkler' as const },
+          raisedHeightM: meters(bed.raisedHeightM + 0.3),
+        },
+        ...plot.beds.slice(1),
+      ],
+    }
+    expect(lightGeometryKey(described)).toBe(lightGeometryKey(plot))
   })
 
   it("doesn't move when a bed gains a planting", () => {
@@ -158,7 +177,7 @@ describe('whether the light on screen is about the garden on screen', () => {
 
   it('goes stale when a bed is moved', () => {
     bakeHappened()
-    state().upsertBed(makeBed(1, { label: 'dragged somewhere else' }))
+    state().upsertBed(makeBed(1, { footprint: makeBed(7).footprint }))
     expect(lightIsStale(state())).toBe(true)
   })
 

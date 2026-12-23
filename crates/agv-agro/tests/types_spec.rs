@@ -620,6 +620,7 @@ fn every_variant_the_data_leaves_out_is_spelled_as_the_typescript_spells_it() {
     assert_spelled(&[
         (SkySubdivision::TregenzaMf1, "tregenza-mf1"),
         (SkySubdivision::ReinhartMf2, "reinhart-mf2"),
+        (SkySubdivision::ReinhartMf4, "reinhart-mf4"),
     ]);
     assert_spelled(&[
         (IrrigationMethod::None, "none"),

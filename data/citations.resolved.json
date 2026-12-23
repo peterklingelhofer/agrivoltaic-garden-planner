@@ -469,9 +469,25 @@
       "year": 2014,
       "title": "PVWatts Version 5 Manual",
       "container": "National Renewable Energy Laboratory",
-      "url": "https://www.nrel.gov/docs/fy14osti/62641.pdf",
+      "url": "https://docs.nlr.gov/docs/fy14osti/62641.pdf",
       "tier": "B",
-      "quotes": []
+      "quotes": [
+        {
+          "text": "Given the total POA irradiance incident on the module cover, PVWatts applies an AOI correction to adjust the direct beam irradiance to account for reflection losses.",
+          "locator": "p. 6, section 8, Module Cover",
+          "claim": 3
+        },
+        {
+          "text": "The “premium” option is appropriate for modeling high efficiency (∼18-20 %) monocrystalline silicon modules that have anti-reflective coatings and lower temperature coefficients.",
+          "locator": "p. 3, section 3, Model Inputs",
+          "claim": 4
+        },
+        {
+          "text": "Premium ∼19 % Anti-reflective -0.35 %/◦ C",
+          "locator": "p. 4, Table 3, the Premium row",
+          "claim": 4
+        }
+      ]
     },
     {
       "id": "doedt2024-japan-legal",
@@ -2126,7 +2142,13 @@
       "container": "Radiance manual pages",
       "url": "https://www.radiance-online.org/learning/documentation/manual-pages/pdfs/gendaymtx.pdf",
       "tier": null,
-      "quotes": []
+      "quotes": [
+        {
+          "text": "For example, setting -m 4 yields a sky with 2305 patches plus one patch for the ground.",
+          "locator": "p. 1",
+          "claim": 2
+        }
+      ]
     },
     {
       "id": "react-three-fiber",

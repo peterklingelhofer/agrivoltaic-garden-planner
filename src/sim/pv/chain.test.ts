@@ -26,6 +26,8 @@ import { DEFAULT_PV_CHAIN_OPTIONS, runAnnualChain } from './chain'
 import { DEFAULT_DC_AC_RATIO, nameplateAcKw, pvwattsAc } from './inverter'
 import {
   energyRatio,
+  energyRatioMidpoint,
+  REFERENCE_DC_AC_RATIO,
   REFERENCE_DEFINITION,
   REFERENCE_GROUND_COVER_RATIO,
   referenceArray,
@@ -362,6 +364,51 @@ describe('land equivalent ratio, electricity term', () => {
     expect(sparse.ratio.interval.upper).toBeLessThan(result.ratio.interval.lower)
   })
 
+  const sapm = { ...DEFAULT_PV_CHAIN_OPTIONS, cellTemperatureModel: 'sapm' as const }
+
+  it("carries each year's AC through the other cell-temperature model", () => {
+    const [faiman] = energies
+    const sandia = runAnnualChain(array, tmy, position, sapm, site.location.latitudeDeg)
+    expect(faiman?.alternateAcKwh).toBe(sandia.annualAcKwh)
+    expect(sandia.alternateAcKwh).toBe(faiman?.annualAcKwh)
+    expect(sandia.annualAcKwh).not.toBe(faiman?.annualAcKwh)
+  })
+
+  it('measures the spread between the two models on the arrays and their references', () => {
+    const midpoint = (options: typeof DEFAULT_PV_CHAIN_OPTIONS): number =>
+      energyRatioMidpoint(
+        [runAnnualChain(array, tmy, position, options, site.location.latitudeDeg)],
+        [
+          runAnnualChain(
+            referenceArray(array, site.location.latitudeDeg),
+            tmy,
+            position,
+            { ...options, dcAcRatio: REFERENCE_DC_AC_RATIO },
+            site.location.latitudeDeg,
+          ),
+        ],
+      )
+    const faiman = midpoint(DEFAULT_PV_CHAIN_OPTIONS)
+    expect(result.ratio.contributions[2]?.halfWidthFraction).toBe(
+      (Math.abs(midpoint(sapm) - faiman) / (2 * faiman)) as Fraction,
+    )
+  })
+
+  // each year brings its own other model, so the ratio runs the reference arrays alone
+  it('runs the chain once, for the reference array', async () => {
+    const calls = await recordCoreCalls(() =>
+      energyRatio(
+        [array],
+        energies,
+        site.location.latitudeDeg,
+        tmy,
+        position,
+        DEFAULT_PV_CHAIN_OPTIONS,
+      ),
+    )
+    expect(calls.chainHoursAt).toHaveLength(1)
+  })
+
   it('explains its own width with named contributions', () => {
     expect(result.ratio.contributions.length).toBeGreaterThanOrEqual(3)
     for (const contribution of result.ratio.contributions) {
@@ -484,6 +531,7 @@ describe('what the chain says about its own sources', () => {
       'pvwatts-v5-inverter',
       'pvwatts-v5-losses',
       'infinite-sheds-both-faces',
+      'pvwatts-v5-module-cover',
       'martinez-shaded-blocks',
       'ground-cover-albedo-with-seasonal-snow',
     ]) {

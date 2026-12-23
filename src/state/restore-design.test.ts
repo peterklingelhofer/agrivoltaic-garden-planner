@@ -148,7 +148,7 @@ describe('the light when a design comes back', () => {
 
   it('goes idle when the geometry changed since the light was computed', () => {
     const earlier = shot()
-    state().upsertBed(makeBed(1, { label: 'moved' }))
+    state().upsertBed(makeBed(1, { footprint: makeBed(7).footprint }))
     bake()
     state().restoreDesign(earlier)
     expect(state().raster.status).toBe('idle')
@@ -171,7 +171,7 @@ describe('the light when a design comes back', () => {
   it('keeps a raster stale for the garden on screen but fresh for the one returning', () => {
     const raster = bake()
     const earlier = shot()
-    state().upsertBed(makeBed(1, { label: 'moved' }))
+    state().upsertBed(makeBed(1, { footprint: makeBed(7).footprint }))
     expect(lightIsStale(state())).toBe(true)
     state().restoreDesign(earlier)
     expect(rasterOnScreen()).toBe(raster)
@@ -181,7 +181,7 @@ describe('the light when a design comes back', () => {
   it('drops a bake that is still running, since it cannot be known to fit', () => {
     bake()
     const earlier = shot()
-    state().upsertBed(makeBed(1, { label: 'moved' }))
+    state().upsertBed(makeBed(1, { footprint: makeBed(7).footprint }))
     useAppStore.setState({
       raster: loading(),
       progress: { passesDone: 1, passesTotal: 4, elapsedMs: 12 },

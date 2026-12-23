@@ -117,11 +117,10 @@ test('4: a drawn bed takes a light bake, an overlay, a legend and monthly readou
   expect(bedCount).toBeGreaterThan(3)
 
   await runLightCheck(page)
-  // `reinhart-mf2` is the full check's subdivision, and the full check is the only one there is:
-  // this readout reports the subdivision the bake actually used, which is what
-  // catches the fixture waiting on something else
+  // `reinhart-mf4` is the light check's subdivision, and this readout reports the one the bake
+  // actually used, which is what catches the fixture waiting on something else
   await openFold(page, 'details-sim-how')
-  await expect(page.getByTestId('readout-sim-raster-quality')).toContainText('reinhart-mf2')
+  await expect(page.getByTestId('readout-sim-raster-quality')).toContainText('reinhart-mf4')
 
   await expect(page.getByTestId('status-overlay')).toBeHidden()
   const legend = page.getByTestId('readout-overlay-legend')

@@ -3,9 +3,9 @@
 //! Dupraz et al. 2011 give the formulation, and Decision Record 2.8 states its denominator: a
 //! sole-use fixed-tilt array on the same land with the same hardware, so the ratio isolates the
 //! agrivoltaic design decision alone. The band is built from named contributions. The reference
-//! definition dominates, the cell-temperature model form is measured by running the chain both
-//! ways, and the shading treatment is the one term that doesn't cancel between numerator and
-//! denominator
+//! definition dominates, the cell-temperature model form is measured by the other model's AC that
+//! each year carries, and the shading treatment is the one term that doesn't cancel between
+//! numerator and denominator
 
 use agv_sim::math::clamp;
 use agv_sim::SolarPosition;
@@ -17,8 +17,7 @@ use crate::band::{
 };
 use crate::text::to_fixed;
 use crate::types::{
-    ArrayEnergy, CellTemperatureModel, PvArray, PvChainOptions, ReferenceSystem, TrackerConfig,
-    WeatherYear,
+    ArrayEnergy, PvArray, PvChainOptions, ReferenceSystem, TrackerConfig, WeatherYear,
 };
 
 /// Sole-use fixed-tilt plants are conventionally built at this ground cover ratio, and the
@@ -86,7 +85,7 @@ pub fn reference_definition_contribution() -> UncertaintyContribution {
 /// suffer by different amounts, so it stays in the ratio. A plot with a dual-axis array adds that
 /// the bypass-diode rule moves its year by more than this band
 pub fn row_shading_contribution(arrays: &[PvArray]) -> UncertaintyContribution {
-    let note = "Row-to-row shading is averaged across the row spacing, with the outer row open on its outward side, and a dual-axis array's panels are counted one by one. The row ahead cuts each face's direct sunlight and hides part of its sky and ground, and a shaded front loses each block of cells behind a bypass diode the shade touches. It leaves out how the modules are wired into strings. The reference and the array shade themselves by different amounts, so this error doesn't cancel out of the ratio";
+    let note = "Row-to-row shading is averaged across the row spacing, with the outer row open on its outward side, and a dual-axis array's panels are counted where they stand. The row ahead cuts each face's direct sunlight and hides part of its sky and ground, and a shaded front loses each block of cells behind a bypass diode the shade touches. It leaves out how the modules are wired into strings. The reference and the array shade themselves by different amounts, so this error doesn't cancel out of the ratio";
     let dual_axis = arrays
         .iter()
         .any(|array| matches!(array.tracker, TrackerConfig::DualAxis { .. }));
@@ -161,8 +160,8 @@ pub struct EnergyRatioResult {
 /// `chain_hours` takes it.
 ///
 /// The midpoint is the arrays' energy per land area over the sole-use reference's. Its band
-/// widens by the reference definition, the row-shading model and the spread measured by running
-/// both arrays and references through the other cell-temperature model, in that order
+/// widens by the reference definition, the row-shading model and the spread between the two
+/// cell-temperature models, which each array's year carries for both, in that order
 pub fn energy_ratio(
     arrays: &[PvArray],
     agrivoltaic: &[ArrayEnergy],
@@ -186,31 +185,18 @@ pub fn energy_ratio(
         .collect();
     let midpoint = energy_ratio_midpoint(agrivoltaic, &references);
 
-    let alternate = PvChainOptions {
-        cell_temperature_model: match options.cell_temperature_model {
-            CellTemperatureModel::Faiman => CellTemperatureModel::Sapm,
-            CellTemperatureModel::Sapm => CellTemperatureModel::Faiman,
-        },
-        ..options.clone()
+    // the same years through the other cell-temperature model, which each array's year carries
+    let in_other_model = |energies: &[ArrayEnergy]| -> Vec<ArrayEnergy> {
+        energies
+            .iter()
+            .map(|entry| ArrayEnergy {
+                annual_ac_kwh: entry.alternate_ac_kwh,
+                ..entry.clone()
+            })
+            .collect()
     };
-    let alternate_reference = reference_options(&alternate);
-    let alternate_arrays: Vec<ArrayEnergy> = arrays
-        .iter()
-        .map(|array| run_annual_chain_for(array, weather, positions, &alternate, latitude_deg))
-        .collect();
-    let alternate_references: Vec<ArrayEnergy> = arrays
-        .iter()
-        .map(|array| {
-            run_annual_chain_for(
-                &reference_array(array, latitude_deg),
-                weather,
-                positions,
-                &alternate_reference,
-                latitude_deg,
-            )
-        })
-        .collect();
-    let alternate_ratio = energy_ratio_midpoint(&alternate_arrays, &alternate_references);
+    let alternate_ratio =
+        energy_ratio_midpoint(&in_other_model(agrivoltaic), &in_other_model(&references));
     let model_spread = if midpoint > 0.0 {
         (alternate_ratio - midpoint).abs() / (2.0 * midpoint)
     } else {

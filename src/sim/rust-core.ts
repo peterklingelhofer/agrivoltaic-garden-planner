@@ -83,7 +83,7 @@ export const ARRAY_FIELDS = 24
 export const CHAIN_HOUR_FIELDS = 12
 /** Twenty-four, the last ten being the loss fractions in `PVWATTS_DEFAULT_LOSSES` order */
 export const CHAIN_OPTION_FIELDS = 24
-export const ARRAY_ENERGY_FIELDS = 17
+export const ARRAY_ENERGY_FIELDS = 18
 /** Four corners of three coordinates */
 export const PANEL_CORNER_FIELDS = 12
 
@@ -117,6 +117,7 @@ export interface RustArrayEnergy {
   readonly clippingLossFraction: number
   readonly specificYieldKwhPerKwp: number
   readonly performanceRatio: number
+  readonly alternateAcKwh: number
 }
 
 export interface RustChainHour {
@@ -591,6 +592,7 @@ export const rustCore = (instance: WebAssembly.Instance): RustCore => {
           clippingLossFraction: read(14),
           specificYieldKwhPerKwp: read(15),
           performanceRatio: read(16),
+          alternateAcKwh: read(17),
         }
       },
     )

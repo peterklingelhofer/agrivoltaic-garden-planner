@@ -8,6 +8,7 @@ import { waterBalanceView } from '../state/water'
 import type { Agenda, AgendaItem } from '../types/agenda'
 import { extentOf, polygonAreaM2, polygonOf, rectangleRing, vec2 } from '../state/geom'
 import { makeBed, nextBedIndex, soilForSite } from '../state/defaults'
+import { placeIsIn } from '../state/light-freshness'
 import { OBJECTIVE_PRESETS, plotSizeOf } from '../state/onboarding'
 import type { AppState, OnboardingStep } from '../state/slices'
 import type { CitationId } from '../types/citation-ids.generated'
@@ -77,7 +78,9 @@ const blocked = (need: BlockedNeed, offer: readonly IntentId[] = []): AgentReply
  *
  * So it starts the run, exactly the way `ask-energy` starts the annual one, and says so. Not
  * started twice: `progress` is non-null while a bake is in flight, and a second press of a
- * question shouldn't queue a second year of light simulation
+ * question shouldn't queue a second year of light simulation. And not before the place is in,
+ * where a run could only fail: `useAutoLight` starts one once it lands, unless the automatic runs
+ * are off
  */
 const needsLight = (state: AppState): AgentReply => {
   const plot = state.plot
@@ -107,7 +110,7 @@ const needsLight = (state: AppState): AgentReply => {
     if (state.sets.status !== 'loading' && !state.ranking) void state.recommend()
     return blocked('ranking-running', ['list-crops', 'describe-garden'])
   }
-  if (state.progress === null) void state.runFinal()
+  if (state.progress === null && placeIsIn(state)) void state.runFinal()
   return blocked('light-running', ['propose-designs', 'describe-garden'])
 }
 

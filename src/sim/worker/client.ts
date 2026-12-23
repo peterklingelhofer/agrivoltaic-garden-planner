@@ -77,6 +77,8 @@ export const simCacheKey = (
       site.location.latitudeDeg,
       site.location.longitudeDeg,
       site.elevationM,
+      // the ground the light covers reaches to the plot's outline
+      plot.boundary.exterior,
       plot.groundCover,
       plot.northOffsetDeg,
       arrays,
@@ -143,9 +145,10 @@ export const createSimClient = (): SimClient => {
   return {
     async run(site, plot, weather, options, onProgress) {
       const cacheKey = simCacheKey(site, plot, weather, options)
+      // every run ends the ones before it, one the memo answers included
+      cancelAll()
       const cached = memo.get(cacheKey)
       if (cached !== undefined) return cached
-      cancelAll()
       const id = nextId
       nextId += 1
       const request: SimRequest = { type: 'run', id, cacheKey, site, plot, weather, options }

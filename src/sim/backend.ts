@@ -21,6 +21,12 @@ export interface SkyPoseGroup {
   readonly carriesSkyViewFactor: boolean
 }
 
+/**
+ * The pose groups, which a backend reads one at a time and may read more than once. A plain array
+ * fits, and so does an object that builds each group as the backend reaches it
+ */
+export type SkyPoseGroups = Iterable<SkyPoseGroup> & { readonly length: number }
+
 export interface AccumulationRequest {
   readonly grid: GridSpec
   // every quad the bake shades with: the panels, and the faces of any drawn house or tree. The
@@ -42,7 +48,7 @@ export interface AccumulationRequest {
   // the sky half of the bake: one patch pass per patch of `sky` for each group, and at least one
   // group. The groups' weights add up to the patch weights of `sky`, `monthlySkies` and
   // `windowSkies`, which the patch passes no longer read, only their directions
-  readonly poseGroups: readonly SkyPoseGroup[]
+  readonly poseGroups: SkyPoseGroups
   readonly passesPerFrame: number
   readonly frameBudgetMs: number
 }
@@ -58,7 +64,9 @@ export interface AccumulationResult {
   readonly diffuseWhPerM2: Float32Array
   readonly monthlyBeamWhPerM2: readonly Float32Array[]
   readonly monthlyDiffuseWhPerM2: readonly Float32Array[]
-  // beam and diffuse are only ever summed downstream, so a window needs a single channel
+  // beam and diffuse are only ever summed downstream, so a window needs a single channel. It holds
+  // the light that gets past the panels and none that their glass mirrors, since the rule it's read
+  // for limits the panels' shade (Decision Record 8)
   readonly windowWhPerM2: readonly Float32Array[]
   readonly skyViewFactor: Float32Array
   readonly backend: BackendKind

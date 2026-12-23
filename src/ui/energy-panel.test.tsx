@@ -60,16 +60,16 @@ describe('energy panel', () => {
     const cases = [
       [
         [dual],
-        'Shading between panels, the sun, sky and ground each takes from its neighbors: 0.1%',
+        'Shading between panels, the sun, sky and ground each takes from its neighbors, less what their glass mirrors onto it: 0.1%',
       ],
       [
         [makeArray(1)],
-        'Row-to-row shading, the sun, sky and ground each row takes from the next: 0.1%',
+        'Row-to-row shading, the sun, sky and ground each row takes from the next, less what its glass mirrors onto it: 0.1%',
       ],
       // a fixed array beside a dual-axis one: any dual-axis array in the plot words the line
       [
         [makeArray(1), makeArray(2, { tracker: dual.tracker })],
-        'Shading between panels, the sun, sky and ground each takes from its neighbors: 0.1%',
+        'Shading between panels, the sun, sky and ground each takes from its neighbors, less what their glass mirrors onto it: 0.1%',
       ],
     ] as const
     for (const [arrays, wording] of cases) {

@@ -1648,51 +1648,51 @@ fn gives_the_same_season_for_the_same_seed_and_garden_and_moves_a_draw_for_anoth
 const REPLAY: [(f64, &str); 12] = [
     (
         0.6724276527653408,
-        "about 65% of full yield, about 35,000 kWh, below the crop's light minimum (2 of 10)",
+        "about 65% of full yield, about 32,000 kWh, below the crop's light minimum (2 of 10)",
     ),
     (
         0.3244368145790925,
-        "about 30% of full yield, about 35,000 kWh, not planted, rotation rule (4 of 10)",
+        "about 30% of full yield, about 32,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.3206096459501457,
-        "about 30% of full yield, about 35,000 kWh, not planted, rotation rule (4 of 10)",
+        "about 30% of full yield, about 32,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.7085114799082642,
-        "about 70% of full yield, about 35,000 kWh, below the crop's light minimum (2 of 10)",
+        "about 70% of full yield, about 32,000 kWh, below the crop's light minimum (2 of 10)",
     ),
     (
         0.33764621418438573,
-        "about 35% of full yield, about 35,000 kWh, not planted, rotation rule (4 of 10)",
+        "about 35% of full yield, about 32,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.3327609765011852,
-        "about 35% of full yield, about 35,000 kWh, not planted, rotation rule (4 of 10)",
+        "about 35% of full yield, about 32,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.6773975207132837,
-        "about 70% of full yield, about 35,000 kWh, below the crop's light minimum (2 of 10)",
+        "about 70% of full yield, about 32,000 kWh, below the crop's light minimum (2 of 10)",
     ),
     (
         0.3350808790004586,
-        "about 35% of full yield, about 35,000 kWh, not planted, rotation rule (4 of 10)",
+        "about 35% of full yield, about 32,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.3260237446408964,
-        "about 35% of full yield, about 35,000 kWh, not planted, rotation rule (4 of 10)",
+        "about 35% of full yield, about 32,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.6600820070831585,
-        "about 65% of full yield, about 35,000 kWh, below the crop's light minimum (2 of 10)",
+        "about 65% of full yield, about 32,000 kWh, below the crop's light minimum (2 of 10)",
     ),
     (
         0.3427853566922053,
-        "about 35% of full yield, about 35,000 kWh, not planted, rotation rule (4 of 10)",
+        "about 35% of full yield, about 32,000 kWh, not planted, rotation rule (4 of 10)",
     ),
     (
         0.33018757399045784,
-        "about 35% of full yield, about 35,000 kWh, not planted, rotation rule (4 of 10)",
+        "about 35% of full yield, about 32,000 kWh, not planted, rotation rule (4 of 10)",
     ),
 ];
 
@@ -1827,8 +1827,8 @@ fn replays_twelve_seasons_of_the_example_plot_on_its_saved_seed_as_the_typescrip
         }
         assert_replayed(report.harvest_index, harvest_index, season);
         assert_eq!(season_line(report), line, "season {season}");
-        assert_replayed(report.energy_kwh, 35259.64238649003, season);
-        assert_replayed(report.energy_share, 0.9917537617716378, season);
+        assert_replayed(report.energy_kwh, 31652.41910864249, season);
+        assert_replayed(report.energy_share, 0.9654202823958695, season);
         assert_eq!(
             result.tried.len(),
             if open { 18 } else { 9 },
@@ -2136,7 +2136,7 @@ fn says_what_the_typescripts_season_said_on_these_fixtures_word_for_word() {
         ]))),
         (
             "status".to_owned(),
-            "3 of 3 plantings harvested in a typical year, averaging about 60% of full yield across all 3. The panels made about 1,300 kWh.".to_owned(),
+            "3 of 3 plantings harvested in a typical year, averaging about 60% of full yield across all 3. The panels made about 1,200 kWh.".to_owned(),
             None,
         )
     );

@@ -184,6 +184,31 @@ fn the_snapshot_puts_every_panel_where_the_geometry_says() {
     assert!((n.x * n.x + n.y * n.y + n.z * n.z - 1.0).abs() < 1e-12);
 }
 
+/// Each panel has the normal of the plane its corners span, whichever way its row runs: square to the
+/// facing both ways, turned off it, and along it
+#[test]
+fn a_panels_normal_is_its_own_planes_whichever_way_its_row_runs() {
+    for row_azimuth_deg in [90.0, 270.0, 60.0, 45.0, 10.0, 135.0, 250.0, 0.0] {
+        for tilt_deg in [5.0, 30.0, 90.0] {
+            let mut array = array(Tracker::Fixed {
+                tilt_deg,
+                surface_azimuth_deg: 180.0,
+            });
+            array.geometry.row_azimuth_deg = row_azimuth_deg;
+            for panel in panel_snapshot(&[array], 45.0, 180.0, NO_SITE_LATITUDE_DEG) {
+                let own = plane_normal(&panel.corners);
+                let handed = [panel.normal.x, panel.normal.y, panel.normal.z];
+                let label = format!("row {row_azimuth_deg}, tilt {tilt_deg}");
+                let length = handed.iter().map(|c| c * c).sum::<f64>().sqrt();
+                assert!((length - 1.0).abs() < 1e-12, "{label}: length {length}");
+                let along: f64 = own.iter().zip(handed).map(|(a, b)| a * b).sum();
+                assert!((along.abs() - 1.0).abs() < 1e-12, "{label}: {along}");
+                assert!(panel.normal.z >= 0.0, "{label}");
+            }
+        }
+    }
+}
+
 /// A tracker turns about its torque tube, which stands at the clearance height, so a panel posed
 /// at 60 degrees reaches half the collector width times sin 60 either side of it. The array's
 /// height readout is the same pose at the stop, and a fixed row still rises its whole width off

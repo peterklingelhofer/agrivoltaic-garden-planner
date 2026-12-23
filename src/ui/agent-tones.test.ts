@@ -48,12 +48,13 @@ describe('the model chain in an answer', () => {
    * stage name alone is a heading with nothing under it. It's left to the panel
    */
   it('leaves out a stage that qualifies nothing', () => {
-    const silent = report.provenance.filter((entry) => entry.caveat === null)
-    expect(silent.length).toBeGreaterThan(0)
-    const shown = lines.map((line) => line.text)
-    for (const entry of silent) {
-      expect(shown, entry.value).not.toContain(stageOf(entry))
-    }
+    // the first stage with its note taken away, since every stage of the chain can have one
+    const silent = report.provenance.map((entry, i) =>
+      i === 0 ? { ...entry, caveat: null } : entry,
+    )
+    const shown = wordsFor({ kind: 'energy', report: { ...report, provenance: silent } }, [])
+    expect(shown.length).toBe(lines.length - 1)
+    expect(shown.map((line) => line.text)).not.toContain(stageOf(silent[0]!))
   })
 
   /**

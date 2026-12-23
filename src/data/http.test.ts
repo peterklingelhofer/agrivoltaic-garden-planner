@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { vi } from '../../test/vi'
 import { matchRoute, PROXY_PREFIX, ROUTES } from '../../workers/proxy/routes'
 import {
@@ -37,8 +37,9 @@ afterEach(() => {
 
 /** Answers headers at once, then takes `bodyMs` to produce the body, and honors the signal */
 const slowBody = (bodyMs: number): typeof fetch =>
-  vi.fn((_url: unknown, init?: { signal?: AbortSignal | null }) =>
-    Promise.resolve({
+  vi.fn(async (_url: unknown, init?: { signal?: AbortSignal | null }) => {
+    init?.signal?.throwIfAborted()
+    return {
       ok: true,
       status: 200,
       json: () =>
@@ -51,8 +52,8 @@ const slowBody = (bodyMs: number): typeof fetch =>
             reject(init.signal?.reason)
           })
         }),
-    }),
-  ) as unknown as typeof fetch
+    }
+  }) as unknown as typeof fetch
 
 /** Never answers at all, and only settles when the caller aborts it */
 const silent = (): typeof fetch =>
@@ -125,6 +126,50 @@ describe('an upstream whose body is slower than the deadline', () => {
   it('is read to the end, because the deadline is on the headers and nothing else', async () => {
     globalThis.fetch = slowBody(OPTIONS.deadlineMs * 3)
     await expect(callDirect()).resolves.toEqual({ value: 'arrived' })
+  })
+})
+
+/**
+ * A lookup whose place was typed over ends its download. `AbortSignal.any` came to browsers later
+ * than the oldest ones the build is for, so a lookup has to land and to end without it
+ */
+describe('a request whose caller can end it, in a browser without AbortSignal.any', () => {
+  const any = Object.getOwnPropertyDescriptor(AbortSignal, 'any')
+  beforeEach(() => {
+    Object.defineProperty(AbortSignal, 'any', { value: undefined, configurable: true })
+  })
+  afterEach(() => {
+    if (any !== undefined) Object.defineProperty(AbortSignal, 'any', any)
+  })
+  const callWith = (signal: AbortSignal): Promise<unknown> =>
+    fetchJson('nasa-power', '/api/temporal/hourly/point', new URLSearchParams({ q: '1' }), {
+      ...OPTIONS,
+      signal,
+    })
+
+  it('lands', async () => {
+    globalThis.fetch = slowBody(1)
+    await expect(callWith(new AbortController().signal)).resolves.toEqual({ value: 'arrived' })
+  })
+
+  it('ends while its body is still coming, and is not asked again', async () => {
+    const sent = slowBody(60_000)
+    const caller = new AbortController()
+    globalThis.fetch = ((...request: Parameters<typeof fetch>) => {
+      setTimeout(() => {
+        caller.abort(new Error('another place'))
+      }, 5)
+      return sent(...request)
+    }) as typeof fetch
+    await expect(callWith(caller.signal)).rejects.toThrow('another place')
+    expect(sent).toHaveBeenCalledTimes(1)
+  })
+
+  it('ends before it starts where the caller had already given up', async () => {
+    globalThis.fetch = slowBody(60_000)
+    await expect(callWith(AbortSignal.abort(new Error('another place')))).rejects.toThrow(
+      'another place',
+    )
   })
 })
 

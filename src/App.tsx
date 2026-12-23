@@ -167,6 +167,7 @@ const CanvasLegend = (): ReactElement | null => {
   // the colors below are an answer about a garden, so they have to say when they stopped
   // being an answer about THIS one
   const stale = useAppStore(lightIsStale)
+  const byHand = useAppStore((s) => !s.autoRun)
   const plot = useAppStore(scenePlot)
   const weather = useAppStore((s) => (s.weather.status === 'ready' ? s.weather.value : null))
   // the rain field is only worth computing when its own channel is on screen: every other
@@ -188,6 +189,7 @@ const CanvasLegend = (): ReactElement | null => {
       min={field.min}
       max={field.max}
       stale={stale}
+      byHand={byHand}
     />
   )
 }

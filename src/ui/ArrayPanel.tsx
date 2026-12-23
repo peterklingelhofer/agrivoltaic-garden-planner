@@ -129,7 +129,8 @@ const CropHoursFields = ({
         own pose, on rows 2.1 m wide and on rows twice as wide. Sky light is computed in at most{' '}
         {FINAL_OPTIONS.maxSkyPoseCount} poses on a plot, so where tracking arrays that point
         different ways or use different settings would need more, each array gets fewer steps. On
-        those rows, 9 steps put a bed's season light within 0.5% and 5 steps within 1.1%.
+        those rows, 9 steps put a bed's season light within 0.5% and 5 steps within 1.1%. The
+        precise light check has no such limit.
       </p>
     </>
   )

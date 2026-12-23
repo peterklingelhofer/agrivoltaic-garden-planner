@@ -112,6 +112,11 @@ export interface PvArray {
 /** A quad the light bake ray-tests: a panel, or a face of a drawn house or tree */
 export interface Occluder {
   readonly corners: Polygon3D
+  /**
+   * A panel's unit normal. The glass on both of its faces mirrors light on to the ground. Absent on
+   * a face of a drawn house or tree, which sends none on
+   */
+  readonly normal?: UnitVec3
   /** The share of light that passes this quad. Absent means the kernel's own scalar */
   readonly transmittance?: Fraction
   /** The share that passes leafless. Absent means the same as `transmittance` */

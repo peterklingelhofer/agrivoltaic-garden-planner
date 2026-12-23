@@ -2,7 +2,7 @@
 //! `src/types/pv.ts`
 
 use agv_sim::geometry as sim;
-use agv_sim::pv::{chain, inverter, losses, sheds, temperature};
+use agv_sim::pv::{chain, glass, inverter, losses, sheds, temperature};
 use serde::{Deserialize, Serialize};
 
 use super::energy::{CellTemperatureModel, LossComponent, PvChainOptions};
@@ -277,6 +277,8 @@ impl From<&PvChainOptions> for chain::PvChainOptions {
             row_shading: options.row_shading,
             // the JSON options have no bypass-diode field either, so the default stands
             direct_light: sheds::DirectLightModel::default(),
+            // nor one for the modules' cover, so the coated glass stands
+            cover: glass::ModuleCover::default(),
             ground_albedo: options.ground_albedo,
             snow_cover: options.snow_cover.clone().unwrap_or_default(),
         }

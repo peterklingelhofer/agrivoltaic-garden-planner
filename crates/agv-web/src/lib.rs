@@ -19,6 +19,7 @@ use agv_sim::decomposition::{
 use agv_sim::geom::{Extent2D, GridSpec, UnitVec3, Vec2M, Vec3M};
 use agv_sim::geometry::{panel_snapshot, ModuleSpec, PvArray, RowGeometry, Tracker};
 use agv_sim::pv::chain::{run_annual_chain, ChainHour, PvChainOptions};
+use agv_sim::pv::glass::ModuleCover;
 use agv_sim::pv::inverter::InverterModel;
 use agv_sim::pv::losses::PVWATTS_DEFAULT_LOSSES;
 use agv_sim::pv::sheds::DirectLightModel;
@@ -186,8 +187,8 @@ pub const CHAIN_HOUR_FIELDS: usize = 12;
 /// Twenty-four f64s of chain options, the last ten of which are the loss stack's fractions in the
 /// order `PVWATTS_DEFAULT_LOSSES` declares them. The labels stay in TypeScript. See `losses.rs`
 pub const CHAIN_OPTION_FIELDS: usize = 24;
-/// Seventeen f64s of `ArrayEnergy`
-pub const ARRAY_ENERGY_FIELDS: usize = 17;
+/// Eighteen f64s of `ArrayEnergy`
+pub const ARRAY_ENERGY_FIELDS: usize = 18;
 
 fn read_array(f: &[f64]) -> PvArray {
     let tracker = match f[9] as u32 {
@@ -254,7 +255,7 @@ fn read_array(f: &[f64]) -> PvArray {
 ///
 /// # Safety
 /// `array` must point at 24 readable f64s, `hours` at `count * 12`, `options` at 24, and `out` at
-/// 17 writable ones
+/// 18 writable ones
 #[no_mangle]
 pub unsafe extern "C" fn agv_annual_chain(
     array: *const f64,
@@ -315,6 +316,8 @@ pub unsafe extern "C" fn agv_annual_chain(
         row_shading: o[11] != 0.0,
         // no slot of the flat array names a bypass-diode model, so the default stands
         direct_light: DirectLightModel::default(),
+        // nor one for the modules' cover, so the coated glass stands
+        cover: ModuleCover::default(),
         ground_albedo: o[12],
         // positional, in the order PVWATTS_DEFAULT_LOSSES declares. Only the arithmetic crosses
         losses: PVWATTS_DEFAULT_LOSSES
@@ -346,6 +349,7 @@ pub unsafe extern "C" fn agv_annual_chain(
     out[14] = energy.clipping_loss_fraction;
     out[15] = energy.specific_yield_kwh_per_kwp;
     out[16] = energy.performance_ratio;
+    out[17] = energy.alternate_ac_kwh;
 }
 
 /// Twelve f64s per panel: four corners of three coordinates each

@@ -131,7 +131,7 @@ export interface SkyPatch {
   readonly cumulativeRadianceWhPerM2: number
 }
 
-export type SkySubdivision = 'tregenza-mf1' | 'reinhart-mf2'
+export type SkySubdivision = 'tregenza-mf1' | 'reinhart-mf2' | 'reinhart-mf4'
 
 export interface CumulativeSky {
   readonly subdivision: SkySubdivision

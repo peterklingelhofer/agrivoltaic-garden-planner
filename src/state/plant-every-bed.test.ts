@@ -7,8 +7,9 @@ import {
   siteFixture,
 } from '../recommend/testkit'
 import { makeArray } from './defaults'
-import { ready } from './slices'
+import { loading, ready } from './slices'
 import {
+  GENERATION_NEEDS_SITE,
   getAppState,
   PLANTED_AS_IT_STANDS,
   resetAppStore,
@@ -146,6 +147,16 @@ describe('planting every bed as the plot stands', () => {
     expect(state.generated?.layoutRefusals[0]).toContain(SUGGESTION_NEEDS_ENERGY)
   })
 
+  /** No shadow moved and no crop did, so nothing would rank the beds again after the undo */
+  it('keeps the ranking through the undo of a press that planted nothing', async () => {
+    seedTwoBeds(1)
+    await getAppState().plantEveryBed()
+    const ranking = getAppState().sets
+    expect(ranking.status).toBe('ready')
+    getAppState().undoGeneration()
+    expect(getAppState().sets).toBe(ranking)
+  })
+
   /**
    * The beds are bare for the second the light and the ranking take, and without a notice the
    * plants step would read that second as "Nothing planted yet" right after the press that planted
@@ -185,6 +196,23 @@ describe('planting every bed as the plot stands', () => {
       bed.plantings.map((planting) => planting.cropId),
     )
     expect(planted).toContain(wanted)
+  })
+
+  /**
+   * A light that's out of date is worked out again before it's planted from, which takes a place.
+   * With the lookup still out the light stays on screen, and `useAutoLight` runs once it lands
+   */
+  it('leaves the light on screen while the place is being looked up', async () => {
+    seedTwoBeds()
+    useAppStore.setState({
+      site: loading(),
+      weather: loading(),
+      raster: ready({} as never),
+      lightGeometry: 'the beds before they moved',
+    })
+    await getAppState().plantEveryBed()
+    expect(getAppState().raster.status).toBe('ready')
+    expect(getAppState().generated?.layoutRefusals).toEqual([GENERATION_NEEDS_SITE])
   })
 
   it('does nothing on a plot with no beds', async () => {

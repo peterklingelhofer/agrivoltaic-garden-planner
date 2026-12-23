@@ -567,6 +567,18 @@ describe("the search runs where it can't freeze the wizard", () => {
     expect(state.progress).toBeNull()
   })
 
+  // the search picks a plan between two frames before its first bake, so a stop can land while the
+  // worker has nothing to cancel
+  it('refuses an abandoned search the bakes it goes on to ask for', async () => {
+    const pending = getAppState().suggestDesigns()
+    getAppState().cancelDesignSuggestions()
+    await pending
+    const run = inputsOf().run as SimulationRunner
+    const late = run(null as never, null as never, null as never, null as never, () => {})
+    expect(await late.then(() => 'ran', String)).toContain('superseded')
+    expect(worker.run).not.toHaveBeenCalled()
+  })
+
   /**
    * The search gets a client of its own. `SimClient.run` calls `cancelAll` before it starts,
    * because one client is single-flight, so with a shared client, a grower starting a bake from the

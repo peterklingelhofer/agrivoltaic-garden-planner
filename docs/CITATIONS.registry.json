@@ -1,5 +1,5 @@
 {
-  "checked": "2026-12-20T16:53:48.907Z",
+  "checked": "2026-12-23T19:02:36.762Z",
   "dois": {
     "adhikary2025-clubroot-review": {
       "agrees": {
@@ -9957,11 +9957,11 @@
       "url": "https://www.dinmedia.de/en/technical-rule/din-spec-91492/379601163"
     },
     "dobos2014-pvwatts-v5": {
-      "bodySha256": null,
-      "checked": "2026-10-17T22:24:46.418Z",
-      "finalUrl": null,
-      "status": null,
-      "url": "https://www.nrel.gov/docs/fy14osti/62641.pdf"
+      "bodySha256": "e0cfe867e06bb7364951de7b283563cf3e8612189eb873348a97ae5b99a63fee",
+      "checked": "2026-12-23T19:02:37.890Z",
+      "finalUrl": "https://docs.nlr.gov/docs/fy14osti/62641.pdf",
+      "status": 200,
+      "url": "https://docs.nlr.gov/docs/fy14osti/62641.pdf"
     },
     "duke-1983-cacao-energy-crops": {
       "bodySha256": "01f650cbeb604fad627de85f69e85485a66ebad9d554e8c3556a82b4b01d8ff8",
@@ -11176,7 +11176,7 @@
     },
     "radiance-gendaymtx": {
       "bodySha256": "0533d56329d4e6c0770f67c2d8b9a7e79b27a8d585ec8727190c55fd0b01aa26",
-      "checked": "2026-10-17T22:24:47.063Z",
+      "checked": "2026-12-23T19:02:37.915Z",
       "finalUrl": "https://www.radiance-online.org/learning/documentation/manual-pages/pdfs/gendaymtx.pdf",
       "status": 200,
       "url": "https://www.radiance-online.org/learning/documentation/manual-pages/pdfs/gendaymtx.pdf"

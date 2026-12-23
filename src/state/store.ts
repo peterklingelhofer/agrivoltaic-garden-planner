@@ -6,7 +6,7 @@ import {
   partitionCompanionRules,
 } from '../data/companions'
 import { loadCropCatalog } from '../data/crops'
-import { utcOffsetHoursFor } from '../data/geocode'
+import { timezoneFor, utcOffsetHoursFor } from '../data/geocode'
 import { fetchRetailPrice, usStateOf } from '../data/retail-price'
 import { resolveSite, SITE_PARTS } from '../data/site'
 import { UpstreamError } from '../data/http'
@@ -34,7 +34,13 @@ import { shadedBySurroundings, surroundingsInForce } from '../recommend/surround
 import { bedLight as bedLightOf } from '../sim/aggregate'
 import { checkAllRegimes } from '../sim/compliance'
 import { equatorFacingAzimuth } from '../sim/geometry'
-import { FINAL_OPTIONS, runSimulation, type SimulationOptions } from '../sim/pipeline'
+import {
+  FINAL_OPTIONS,
+  preciseOptionsFor,
+  runSimulation,
+  type SimulationOptions,
+  type SimulationResult,
+} from '../sim/pipeline'
 import { chainOptionsFor } from '../sim/pv/chain'
 import { NO_ARRAY_ENERGY_RATIO } from '../sim/pv/ler'
 import { pvEnergyReport } from '../sim/pv/report'
@@ -82,7 +88,13 @@ import { runDesignSuggestions } from './design-bridge'
 import { loadExampleGarden } from './example'
 import { withAxisAlongRows, withDerived } from './derive'
 import { movedCorner, polygonAreaM2, polygonOf, untangledRing } from './geom'
-import { lightGeometryKey, lightIsMissing, lightIsStale } from './light-freshness'
+import {
+  lightGeometryKey,
+  lightIsMissing,
+  lightIsStale,
+  placeIsIn,
+  preciseIsOffered,
+} from './light-freshness'
 import {
   answersOf,
   cropsPerBedFor,
@@ -178,6 +190,18 @@ let noPanelsToken = 0
 let priceToken = 0
 /** The lookup in flight. An earlier one that lands after a later one is dropped */
 let siteToken = 0
+/** The last lookup asked for, whether it landed, failed or is still out */
+let asked: {
+  readonly location: LatLon
+  readonly label: string
+  /** Ends its weather download, which is megabytes */
+  readonly requests: AbortController
+} | null = null
+/**
+ * The place the light and the layouts were worked out over: the last one a lookup landed for, or
+ * the example's, whose light ships with it. Null once a new place has dropped both
+ */
+let resolvedPlace: LatLon | null = null
 
 const simClient = (): SimClient | null => {
   if (client || clientFailure) return client
@@ -248,6 +272,7 @@ const initialData = (): DataOnly<AppState> => ({
   noPanels: idle(),
   options: DEFAULT_SIM_OPTIONS,
   progress: null,
+  precise: { status: 'idle' as const },
   raster: idle(),
   bedLight: [],
   bedLightSubdivision: null,
@@ -385,6 +410,33 @@ const recheckCompliance = (set: Setter, get: () => AppState): void => {
   })
 }
 
+/**
+ * What a finished bake writes, the light check's and the precise check's alike: the raster, each
+ * bed's light off it and the checks, stamped with the garden it was computed over
+ */
+const landingOf = (
+  plot: GardenPlot,
+  { raster, bedLight }: SimulationResult,
+  state: AppState,
+): ((s: MutableState) => void) => {
+  const compliance = complianceOf(plot, raster, state)
+  return (s) => {
+    s.progress = null
+    s.raster = ready(raster)
+    // the surroundings answer as it stands when the bake lands, after any change made mid-bake:
+    // the raster is the panels' shade alone, and every bed figure carries the answer on top,
+    // unless the plot this run was handed already carries a house, which answers it instead
+    const share = surroundingsInForce(plot.obstructions, s.answers)
+    s.bedLight = bedLight.map((light) => shadedBySurroundings(light, share))
+    s.bedLightSubdivision = raster.quality.subdivision
+    s.compliance = compliance
+    // stamped from the plot this run was handed, since an edit made while the bake was in flight
+    // would already have moved `s.plot` on: the answer belongs to the geometry it was computed
+    // over, and saying otherwise would mark a stale field fresh
+    s.lightGeometry = lightGeometryKey(plot)
+  }
+}
+
 const runBake = async (
   options: SimulationOptions,
   set: Setter,
@@ -413,6 +465,8 @@ const runBake = async (
     s.options = options
     s.raster = loading()
     s.progress = null
+    // the token above ends a precise check too
+    s.precise = { status: 'idle' }
   })
   const result = await attemptAsync(() =>
     active.run(site, plot, weather, options, (progress) => {
@@ -435,23 +489,138 @@ const runBake = async (
     })
     return
   }
-  const raster = result.value.raster
-  const bedLight = result.value.bedLight
-  const compliance = complianceOf(plot, raster, get())
+  set(landingOf(plot, result.value, get()))
+}
+
+const samePlace = (a: LatLon, b: LatLon): boolean =>
+  a.latitudeDeg === b.latitudeDeg && a.longitudeDeg === b.longitudeDeg
+
+/** Drops a lookup still out, and the price it goes on to ask for */
+const endLookup = (): void => {
+  siteToken += 1
+  priceToken += 1
+  asked?.requests.abort()
+}
+
+/** Settles once no lookup is out, whichever one lands */
+const lookupSettled = async (): Promise<void> => {
+  if (useAppStore.getState().site.status !== 'loading') return
+  await new Promise<void>((resolve) => {
+    const stop = useAppStore.subscribe((s) => {
+      if (s.site.status === 'loading') return
+      stop()
+      resolve()
+    })
+  })
+}
+
+/**
+ * Drops the site, or the lookup still out for it, where it's for somewhere else than `place`. The
+ * example brings its own town and clearing it goes back to the starting one, and neither is a
+ * lookup. Back at idle, `ensureSite` asks for the town the page then names
+ */
+const dropSiteElsewhere = (place: LatLon, set: Setter): void => {
+  if (asked === null || samePlace(asked.location, place)) return
+  endLookup()
   set((s) => {
-    s.progress = null
-    s.raster = ready(raster)
-    // the surroundings answer as it stands when the bake lands, after any change made mid-bake:
-    // the raster is the panels' shade alone, and every bed figure carries the answer on top,
-    // unless the plot this run was handed already carries a house, which answers it instead
-    const share = surroundingsInForce(plot.obstructions, s.answers)
-    s.bedLight = bedLight.map((light) => shadedBySurroundings(light, share))
-    s.bedLightSubdivision = raster.quality.subdivision
-    s.compliance = compliance
-    // stamped from the plot this run was handed, since an edit made while the bake was in flight
-    // would already have moved `s.plot` on: the answer belongs to the geometry it was computed
-    // over, and saying otherwise would mark a stale field fresh
-    s.lightGeometry = lightGeometryKey(plot)
+    s.site = idle()
+    s.weather = idle()
+  })
+}
+
+/**
+ * Ends the light run and the layout search, whose answers are for a place or a design that's
+ * going. `clearRuns` takes what they had on screen with them
+ */
+const endRuns = (): void => {
+  runToken += 1
+  designToken += 1
+  attempt(() => client?.cancelAll())
+  attempt(() => search?.cancelAll())
+}
+
+/**
+ * In the same `set` as what takes the last place or design away. The assistant's panel starts a new
+ * light run when it sees one end, and would start it over the place that's going
+ */
+const clearRuns = (s: MutableState): void => {
+  s.progress = null
+  s.precise = { status: 'idle' }
+  s.onboarding = { ...s.onboarding, designs: idle(), progress: null }
+  s.previewPlot = null
+  s.previewArchetype = null
+}
+
+/** Ends the precise check and leaves the light on screen as it is */
+const stopPrecise = (set: Setter): void => {
+  runToken += 1
+  attempt(() => client?.cancelAll())
+  set((s) => {
+    s.precise = { status: 'idle' }
+  })
+}
+
+/**
+ * The precise check. The light on screen stays until the precise one lands, an error leaves it as
+ * it was, and a change to the garden stops the run
+ */
+const runPreciseBake = async (set: Setter, get: () => AppState): Promise<void> => {
+  const state = get()
+  const { plot, site, weather } = state
+  // the offer already needs all three, and these checks narrow their types
+  if (!preciseIsOffered(state) || plot === null) return
+  if (site.status !== 'ready' || weather.status !== 'ready') return
+  const active = simClient()
+  if (!active) {
+    const message = unavailableMessage('simulation', clientFailure ?? 'no worker')
+    set((s) => {
+      s.precise = { status: 'error', message }
+    })
+    return
+  }
+  runToken += 1
+  const token = runToken
+  const options: SimulationOptions = {
+    ...preciseOptionsFor(plot.arrays),
+    backend: state.options.backend,
+  }
+  const garden = lightGeometryKey(plot)
+  // planting a crop makes a new plot with the same key, which is the same garden to the light
+  const gardenIsGone = (): boolean => {
+    const now = get().plot
+    return now !== plot && (now === null || lightGeometryKey(now) !== garden)
+  }
+  set((s) => {
+    s.precise = { status: 'running', progress: null }
+  })
+  const result = await attemptAsync(() =>
+    active.run(site.value, plot, weather.value, options, (progress) => {
+      if (token !== runToken) return
+      if (gardenIsGone()) {
+        stopPrecise(set)
+        return
+      }
+      set((s) => {
+        s.precise = { status: 'running', progress }
+      })
+    }),
+  )
+  if (token !== runToken) return
+  // the garden can change after the last progress report, so it's asked once more
+  if (gardenIsGone()) {
+    stopPrecise(set)
+    return
+  }
+  if (!result.ok) {
+    set((s) => {
+      s.precise = { status: 'error', message: result.message }
+    })
+    return
+  }
+  const land = landingOf(plot, result.value, get())
+  set((s) => {
+    land(s)
+    s.precise = { status: 'idle' }
   })
 }
 
@@ -493,8 +662,6 @@ const SITE_UNRESOLVED = 'The place has to be looked up before the layouts can be
 let siteRetries = 0
 
 const scheduleSiteRetry = (
-  location: LatLon,
-  label: string,
   countryCode: string | null,
   set: Setter,
   get: () => AppState,
@@ -511,7 +678,8 @@ const scheduleSiteRetry = (
     const state = get()
     // a later lookup, manual or scheduled, took over, or the place resolved another way
     if (state.siteRetryAt !== at || state.site.status !== 'error') return
-    void state.resolveSite(location, label, countryCode)
+    // the page's own place, since the writer takes an equal one in another object for an edit
+    void state.resolveSite(state.location, state.locationLabel, countryCode)
   }, delay)
 }
 
@@ -556,7 +724,7 @@ const NOTHING_FITS = (label: string): string =>
  */
 const settleLight = async (get: () => AppState): Promise<void> => {
   const state = get()
-  if (lightIsMissing(state) || lightIsStale(state)) await state.runFinal()
+  if (placeIsIn(state) && (lightIsMissing(state) || lightIsStale(state))) await state.runFinal()
 }
 
 /**
@@ -884,17 +1052,17 @@ export const useAppStore = create<AppState>()(
         scheduleWrite.cancel()
         const cleared = removeDesign(storage)
         const fresh = initialData()
+        // a lookup still out would land on the fresh design and mark the place that was forgotten
+        // ready over it, so it's superseded here, the way a later lookup supersedes an earlier one,
+        // and so are a light check and a layout search
+        endLookup()
+        endRuns()
         // the subscriber runs inside `set`, so the writer is told what is coming first:
         // forgetting the design must not write the default one straight back out
         lastSeen = snapshotDesign(fresh)
         // and the history forgets it too, told the same way. `FORGET_COST` promises that nothing
         // brings the design back, and an Undo that did would break the promise
         resetHistory(fresh)
-        // a lookup still out would land on the fresh design and mark the place that was forgotten
-        // ready over it, so it's superseded here, the way a later lookup supersedes an earlier one.
-        // The price that lookup went on to ask for is dropped the same way
-        siteToken += 1
-        priceToken += 1
         set((s) => {
           Object.assign(s, fresh)
           s.storage = cleared
@@ -932,8 +1100,14 @@ export const useAppStore = create<AppState>()(
           })
           return
         }
+        // a light run and a layout search at work are for the starting garden, and the lookup made
+        // at startup is for its town, where two of the three examples aren't. Its site goes ahead of
+        // `lastSeen`, or the writer would take that for an edit and save the example
+        endRuns()
+        dropSiteElsewhere(example.design.location, set)
         lastSeen = example.design
         examplePlot = example.design.plot
+        resolvedPlace = example.design.location
         // over the fixed window until the example's own town resolves, which rechecks it
         const compliance =
           example.design.plot === null
@@ -941,6 +1115,7 @@ export const useAppStore = create<AppState>()(
             : complianceOf(example.design.plot, example.raster, get())
         set((s) => {
           Object.assign(s, example.design)
+          clearRuns(s)
           s.raster = ready(example.raster)
           s.bedLight = example.bedLight
           s.bedLightSubdivision = example.raster.quality.subdivision
@@ -968,10 +1143,15 @@ export const useAppStore = create<AppState>()(
       clearExample: () => {
         scheduleWrite.cancel()
         const fresh = defaultDesign()
+        // a light run and a layout search at work are for the example's garden. Its site goes ahead
+        // of `lastSeen`, as when the example arrived
+        endRuns()
+        dropSiteElsewhere(fresh.location, set)
         lastSeen = fresh
         examplePlot = null
         set((s) => {
           Object.assign(s, fresh)
+          clearRuns(s)
           s.raster = idle()
           s.bedLight = []
           s.bedLightSubdivision = null
@@ -991,38 +1171,50 @@ export const useAppStore = create<AppState>()(
       },
 
       resolveSite: async (location, label, countryCode = null) => {
-        priceToken += 1
-        const token = priceToken
-        siteToken += 1
-        const lookup = siteToken
+        // a place asked for again while its lookup is out waits for that one
+        if (
+          get().site.status === 'loading' &&
+          asked?.label === label &&
+          samePlace(asked.location, location)
+        ) {
+          get().setLocation(location, label)
+          return lookupSettled()
+        }
         /*
           A new town typed over the shipped example is a grower starting their own garden, which is
           what the banner's own press does. Left showing, the example's beds, plantings and "This is
           an example garden for Amherst" would stay on screen under a heading that named
           Northampton, and the writer would go on treating the design as not the visitor's
         */
+        const clears = showingExample(get()) && !samePlace(get().location, location)
+        if (clears) get().clearExample()
         const current = get()
-        const samePlace =
-          current.location.latitudeDeg === location.latitudeDeg &&
-          current.location.longitudeDeg === location.longitudeDeg
-        if (showingExample(current) && !samePlace) current.clearExample()
+        const stays = samePlace(current.location, location)
+        endLookup()
+        asked = { location, label, requests: new AbortController() }
+        const { signal } = asked.requests
+        const token = priceToken
+        const lookup = siteToken
+        /*
+          A light field is a fact about one sky, and so is a layout search. `lightGeometryKey` reads
+          the plot and nothing else, so a grower who typed a new town over a baked garden would keep
+          the old town's light, ranking and all, with nothing saying so. When the place the site was
+          resolved for changes, the light goes back to idle, the light run and the search at work
+          are ended, the layouts are dropped, and `useAutoLight` works the new light out once the
+          lookup lands. A lookup of the place already resolved (the example's own town at startup,
+          "Look up these coordinates" over the same point) keeps what it has, and so does a second
+          lookup of the new one. The place outlives its site, because a second lookup of it that
+          fails, or is still out, leaves its light on screen
+        */
+        const moved = resolvedPlace !== null && !samePlace(resolvedPlace, location)
+        if (moved) {
+          endRuns()
+          resolvedPlace = null
+        }
         set((s) => {
-          /*
-            A light field is a fact about one sky. `lightGeometryKey` reads the plot and nothing
-            else, so a grower who typed a new town over a baked garden would keep the old town's
-            light, ranking and all, with nothing saying so. The field goes back to idle when the
-            place the site was resolved for changes, and `useAutoLight` works the new one out once
-            the lookup lands. A lookup of the place already resolved (the example's own town at
-            startup, "Look up these coordinates" over the same point) keeps what it has
-          */
-          const resolvedFor = s.site.status === 'ready' ? s.site.value.location : null
-          if (
-            resolvedFor !== null &&
-            (resolvedFor.latitudeDeg !== location.latitudeDeg ||
-              resolvedFor.longitudeDeg !== location.longitudeDeg)
-          ) {
+          if (moved) {
+            clearRuns(s)
             s.raster = idle()
-            s.progress = null
             s.bedLight = []
             s.bedLightSubdivision = null
             s.compliance = []
@@ -1043,7 +1235,7 @@ export const useAppStore = create<AppState>()(
         })
         // the error itself and not only its sentence, because an upstream that refused for the
         // hour says so on the error and the retry below is scheduled off that
-        const result = await resolveSite(location, label, null, countryCode, (part) => {
+        const result = await resolveSite(location, label, signal, countryCode, (part) => {
           // a part from an earlier lookup would shrink the list of the one on screen
           if (lookup !== siteToken) return
           set((s) => {
@@ -1064,6 +1256,7 @@ export const useAppStore = create<AppState>()(
           under Mumbai's weather, with a clock and a hardiness zone from the wrong hemisphere
         */
         if (lookup !== siteToken) return
+        if (result.ok) resolvedPlace = result.value.site.location
         /*
           The pH copied onto untouched beds below is the store's own edit, and the writer can't
           tell it from the visitor's: left alone it would save the design 600 ms after the lookup
@@ -1090,12 +1283,13 @@ export const useAppStore = create<AppState>()(
               A garden's wall clock holds its reading across a move: noon at the last place stays
               noon at this one. Before any place has resolved the clock reads the longitude's own
               hours, as the time panel prints it, and a lookup of the place already on screen
-              moves nothing, so the example's baked scene time stays where it was baked
+              moves nothing, so the example's baked scene time stays where it was baked. A town
+              typed over the example starts from the starting garden's noon, by its own zone
             */
             const priorLocation =
               current.site.status === 'ready'
                 ? current.site.value.location
-                : samePlace
+                : stays
                   ? null
                   : current.location
             const priorOffsetMinutes =
@@ -1105,9 +1299,11 @@ export const useAppStore = create<AppState>()(
                     s.timeUtcMillis,
                     current.site.value.utcOffsetHours * 60,
                   )
-                : samePlace
+                : stays
                   ? null
-                  : utcOffsetHoursFor(current.location) * 60
+                  : clears
+                    ? utcOffsetMinutesAt(timezoneFor(current.location), s.timeUtcMillis, 0)
+                    : utcOffsetHoursFor(current.location) * 60
             if (priorLocation !== null && priorOffsetMinutes !== null) {
               /*
                 A place across the equator from the last one opens the scene in its own summer.
@@ -1204,9 +1400,9 @@ export const useAppStore = create<AppState>()(
         // outranks the example
         if (sameDesign(before, startingDesign)) startingDesign = snapshotDesign(get())
         if (!result.ok) {
+          // coordinates typed while it was out aren't what failed, so nothing asks for them
+          if (!samePlace(get().location, location)) return
           scheduleSiteRetry(
-            location,
-            label,
             countryCode,
             set,
             get,
@@ -1264,6 +1460,8 @@ export const useAppStore = create<AppState>()(
         set((s) => {
           s.location = location
           s.locationLabel = label
+          // the retry of a failed lookup is for the place this one replaces
+          s.siteRetryAt = null
         }),
 
       setFrostPercentile: (percentile) => {
@@ -1551,6 +1749,8 @@ export const useAppStore = create<AppState>()(
 
       runFinal: () => runBake({ ...FINAL_OPTIONS, backend: get().options.backend }, set, get),
 
+      runPrecise: () => runPreciseBake(set, get),
+
       runEnergy: () => {
         const state = get()
         const plot = state.plot
@@ -1590,9 +1790,10 @@ export const useAppStore = create<AppState>()(
        *
        * Synchronous on purpose: the science it runs is the recommendation's own and already
        * loaded, and the one costly part, the PV chain over 8,760 hours, is tens of milliseconds
-       * for rows and about 0.4 s for a dual-axis array, whose panels are counted one by one.
-       * The measured years are turned into sites once per resolved site and kept on the store,
-       * because ten water balances are the slow part and the place doesn't change between presses
+       * for rows and 0.15 to 1.6 s for a dual-axis array, where past 128 panels it counts a sample
+       * of them. The measured years are turned into sites once per resolved site and kept on the
+       * store, because ten water balances are the slow part and the place doesn't change between
+       * presses
        */
       runSeason: () => {
         const state = get()
@@ -1810,6 +2011,11 @@ export const useAppStore = create<AppState>()(
         }),
 
       cancel: () => {
+        // during a precise check a cancel stops that run alone, and the light and its stamp stay
+        if (get().precise.status === 'running') {
+          stopPrecise(set)
+          return
+        }
         runToken += 1
         attempt(() => client?.cancelAll())
         set((s) => {
@@ -2178,6 +2384,12 @@ export const useAppStore = create<AppState>()(
         }),
 
       suggestDesigns: async () => {
+        // the lookup a search may need starts ahead of its token, since over a new place it ends the
+        // last place's search
+        const lookup =
+          get().site.status === 'ready'
+            ? null
+            : get().resolveSite(get().location, get().locationLabel)
         designToken += 1
         const token = designToken
         set((s) => {
@@ -2201,8 +2413,10 @@ export const useAppStore = create<AppState>()(
          * become a request on a timer. This is a press, so a retry is the visitor asking for it,
          * and this calls `resolveSite` directly, skipping `ensureSite`
          */
-        if (get().site.status !== 'ready') {
-          await get().resolveSite(get().location, get().locationLabel)
+        if (lookup !== null) {
+          await lookup
+          // another lookup may have taken over from it, and the search is for the place that lands
+          await lookupSettled()
           if (token !== designToken) return
           const site = get().site
           if (site.status !== 'ready') {
@@ -2233,7 +2447,15 @@ export const useAppStore = create<AppState>()(
             groundCover: state.plot?.groundCover,
             // a house the grower drew shades the search's own candidate bakes too
             obstructions: state.plot?.obstructions,
-            run: active === null ? undefined : active.run.bind(active),
+            // a stopped search is still picking its plan between two frames, with no bake sent yet for
+            // the stop to cancel, so the bakes it goes on to ask for are refused here
+            run:
+              active === null
+                ? undefined
+                : (...args) =>
+                    token === designToken
+                      ? active.run(...args)
+                      : Promise.reject(new Error('simulation superseded')),
             onProgress: (progress) => {
               if (token !== designToken) return
               set((s) => {
@@ -2387,22 +2609,28 @@ export const useAppStore = create<AppState>()(
       undoGeneration: () =>
         set((s) => {
           if (s.generationUndo === null) return
+          // planting every bed moves no shadow, so undoing it leaves the light as it is, and the
+          // ranking too: `useAutoRecommend` ranks again where the crops in a bed change
+          const shadowsMove =
+            s.plot === null || lightGeometryKey(s.plot) !== lightGeometryKey(s.generationUndo)
           s.plot = s.generationUndo
           s.generationUndo = null
           s.generated = null
           s.planRefusals = []
-          s.bedLight = []
-          s.bedLightSubdivision = null
-          s.lightGeometry = null
-          // the light on screen was computed over the layout just undone. Back to idle, which
-          // is what has `useAutoLight` compute it again over the garden as restored
-          s.raster = idle()
-          s.compliance = []
+          if (shadowsMove) {
+            s.bedLight = []
+            s.bedLightSubdivision = null
+            s.lightGeometry = null
+            // the light on screen was computed over the layout just undone. Back to idle, which
+            // is what has `useAutoLight` compute it again over the garden as restored
+            s.raster = idle()
+            s.compliance = []
+            s.sets = idle()
+            s.calendars = idle()
+            s.suggestions = idle()
+          }
           s.selectedBedId = null
           s.energy = idle()
-          s.sets = idle()
-          s.calendars = idle()
-          s.suggestions = idle()
           // the layout it named is gone from the plot, so the app must stop claiming it is applied
           s.onboarding = { ...s.onboarding, appliedArchetype: null }
         }),
@@ -2876,16 +3104,16 @@ export const getAppState = (): AppState => useAppStore.getState()
 export const resetAppStore = (): void => {
   runToken += 1
   recommendToken += 1
-  // a price in flight across a reset would land on the store that replaced the one that asked
-  priceToken += 1
   // a search in flight across a reset would otherwise land on the store that replaced the one
   // that asked for it, and its worker would outlive every reset in the suite
   designToken += 1
   // and the same for a comparison bake in flight, whose own worker would otherwise outlive
   // every reset in the suite exactly as the other two would without the lines below
   noPanelsToken += 1
-  // and a place lookup in flight, which would mark its site ready over the store that replaced it
-  siteToken += 1
+  // and a place lookup in flight, which would mark its site ready over the store that replaced it,
+  // and the price it asks for
+  endLookup()
+  resolvedPlace = null
   // the retries one store's lookup had spent would otherwise shorten the next store's schedule
   siteRetries = 0
   scheduleWrite.cancel()

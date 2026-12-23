@@ -1,7 +1,7 @@
 import type { GardenPlot } from '../types/garden'
 import { groundAlbedoOf } from '../types/ground'
 import type { BedLight, DliRaster, RasterQuality, TimeWindowSpec } from '../types/light'
-import type { Occluder } from '../types/pv'
+import type { Occluder, PvArray } from '../types/pv'
 import type { Site } from '../types/site'
 import type { Degrees, EpochMillis, Fraction, Meters } from '../types/units'
 import type {
@@ -11,7 +11,7 @@ import type {
   TmySeries,
 } from '../types/weather'
 import { bedLight } from './aggregate'
-import type { AccumulationProgress, BackendKind, SkyPoseGroup } from './backend'
+import type { AccumulationProgress, BackendKind, SkyPoseGroups } from './backend'
 import { createBackendAsync, openSkyAccumulation } from './backend'
 import { MA_GROWING_SEASON_HOURS } from './compliance'
 import type { PhysicsImplementation } from './core'
@@ -40,9 +40,17 @@ import { groupSkyHours, NIGHT_ELEVATION_DEG } from './sky-poses'
 import { irradianceInstants, observerFor, solarPositionSeries } from './solar'
 import { PHOTON_CONVERSION_UMOL_PER_J } from './units'
 
+const hasDualAxis = (arrays: readonly PvArray[]): boolean =>
+  arrays.some((array) => array.tracker.mode === 'dual-axis')
+
 export interface SimulationOptions {
   readonly subdivision: SkySubdivision
+  // the sky a plot with a dual axis is cast in, in place of `subdivision`. A dual axis casts a quad
+  // a module where a row casts one, so the finest sky is slow there
+  readonly dualAxisSubdivision: SkySubdivision
   readonly substepsPerHour: number
+  // the width of the bins the year's suns are gathered in, each of which casts the beam once
+  readonly sunBinningDeg: Degrees
   readonly targetCellSizeM: Meters
   readonly parFraction: Fraction
   readonly backend: BackendKind
@@ -63,8 +71,10 @@ export interface SimulationOptions {
 }
 
 export const FINAL_OPTIONS: Omit<SimulationOptions, 'backend'> = {
-  subdivision: 'reinhart-mf2',
+  subdivision: 'reinhart-mf4',
+  dualAxisSubdivision: 'reinhart-mf2',
   substepsPerHour: DEFAULT_SUBSTEPS_PER_HOUR,
+  sunBinningDeg: DEFAULT_SUN_BINNING_DEG as Degrees,
   targetCellSizeM: 0.12 as Meters,
   parFraction: 0.45 as Fraction,
   frameBudgetMs: 8,
@@ -73,6 +83,34 @@ export const FINAL_OPTIONS: Omit<SimulationOptions, 'backend'> = {
   trackerSkyPoses: 18,
   maxSkyPoseCount: 64,
 }
+
+/**
+ * The options of the precise light check, which a grower starts by hand: the light check's own with
+ * its limits for speed lifted. The sun stands every 5 minutes and is gathered in 1 degree bins, a
+ * dual axis gets the finest sky, and the trackers' sky is cast in as many poses as they take.
+ *
+ * Where one array turns, or none does, the squares of ground are half as wide and the poses twice
+ * as fine. Where several turn, their poses multiply and each casts the whole sky again, and a dual
+ * axis turns two ways, so those plots keep the light check's squares and steps
+ */
+export const preciseOptionsFor = (
+  arrays: readonly PvArray[],
+): Omit<SimulationOptions, 'backend'> => {
+  const turning = arrays.filter((array) => array.tracker.mode !== 'fixed')
+  const fewPoses = turning.length <= 1 && !hasDualAxis(arrays)
+  return {
+    ...FINAL_OPTIONS,
+    dualAxisSubdivision: FINAL_OPTIONS.subdivision,
+    substepsPerHour: 12,
+    sunBinningDeg: 1 as Degrees,
+    maxSkyPoseCount: Number.POSITIVE_INFINITY,
+    ...(fewPoses ? { targetCellSizeM: 0.06 as Meters, trackerSkyPoses: 36 } : {}),
+  }
+}
+
+/** Whether this light, or this bake, is the precise check's, which its suns an hour tell */
+export const isPreciseLight = (quality: Pick<RasterQuality, 'substepsPerHour'>): boolean =>
+  quality.substepsPerHour > FINAL_OPTIONS.substepsPerHour
 
 export interface SimulationResult {
   readonly raster: DliRaster
@@ -99,14 +137,22 @@ export const SEASONAL_PAR_HALF_WIDTH = 0.1
 
 const SCENE_MARGIN_M = 5 as Meters
 
+// the modules of a row lie edge to edge in one plane, so the bake casts each row as one quad the
+// row's length, which shades what the modules shade. A dual axis turns each module on its own and
+// keeps them
+const rowsAsQuads = (array: PvArray): PvArray =>
+  array.tracker.mode === 'dual-axis'
+    ? array
+    : { ...array, geometry: { ...array.geometry, modulesPerRow: 1 } }
+
 /**
  * The site's own half of a bake, kept between bakes.
  *
  * Solar positions, the decomposition and the cumulative sky set depend on the place, the weather
- * record and the quality, and on nothing the grower draws. They're nearly half of a full bake (250
- * ms of 550 on an M-series GPU), and the layout search asks for five bakes at one site in a row, so
- * the last set is kept and handed to the next bake that matches it. One entry, because a session is
- * at one site at a time
+ * record and the quality, and on nothing the grower draws. They're most of a site's first bake
+ * (about 370 ms of 520 for the starting garden on an M-series GPU), and the layout search asks for
+ * five bakes at one site in a row, so the last set is kept and handed to the next bake that matches
+ * it. One entry, because a session is at one site at a time
  */
 interface SiteSky {
   readonly key: string
@@ -120,7 +166,7 @@ interface SiteSky {
   /**
    * Each sky hour's patch contributions, which a tracking plot sums into its pose groups' weights.
    * Built by the first bake with a tracking array at this site, since a fixed plot never reads it
-   * and it holds a float for every sky hour and patch, 10 MB at Reinhart mf2
+   * and it holds a float for every sky hour and patch, 40 MB at Reinhart mf4
    */
   contributions: HourlyPatchContributions | null
 }
@@ -142,6 +188,7 @@ const siteSkyFor = (site: Site, weather: TmySeries, options: SimulationOptions):
     weather.utcMillis.length,
     options.subdivision,
     options.substepsPerHour,
+    options.sunBinningDeg,
     options.windows,
   ])
   if (lastSiteSky?.key === key) return lastSiteSky
@@ -159,7 +206,7 @@ const siteSkyFor = (site: Site, weather: TmySeries, options: SimulationOptions):
   )
   const binning = {
     substepsPerHour: options.substepsPerHour,
-    binningDeg: DEFAULT_SUN_BINNING_DEG as Degrees,
+    binningDeg: options.sunBinningDeg,
   }
   const windowSampling = sampleTimeWindows(
     resolved,
@@ -203,7 +250,10 @@ export const runSimulation = async (
     `requirePhysicsCore` would refuse the solar geometry below
   */
   await ensurePhysicsCore(import.meta.env)
-  const siteSky = siteSkyFor(site, weather, options)
+  const subdivision = hasDualAxis(plot.arrays) ? options.dualAxisSubdivision : options.subdivision
+  const siteSky = siteSkyFor(site, weather, { ...options, subdivision })
+  // the arrays the bake poses and casts. The extent and the sky's pose groups read the plot's own
+  const castArrays = plot.arrays.map(rowsAsQuads)
   const { hourlyInstants, hourlyPosition, resolved, skies, sky } = siteSky
   const monthlySkies = skies.monthly
 
@@ -228,7 +278,7 @@ export const runSimulation = async (
   }
   const peakMillis = (at(hourlyInstants, peak) || Date.now()) as EpochMillis
   const snapshot = panelSnapshot(
-    plot.arrays,
+    castArrays,
     peakMillis,
     at(hourlyPosition.geometricElevationDeg, peak) as Degrees,
     at(hourlyPosition.azimuthDeg, peak) as Degrees,
@@ -245,23 +295,18 @@ export const runSimulation = async (
   // the beam half doesn't: a sun-direction bin fixes the sun position, hence the tracker
   // rotation, so each beam pass can be posed for its own bin at no extra pass cost
   const tracking = plot.arrays.some((array) => array.tracker.mode !== 'fixed')
-  const posed = new Map<number, readonly Occluder[]>()
   const beamPanels = tracking
     ? (index: number): readonly Occluder[] => {
-        const cached = posed.get(index)
-        if (cached !== undefined) return cached
         const bin = sky.sunDirections[index]
         if (bin === undefined) return staticPanels
         const panels = panelSnapshot(
-          plot.arrays,
+          castArrays,
           peakMillis,
           (Math.asin(Math.max(-1, Math.min(1, bin.z))) * RAD_TO_DEG) as Degrees,
           (Math.atan2(bin.x, bin.y) * RAD_TO_DEG) as Degrees,
           site.location.latitudeDeg,
         ).panels
-        const withDrawn = [...panels, ...drawn]
-        posed.set(index, withDrawn)
-        return withDrawn
+        return [...panels, ...drawn]
       }
     : null
 
@@ -280,11 +325,7 @@ export const runSimulation = async (
   )
   const aggregate = patchWeightsOfSkies(sky, monthlySkies, skies.windows)
   if (tracking) {
-    siteSky.contributions ??= hourlyPatchContributions(
-      resolved,
-      hourlyPosition,
-      options.subdivision,
-    )
+    siteSky.contributions ??= hourlyPatchContributions(resolved, hourlyPosition, subdivision)
   }
   const contributions = tracking ? siteSky.contributions : null
   // a group is posed at the sun of its hour, and the night pose has the sun straight below, where
@@ -292,7 +333,7 @@ export const runSimulation = async (
   const panelsPosedAt = (hour: number | null): readonly Occluder[] => {
     const night = hour === null
     const { panels } = panelSnapshot(
-      plot.arrays,
+      castArrays,
       night ? peakMillis : (at(hourlyInstants, hour) as EpochMillis),
       night ? NIGHT_ELEVATION_DEG : (at(hourlyPosition.geometricElevationDeg, hour) as Degrees),
       night ? (0 as Degrees) : (at(hourlyPosition.azimuthDeg, hour) as Degrees),
@@ -300,16 +341,37 @@ export const runSimulation = async (
     )
     return [...panels, ...drawn]
   }
-  const poseGroups: SkyPoseGroup[] = hourGroups.map((group) => ({
-    panels: tracking ? panelsPosedAt(group.poseHour) : staticPanels,
-    weights:
-      contributions === null
-        ? aggregate
-        : patchWeightsOfHours(contributions, group.hours, resolved, siteSky.windowSampling),
-    carriesSkyViewFactor: group.carriesSkyViewFactor,
-  }))
+  // each group's panels and weights are built as the backend reaches it, since hundreds of poses
+  // take too much memory held at once. It's a method, so every walk builds them again
+  const poseGroups: SkyPoseGroups = {
+    length: hourGroups.length,
+    *[Symbol.iterator]() {
+      for (const group of hourGroups) {
+        yield {
+          panels: tracking ? panelsPosedAt(group.poseHour) : staticPanels,
+          weights:
+            contributions === null
+              ? aggregate
+              : patchWeightsOfHours(contributions, group.hours, resolved, siteSky.windowSampling),
+          carriesSkyViewFactor: group.carriesSkyViewFactor,
+        }
+      }
+    },
+  }
 
   const backend = await createBackendAsync(options.backend)
+  // the light check falls back on the CPU where the worker gets no WebGL2. The precise check has
+  // more of everything to cast, from minutes there to hours, so it says so and stops
+  if (
+    backend.kind === 'cpu-reference' &&
+    options.backend !== 'cpu-reference' &&
+    isPreciseLight(options)
+  ) {
+    backend.dispose()
+    throw new Error(
+      "this browser can't run it on the graphics processor, and on the CPU it would take too long",
+    )
+  }
   const request = {
     grid,
     sky,
@@ -322,15 +384,14 @@ export const runSimulation = async (
   // the reference stays the open sky (openSkyAccumulation below), so a house or tree's shade
   // compounds with the panels' in the shade ratio the same way the surroundings' share does in
   // `shadedBySurroundings` (Record 26)
-  const underArray = await backend.accumulate(
-    { ...request, panels: staticPanels, beamPanels, poseGroups },
-    onProgress,
-  )
-  backend.dispose()
+  const underArray = await backend
+    .accumulate({ ...request, panels: staticPanels, beamPanels, poseGroups }, onProgress)
+    // a bake that fails or is canceled frees the backend too
+    .finally(() => backend.dispose())
   const openSky = openSkyAccumulation(grid, sky, monthlySkies, skies.windows)
 
   const quality: RasterQuality = {
-    subdivision: options.subdivision,
+    subdivision,
     sunDirectionCount: sky.sunDirections.length,
     skyPoseCount: poseGroups.length,
     substepsPerHour: options.substepsPerHour,

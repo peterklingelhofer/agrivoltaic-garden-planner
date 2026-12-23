@@ -90,8 +90,8 @@ const LossStack = ({
       ))}
       <li data-testid="readout-energy-loss-row-shading">
         {dualAxis
-          ? 'Shading between panels, the sun, sky and ground each takes from its neighbors:'
-          : 'Row-to-row shading, the sun, sky and ground each row takes from the next:'}{' '}
+          ? 'Shading between panels, the sun, sky and ground each takes from its neighbors, less what their glass mirrors onto it:'
+          : 'Row-to-row shading, the sun, sky and ground each row takes from the next, less what its glass mirrors onto it:'}{' '}
         {percent(report.rowShadingLossFraction)}
       </li>
       <li data-testid="readout-energy-loss-clipping">

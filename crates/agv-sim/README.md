@@ -22,10 +22,11 @@ onto the ground, the infinite-row closed forms for shaded ground fraction, cross
 factors, interreflection, and the albedo of ground under snow.
 
 The PV chain end to end: both faces of a row in rows that never end (pvlib's infinite sheds, in
-`pv/sheds.rs`), a dual-axis array's panels where they stand on their grid (`pv/grid.rs`), cell
-temperature (Faiman and SAPM), PVWatts DC, the loss stack, and the inverter with clipping.
-`agv_annual_chain` takes a whole year across the wasm boundary in one call because the alternative
-is 8,760 crossings for arithmetic that costs less than the crossing.
+`pv/sheds.rs`), a dual-axis array's panels where they stand on their grid (`pv/grid.rs`), what the
+modules' glass takes and mirrors (`pv/glass.rs`), cell temperature (Faiman and SAPM), PVWatts DC,
+the loss stack, and the inverter with clipping. `agv_annual_chain` takes a whole year across the
+wasm boundary in one call because the alternative is 8,760 crossings for arithmetic that costs less
+than the crossing.
 
 **This crate is the only implementation.** `bun run test` and `bun run build` both run
 `bun run rust:wasm` first, and there's nothing to fall back to. A build with the core switched off

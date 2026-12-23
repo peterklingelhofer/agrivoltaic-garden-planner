@@ -389,12 +389,16 @@ const guard = async (
   const timer = setTimeout(() => {
     clock.abort(new UpstreamTimeout(upstream, deadlineMs))
   }, deadlineMs)
+  // the caller's abort goes through the same controller, since `AbortSignal.any` is newer than some
+  // browsers the build is for. It stays listened for while the body is read
+  const { signal } = options
+  const passOn = (): void => {
+    clock.abort(signal?.reason)
+  }
+  if (signal?.aborted === true) passOn()
+  signal?.addEventListener('abort', passOn, { once: true })
   try {
-    const response = await fetch(url, {
-      signal:
-        options.signal === null ? clock.signal : AbortSignal.any([options.signal, clock.signal]),
-      headers: headers(accept),
-    })
+    const response = await fetch(url, { signal: clock.signal, headers: headers(accept) })
     if (!response.ok) {
       // the body of a refusal is where the upstream says which allowance ran out, so it's
       // read for that one status and left unread for the rest
@@ -410,7 +414,7 @@ const guard = async (
   } catch (error) {
     // what `fetch` rejects an aborted request with isn't the same across engines, so the
     // reason is read off the signal
-    if (clock.signal.aborted && options.signal?.aborted !== true) throw clock.signal.reason
+    if (clock.signal.aborted) throw clock.signal.reason
     throw error
   } finally {
     clearTimeout(timer)

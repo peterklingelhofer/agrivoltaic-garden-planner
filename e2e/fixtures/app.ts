@@ -312,7 +312,7 @@ export const drawPolygon = async (
  * The one state nothing restarts by itself is a failed run, and that is the one case the press
  * on the light step is still for.
  *
- * The timeouts are sized against the full bake, the one quality the app bakes at
+ * The timeouts are sized against the light check, the only one that runs by itself
  */
 export const runLightCheck = async (page: Page): Promise<void> => {
   await step(page, 'light')

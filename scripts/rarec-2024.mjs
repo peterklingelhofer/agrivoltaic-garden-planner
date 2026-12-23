@@ -69,7 +69,7 @@
  * The bake: `resolveSite` looks the place up, the measured year it returns for the window's year is
  * cut to the window (every hour outside it zeroed, so the bake's months hold the window's light and
  * nothing else), and `runSimulation` bakes it on the CPU reference backend at --cell=0.1 m,
- * --sky=reinhart-mf2 and --substeps=4: the app's own sky and sub-steps, at a finer cell than its
+ * --sky=reinhart-mf4 and --substeps=4: the app's own sky and sub-steps, at a finer cell than its
  * 0.12 m. The open-field control is the bake's open-sky reference, the same ground with no panels.
  * Beside each bed's light goes the planner's own reading of it: the season's relative shade ratio
  * and the fruity-vegetables curve (Laub et al. 2022, the curve the three crops read) at that
@@ -150,7 +150,7 @@ const DEFAULTS = {
   lon: '-75.217',
   label: 'RAREC, Upper Deerfield Township, New Jersey',
   cell: '0.1',
-  sky: 'reinhart-mf2',
+  sky: 'reinhart-mf4',
   substeps: '4',
   'shift-minutes': '0',
   out: 'local-docs/scratchpad/2026-10-31-rarec',
@@ -240,7 +240,8 @@ const SHIFT_MS = number('shift-minutes') * 60_000
 if (!Number.isInteger(ROWS) || ROWS % 2 !== 1)
   usage('--rows has to be odd, so there is a central row')
 if (!Number.isInteger(MODULES)) usage('--modules has to be a whole number')
-if (!['tregenza-mf1', 'reinhart-mf2'].includes(SKY)) usage('--sky is tregenza-mf1 or reinhart-mf2')
+if (!['tregenza-mf1', 'reinhart-mf2', 'reinhart-mf4'].includes(SKY))
+  usage('--sky is tregenza-mf1, reinhart-mf2 or reinhart-mf4')
 if (BEDS_FT.some((feet) => feet <= 0))
   usage('--beds-ft are distances from the central row, each more than 0')
 

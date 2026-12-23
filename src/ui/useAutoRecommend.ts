@@ -36,7 +36,8 @@ export const autoRunKey = (s: AppState): string =>
     // status transitions on the way to it are none. `carried` is a guided apply's preview light,
     // which stamps no geometry
     s.lightGeometry ?? 'carried',
-    s.bedLight.length,
+    // each bed's light as well, since a precise check lands new figures for the same arrangement
+    s.bedLight.map((light) => light.annualMeanDliMolM2Day).join(','),
     s.frostPercentile,
     s.catalog.status,
     s.companionRules.status,
@@ -53,18 +54,20 @@ export const autoRunKey = (s: AppState): string =>
     s.answers.exposure,
     s.answers.surroundingsShadePercent,
     /*
-      The rooting depth is in here for the same reason the wildlife switches are: `stages/space.ts`
+      Every bed whole, but for its plantings, which are the crops in it: the companion stage reads
+      which they are. The light's stamp above holds a bed's outline alone, so its soil, its water and
+      its height are read here, for the same reason the wildlife switches are: `stages/space.ts`
       excludes a crop whose roots want more than `soil.effectiveDepthM + raisedHeightM`, and the
       plants step offers a press that raises the bed to fit. Left out, that press writes the store,
       changes nothing this key can see, and the crop keeps its EXCLUDED badge while the remedy
       sentence goes on to offer a raise of minus ten centimeters
     */
-    (s.plot?.beds ?? [])
-      .map(
-        (bed) =>
-          `${bed.id}:${bed.areaM2.toFixed(2)}:${bed.soil.phUnits}:${bed.plantings.length}:${(bed.soil.effectiveDepthM + bed.raisedHeightM).toFixed(2)}`,
-      )
-      .join(','),
+    JSON.stringify(
+      (s.plot?.beds ?? []).map((bed) => ({
+        ...bed,
+        plantings: bed.plantings.map((planting) => planting.cropId),
+      })),
+    ),
   ].join('|')
 
 export const useAutoRecommend = (): void => {

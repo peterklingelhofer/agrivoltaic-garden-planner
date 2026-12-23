@@ -565,8 +565,7 @@ export const wordsFor = (utterance: Utterance, catalog: readonly Crop[]): readon
           detail in the sense this app's doctrine means it. The caveat is kept word for word.
 
           And a stage with no caveat is left out entirely, because it makes no qualification: all
-          it had to say was its equation, and "DC power, PVWatts v5" on its own is a heading with
-          nothing under it. Eight lines become six, and the six are the six that qualify the number
+          it had to say was its equation, and its name on its own is a heading with nothing under it
         */
         ...report.provenance.flatMap((cited) =>
           cited.caveat === null

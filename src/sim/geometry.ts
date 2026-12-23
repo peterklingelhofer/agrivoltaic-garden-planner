@@ -1,4 +1,4 @@
-import type { Extent2D, GridSpec, Polygon2D, Ring2D, Vec3M } from '../types/geo'
+import type { Extent2D, GridSpec, Polygon2D, Ring2D, UnitVec3, Vec3M } from '../types/geo'
 import { panelId } from '../types/ids'
 import {
   type DerivedArrayMetrics,
@@ -646,6 +646,31 @@ const slopedAxisPanels = (
   return panels
 }
 
+/**
+ * The unit normal of the plane a level row's quads lie in, on its upper side. A quad spans the row's
+ * direction and the panels' slope, so its plane faces square to the row. Panels that face that way
+ * have the pose's own normal, and where a fixed row's panels face any other way the plane stands
+ * steeper than their tilt. `level_row_normal` in `crates/agv-sim/src/geometry.rs` is the Rust's half
+ */
+const levelRowNormal = (
+  rowAzimuthDeg: Degrees,
+  tiltDeg: Degrees,
+  surfaceAzimuthDeg: Degrees,
+): UnitVec3 => {
+  // how much of the facing is straight across the row, 1 or -1 where it all is
+  const across = sinDeg(surfaceAzimuthDeg - rowAzimuthDeg)
+  const level = across < 0 ? -sinDeg(tiltDeg) : sinDeg(tiltDeg)
+  const up = Math.abs(across) * cosDeg(tiltDeg)
+  const length = Math.hypot(level, up)
+  // a flat quad whose row runs along its facing has no width, and lies level all the same
+  if (length === 0) return { x: 0, y: 0, z: 1 }
+  return {
+    x: (cosDeg(rowAzimuthDeg) * level) / length,
+    y: (-sinDeg(rowAzimuthDeg) * level) / length,
+    z: up / length,
+  }
+}
+
 /** Every panel of every array, posed for one instant at a site at `latitudeDeg` */
 export const panelSnapshot: (
   arrays: readonly PvArray[],
@@ -692,10 +717,10 @@ export const panelSnapshot: (
     // the edge heights already carry the plane's lift, the upward part of its offset along the
     // normal, so only the sideways part of that offset is added to the corners below
     const { lowerM: lowerZ, upperM: upperZ } = edgeHeightsM(array, tiltDeg)
-    const normal = { x: fx * sinDeg(tiltDeg), y: fy * sinDeg(tiltDeg), z: cosDeg(tiltDeg) }
     const planeM = panelsAboveAxisM(array)
-    const sideX = planeM * normal.x
-    const sideY = planeM * normal.y
+    const sideX = planeM * (fx * sinDeg(tiltDeg))
+    const sideY = planeM * (fy * sinDeg(tiltDeg))
+    const normal = levelRowNormal(geometry.rowAzimuthDeg, tiltDeg, surfaceAzimuthDeg)
 
     for (let k = 0; k < geometry.rowCount; k += 1) {
       const rowOffset = (k - (geometry.rowCount - 1) / 2) * geometry.pitchM

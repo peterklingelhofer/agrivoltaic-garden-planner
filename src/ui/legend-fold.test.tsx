@@ -1,3 +1,4 @@
+import { cloneElement } from 'react'
 import { describe, expect, it } from 'bun:test'
 import { overlayOffOnSeasons } from '../state/overlay'
 import { DliLegend } from './DliLegend'
@@ -59,6 +60,19 @@ describe('the color key folds', () => {
     // on this surface that is a warning. It's never a key
     expect(harness.find('readout-overlay-legend-stale')).not.toBeNull()
     await harness.unmount()
+  })
+
+  it('asks for a new run only where none comes by itself', async () => {
+    const said = async (byHand: boolean): Promise<string | null> => {
+      const harness = await mount(cloneElement(legend, { byHand }))
+      const text = harness.get('readout-overlay-legend-stale').textContent
+      await harness.unmount()
+      return text
+    }
+    expect(await said(false)).toBe('Computed for the layout before your last change.')
+    expect(await said(true)).toBe(
+      'Computed for the layout before your last change. Re-run the light to update it.',
+    )
   })
 
   it('comes back, so the fold is a fold and not a dismissal', async () => {

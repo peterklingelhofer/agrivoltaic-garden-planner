@@ -708,17 +708,20 @@ describe('corrupt and partial payloads', () => {
     expect(loaded.design?.imageryEnabled).toBe(true)
   })
 
-  it('drops a plot whose geometry would divide by zero', () => {
-    const design = realisticDesign()
-    const raw = JSON.parse(encodeDesign(design, AT)) as {
-      design: { plot: { arrays: { geometry: { pitchM: number } }[] } }
-    }
-    const array = raw.design.plot.arrays[0]
-    if (array) array.geometry.pitchM = 0
-    const loaded = loadedFrom(JSON.stringify(raw))
-    expect(loaded.status.outcome).toBe('repaired')
-    expect(loaded.design?.plot).toEqual(defaultDesign().plot)
-  })
+  it.each(['pitchM', 'collectorWidthM'] as const)(
+    'drops a plot whose geometry would divide by a %s of zero',
+    (field) => {
+      const design = realisticDesign()
+      const raw = JSON.parse(encodeDesign(design, AT)) as {
+        design: { plot: { arrays: { geometry: Record<typeof field, number> }[] } }
+      }
+      const array = raw.design.plot.arrays[0]
+      if (array) array.geometry[field] = 0
+      const loaded = loadedFrom(JSON.stringify(raw))
+      expect(loaded.status.outcome).toBe('repaired')
+      expect(loaded.design?.plot).toEqual(defaultDesign().plot)
+    },
+  )
 
   /**
    * The schedule poses from its axis and both hours, and the crop-science core reads the axis tilt

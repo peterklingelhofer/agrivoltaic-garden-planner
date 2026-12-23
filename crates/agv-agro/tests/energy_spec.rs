@@ -312,7 +312,7 @@ fn a_clear_year_reports_finite_positive_energy_for_the_example_plot() {
     ] {
         assert!((0.0..=1.0).contains(&fraction), "{name} is {fraction}");
     }
-    assert_eq!(report.provenance.len(), 9);
+    assert_eq!(report.provenance.len(), 10);
     assert_eq!(report.provenance, pv_chain_provenance());
 }
 
@@ -796,6 +796,7 @@ fn the_report_writes_the_typescript_keys() {
             "clippingLossFraction",
             "specificYieldKwhPerKwp",
             "performanceRatio",
+            "alternateAcKwh",
         ],
     );
     assert_keys(
@@ -830,7 +831,13 @@ fn the_report_writes_the_typescript_keys() {
         "light-induced-degradation"
     );
     assert_eq!(written["provenance"][0]["provenance"], "computed");
-    assert_eq!(written["provenance"][2]["caveat"], Value::Null);
+    // a step with no note writes null, where every step of the chain can have one
+    let mut silent = report.provenance[2].clone();
+    if let Cited::Computed { caveat, .. } = &mut silent {
+        *caveat = None;
+    }
+    let silent = serde_json::to_value(&silent).expect("serializes");
+    assert_eq!(silent["caveat"], Value::Null);
     assert_eq!(written["reference"]["definition"], REFERENCE_DEFINITION);
 
     let read: PvEnergyReport = serde_json::from_value(written.clone()).expect("and reads back");
@@ -849,7 +856,7 @@ fn the_default_options_write_the_typescript_defaults_and_null_snow() {
         "cellTemperatureModel": "faiman",
         "faiman": { "u0": 25.0, "u1": 6.84 },
         "sapm": { "a": -3.47, "b": -0.0594, "deltaTC": 3 },
-        "gammaPdcPerC": -0.0047,
+        "gammaPdcPerC": -0.0035,
         "losses": [
             { "component": "soiling", "fraction": 0.02, "label": "Soiling: dust, pollen and bird droppings on the glass" },
             { "component": "shading", "fraction": 0, "label": "Shading: counted in its own line below" },
@@ -1327,6 +1334,7 @@ fn the_chain_covers_every_stage_it_actually_runs_the_ground_included() {
         "pvwatts-v5-inverter",
         "pvwatts-v5-losses",
         "infinite-sheds-both-faces",
+        "pvwatts-v5-module-cover",
         "martinez-shaded-blocks",
         "ground-cover-albedo-with-seasonal-snow",
     ] {

@@ -740,6 +740,39 @@ fn push_sloped_axis_panels(
     }
 }
 
+/// The unit normal of the plane a level row's quads lie in, on its upper side. A quad spans the row's
+/// direction and the panels' slope, so its plane faces square to the row. Panels that face that way
+/// have the pose's own normal, and where a fixed row's panels face any other way the plane stands
+/// steeper than their tilt. `levelRowNormal` in `src/sim/geometry.ts` is the page's half
+fn level_row_normal(
+    row_azimuth_deg: f64,
+    tilt_deg: f64,
+    surface_azimuth_deg: f64,
+) -> crate::geom::UnitVec3 {
+    // how much of the facing is straight across the row, 1 or -1 where it all is
+    let across = sin_deg(surface_azimuth_deg - row_azimuth_deg);
+    let level = if across < 0.0 {
+        -sin_deg(tilt_deg)
+    } else {
+        sin_deg(tilt_deg)
+    };
+    let up = across.abs() * cos_deg(tilt_deg);
+    let length = level.hypot(up);
+    // a flat quad whose row runs along its facing has no width, and lies level all the same
+    if length == 0.0 {
+        return crate::geom::UnitVec3 {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+        };
+    }
+    crate::geom::UnitVec3 {
+        x: cos_deg(row_azimuth_deg) * level / length,
+        y: -sin_deg(row_azimuth_deg) * level / length,
+        z: up / length,
+    }
+}
+
 /// Every panel of every array, posed for one instant at a site at `latitude_deg`
 pub fn panel_snapshot(
     arrays: &[PvArray],
@@ -795,13 +828,10 @@ pub fn panel_snapshot(
         // the edge heights already carry the plane's lift, the upward part of its offset along the
         // normal, so only the sideways part of that offset is added to the corners below
         let (lower_z, upper_z) = edge_heights_m(array, tilt_deg);
-        let normal = crate::geom::UnitVec3 {
-            x: fx * sin_deg(tilt_deg),
-            y: fy * sin_deg(tilt_deg),
-            z: cos_deg(tilt_deg),
-        };
         let plane_m = panels_above_axis_m(array);
-        let (side_x, side_y) = (plane_m * normal.x, plane_m * normal.y);
+        let side_x = plane_m * (fx * sin_deg(tilt_deg));
+        let side_y = plane_m * (fy * sin_deg(tilt_deg));
+        let normal = level_row_normal(g.row_azimuth_deg, tilt_deg, surface_azimuth_deg);
 
         for k in 0..g.row_count {
             let row_offset = (k as f64 - (g.row_count as f64 - 1.0) / 2.0) * g.pitch_m;

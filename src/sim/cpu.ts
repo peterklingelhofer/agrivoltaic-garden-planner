@@ -1,4 +1,5 @@
-import type { UnitVec3 } from '../types/geo'
+import type { GridSpec, UnitVec3 } from '../types/geo'
+import type { Occluder } from '../types/pv'
 import type { Fraction } from '../types/units'
 import type { CumulativeSky, SkyPatch } from '../types/weather'
 import type {
@@ -9,7 +10,7 @@ import type {
 } from './backend'
 import { at, sinDeg } from './math'
 import { isSeasonal, leaflessQuads } from './obstruction'
-import { beamVisibilityRaster } from './shading'
+import { beamVisibilityRaster, mirroredLightRaster } from './shading'
 import { sunUnitVector } from './solar'
 
 const yieldToHost = (): Promise<void> =>
@@ -17,13 +18,31 @@ const yieldToHost = (): Promise<void> =>
     setTimeout(resolve, 0)
   })
 
+// these sums run once a cell for every direction, so they index the arrays themselves and read the
+// length once: `at` serves arrays of every kind across the app, and the engine can't specialize it
 const addScaled = (target: Float32Array, source: Float32Array, scale: number): void => {
   if (scale === 0) return
-  for (let i = 0; i < target.length; i += 1) target[i] = at(target, i) + at(source, i) * scale
+  const { length } = target
+  for (let i = 0; i < length; i += 1) {
+    target[i] = (target[i] as number) + (source[i] as number) * scale
+  }
 }
 
 const patchDirection = (patch: SkyPatch): UnitVec3 =>
   sunUnitVector(patch.altitudeDeg, patch.azimuthDeg)
+
+// one direction's share of the light on open ground that each cell gets: the direct view, and the
+// light, which is that view with what the panels' glass mirrors down added
+const castDirection = (
+  grid: GridSpec,
+  quads: readonly Occluder[],
+  direction: UnitVec3,
+): { readonly direct: Float32Array; readonly light: Float32Array } => {
+  const direct = beamVisibilityRaster(grid, quads, direction, 0 as Fraction, 1)
+  const light = mirroredLightRaster(grid, quads, direction)
+  addScaled(light, direct, 1)
+  return { direct, light }
+}
 
 // cos(zenith) x solid angle, normalized by pi so a clear hemisphere integrates to SVF = 1
 const patchSvfWeight = (patch: SkyPatch): number =>
@@ -66,35 +85,35 @@ export const createCpuReferenceBackend = (): SkyMatrixBackend => ({
       if (bin !== undefined && bin.z > 0) {
         const posed = request.beamPanels === null ? panels : request.beamPanels(j)
         if (leafOnMonths === null) {
-          const visibility = beamVisibilityRaster(grid, posed, bin, 0 as Fraction, 1)
+          const { direct, light } = castDirection(grid, posed, bin)
           // the bin weight is DNI Wh/m2, so project onto the horizontal ground with dir.z
-          addScaled(beamWhPerM2, visibility, bin.beamWeightWhPerM2 * bin.z)
+          addScaled(beamWhPerM2, light, bin.beamWeightWhPerM2 * bin.z)
           for (let m = 0; m < aligned.length; m += 1) {
             const monthBin = aligned[m]?.sunDirections[j]
             const target = monthlyBeamWhPerM2[m]
             if (monthBin !== undefined && target !== undefined) {
-              addScaled(target, visibility, monthBin.beamWeightWhPerM2 * bin.z)
+              addScaled(target, light, monthBin.beamWeightWhPerM2 * bin.z)
             }
           }
           for (let w = 0; w < windows.length; w += 1) {
             const windowBin = windows[w]?.sunDirections[j]
             const target = windowWhPerM2[w]
             if (windowBin !== undefined && target !== undefined) {
-              addScaled(target, visibility, windowBin.beamWeightWhPerM2 * bin.z)
+              addScaled(target, direct, windowBin.beamWeightWhPerM2 * bin.z)
             }
           }
         } else {
-          const visOn = beamVisibilityRaster(grid, posed, bin, 0 as Fraction, 1)
-          const visOff = seasonQuadsDiffer
-            ? beamVisibilityRaster(grid, leaflessQuads(posed), bin, 0 as Fraction, 1)
-            : visOn
+          const on = castDirection(grid, posed, bin)
+          const lightOff = seasonQuadsDiffer
+            ? castDirection(grid, leaflessQuads(posed), bin).light
+            : on.light
           // annual has no weight of its own here: it's the sum of the months below, each shaded
           // by the crown it actually had that month, the way annualFromMonthly sums the sky itself
           for (let m = 0; m < aligned.length; m += 1) {
             const monthBin = aligned[m]?.sunDirections[j]
             const target = monthlyBeamWhPerM2[m]
             if (monthBin !== undefined && target !== undefined) {
-              const variant = leafOnMonths[m] === true ? visOn : visOff
+              const variant = leafOnMonths[m] === true ? on.light : lightOff
               const weight = monthBin.beamWeightWhPerM2 * bin.z
               addScaled(target, variant, weight)
               addScaled(beamWhPerM2, variant, weight)
@@ -107,7 +126,7 @@ export const createCpuReferenceBackend = (): SkyMatrixBackend => ({
             const windowBin = windows[w]?.sunDirections[j]
             const target = windowWhPerM2[w]
             if (windowBin !== undefined && target !== undefined) {
-              addScaled(target, visOn, windowBin.beamWeightWhPerM2 * bin.z)
+              addScaled(target, on.direct, windowBin.beamWeightWhPerM2 * bin.z)
             }
           }
         }
@@ -135,36 +154,37 @@ export const createCpuReferenceBackend = (): SkyMatrixBackend => ({
           // one group's passes build the sky view factor, and the rest add nothing to it
           const svfWeight = group.carriesSkyViewFactor ? patchSvfWeight(patch) : 0
           if (leafOnMonths === null) {
-            const visibility = beamVisibilityRaster(grid, group.panels, dir, 0 as Fraction, 1)
-            addScaled(diffuseWhPerM2, visibility, at(weights.annual, i))
-            addScaled(skyViewFactor, visibility, svfWeight)
+            const { direct, light } = castDirection(grid, group.panels, dir)
+            addScaled(diffuseWhPerM2, light, at(weights.annual, i))
+            // the sky-view factor is the sky a cell sees, so it keeps the direct view alone
+            addScaled(skyViewFactor, direct, svfWeight)
             for (let m = 0; m < weights.monthly.length; m += 1) {
               const monthWeights = weights.monthly[m]
               const target = monthlyDiffuseWhPerM2[m]
               if (monthWeights !== undefined && target !== undefined) {
-                addScaled(target, visibility, at(monthWeights, i))
+                addScaled(target, light, at(monthWeights, i))
               }
             }
             for (let w = 0; w < weights.windows.length; w += 1) {
               const windowWeights = weights.windows[w]
               const target = windowWhPerM2[w]
               if (windowWeights !== undefined && target !== undefined) {
-                addScaled(target, visibility, at(windowWeights, i))
+                addScaled(target, direct, at(windowWeights, i))
               }
             }
           } else {
-            const visOn = beamVisibilityRaster(grid, group.panels, dir, 0 as Fraction, 1)
-            const visOff = groupSeasonal
-              ? beamVisibilityRaster(grid, leaflessQuads(group.panels), dir, 0 as Fraction, 1)
-              : visOn
+            const on = castDirection(grid, group.panels, dir)
+            const lightOff = groupSeasonal
+              ? castDirection(grid, leaflessQuads(group.panels), dir).light
+              : on.light
             // the sky-view factor reads the in-leaf figure too, the growing season being what the
             // beds are judged over: the same documented approximation as the windows above
-            addScaled(skyViewFactor, visOn, svfWeight)
+            addScaled(skyViewFactor, on.direct, svfWeight)
             for (let m = 0; m < weights.monthly.length; m += 1) {
               const monthWeights = weights.monthly[m]
               const target = monthlyDiffuseWhPerM2[m]
               if (monthWeights !== undefined && target !== undefined) {
-                const variant = leafOnMonths[m] === true ? visOn : visOff
+                const variant = leafOnMonths[m] === true ? on.light : lightOff
                 const weight = at(monthWeights, i)
                 addScaled(target, variant, weight)
                 addScaled(diffuseWhPerM2, variant, weight)
@@ -174,7 +194,7 @@ export const createCpuReferenceBackend = (): SkyMatrixBackend => ({
               const windowWeights = weights.windows[w]
               const target = windowWhPerM2[w]
               if (windowWeights !== undefined && target !== undefined) {
-                addScaled(target, visOn, at(windowWeights, i))
+                addScaled(target, on.direct, at(windowWeights, i))
               }
             }
           }

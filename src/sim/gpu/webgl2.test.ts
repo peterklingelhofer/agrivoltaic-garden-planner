@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'bun:test'
-import type { AccumulationRequest } from '../backend'
+import type { AccumulationRequest, SkyPoseGroup } from '../backend'
 import { createCpuReferenceBackend } from '../cpu'
 import { houseQuads, treeQuads } from '../obstruction'
 import { patchWeightsOfSkies } from '../skydome'
 import { sunUnitVector } from '../solar'
-import { buildDirections, createWebgl2Backend, drawSpan, isWebgl2Available } from './webgl2'
-import type { Extent2D, GridSpec, Vec3M } from '../../types/geo'
+import {
+  buildDirections,
+  buildPanelTextureData,
+  createWebgl2Backend,
+  isWebgl2Available,
+} from './webgl2'
+import type { Extent2D, GridSpec, UnitVec3, Vec3M } from '../../types/geo'
 import type { Obstruction } from '../../types/garden'
-import type { PanelPolygon } from '../../types/pv'
+import type { Occluder, PanelPolygon } from '../../types/pv'
 import type { CumulativeSky, SkyPatch, SunDirectionBin } from '../../types/weather'
 import { arrayId, obstructionId, panelId } from '../../types/ids'
 import { degrees, epochMillis, fraction, meters } from '../../types/units'
@@ -134,6 +139,12 @@ const buildSky = (monthScale: number): CumulativeSky => ({
 const MONTHLY_SKIES = Array.from({ length: 12 }, (_unused, month) => buildSky(0.5 + month / 24))
 const STATIC_PANELS = [...PANELS, ...houseQuads(HOUSE), ...treeQuads(CROWN)]
 
+const GROUP: SkyPoseGroup = {
+  panels: STATIC_PANELS,
+  weights: patchWeightsOfSkies(buildSky(1), MONTHLY_SKIES, []),
+  carriesSkyViewFactor: true,
+}
+
 const REQUEST: AccumulationRequest = {
   grid: GRID,
   panels: STATIC_PANELS,
@@ -144,13 +155,7 @@ const REQUEST: AccumulationRequest = {
   // a browser runs it
   leafOnMonths: Array.from({ length: 12 }, (_unused, month) => month % 2 === 0),
   beamPanels: null,
-  poseGroups: [
-    {
-      panels: STATIC_PANELS,
-      weights: patchWeightsOfSkies(buildSky(1), MONTHLY_SKIES, []),
-      carriesSkyViewFactor: true,
-    },
-  ],
+  poseGroups: [GROUP],
   passesPerFrame: 4,
   frameBudgetMs: 8,
 }
@@ -159,51 +164,22 @@ const REQUEST: AccumulationRequest = {
 const BEAM_COUNT = SUN_DIRECTIONS.length
 const PATCH_COUNT = SKY_PATCHES.filter((patch) => patch.altitudeDeg > 0).length
 
-describe('drawSpan', () => {
-  const one = [PANELS[0] as unknown as AccumulationRequest['panels'][number]]
-  const other = [PANELS[1] as unknown as AccumulationRequest['panels'][number]]
-  const directionsOn = (
-    ...runs: readonly (readonly [AccumulationRequest['panels'] | null, number])[]
-  ) => runs.flatMap(([panels, count]) => Array.from({ length: count }, () => ({ panels })))
-
-  it('draws the run that holds one panels array, up to maxDraw and the batch, and never less than one', () => {
-    const directions = directionsOn([one, 20])
-    expect(drawSpan(directions, 0, 20, 8)).toBe(8)
-    expect(drawSpan(directions, 16, 4, 8)).toBe(4)
-    expect(drawSpan(directions, 0, 3, 8)).toBe(3)
-    expect(drawSpan(directions, 0, 0, 8)).toBe(1)
-    expect(drawSpan(directionsOn([one, 1]), 0, 500, 8)).toBe(1)
-  })
-
-  it('ends a draw where the panels array changes, since a draw is cast against one', () => {
-    const directions = directionsOn([one, 5], [other, 4], [null, 3])
-    expect(drawSpan(directions, 0, 12, 100)).toBe(5)
-    expect(drawSpan(directions, 5, 7, 100)).toBe(4)
-    expect(drawSpan(directions, 9, 3, 100)).toBe(3)
-    // the same panels in two arrays are two poses, which is how a beam bin of its own reads
-    expect(drawSpan(directionsOn([one, 1], [[...one], 1]), 0, 2, 100)).toBe(1)
-  })
-
-  it('holds null runs together too, which is every direction of a fixed plot', () => {
-    expect(drawSpan(directionsOn([null, 50]), 0, 50, 128)).toBe(50)
-    expect(drawSpan(directionsOn([null, 50]), 0, 50, 10)).toBe(10)
-  })
-})
+const runsOf = (request: AccumulationRequest) => [...buildDirections(request)]
 
 describe('buildDirections', () => {
-  it('lists a fixed plot as it always was: the beam bins, then the patches, all on request.panels', () => {
-    const directions = buildDirections(REQUEST)
-    expect(directions).toHaveLength(BEAM_COUNT + PATCH_COUNT)
-    expect(directions.every((direction) => direction.panels === null)).toBe(true)
-    expect(directions.slice(0, BEAM_COUNT).every((direction) => direction.isBeam === 1)).toBe(true)
-    const patches = directions.slice(BEAM_COUNT)
-    expect(patches.every((direction) => direction.isBeam === 0)).toBe(true)
+  it('lists a fixed plot as two runs on request.panels: the beam bins, then the patches', () => {
+    const runs = runsOf(REQUEST)
+    expect(runs.map((run) => run.panels)).toEqual([null, null])
+    expect(runs.map((run) => run.directions.length)).toEqual([BEAM_COUNT, PATCH_COUNT])
+    const [beams, patches] = runs.map((run) => run.directions)
+    expect(beams!.every((direction) => direction.isBeam === 1)).toBe(true)
+    expect(patches!.every((direction) => direction.isBeam === 0)).toBe(true)
     // each patch carries its own weights, in the order of the sky, and the one below the horizon is gone
     const above = SKY_PATCHES.map((patch, i) => ({ patch, i })).filter(
       ({ patch }) => patch.altitudeDeg > 0,
     )
     above.forEach(({ patch, i }, k) => {
-      const direction = patches[k]
+      const direction = patches![k]
       const expectedDirection = sunUnitVector(patch.altitudeDeg, patch.azimuthDeg)
       expect(direction?.x).toBe(expectedDirection.x)
       expect(direction?.y).toBe(expectedDirection.y)
@@ -218,7 +194,7 @@ describe('buildDirections', () => {
     })
   })
 
-  it("casts each pose group's patches against its own panels, which the whole group shares", () => {
+  it("casts each pose group's patches as a run against its own panels", () => {
     const second = STATIC_PANELS.slice(1)
     const third = STATIC_PANELS.slice(2)
     // a group's share of the year: its own annual weights, and each month's scaled the same way
@@ -236,20 +212,14 @@ describe('buildDirections', () => {
         { panels: third, weights: weightsOf(0.2), carriesSkyViewFactor: false },
       ],
     }
-    const directions = buildDirections(request)
-    expect(directions).toHaveLength(BEAM_COUNT + 3 * PATCH_COUNT)
-    const group = (index: number) =>
-      directions.slice(BEAM_COUNT + index * PATCH_COUNT, BEAM_COUNT + (index + 1) * PATCH_COUNT)
+    const [, ...groups] = runsOf(request)
+    expect(groups.map((run) => run.directions.length)).toEqual(Array(3).fill(PATCH_COUNT))
     // a group posed as request.panels holds null, the others the one array of their own
-    expect(group(0).every((direction) => direction.panels === null)).toBe(true)
-    expect(group(1).every((direction) => direction.panels === second)).toBe(true)
-    expect(group(2).every((direction) => direction.panels === third)).toBe(true)
-    // so a run of PATCH_COUNT directions is one draw, and the next group starts another
-    expect(drawSpan(directions, BEAM_COUNT, directions.length, 1000)).toBe(PATCH_COUNT)
-    expect(drawSpan(directions, BEAM_COUNT + PATCH_COUNT, directions.length, 1000)).toBe(
-      PATCH_COUNT,
-    )
+    expect(groups[0]?.panels).toBeNull()
+    expect(groups[1]?.panels).toBe(second)
+    expect(groups[2]?.panels).toBe(third)
     // the weights are each group's own, half, three tenths and a fifth of the year's
+    const group = (index: number) => groups[index]?.directions ?? []
     const annual = (index: number) => group(index).map((direction) => direction.annualWeight)
     const patchWeights = SKY_PATCHES.filter((patch) => patch.altitudeDeg > 0).map(
       (patch) => patch.cumulativeRadianceWhPerM2,
@@ -269,16 +239,13 @@ describe('buildDirections', () => {
 
   it('keeps each beam bin on a pose of its own ahead of the groups, as a tracking plot has it', () => {
     const poses = SUN_DIRECTIONS.map(() => [...STATIC_PANELS])
-    const directions = buildDirections({
-      ...REQUEST,
-      beamPanels: (index) => poses[index] ?? STATIC_PANELS,
-    })
-    const beams = directions.slice(0, BEAM_COUNT)
-    for (const [j, direction] of beams.entries()) expect(direction.panels).toBe(poses[j])
-    // a bin to itself is a draw to itself, and the groups' patches after it are one run
-    expect(drawSpan(directions, 0, directions.length, 1000)).toBe(1)
-    expect(drawSpan(directions, BEAM_COUNT - 1, directions.length, 1000)).toBe(1)
-    expect(drawSpan(directions, BEAM_COUNT, directions.length, 1000)).toBe(PATCH_COUNT)
+    const runs = runsOf({ ...REQUEST, beamPanels: (index) => poses[index] ?? STATIC_PANELS })
+    const beams = runs.slice(0, BEAM_COUNT)
+    for (const [j, run] of beams.entries()) expect(run.panels).toBe(poses[j])
+    expect(runs.map((run) => run.directions.length)).toEqual([
+      ...Array(BEAM_COUNT).fill(1),
+      PATCH_COUNT,
+    ])
   })
 
   it('carries the window weight of each group, the first time window being the one the shader holds', () => {
@@ -294,11 +261,182 @@ describe('buildDirections', () => {
         },
       ],
     }
-    const patches = buildDirections(request).slice(BEAM_COUNT)
+    const patches = runsOf(request)[1]?.directions ?? []
     const expected = window.patches
       .filter((patch) => patch.altitudeDeg > 0)
       .map((patch) => patch.cumulativeRadianceWhPerM2)
     expect(patches.map((direction) => direction.windowWeight)).toEqual(expected)
+  })
+
+  it('has no beam run for a year with no beam', () => {
+    const dark = (sky: CumulativeSky): CumulativeSky => ({ ...sky, sunDirections: [] })
+    const runs = runsOf({
+      ...REQUEST,
+      sky: dark(REQUEST.sky),
+      monthlySkies: MONTHLY_SKIES.map(dark),
+    })
+    expect(runs.map((run) => run.directions.length)).toEqual([PATCH_COUNT])
+  })
+})
+
+/**
+ * A WebGL2 context that runs nothing and records the bake's batches, each a list of draws as
+ * [directions, panels bound]. It can drop the context as a reset GPU does, after the first fence
+ * or in the readback
+ */
+const recordingCanvas = (maxTextureSize: number, losing?: 'fence' | 'readback') => {
+  const batches: [number, number][][] = [[]]
+  let directions = 0
+  let panels = 0
+  let reads = 0
+  let lost = false
+  let polls = 0
+  const answers: Record<string, unknown> = {
+    getParameter: (name: string) => (name === 'MAX_TEXTURE_SIZE' ? maxTextureSize : 8),
+    checkFramebufferStatus: () => 'FRAMEBUFFER_COMPLETE',
+    getUniformLocation: (_program: unknown, name: string) => name,
+    uniform1i: (name: string, value: number) => {
+      if (name === 'uDirCount') directions = value
+      if (name === 'uPanelCount') panels = value
+    },
+    drawArrays: () => batches.at(-1)?.push([directions, panels]),
+    fenceSync: () => {
+      batches.push([])
+      const sync = lost ? null : {}
+      if (losing === 'fence') lost = true
+      return sync
+    },
+    getSyncParameter: () => {
+      if (!lost) return 'SIGNALED'
+      // a lost context answers null for as long as it's asked, so this gives up for the test
+      polls += 1
+      if (polls > 100) throw new Error('a fence of a lost context was still being polled')
+      return null
+    },
+    readPixels: () => {
+      reads += 1
+      // seven attachments are read, so this drops the context at the last of them
+      if (losing === 'readback' && reads === 7) lost = true
+    },
+    isContextLost: () => lost,
+  }
+  // every other call answers with an object, and every constant with its own name
+  const gl = new Proxy(answers, {
+    get: (target, key: string) =>
+      key in target ? target[key] : /^[A-Z0-9_]+$/.test(key) ? key : () => ({}),
+  })
+  return { canvas: { getContext: () => gl } as unknown as OffscreenCanvas, batches }
+}
+
+describe('the draws of a webgl2 bake', () => {
+  const whole = STATIC_PANELS.length
+  const posed = (panels: readonly Occluder[]) => ({ ...GROUP, panels })
+  // five beam bins and three groups of five patches, the last two on fewer panels
+  const request: AccumulationRequest = {
+    ...REQUEST,
+    poseGroups: [
+      posed(STATIC_PANELS),
+      posed(STATIC_PANELS.slice(1)),
+      posed(STATIC_PANELS.slice(2)),
+    ],
+  }
+  const batchesOf = async (asked: AccumulationRequest) => {
+    const { canvas, batches } = recordingCanvas(3)
+    await createWebgl2Backend(canvas).accumulate(asked, () => {})
+    // the list after the last fence holds no draws, and every one before it is a batch
+    return batches.slice(0, -1)
+  }
+  const batchesAt = (passesPerFrame: number) => batchesOf({ ...request, passesPerFrame })
+
+  it('takes each run in draws of at most maxDraw, in batches that round to the aim', async () => {
+    expect(await batchesAt(7)).toEqual([
+      [
+        [3, whole],
+        [2, whole],
+        [3, whole],
+      ],
+      [
+        [2, whole],
+        [3, whole - 1],
+        [2, whole - 1],
+      ],
+      [
+        [3, whole - 2],
+        [2, whole - 2],
+      ],
+    ])
+    // a draw past the aim still goes out, alone. Four batches go before a fence is measured
+    expect((await batchesAt(1)).slice(0, 4)).toEqual([
+      [[3, whole]],
+      [[2, whole]],
+      [[3, whole]],
+      [[2, whole]],
+    ])
+  })
+
+  it('aims a batch at the frame budget once a fence has measured what a direction costs', async () => {
+    // 45 directions, of which the four batches before the first measure take 30
+    const batches = await batchesOf({
+      ...request,
+      poseGroups: Array.from({ length: 8 }, () => posed(STATIC_PANELS)),
+      passesPerFrame: 7,
+      frameBudgetMs: 1e9,
+    })
+    expect(batches).toHaveLength(5)
+    expect(batches[4]?.reduce((sum, [directions]) => sum + directions, 0)).toBe(15)
+  })
+
+  it.each(['fence', 'readback'] as const)(
+    'ends a bake whose context is lost at the %s',
+    async (losing) => {
+      const backend = createWebgl2Backend(recordingCanvas(3, losing).canvas)
+      await expect(backend.accumulate(request, () => {})).rejects.toThrow(
+        'the graphics processor was reset',
+      )
+    },
+  )
+})
+
+describe('buildPanelTextureData', () => {
+  // the sixth row's texel for each quad: the normal and the length of the run it starts
+  const mirrorRow = (quads: readonly Occluder[]): number[][] => {
+    const { width, data } = buildPanelTextureData(quads)
+    return quads.map((_quad, col) => Array.from(data.subarray((5 * width + col) * 4).slice(0, 4)))
+  }
+  const facing = (normal: UnitVec3): Occluder => ({ ...PANELS[0]!, normal })
+  const south = PANELS[0]!.normal
+  const west: UnitVec3 = { x: -1, y: 0, z: 0 }
+  const texel = (normal: UnitVec3, run: number): number[] => [
+    ...[normal.x, normal.y, normal.z].map(Math.fround),
+    run,
+  ]
+
+  it('counts the panels of one array as one run', () => {
+    expect(mirrorRow(PANELS)).toEqual([4, 3, 2, 1].map((run) => texel(south, run)))
+  })
+
+  it('starts a new run where an array stands in another pose, and one where the normals differ', () => {
+    const quads = [south, south, west, west, west].map(facing)
+    expect(mirrorRow(quads)).toEqual([
+      texel(south, 2),
+      texel(south, 1),
+      texel(west, 3),
+      texel(west, 2),
+      texel(west, 1),
+    ])
+    // the same to within 1e-9 is one pose, and a millionth apart is two
+    const near = { ...west, z: 1e-12 }
+    const apart = { ...west, z: 1e-6 }
+    expect(mirrorRow([west, near, apart].map(facing)).map((row) => row[3])).toEqual([2, 1, 1])
+  })
+
+  it('gives the faces of a house nothing to mirror, and ends the run before them', () => {
+    const faces = houseQuads(HOUSE)
+    expect(mirrorRow([...PANELS.slice(0, 2), ...faces])).toEqual([
+      texel(south, 2),
+      texel(south, 1),
+      ...faces.map(() => [0, 0, 0, 0]),
+    ])
   })
 })
 
@@ -321,40 +459,103 @@ describe('createWebgl2Backend', () => {
   })
 })
 
-// exercised for real by the Playwright functional project, which runs with --use-gl=angle
+// upright panels for the closure test, which mirror the southern sun on to the ground: two facing
+// south one behind the other, the front one twice in the same place as a new array starts, and one
+// facing west
+const uprightQuad = (normal: UnitVec3, corners: readonly (readonly number[])[]): Occluder => ({
+  normal,
+  corners: {
+    vertices: corners.map(([xM, yM, zM]) => ({
+      xM: meters(xM!),
+      yM: meters(yM!),
+      zM: meters(zM!),
+    })),
+  },
+})
+const facingSouth = (yM: number): Occluder =>
+  uprightQuad({ x: 0, y: -1, z: 0 }, [
+    [-3.1, yM, 0.4],
+    [0.2, yM, 0.4],
+    [0.2, yM, 2.1],
+    [-3.1, yM, 2.1],
+  ])
+const FACING_WEST = uprightQuad({ x: -1, y: 0, z: 0 }, [
+  [3.7, 1.3, 0.3],
+  [3.7, -1.9, 0.3],
+  [3.7, -1.9, 1.9],
+  [3.7, 1.3, 1.9],
+])
+const CLOSURE_PANELS = [
+  ...PANELS,
+  // two panels in one place, with one of another pose between them in the list
+  facingSouth(1.7),
+  FACING_WEST,
+  facingSouth(1.7),
+  facingSouth(3.1),
+  ...houseQuads(HOUSE),
+  ...treeQuads(CROWN),
+]
+
+// skipped under bun, which has no WebGL2. `scripts/probe-bake-backends.mjs` compares the two backends
+// in a browser, on whole gardens
 describe.skipIf(!isWebgl2Available())('webgl2 vs cpu-reference DLI closure', () => {
-  it('agrees with the CPU oracle within tolerance on every cell', async () => {
-    const cpuResult = await createCpuReferenceBackend().accumulate(REQUEST, () => {})
-    const gpuBackend = createWebgl2Backend(new OffscreenCanvas(1, 1))
-    expect(gpuBackend.available).toBe(true)
-    const gpuResult = await gpuBackend.accumulate(REQUEST, () => {})
-    gpuBackend.dispose()
-
-    const closeEnough = (a: number, b: number): boolean => {
-      const diff = Math.abs(a - b)
-      const rel = diff / Math.max(Math.abs(a), Math.abs(b), 1e-9)
-      return diff < 1e-4 || rel < 1e-3
-    }
-
-    const compare = (a: Float32Array, b: Float32Array, label: string): void => {
-      for (let i = 0; i < a.length; i += 1) {
-        expect(closeEnough(a[i] ?? 0, b[i] ?? 0), `${label}[${i}]`).toBe(true)
+  it.each([
+    ['with the leaf seasons', REQUEST.leafOnMonths],
+    ['with none', null],
+  ] as const)(
+    'agrees with the CPU oracle within tolerance on every cell, %s',
+    async (_name, leafOnMonths) => {
+      const request: AccumulationRequest = {
+        ...REQUEST,
+        leafOnMonths,
+        panels: CLOSURE_PANELS,
+        poseGroups: [{ ...GROUP, panels: CLOSURE_PANELS }],
       }
-    }
+      const cpu = createCpuReferenceBackend()
+      const cpuResult = await cpu.accumulate(request, () => {})
+      // the mirrored light has to be there for the two to agree about it
+      const bare = CLOSURE_PANELS.map(({ normal: _normal, ...quad }) => quad)
+      const bareResult = await cpu.accumulate(
+        { ...request, panels: bare, poseGroups: [{ ...GROUP, panels: bare }] },
+        () => {},
+      )
+      const total = (values: Float32Array): number => values.reduce((sum, value) => sum + value, 0)
+      expect(total(cpuResult.beamWhPerM2)).toBeGreaterThan(1.001 * total(bareResult.beamWhPerM2))
+      expect(total(cpuResult.diffuseWhPerM2)).toBeGreaterThan(
+        1.001 * total(bareResult.diffuseWhPerM2),
+      )
 
-    compare(cpuResult.beamWhPerM2, gpuResult.beamWhPerM2, 'beamWhPerM2')
-    compare(cpuResult.diffuseWhPerM2, gpuResult.diffuseWhPerM2, 'diffuseWhPerM2')
-    compare(cpuResult.skyViewFactor, gpuResult.skyViewFactor, 'skyViewFactor')
-    for (let m = 0; m < 12; m += 1) {
-      const cpuBeam = cpuResult.monthlyBeamWhPerM2[m]
-      const gpuBeam = gpuResult.monthlyBeamWhPerM2[m]
-      const cpuDiffuse = cpuResult.monthlyDiffuseWhPerM2[m]
-      const gpuDiffuse = gpuResult.monthlyDiffuseWhPerM2[m]
-      if (cpuBeam !== undefined && gpuBeam !== undefined)
-        compare(cpuBeam, gpuBeam, `monthlyBeam[${m}]`)
-      if (cpuDiffuse !== undefined && gpuDiffuse !== undefined) {
-        compare(cpuDiffuse, gpuDiffuse, `monthlyDiffuse[${m}]`)
+      const gpuBackend = createWebgl2Backend(new OffscreenCanvas(1, 1))
+      expect(gpuBackend.available).toBe(true)
+      const gpuResult = await gpuBackend.accumulate(request, () => {})
+      gpuBackend.dispose()
+
+      const closeEnough = (a: number, b: number): boolean => {
+        const diff = Math.abs(a - b)
+        const rel = diff / Math.max(Math.abs(a), Math.abs(b), 1e-9)
+        return diff < 1e-4 || rel < 1e-3
       }
-    }
-  })
+
+      const compare = (a: Float32Array, b: Float32Array, label: string): void => {
+        for (let i = 0; i < a.length; i += 1) {
+          expect(closeEnough(a[i] ?? 0, b[i] ?? 0), `${label}[${i}]`).toBe(true)
+        }
+      }
+
+      compare(cpuResult.beamWhPerM2, gpuResult.beamWhPerM2, 'beamWhPerM2')
+      compare(cpuResult.diffuseWhPerM2, gpuResult.diffuseWhPerM2, 'diffuseWhPerM2')
+      compare(cpuResult.skyViewFactor, gpuResult.skyViewFactor, 'skyViewFactor')
+      for (let m = 0; m < 12; m += 1) {
+        const cpuBeam = cpuResult.monthlyBeamWhPerM2[m]
+        const gpuBeam = gpuResult.monthlyBeamWhPerM2[m]
+        const cpuDiffuse = cpuResult.monthlyDiffuseWhPerM2[m]
+        const gpuDiffuse = gpuResult.monthlyDiffuseWhPerM2[m]
+        if (cpuBeam !== undefined && gpuBeam !== undefined)
+          compare(cpuBeam, gpuBeam, `monthlyBeam[${m}]`)
+        if (cpuDiffuse !== undefined && gpuDiffuse !== undefined) {
+          compare(cpuDiffuse, gpuDiffuse, `monthlyDiffuse[${m}]`)
+        }
+      }
+    },
+  )
 })

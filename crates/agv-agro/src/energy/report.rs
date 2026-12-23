@@ -170,6 +170,7 @@ pub fn run_annual_chain_for(
         clipping_loss_fraction: energy.clipping_loss_fraction,
         specific_yield_kwh_per_kwp: energy.specific_yield_kwh_per_kwp,
         performance_ratio: energy.performance_ratio,
+        alternate_ac_kwh: energy.alternate_ac_kwh,
     }
 }
 

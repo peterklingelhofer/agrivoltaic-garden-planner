@@ -13,9 +13,9 @@ import type {
 } from './units'
 
 /**
- * Faiman is the default, and the Sandia/King form stays available: the energy ratio measures the
- * spread between the two by running both. Each carries its provenance as data, in the form a
- * caller such as `EnergyPanel` can read and print (`src/sim/pv/provenance.ts`)
+ * Faiman is the default, and the Sandia/King form stays available: each year of the chain works out
+ * both, and the energy ratio measures the spread between them. Each carries its provenance as data,
+ * in the form a caller such as `EnergyPanel` can read and print (`src/sim/pv/provenance.ts`)
  */
 export type CellTemperatureModel = 'faiman' | 'sapm'
 
@@ -93,6 +93,8 @@ export interface ArrayEnergy {
   readonly clippingLossFraction: Fraction
   readonly specificYieldKwhPerKwp: KwhPerKwp
   readonly performanceRatio: Fraction
+  /** The same year's AC through the other cell-temperature model, which the energy ratio's band reads */
+  readonly alternateAcKwh: KilowattHours
 }
 
 /**

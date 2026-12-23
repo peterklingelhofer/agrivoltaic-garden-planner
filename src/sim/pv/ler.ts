@@ -55,7 +55,7 @@ export const REFERENCE_DEFINITION_CONTRIBUTION: UncertaintyContribution = {
 export const ROW_SHADING_CONTRIBUTION: UncertaintyContribution = {
   source: 'optical-geometry',
   halfWidthFraction: 0.03 as Fraction,
-  note: "Row-to-row shading is averaged across the row spacing, with the outer row open on its outward side, and a dual-axis array's panels are counted one by one. The row ahead cuts each face's direct sunlight and hides part of its sky and ground, and a shaded front loses each block of cells behind a bypass diode the shade touches. It leaves out how the modules are wired into strings. The reference and the array shade themselves by different amounts, so this error doesn't cancel out of the ratio",
+  note: "Row-to-row shading is averaged across the row spacing, with the outer row open on its outward side, and a dual-axis array's panels are counted where they stand. The row ahead cuts each face's direct sunlight and hides part of its sky and ground, and a shaded front loses each block of cells behind a bypass diode the shade touches. It leaves out how the modules are wired into strings. The reference and the array shade themselves by different amounts, so this error doesn't cancel out of the ratio",
 }
 
 /**
@@ -114,9 +114,9 @@ export interface EnergyRatioResult {
 /**
  * The electricity term of the agrivoltaic land equivalent ratio. The band is
  * built from named contributions: the reference-system
- * definition dominates, the cell-temperature model form is measured by running
- * the chain both ways, and the shading treatment is the one term that doesn't
- * cancel between numerator and denominator
+ * definition dominates, the cell-temperature model form is measured by the
+ * other model's AC each year carries, and the shading treatment is the one term
+ * that doesn't cancel between numerator and denominator
  */
 export const energyRatio = (
   arrays: readonly PvArray[],
@@ -132,22 +132,10 @@ export const energyRatio = (
   )
   const midpoint = energyRatioMidpoint(agrivoltaic, references)
 
-  const alternate: PvChainOptions = {
-    ...options,
-    cellTemperatureModel: options.cellTemperatureModel === 'faiman' ? 'sapm' : 'faiman',
-  }
-  const alternateRatio = energyRatioMidpoint(
-    arrays.map((array) => runAnnualChain(array, weather, position, alternate, latitudeDeg)),
-    arrays.map((array) =>
-      runAnnualChain(
-        referenceArray(array, latitudeDeg),
-        weather,
-        position,
-        { ...alternate, dcAcRatio: REFERENCE_DC_AC_RATIO },
-        latitudeDeg,
-      ),
-    ),
-  )
+  // the same years through the other cell-temperature model, which each array's year carries
+  const inOtherModel = (energies: readonly ArrayEnergy[]): ArrayEnergy[] =>
+    energies.map((entry) => ({ ...entry, annualAcKwh: entry.alternateAcKwh }))
+  const alternateRatio = energyRatioMidpoint(inOtherModel(agrivoltaic), inOtherModel(references))
   const modelSpread = midpoint > 0 ? Math.abs(alternateRatio - midpoint) / (2 * midpoint) : 0
 
   const cellTemperatureContribution: UncertaintyContribution = {

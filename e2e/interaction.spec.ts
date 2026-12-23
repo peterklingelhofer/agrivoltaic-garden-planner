@@ -588,10 +588,10 @@ test('switching steps mid-bake keeps the canvas mounted and finishes the run', a
     await canvas(page).evaluate((node) => (node as unknown as Record<string, unknown>).__probe),
   ).toBe('kept')
   await expect(page.getByTestId('panel-canvas-failed')).toHaveCount(0)
-  // `reinhart-mf2` is the full check's subdivision: this reads back the subdivision the bake
+  // `reinhart-mf4` is the full check's subdivision: this reads back the subdivision the bake
   // ACTUALLY used, so a readout that didn't say so would mean it wasn't reading the bake
   await openFold(page, 'details-sim-how')
-  await expect(page.getByTestId('readout-sim-raster-quality')).toContainText('reinhart-mf2')
+  await expect(page.getByTestId('readout-sim-raster-quality')).toContainText('reinhart-mf4')
   await bedTools(page)
   await expect(page.getByTestId('list-bed-months').locator('li')).toHaveCount(12)
 

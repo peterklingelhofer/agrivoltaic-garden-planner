@@ -9,7 +9,7 @@ import {
 } from '../recommend/testkit'
 import { extentOf, polygonAreaM2, polygonOf, rectangleRing, vec2 } from '../state/geom'
 import { plotSizeOf } from '../state/onboarding'
-import { idle, ready, type AppState } from '../state/slices'
+import { idle, loading, ready, type AppState } from '../state/slices'
 import { getAppState, resetAppStore, useAppStore } from '../state/store'
 import {
   designScenarioFixture,
@@ -57,6 +57,7 @@ const kinds = (utterances: readonly Utterance[]): readonly string[] =>
 const REAL = {
   applyDesign: getAppState().applyDesign,
   suggestDesigns: getAppState().suggestDesigns,
+  runFinal: getAppState().runFinal,
 }
 
 beforeEach(() => {
@@ -247,6 +248,17 @@ describe('refusing, with no pretense', () => {
     expect(first?.kind).toBe('blocked')
     if (first?.kind === 'blocked') expect(first.need).toBe('light-running')
     expect(answer.offer).toContain('propose-designs')
+  })
+
+  /** Started sooner, a run puts an error in the light's place, and nothing starts another */
+  it('starts a light run only once the place is in', async () => {
+    const runFinal = vi.fn(async () => {})
+    useAppStore.setState({ runFinal, site: loading(), weather: loading() })
+    await act(said('ask-compliance'), context)
+    expect(runFinal).not.toHaveBeenCalled()
+    useAppStore.setState({ site: ready(siteFixture()), weather: ready(tmyFixture()) })
+    await act(said('ask-compliance'), context)
+    expect(runFinal).toHaveBeenCalledTimes(1)
   })
 
   it('describes the garden the app opens on', async () => {

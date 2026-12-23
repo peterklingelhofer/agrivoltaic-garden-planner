@@ -9,6 +9,8 @@ export interface DliLegendProps {
   readonly testId: string
   /** The panels or beds have moved since this field was computed, so it describes an old garden */
   readonly stale?: boolean
+  /** The automatic runs are off, so an old field waits for a press */
+  readonly byHand?: boolean
 }
 
 /** As many decimals as the interval has, so a tick reads as the number the line is drawn at */
@@ -28,6 +30,7 @@ export const DliLegend = ({
   max,
   testId,
   stale = false,
+  byHand = false,
 }: DliLegendProps): ReactElement => {
   const step = contourStep(min, max)
   const values = contourValues(min, max)
@@ -89,7 +92,8 @@ export const DliLegend = ({
       */}
       {stale ? (
         <p className="legend-stale" data-testid={`${testId}-stale`}>
-          Computed for the layout before your last change. Re-run the light to update it.
+          Computed for the layout before your last change.
+          {byHand ? ' Re-run the light to update it.' : null}
         </p>
       ) : null}
       <div

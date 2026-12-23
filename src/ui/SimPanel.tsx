@@ -1,8 +1,9 @@
 import type { ReactElement } from 'react'
-import { lightIsMissing, lightIsStale } from '../state/light-freshness'
+import { lightIsMissing, lightIsStale, preciseIsOffered } from '../state/light-freshness'
+import type { PreciseState } from '../state/slices'
 import { useAppStore } from '../state/store'
-import type { BackendKind } from '../sim/backend'
-import { FINAL_OPTIONS } from '../sim/pipeline'
+import type { AccumulationProgress, BackendKind } from '../sim/backend'
+import { isPreciseLight } from '../sim/pipeline'
 import { Action, SelectField } from './controls'
 import { Panel, Readout } from './Panel'
 
@@ -13,25 +14,33 @@ const BACKENDS: readonly (readonly [BackendKind, string])[] = [
 ]
 
 /**
- * Sky subdivision, substeps and frame budget used to be controls here, each writing to
- * `options` in state through `setOptions`. None of it reached a bake: `runFinal` calls `runBake`
- * with `FINAL_OPTIONS` from `sim/pipeline.ts`, splicing in only `backend` from state, and
- * `runBake` overwrites `options` with that fixed object wholesale. A visitor who moved one of
- * these three sliders was reading a promise the next bake didn't keep, which is worse than not
- * offering the choice, so the choice is gone and this sentence, built off the constant every bake
- * actually uses, stands in its place instead.
+ * The size of one square is the light on screen's own, which a wide plot makes coarser than its
+ * check asked for. Before there's one, it's the size the next light check asks for.
  *
- * There's one bake quality, the full check, and one button for it.
- *
- * `useAutoLight` runs that full check by itself, the first time as well as after
- * every change, so the press below is for a run that failed or an automatic run switched off. The
- * first light on a new garden is a full bake, which is about three times the quick one's work,
- * and the e2e functional job measured that as 15.2 minutes becoming 20.6
+ * `useAutoLight` runs the light check by itself, the first time as well as after every change, so
+ * its button is for a run that failed or was canceled, or for automatic runs switched off. The
+ * precise check runs only from its own button
  */
-const QUALITY_SENTENCE = `The light is read in squares of about ${FINAL_OPTIONS.targetCellSizeM.toFixed(2)} m across the ground, following the sun's path through each day of the year. The light check runs by itself once the place is looked up, and again whenever the garden changes.`
+const qualitySentence = (cellSizeM: number): string =>
+  `The light is read in squares of about ${cellSizeM.toFixed(2)} m across the ground, following the sun's path through each day of the year. The panels' glass mirrors a little of the light onto the beds, and the check counts it. The light check runs by itself once the place is looked up, and again whenever the garden changes.`
 
 const SUN_DIRECTION_HELP =
   'A sun direction is one position the sun holds in your sky. The run traces the shadows from each position in turn, then adds the year up from the results. The count says how finely the year was sampled.'
+
+const percentOf = (progress: AccumulationProgress | null): number =>
+  progress ? Math.round((progress.passesDone / Math.max(1, progress.passesTotal)) * 100) : 0
+
+/** The status line over a current light: the precise check at work or stopped, or whose it is */
+const readySentence = (precise: PreciseState, fromPrecise: boolean): string => {
+  switch (precise.status) {
+    case 'running':
+      return `Running the precise check, ${percentOf(precise.progress)}%. The light shown is from the last light check`
+    case 'error':
+      return `The precise check stopped: ${precise.message}. The light shown is from the last light check`
+    case 'idle':
+      return fromPrecise ? 'The light is ready, from the precise check' : 'The light is ready'
+  }
+}
 
 export const SimPanel = (): ReactElement => {
   const raster = useAppStore((s) => s.raster)
@@ -49,14 +58,22 @@ export const SimPanel = (): ReactElement => {
   )
   const autoRun = useAppStore((s) => s.autoRun)
   const progress = useAppStore((s) => s.progress)
+  const precise = useAppStore((s) => s.precise)
+  const preciseOffered = useAppStore(preciseIsOffered)
   const options = useAppStore((s) => s.options)
   const setOptions = useAppStore((s) => s.setOptions)
   const runFinal = useAppStore((s) => s.runFinal)
+  const runPrecise = useAppStore((s) => s.runPrecise)
   const cancel = useAppStore((s) => s.cancel)
 
-  const percent = progress
-    ? Math.round((progress.passesDone / Math.max(1, progress.passesTotal)) * 100)
-    : 0
+  const cellSizeM =
+    raster.status === 'ready' ? raster.value.grid.cellSizeM : options.targetCellSizeM
+  const percent = percentOf(progress)
+  // the passes of whichever check is at work
+  const passes = precise.status === 'running' ? precise.progress : progress
+  // a current light that came from the precise check
+  const fromPrecise = raster.status === 'ready' && !stale && isPreciseLight(raster.value.quality)
+  const warns = stale || (raster.status === 'ready' && precise.status === 'error')
 
   /**
    * The press, only where the light won't come by itself: after a failed run, with the
@@ -79,7 +96,12 @@ export const SimPanel = (): ReactElement => {
               Run the light check now
             </Action>
           ) : null}
-          {raster.status === 'loading' ? (
+          {preciseOffered ? (
+            <Action testId="action-sim-precise" onClick={() => void runPrecise()}>
+              Run the precise check
+            </Action>
+          ) : null}
+          {raster.status === 'loading' || precise.status === 'running' ? (
             <Action testId="action-sim-cancel" onClick={cancel}>
               Cancel
             </Action>
@@ -88,9 +110,12 @@ export const SimPanel = (): ReactElement => {
       }
     >
       <div
-        className={`notice notice-${stale ? 'warn' : raster.status}`}
+        className={`notice notice-${warns ? 'warn' : raster.status}`}
         data-testid="status-simulation"
         data-sim-state={raster.status}
+        data-sim-precise={
+          precise.status !== 'idle' ? precise.status : fromPrecise ? 'done' : undefined
+        }
         // read by the editor's own tests and by anything that has to tell "no answer yet" from
         // "an answer about a garden you have since changed", which are different states
         data-sim-stale={stale ? 'true' : undefined}
@@ -104,15 +129,29 @@ export const SimPanel = (): ReactElement => {
                 ? autoRun
                   ? "The light shown is for the layout before your last change. It's being computed again for the garden as it stands"
                   : 'The light shown is for the layout before your last change. Run the light check again to update the light, the crop ranking and the compliance checks for the garden as it stands'
-                : 'The light is ready'
+                : readySentence(precise, fromPrecise)
               : missing
                 ? 'The light is about to be computed'
                 : held
                   ? "The light isn't computed for this arrangement. Run the check now, or change the panels or the beds and it runs by itself"
                   : "The light will be computed once the place has been looked up and there's a bed"}
       </div>
+      {preciseOffered ? (
+        <p className="readout-note" data-testid="readout-sim-precise-note">
+          The precise check computes the light again in finer steps. It takes from a few seconds to
+          many minutes, depending on the panels and your computer. The light shown stays until it's
+          done, and changing the layout stops it.
+        </p>
+      ) : null}
       {raster.status === 'loading' ? (
         <progress data-testid="readout-sim-progress" value={percent} max={100} />
+      ) : null}
+      {precise.status === 'running' ? (
+        <progress
+          data-testid="readout-sim-precise-progress"
+          value={percentOf(precise.progress)}
+          max={100}
+        />
       ) : null}
       {/*
         The machinery, behind one press. Which backend traced the shadows, how big a square of
@@ -124,7 +163,15 @@ export const SimPanel = (): ReactElement => {
       <details className="wizard-advanced" data-testid="details-sim-how">
         <summary data-testid="action-sim-how">How the light was computed</summary>
         <p className="readout-note" data-testid="readout-sim-quality">
-          {QUALITY_SENTENCE}
+          {qualitySentence(cellSizeM)}
+        </p>
+        <p className="readout-note" data-testid="readout-sim-precise-steps">
+          The light check puts a sun in the sky every 15 minutes, and the precise check every 5. The
+          light check casts the sky's light in at most 64 poses of your trackers, and the precise
+          check has no limit. Under a dual-axis array it cuts the sky into 2,305 patches in place of
+          577. Where at most one array turns, its squares of ground can be as small as 0.06 m
+          across. In test gardens the precise check moved a bed's growing-season light by at most
+          0.24%, or 0.64% with six trackers or more.
         </p>
         <SelectField
           testId="control-sim-backend"
@@ -137,12 +184,12 @@ export const SimPanel = (): ReactElement => {
           <Readout
             id="sim-cell-size"
             label="Size of one square of ground"
-            value={`${options.targetCellSizeM.toFixed(2)} m`}
+            value={`${cellSizeM.toFixed(2)} m`}
           />
           <Readout
             id="sim-passes"
             label="Sun positions done"
-            value={progress ? `${progress.passesDone} / ${progress.passesTotal}` : 'idle'}
+            value={passes ? `${passes.passesDone} / ${passes.passesTotal}` : 'idle'}
           />
           {/* its own id, because `readout-sim-quality` belongs to the plain-language sentence
               above */}

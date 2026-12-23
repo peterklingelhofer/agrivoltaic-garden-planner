@@ -1,3 +1,4 @@
+import { isPreciseLight } from '../sim/pipeline'
 import type { GardenPlot } from '../types/garden'
 import type { AppState } from './slices'
 
@@ -15,16 +16,18 @@ import type { AppState } from './slices'
  * edits geometry, and this project has now been bitten twice by exactly that shape: a one-shot
  * flag that whoever adds the next edit path forgets to set, failing silently and looking like
  * something else entirely. A key computed from the plot can't be forgotten, because a new field
- * on an array or a bed joins it without anybody remembering to do anything
+ * on an array joins it without anybody remembering to do anything
  */
 
 /**
  * What the bake reads out of the plot, as one comparable string.
  *
- * Plantings are excluded deliberately and they're the only exclusion: light falls on a bed, and
- * what is growing in that bed is downstream of the answer. Everything
- * else about an array or a bed is included by spreading the object, with no field named individually,
- * so a geometry field added later is covered without a second edit here.
+ * A bed is its outline and nothing else: its name, its soil, its water and what is growing in it
+ * are downstream of the light that falls on it, so an edit to one of them leaves a light standing
+ * that can have taken minutes, and `autoRunKey` ranks again off the bed itself. An array or an
+ * obstruction is included by spreading the object, with no field named individually, so a geometry
+ * field added later is covered without a second edit here. An array's name and its power stay in
+ * with it, because the compliance checks read both and are worked out when a bake lands.
  *
  * Key order decides the string, so an object rebuilt in a different order reads as a change that
  * didn't happen. That's the safe direction to be wrong in: it costs a re-bake nobody needed,
@@ -38,7 +41,7 @@ export const lightGeometryKey = (plot: GardenPlot): string =>
     groundCover: plot.groundCover,
     arrays: plot.arrays,
     obstructions: plot.obstructions,
-    beds: plot.beds.map(({ plantings: _plantings, ...rest }) => rest),
+    beds: plot.beds.map(({ id, footprint }) => ({ id, footprint })),
   })
 
 /**
@@ -54,6 +57,13 @@ export const lightIsStale = (state: AppState): boolean => {
 }
 
 /**
+ * Whether the place is in, which every light run needs. A run asked for sooner puts an error in
+ * place of the light on screen, and nothing starts another one once the place lands
+ */
+export const placeIsIn = (s: AppState): boolean =>
+  s.site.status === 'ready' && s.weather.status === 'ready'
+
+/**
  * Whether the garden is waiting for its first light: a place looked up, a bed to read the light
  * in, and no run yet. `error` is deliberately not `idle`, so a failed run isn't retried on a
  * timer. A guided apply, which carries the search's own per-bed light across without a
@@ -67,8 +77,21 @@ export const lightIsStale = (state: AppState): boolean => {
  */
 export const lightIsMissing = (s: AppState): boolean =>
   s.raster.status === 'idle' &&
-  s.site.status === 'ready' &&
-  s.weather.status === 'ready' &&
+  placeIsIn(s) &&
   s.plot !== null &&
   s.plot.beds.length > 0 &&
   (s.lightGeometry === null || s.lightGeometry !== lightGeometryKey(s.plot))
+
+/**
+ * Whether the precise check can start: over a current light from the light check, with the site
+ * and the weather in, on a backend other than the CPU reference, which would take hours, and with
+ * no precise check or layout search at work. The panel's button and `runPrecise` both ask it
+ */
+export const preciseIsOffered = (s: AppState): boolean =>
+  s.raster.status === 'ready' &&
+  !lightIsStale(s) &&
+  !isPreciseLight(s.raster.value.quality) &&
+  placeIsIn(s) &&
+  s.options.backend !== 'cpu-reference' &&
+  s.precise.status !== 'running' &&
+  s.onboarding.designs.status !== 'loading'

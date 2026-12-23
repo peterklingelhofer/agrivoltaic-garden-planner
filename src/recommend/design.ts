@@ -490,7 +490,19 @@ const tracksFor = (answers: OnboardingAnswers, site: Site, heightRoomM: number |
 export interface EnergyPlan {
   readonly tiltDeg: number
   readonly tracking: boolean
+  /** The design whose spacing, headroom and panel stack the rows take. Absent, the plan's own */
+  readonly builtAs?: TiltedArchetype
+  /** Whether plans were passed over because their rows ran through a house, so the card's words say so */
+  readonly clearOfHouses?: boolean
 }
+
+/** The tilt the published rule gives an archetype at this latitude, inside the reference band */
+const ruleTiltDeg = (archetype: TiltedArchetype, site: Site): number =>
+  clamp(
+    TILT_LATITUDE_FACTOR[archetype] * Math.abs(site.location.latitudeDeg),
+    REFERENCE_MIN_TILT_DEG,
+    REFERENCE_MAX_TILT_DEG,
+  )
 
 const tiltedCandidate = (
   archetype: TiltedArchetype,
@@ -499,16 +511,11 @@ const tiltedCandidate = (
   measured: EnergyPlan | null = null,
 ): ArrayCandidate => {
   const latitude = Math.abs(site.location.latitudeDeg)
+  const build = measured?.builtAs ?? archetype
   const tracking =
     measured?.tracking ??
     (archetype === 'energy-first' && tracksFor(answers, site, answers.maxHeightM))
-  const tiltDeg =
-    measured?.tiltDeg ??
-    clamp(
-      TILT_LATITUDE_FACTOR[archetype] * latitude,
-      REFERENCE_MIN_TILT_DEG,
-      REFERENCE_MAX_TILT_DEG,
-    )
+  const tiltDeg = measured?.tiltDeg ?? ruleTiltDeg(archetype, site)
   const floorClearanceM =
     answers.mounting === 'ground-rows'
       ? GROUND_ROW_CLEARANCE_M
@@ -519,7 +526,7 @@ const tiltedCandidate = (
   const targetClearanceM =
     answers.mounting === 'ground-rows'
       ? GROUND_ROW_CLEARANCE_M
-      : clamp(CLEARANCE_TARGET_M[archetype], floorClearanceM, APV_MAX_CLEARANCE_M)
+      : clamp(CLEARANCE_TARGET_M[build], floorClearanceM, APV_MAX_CLEARANCE_M)
   const model: HeightModel = {
     unitM: DESIGN_MODULE.heightM,
     riseFactor: tracking ? 0.5 : 1,
@@ -532,7 +539,7 @@ const tiltedCandidate = (
     {
       clearanceM: targetClearanceM,
       tiltDeg: tracking ? TRACKER_MAX_ROTATION_DEG : tiltDeg,
-      stackCount: MODULES_UP_THE_SLOPE[archetype],
+      stackCount: MODULES_UP_THE_SLOPE[build],
     },
     model,
     answers.maxHeightM,
@@ -540,7 +547,7 @@ const tiltedCandidate = (
   const finalTiltDeg = tracking ? tiltDeg : plan.tiltDeg
   const collectorWidthM = plan.stackCount * DESIGN_MODULE.heightM
   // the shade budget is a projected ground coverage, and slant GCR is what pitch is built from
-  const projected = shadeBudgetFor(answers) * SHADE_BUDGET_SHARE[archetype]
+  const projected = shadeBudgetFor(answers) * SHADE_BUDGET_SHARE[build]
   const groundCoverRatio = clamp(
     projected / (tracking ? 1 : cosDeg(degrees(finalTiltDeg))),
     APV_MIN_GCR,
@@ -579,15 +586,16 @@ const tiltedCandidate = (
     rowAzimuthDeg,
     originM: { xM: meters(0), yM: meters(0) },
   }
+  const clearOfHouses = measured?.clearOfHouses === true ? ' with no row through a house' : ''
   const rationale = [
     tracking
-      ? `Rows track the sun about a north-south axis, so the panels follow it from morning to evening. Tracking is only offered here because the site is at ${latitude.toFixed(0)} degrees of latitude and the design can carry the 10 ft the Massachusetts fast-track rules ask of a tracker's axis${measured === null ? '' : ", and it's only taken because it out-generated every fixed tilt on this plot"}`
+      ? `Rows track the sun about a north-south axis, so the panels follow it from morning to evening. Tracking is only offered here because the site is at ${latitude.toFixed(0)} degrees of latitude and the design can carry the 10 ft the Massachusetts fast-track rules ask of a tracker's axis${measured === null ? '' : `, and it's only taken because it out-generated every fixed tilt on this plot${clearOfHouses}`}`
       : archetype === 'food-first' && measured !== null
         ? `Panels are fixed at ${finalTiltDeg.toFixed(0)} degrees, the angle between ${String(REFERENCE_MIN_TILT_DEG)} and ${String(REFERENCE_MAX_TILT_DEG)} that puts the least panel over this plot as seen from overhead: a steeper row covers less ground, a flatter row sits further from the next so fewer rows fit, and this is where the two come out lowest for a plot this size. The light figure beside this design is measured from that arrangement`
         : measured !== null
-          ? `Panels are fixed at ${finalTiltDeg.toFixed(0)} degrees, which is the tilt that generated the most over a year of this site's own weather. It was measured a degree at a time from ${String(REFERENCE_MIN_TILT_DEG)} to ${String(REFERENCE_MAX_TILT_DEG)} degrees, because this is the design that is meant to generate the most and a rule of thumb that puts it below the balanced one would make the name wrong`
+          ? `Panels are fixed at ${finalTiltDeg.toFixed(0)} degrees, which is the tilt that generated the most over a year of this site's own weather${clearOfHouses}. It was measured a degree at a time from ${String(REFERENCE_MIN_TILT_DEG)} to ${String(REFERENCE_MAX_TILT_DEG)} degrees, because this is the design that is meant to generate the most and a rule of thumb that puts it below the balanced one would make the name wrong`
           : `Panels are fixed at ${finalTiltDeg.toFixed(0)} degrees, which is ${TILT_LATITUDE_FACTOR[archetype].toFixed(2)} of the site latitude of ${latitude.toFixed(0)} degrees, a published rule of thumb anchored on the energy optimum near 0.85 of latitude. Nothing on this plot was measured to arrive at it. Tilting steeper from here shrinks each row's footprint on the ground and brings the rows closer together, how much light that leaves the beds is the measured figure beside this design`,
-    `Rows sit ${pitchM.toFixed(1)} m apart, which puts about ${(projected * 100).toFixed(0)} percent of the ground under panel as seen from overhead. That's the footprint the shade budget for this planting allows. The light the plot loses is a separate figure, measured over the whole year and reported with this design. It comes out lower than the footprint where light reaches in from the sides, and higher where ${geometry.rowCount === 1 ? 'the rows are close enough for their shadows to sweep most of the ground' : `all ${String(geometry.rowCount)} rows put a moving shadow over most of the plot`}`,
+    `Rows sit ${pitchM.toFixed(1)} m apart, which puts about ${(projected * 100).toFixed(0)} percent of the ground under panel as seen from overhead. The shade budget for this planting allows a footprint of that size. The light the plot loses is a separate figure, measured over the whole year and reported with this design. It comes out lower than the footprint where light reaches in from the sides, and higher where ${geometry.rowCount === 1 ? 'the rows are close enough for their shadows to sweep most of the ground' : `all ${String(geometry.rowCount)} rows put a moving shadow over most of the plot`}`,
     tracking
       ? `The panels turn on an axis ${plan.clearanceM.toFixed(2)} m up, and at the steepest turn their lower edge comes down to ${edgeReachM({ geometry, tracker, module: DESIGN_MODULE }).lowerM.toFixed(2)} m`
       : `Headroom under the lowest panel edge is ${plan.clearanceM.toFixed(2)} m`,
@@ -688,10 +696,10 @@ const controlCandidate = (): ArrayCandidate => ({
  * the tilt with the least panel overhead wins, the flatter of two equals.
  *
  * Measured on the rows as they run (east to west) with the CPU reference
- * backend at 42.4 N, ground rows: at one row, season RSR FALLS as tilt rises, 0.256 -> 0.243 ->
- * 0.218 on 16 by 12 m and 0.267 -> 0.262 -> 0.246 on 40 by 25 m at 10, 20 and 35 degrees. On
- * 30 by 60 m the flattest tilt is four rows at 0.221 against five rows at 0.264 and 0.254. The
- * ratio 0.256 / 0.218 is 1.17 against cos(10) / cos(35) of 1.20, which is the footprint doing
+ * backend at 42.4 N, ground rows: at one row, season RSR FALLS as tilt rises, 0.255 -> 0.240 ->
+ * 0.211 on 16 by 12 m and 0.266 -> 0.255 -> 0.234 on 40 by 25 m at 10, 20 and 35 degrees. On
+ * 30 by 60 m the flattest tilt is four rows at 0.219 against five rows at 0.258 and 0.242. The
+ * ratio 0.255 / 0.211 is 1.21 against cos(10) / cos(35) of 1.20, which is the footprint doing
  * nearly all of the work.
  *
  * Figures read off rows that run north to south with the panels tilted along their own row (see
@@ -942,64 +950,95 @@ const annualAcKwhOf = (candidate: ArrayCandidate, shared: Shared, site: Site): n
   ).annualAcKwh
 
 /**
+ * Lets the page draw before more of the search runs. It waits on `setTimeout`: a resolved promise
+ * is drained before paint, so awaiting one would yield to the scheduler without ever letting the
+ * browser draw
+ */
+const pageDraws = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
+/** The plans `measuredEnergyPlan` runs between two frames, each a year of about 6 ms */
+const PLANS_BETWEEN_FRAMES = 8
+
+/**
  * How `energy-first` is built, measured on the site's own weather.
  *
  * Every other archetype here derives its geometry from a published rule of thumb, and for this
- * one that wasn't good enough. `energy-first` is the design whose whole promise is that it
- * generates the most, so a rule that puts it below `balanced`
- * makes the label a lie, and both halves of the rule were measured doing exactly that at 42.4 N
- * on this project's own chain. The bare-panel annual optimum sits near 0.85 of latitude,
- * but pitch here isn't free of tilt: the shade budget is fixed as a *projected*
- * ground coverage, so flattening the panels widens the rows by exactly as much as it shortens
- * their shadow, and the row-to-row shading falls with it. Swept a degree at a time on a 16 by
- * 11 m plot the curve is smooth with an interior maximum at 21 degrees and 10 027 kWh, falling
- * to 9 711 kWh by 35 degrees, which is below `balanced` at 31.8 degrees and 9 872 kWh on
- * identical hardware. Separately, a tracker turns the rows onto a north-south axis, and on a
- * 3.5 by 2.4 m courtyard that halved the modules the plot could hold and cost more than tracking
- * won back, so tracking is now taken only when it measures better.
+ * one that isn't good enough. `energy-first` is the design whose whole promise is that it
+ * generates the most, so a rule that puts it below `balanced` makes the label a lie. Three parts of
+ * the rule do that on this project's own chain:
  *
- * The sweep is whole degrees across the whole reference band, which is every tilt any sibling
- * archetype can be built at, so no sibling can beat `energy-first` on tilt alone. It spends no
- * extra shade: projected coverage is what the budget is written in and it's held fixed across the
- * sweep, so what moves is the shape of the shadow. Ties go to the
- * lower tilt, which casts the shorter shadow, and the order is fixed, so the search stays
- * deterministic. It costs one PV chain run per tilt and no light bake at all, which is why it's
- * affordable when a whole extra candidate isn't
+ * - The tilt. The bare-panel annual optimum sits near 0.85 of latitude, but pitch here isn't free
+ *   of tilt: the shade budget is a *projected* ground coverage, so flattening the panels widens
+ *   the rows by as much as it shortens their shadow. Every whole degree of the reference band is
+ *   measured, which is every tilt a sibling can be built at to within half a degree
+ * - The tracker. It turns the rows onto a north-south axis, and on a 3.5 by 2.4 m courtyard that
+ *   halves the modules the plot can hold and costs more than tracking wins back, so tracking is
+ *   taken only when it measures better
+ * - The spacing. Where a plot holds the same rows at a sibling's wider spacing, the tighter one the
+ *   full shade budget allows buys no panel and only shades the ground more, up to 2 percent of
+ *   a year in New Brunswick. So each sibling is measured as it's built, and where one makes more
+ *   its spacing, headroom and stack are taken and its tilts measured the same way
+ *
+ * A plan whose rows would run through a drawn house is passed over, since `candidatesFor` drops it:
+ * a wider spacing can reach one that the tighter rows stand clear of. What's left can make less
+ * than a plan the house ruled out, so the pick carries that a house narrowed it.
+ *
+ * It spends no shade beyond the budget: projected coverage is what the budget is written in, it's
+ * held fixed across a sweep, and no sibling's share of it is larger. Ties go to the plan measured
+ * first, the lower tilt in a sweep, which casts the shorter shadow, and the order is fixed, so the
+ * search stays deterministic. It costs one PV chain run per plan and no light bake at all, which is
+ * why it's affordable when a whole extra candidate isn't. The runs are on the page's own thread, so
+ * the page gets to draw between a few of them and the next
  */
-export const measuredEnergyPlan = (
+export const measuredEnergyPlan = async (
   answers: OnboardingAnswers,
   site: Site,
   shared: Shared,
-): EnergyPlan => {
-  const latitude = Math.abs(site.location.latitudeDeg)
-  const fixed = Array.from(
-    { length: REFERENCE_MAX_TILT_DEG - REFERENCE_MIN_TILT_DEG + 1 },
-    (_, index): EnergyPlan => ({ tiltDeg: REFERENCE_MIN_TILT_DEG + index, tracking: false }),
-  )
-  // a tracker's pose doesn't follow the tilt, so it's one candidate
-  const plans: readonly EnergyPlan[] = tracksFor(answers, site, answers.maxHeightM)
-    ? [
-        ...fixed,
-        {
-          tiltDeg: clamp(
-            TILT_LATITUDE_FACTOR['energy-first'] * latitude,
-            REFERENCE_MIN_TILT_DEG,
-            REFERENCE_MAX_TILT_DEG,
-          ),
-          tracking: true,
-        },
-      ]
-    : fixed
-  let best = plans[0] as EnergyPlan
+  houses: readonly House[] = [],
+): Promise<EnergyPlan> => {
+  let best: EnergyPlan = { tiltDeg: REFERENCE_MIN_TILT_DEG, tracking: false }
   let bestKwh = -1
-  for (const plan of plans) {
-    const kwh = annualAcKwhOf(tiltedCandidate('energy-first', answers, site, plan), shared, site)
-    if (kwh > bestKwh) {
-      best = plan
-      bestKwh = kwh
+  let passedOver = false
+  // whether any of the plans makes more than the best so far, which it then becomes
+  const improvedBy = async (plans: readonly EnergyPlan[]): Promise<boolean> => {
+    const before = bestKwh
+    for (const [index, plan] of plans.entries()) {
+      if (index % PLANS_BETWEEN_FRAMES === 0) await pageDraws()
+      const candidate = tiltedCandidate('energy-first', answers, site, plan)
+      if (houseUnderRows(candidate, houses) !== null) {
+        passedOver = true
+        continue
+      }
+      const kwh = annualAcKwhOf(candidate, shared, site)
+      if (kwh > bestKwh) {
+        best = plan
+        bestKwh = kwh
+      }
+    }
+    return bestKwh > before
+  }
+  const everyTilt = (builtAs: TiltedArchetype): readonly EnergyPlan[] =>
+    Array.from({ length: REFERENCE_MAX_TILT_DEG - REFERENCE_MIN_TILT_DEG + 1 }, (_, index) => ({
+      tiltDeg: REFERENCE_MIN_TILT_DEG + index,
+      tracking: false,
+      builtAs,
+    }))
+
+  await improvedBy(everyTilt('energy-first'))
+  // a tracker's pose doesn't follow the tilt, so it's one plan
+  if (tracksFor(answers, site, answers.maxHeightM)) {
+    await improvedBy([{ tiltDeg: ruleTiltDeg('energy-first', site), tracking: true }])
+  }
+  const siblings: readonly EnergyPlan[] = [
+    { tiltDeg: ruleTiltDeg('balanced', site), tracking: false, builtAs: 'balanced' },
+    { ...groundLightPlan(answers, site), builtAs: 'food-first' },
+  ]
+  for (const sibling of siblings) {
+    if (await improvedBy([sibling])) {
+      await improvedBy(everyTilt(sibling.builtAs as TiltedArchetype))
     }
   }
-  return best
+  return passedOver ? { ...best, clearOfHouses: true } : best
 }
 
 /**
@@ -1426,29 +1465,22 @@ export const suggestDesigns = async (
   }
 
   /**
-   * One yield, before any of the work, and it's worth the line it costs.
-   *
-   * Everything below up to the first `onProgress` runs without touching the event loop: `sharedFor`
-   * builds a year of NREL SPA solar positions and `measuredEnergyPlan` sweeps a degree at a time
-   * through 27 annual chains. Measured on a 163-crop catalog at 8,760 hours, that is about 55 ms
-   * and 73 ms respectively. Neither is slow enough to be worth moving off the main thread, but both
-   * run BEFORE the caller's own "working" state has a chance to paint, so without this yield a
-   * visitor pressing the button would get a tenth of a second of nothing.
-   *
-   * This waits on `setTimeout`: a resolved promise is drained before paint, so
-   * awaiting one would yield to the scheduler without ever letting the browser draw
+   * One yield, before any of the work, and it's worth the line it costs. `sharedFor` builds a year of
+   * NREL SPA solar positions, about 55 ms on a year of 8,760 hours, which isn't slow enough to be
+   * worth moving off the main thread, but it runs BEFORE the caller's own "working" state has a
+   * chance to paint
    */
-  await new Promise((resolve) => setTimeout(resolve, 0))
+  await pageDraws()
 
   const shared = sharedFor(deps)
+  const houses = housesOf(deps.obstructions)
   const tiltPlans: Partial<Record<TiltedArchetype, EnergyPlan>> = {
     ...(MOUNTING_ARCHETYPES[answers.mounting].includes('energy-first')
-      ? { 'energy-first': measuredEnergyPlan(answers, deps.site, shared) }
+      ? { 'energy-first': await measuredEnergyPlan(answers, deps.site, shared, houses) }
       : {}),
     // an injected plan wins, so a test can hold one archetype's tilt still and read the light
     ...deps.tiltPlans,
   }
-  const houses = housesOf(deps.obstructions)
   const candidates = candidatesFor(answers, deps.site, tiltPlans, houses)
   // the control is baked first so every other scenario can subtract the crops the open sky
   // already refuses, and report only the ones the panels actually cost
@@ -1554,7 +1586,7 @@ export const suggestDesigns = async (
 
   const exclusion = MOUNTING_EXCLUSION[answers.mounting]
   const notConsidered = [
-    `Exactly ${String(candidates.length)} geometries were evaluated, one per design idea, and almost nothing was swept around them. No other clearance or row count was tried. No other pitch or tilt was tried either, except on the design meant to generate the most, because each full candidate costs a year of light simulation. That design had its tilt picked by trying every angle from ${String(REFERENCE_MIN_TILT_DEG)} to ${String(REFERENCE_MAX_TILT_DEG)} degrees against a year of electricity, which is cheap because it needs no light simulation at all`,
+    `Exactly ${String(candidates.length)} geometries were evaluated, one per design idea, and almost nothing was swept around them, because each full candidate costs a year of light simulation. The exception is the design meant to generate the most. Its tilt was picked by trying every angle from ${String(REFERENCE_MIN_TILT_DEG)} to ${String(REFERENCE_MAX_TILT_DEG)} degrees against a year of electricity, which is cheap because it needs no light simulation at all, and the spacing and headroom of the other tilted designs were tried on it the same way`,
     ...(exclusion === null ? [] : [exclusion]),
     ...houseOverlapNotes(answers, deps.site, houses, tiltPlans),
     ...NOT_CONSIDERED_BASE,

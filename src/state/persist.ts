@@ -395,11 +395,12 @@ const isTracker = (value: unknown): boolean => {
   return planeOk && num(value.maxRotationDeg) && num(value.axisTiltDeg) && num(value.axisAzimuthDeg)
 }
 
-// pitch and module size divide in the layout and the ground cover ratio, so a stored zero
-// is a division by zero in the scene
+// pitch, collector width and module size divide in the layout, the ground cover ratio and the rows'
+// views of each other, so a stored zero is a division by zero in the scene or the electricity
 const isGeometry = (value: unknown): boolean =>
   isRecord(value) &&
   num(value.collectorWidthM) &&
+  value.collectorWidthM > 0 &&
   num(value.pitchM) &&
   value.pitchM > 0 &&
   num(value.rowLengthM) &&

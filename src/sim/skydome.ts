@@ -8,7 +8,7 @@ import type {
 } from '../types/weather'
 import type { TimeBasis, TimeWindowSampling, TimeWindowSpec } from '../types/light'
 import type { Degrees, EpochMillis, Fraction } from '../types/units'
-import { at, clamp, cosDeg, DEG_TO_RAD, normalizeDegrees, sinDeg } from './math'
+import { at, clamp, DEG_TO_RAD, normalizeDegrees, sinDeg } from './math'
 import { PEREZ_1993_LUMINANCE, perezClearnessBin, PEREZ_KAPPA_RADIANS } from './perez-tables'
 import { irradianceInstants, sunUnitVector } from './solar'
 import { equationOfTime, fractionalYearAngle } from './time'
@@ -16,6 +16,7 @@ import { seriesOffsetMinutesAt } from './timezone'
 
 export const TREGENZA_PATCH_COUNT = 145
 export const REINHART_MF2_PATCH_COUNT = 577
+export const REINHART_MF4_PATCH_COUNT = 2305
 export const DEFAULT_SUBSTEPS_PER_HOUR = 4
 export const DEFAULT_SUN_BINNING_DEG = 2
 
@@ -23,6 +24,10 @@ export const DEFAULT_SUN_BINNING_DEG = 2
 const REINHART_ROW_PATCHES: Readonly<Record<SkySubdivision, readonly number[]>> = {
   'tregenza-mf1': [30, 30, 24, 24, 18, 12, 6],
   'reinhart-mf2': [60, 60, 60, 60, 48, 48, 48, 48, 36, 36, 24, 24, 12, 12],
+  'reinhart-mf4': [
+    120, 120, 120, 120, 120, 120, 120, 120, 96, 96, 96, 96, 96, 96, 96, 96, 72, 72, 72, 72, 48, 48,
+    48, 48, 24, 24, 24, 24,
+  ],
 }
 
 // representative altitude with sin(alt) = (sin a1 + sin a2)/2, so both the solid angle and
@@ -60,20 +65,42 @@ export const skyPatchGrid = (subdivision: SkySubdivision): readonly SkyPatch[] =
   return patches
 }
 
-const angleBetweenDeg = (
-  altitudeA: number,
-  azimuthA: number,
-  altitudeB: number,
-  azimuthB: number,
-): number =>
-  Math.acos(
-    clamp(
-      sinDeg(altitudeA) * sinDeg(altitudeB) +
-        cosDeg(altitudeA) * cosDeg(altitudeB) * cosDeg(azimuthA - azimuthB),
-      -1,
-      1,
-    ),
+/** What each patch of a grid keeps through every hour, index-aligned with the grid */
+interface PatchGeometry {
+  // the unit vector toward the patch
+  readonly x: Float64Array
+  readonly y: Float64Array
+  readonly z: Float64Array
+  readonly cosZenith: Float64Array
+  // the patch's share of a horizontal integral, cos(zenith) times its solid angle
+  readonly projectedSr: Float64Array
+  // each patch's angle from one hour's sun and that angle's cosine, written afresh for every hour
+  readonly cosGamma: Float64Array
+  readonly gamma: Float64Array
+}
+
+// built once for each grid, which every hour of a year then reads
+const patchGeometries = new WeakMap<readonly SkyPatch[], PatchGeometry>()
+
+const patchGeometry = (patches: readonly SkyPatch[]): PatchGeometry => {
+  const kept = patchGeometries.get(patches)
+  if (kept !== undefined) return kept
+  const toward = patches.map((patch) => sunUnitVector(patch.altitudeDeg, patch.azimuthDeg))
+  const cosZenith = Float64Array.from(patches, (patch) =>
+    Math.cos((90 - patch.altitudeDeg) * DEG_TO_RAD),
   )
+  const built: PatchGeometry = {
+    x: Float64Array.from(toward, (direction) => direction.x),
+    y: Float64Array.from(toward, (direction) => direction.y),
+    z: Float64Array.from(toward, (direction) => direction.z),
+    cosZenith,
+    projectedSr: Float64Array.from(patches, (patch, i) => at(cosZenith, i) * patch.solidAngleSr),
+    cosGamma: new Float64Array(patches.length),
+    gamma: new Float64Array(patches.length),
+  }
+  patchGeometries.set(patches, built)
+  return built
+}
 
 interface PerezSkyParams {
   a: number
@@ -103,11 +130,6 @@ const perezSkyParams = (bin: number, zenithRad: number, delta: number): PerezSky
   }
 }
 
-// Perez 1993 Eqn 1: relative luminance of a sky element at zenith angle zeta, sun angle gamma
-const relativeLuminance = (params: PerezSkyParams, gammaRad: number, zetaRad: number): number =>
-  (1 + params.a * Math.exp(params.b / Math.max(Math.cos(zetaRad), 0.01))) *
-  (1 + params.c * Math.exp(params.d * gammaRad) + params.e * Math.cos(gammaRad) ** 2)
-
 export const perezSkyRadianceDistribution1993 = (
   patches: readonly SkyPatch[],
   dhiWM2: number,
@@ -127,28 +149,48 @@ export const perezSkyRadianceDistribution1993 = (
   // sky brightness uses the extraterrestrial normal, and gendaymtx clamps it to [0.01, 0.6]
   const delta = clamp((dhiWM2 * Math.max(1 / Math.cos(zenithRad), 1)) / 1361.1, 0.01, 0.6)
   const params = perezSkyParams(perezClearnessBin(epsilon), zenithRad, delta)
-  const solarAltitudeDeg = 90 - solarZenithDeg
-
-  // integrate the relative distribution over the dome, then scale so it reproduces DHI exactly
-  let horizontalSum = 0
-  const relative = new Float32Array(patches.length)
-  for (let i = 0; i < patches.length; i += 1) {
-    const patch = patches[i]
-    if (patch === undefined) continue
-    const gamma = angleBetweenDeg(
-      patch.altitudeDeg,
-      patch.azimuthDeg,
-      solarAltitudeDeg,
-      solarAzimuthDeg,
+  const sun = sunUnitVector((90 - solarZenithDeg) as Degrees, solarAzimuthDeg)
+  const { x, y, z, cosZenith, projectedSr, cosGamma, gamma } = patchGeometry(patches)
+  const { length } = patches
+  // the loops over the patches run once for every hour of sky, so they index their arrays
+  // themselves: `at` serves arrays of every kind across the app, and the engine can't specialize it.
+  // The angles are taken in a loop of their own, which runs faster than one that does both
+  for (let i = 0; i < length; i += 1) {
+    const dot = clamp(
+      (x[i] as number) * sun.x + (y[i] as number) * sun.y + (z[i] as number) * sun.z,
+      -1,
+      1,
     )
-    const zeta = (90 - patch.altitudeDeg) * DEG_TO_RAD
-    const value = Math.max(0, relativeLuminance(params, gamma, zeta))
-    relative[i] = value
-    horizontalSum += value * Math.cos(zeta) * patch.solidAngleSr
+    cosGamma[i] = dot
+    gamma[i] = Math.acos(dot)
+  }
+
+  // integrate the relative distribution over the dome, then scale so it reproduces DHI exactly.
+  // The relative luminance is Perez 1993 Eqn 1, a factor in the patch's zenith angle zeta times a
+  // factor in its angle gamma from the sun
+  let horizontalSum = 0
+  // the patches of a band stand at one zenith angle and share its factor
+  let bandCos = Number.NaN
+  let bandFactor = 0
+  for (let i = 0; i < length; i += 1) {
+    const cosZeta = cosZenith[i] as number
+    if (cosZeta !== bandCos) {
+      bandCos = cosZeta
+      bandFactor = 1 + params.a * Math.exp(params.b / Math.max(cosZeta, 0.01))
+    }
+    const value = Math.max(
+      0,
+      bandFactor *
+        (1 +
+          params.c * Math.exp(params.d * (gamma[i] as number)) +
+          params.e * (cosGamma[i] as number) ** 2),
+    )
+    radiance[i] = value
+    horizontalSum += value * (projectedSr[i] as number)
   }
   if (horizontalSum <= 0) return radiance
   const scale = dhiWM2 / horizontalSum
-  for (let i = 0; i < patches.length; i += 1) radiance[i] = at(relative, i) * scale
+  for (let i = 0; i < length; i += 1) radiance[i] = (radiance[i] as number) * scale
   return radiance
 }
 
@@ -367,11 +409,11 @@ const hourContribution = (
     (90 - at(hourlyPosition.apparentElevationDeg, hour)) as Degrees,
     at(hourlyPosition.azimuthDeg, hour) as Degrees,
   )
-  for (let i = 0; i < patches.length; i += 1) {
-    const patch = patches[i]
+  const { projectedSr } = patchGeometry(patches)
+  const { length } = patches
+  for (let i = 0; i < length; i += 1) {
     // S_i = sum_h L_i cos(zenith_i) omega_i dt, dt = 1 h so the unit is Wh/m2 per unit visibility
-    into[i] =
-      patch === undefined ? 0 : at(radiance, i) * sinDeg(patch.altitudeDeg) * patch.solidAngleSr
+    into[i] = (radiance[i] as number) * (projectedSr[i] as number)
   }
 }
 
@@ -392,16 +434,19 @@ const addHour = (
 ): void => {
   const { annual, monthly, windows } = weights
   const monthTarget = monthly[monthIndexOf(at(weather.utcMillis, hour))] ?? annual
-  for (let i = 0; i < annual.length; i += 1) {
-    const value = at(contribution, i)
-    annual[i] = at(annual, i) + value
-    monthTarget[i] = at(monthTarget, i) + value
-    for (let w = 0; w < windows.length; w += 1) {
-      const coverage = at(windowSampling.hourCoverage, w * windowSampling.hourCount + hour)
-      const target = windows[w]
-      if (coverage > 0 && target !== undefined) target[i] = at(target, i) + value * coverage
-    }
+  const { length } = annual
+  for (let i = 0; i < length; i += 1) {
+    const value = contribution[i] as number
+    annual[i] = (annual[i] as number) + value
+    monthTarget[i] = (monthTarget[i] as number) + value
   }
+  windows.forEach((target, w) => {
+    const coverage = at(windowSampling.hourCoverage, w * windowSampling.hourCount + hour)
+    if (coverage <= 0) return
+    for (let i = 0; i < length; i += 1) {
+      target[i] = (target[i] as number) + (contribution[i] as number) * coverage
+    }
+  })
 }
 
 const accumulatePatches = (

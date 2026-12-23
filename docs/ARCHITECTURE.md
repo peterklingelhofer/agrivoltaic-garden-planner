@@ -103,7 +103,7 @@ Each hop names the module that owns it. No hop is owned by two modules.
 | 7 | The light on both faces of a PV row, or of a dual-axis array's panels | `crates/agv-sim/src/transposition.rs`, `crates/agv-sim/src/pv/sheds.rs` and `crates/agv-sim/src/pv/grid.rs`, run inside `agv_annual_chain` | `perez_sky_state`, `face_light`, `PanelGrid::light` |
 | 8 | `PvArray` + tracker + time -> `PanelPolygon[]` | `src/sim/geometry.ts` | `panelSnapshot` |
 | 9 | sky discretization + cumulative weights + sun direction binning | `src/sim/skydome.ts` | `cumulativeSky`, `binSunDirections` |
-| 10 | GPU cumulative-sky accumulation, with each cell's sky view factor | `src/sim/backend.ts` + `src/sim/gpu/*` + `src/sim/cpu.ts` | `SkyMatrixBackend.accumulate` |
+| 10 | GPU cumulative-sky accumulation, with the light the panels' glass mirrors and each cell's sky view factor | `src/sim/backend.ts` + `src/sim/gpu/*` + `src/sim/cpu.ts`, the glass in `src/sim/glass.ts` | `SkyMatrixBackend.accumulate` |
 | 11 | beam visibility, polygon shadow projection | `src/sim/shading.ts` | `beamVisibilityRaster`, `projectPanelToGround` |
 | 12 | inter-reflection between the ground and the module undersides | `src/sim/viewfactor.ts` | `interreflectionGain` |
 | 13 | accumulation -> `DliRaster` (annual + 12 monthly slices) | `src/sim/raster.ts` | `dliRasterFromAccumulation` |
@@ -130,7 +130,7 @@ Each hop names the module that owns it. No hop is owned by two modules.
 Two Perez models exist and must not be collapsed: the 1990 model in
 `crates/agv-sim/src/transposition.rs` (48-coefficient `allsitescomposite1990`, whose sky split
 `perez_sky_state` feeds both faces of a PV row) and `perezSkyRadianceDistribution1993` in
-`src/sim/skydome.ts` (the sky radiance dome feeding the 577 patches). Decision Record 2.3 requires
+`src/sim/skydome.ts` (the sky radiance dome feeding the sky patches). Decision Record 2.3 requires
 PV yield and ground DLI to read one sky, and that shared sky is `CumulativeSky`.
 
 RSR (relative shade ratio) and "shade fraction" are the same quantity. The canonical name is RSR,
@@ -177,15 +177,17 @@ panel, leaves the ground colors, the crop ranking and the checks where they were
 goes on reporting `Simulation: ready`.
 
 `src/state/light-freshness.ts` is the answer, and its shape is the part worth preserving.
-`lightGeometryKey(plot)` serializes everything hop 13 reads, **excluding plantings only**. Plantings
-use the light answer and don't change it, so planting a bed must not send a grower back to the
-simulation. A bake stamps that key onto `lightGeometry`, and `lightIsStale(state)` compares it
-against the plot as it stands.
+`lightGeometryKey(plot)` serializes what hop 13 reads. **A bed is its outline and nothing else.**
+Its plants, its name, its soil and its water use the light answer and don't change it, so planting a
+bed or typing its pH must not send a grower back to the simulation, or throw away a light that took
+a minute. A bake stamps that key onto `lightGeometry`, and `lightIsStale(state)` compares it against
+the plot as it stands.
 
 The key is derived from the plot on purpose. A `lightStale` flag set by each editing action is the
 design to avoid: a one-shot boolean that the next code path forgets to set fails silently and looks
-like a different bug. Every field on an array or a bed joins the key by being spread, so a geometry
-field added later is covered without a second edit.
+like a different bug. Every field on an array or an obstruction joins the key by being spread, so a
+geometry field added later is covered without a second edit. The ranking's own key, `autoRunKey` in
+`src/ui/useAutoRecommend.ts`, takes each bed whole, because its soil and its water move the ranking.
 
 `src/ui/useAutoLight.ts` closes the loop by re-running the bake once the geometry stops changing. It
 debounces on the key, for the same reason: a boolean goes true on the first nudge and stays true, so
@@ -478,81 +480,83 @@ the developer's own IP, so the rate-limit relief the Worker exists for can't be 
 
 ### 4.2 Simulation web worker (`src/sim/worker/`)
 
-A bake, budgeted at 0.55 s, must not block the main thread. `createSimClient()` owns a dedicated
-worker, and `handleSimRequest` runs `runSimulation` inside it.
+A bake must not block the main thread. `createSimClient()` owns a dedicated worker, and
+`handleSimRequest` runs `runSimulation` inside it.
 
 - Protocol is `SimRequest` / `SimResponse` in `src/sim/worker/protocol.ts`, a discriminated union on
   `type`. `run` carries a `cacheKey`, `cancel` carries the request id.
 - Results come back with `Float32Array` buffers in the `transfer` list
   (`src/sim/raster.ts#rasterTransferables`), which moves each buffer without a copy.
 - Client-side memo key is `src/sim/worker/client.ts#simCacheKey(site, plot, weather, options)`,
-  hashing site coordinates, array geometry, bed footprints, TMY provenance and simulation options.
-  Moving the camera, changing the month overlay or reranking crops must leave it valid. Changing
-  tilt, pitch, clearance height, tracking mode or cell size must invalidate it.
+  hashing site coordinates, the plot's outline, array geometry, bed footprints, TMY provenance and
+  simulation options. Moving the camera, changing the month overlay or reranking crops must leave it
+  valid. Changing tilt, pitch, clearance height, tracking mode or cell size must invalidate it.
 - A new `run` cancels the one in flight. Progress is reported per chunk so the UI can show a
   progressive raster.
+- The precise light check (Decision Record 5) runs in the same worker with the same batches, so the
+  page stays usable through it. A cancel, an edit to the garden or a new place ends it at the next
+  batch.
 
-If `OffscreenCanvas` is unavailable, `createBackend` falls back to `'cpu-reference'` and the same
-protocol is used, only the wall clock changes.
+If `OffscreenCanvas` or its WebGL2 is unavailable, `createBackend` falls back to `'cpu-reference'`
+and the same protocol is used, only the wall clock changes. The precise light check stops there with
+a message, because the CPU would take minutes to hours over it.
 
 ## 5. Performance budget
 
-Decision Record 5 fixes the target: ~1300 passes at ~0.2 ms GPU each is ~260 ms of GPU work, chunked
-40 passes per frame at an 8 ms budget, giving **~0.55 s wall clock** for a final bake. Allocation of
-that 550 ms, plus the surrounding one-off costs:
+The starting plot's bake makes 4,549 passes (Decision Record 5). Measured on WebGL2 on an M3 Max, it
+takes **0.5 s** the first time at a place and **0.13 s** from then on, since the place's suns and
+skies are kept. Where the first one's time goes:
 
 | Subsystem | Owner | Budget | Note |
 |---|---|---|---|
-| SPA, 8760 h + 4 sub-steps | `src/sim/solar.ts` | 8 ms | Decision Record 2.4 quotes 3-8 ms, bake to `Float32Array` once per site |
-| Decomposition adapter | `src/sim/decomposition.ts` | 5 ms | 0 ms on Open-Meteo/PVGIS/NSRDB, which ship all three components |
-| Perez transposition, 8760 h | `crates/agv-sim/src/transposition.rs` | 3 ms | ~40 flops per timestep |
-| Sky patch build + cumulative weights + sun binning | `src/sim/skydome.ts` | 25 ms | 577 patches, dedupe to 600-900 directions on a 2 deg grid |
+| SPA, 8760 h + 4 sub-steps | `src/sim/solar.ts` | 150 ms | kept for the place |
+| Decomposition adapter | `src/sim/decomposition.ts` | 2 ms | on NSRDB, which ships all three components. Kept for the place |
+| Sky patch build + cumulative weights + sun binning | `src/sim/skydome.ts` | 220 ms | 2,305 patches, 2,244 sun directions on a 2 deg grid. Kept for the place |
 | Panel polygon generation | `src/sim/geometry.ts` | 4 ms | once per snapshot |
-| **GPU accumulation** | `src/sim/gpu/webgl2.ts` | **450 ms** | ~1300 passes, 8 ms/frame budget, 40 passes/frame, adaptive on an EMA of submission time, one draw capped by `MAX_RAY_TESTS_PER_DRAW` |
-| Readback + `DliRaster` assembly | `src/sim/raster.ts` | 25 ms | one `readPixels` for the whole bake, ~1 MB at 512^2 |
-| Per-bed aggregation | `src/sim/aggregate.ts` | 15 ms | polygon rasterization is cached per bed geometry |
-| Compliance | `src/sim/compliance.ts` | 5 ms | one pass over the growing-season raster |
-| Worker transfer | `src/sim/worker/*` | 10 ms | transferables |
-| **Total bake** | | **~550 ms** | fixed rows, matching Decision Record 5. A tracking array adds about 70 ms a sky pose, 1.8 s in all for one, and a bake casts at most 64 poses |
+| **GPU accumulation** | `src/sim/gpu/webgl2.ts` | **125 ms** | 4,549 passes, in batches of 8 ms of GPU time paced by fences, one draw capped by `MAX_RAY_TESTS_PER_DRAW`, with the readback |
+| `DliRaster` assembly and per-bed aggregation | `src/sim/raster.ts`, `src/sim/aggregate.ts` | 20 ms | 267 by 260 cells |
+| **Total bake** | | **520 ms** | fixed rows. Three of RAREC's rows following the sun take 0.7 to 1 s, and a bake casts at most 64 poses |
 
-Separate budgets outside the 550 ms:
+Separate budgets outside the bake:
 
 | Path | Budget | Note |
 |---|---|---|
 | Interactive sun scrub | 16.6 ms/frame | one shadow map per frame, `src/scene/SunRig.tsx` |
+| A year of electricity | 50 to 150 ms for rows, 400 to 1,600 ms for a dual-axis array | runs on the main thread through the physics wasm |
 | Recommendation pipeline, 264 crops x 4 beds | 18 ms | runs on the main thread through the crop-science wasm (`auto_recommend`, about 4 ms a bed, an 816 kB answer). A worker would need its own copy of the installed tables, 266 kB of brotli, so the main thread keeps it |
-| Layout search | five candidate bakes at full quality, 1.4 to 3.4 s on an M-series GPU for plots from 10 x 7 m to 30 x 20 m (Decision Record 10c), the site's sky computed once for all five | reports progress per candidate through `DesignProgress` |
+| Layout search | five candidate bakes at the light check's quality, 0.7 to 1.9 s on an M-series GPU for plots from 10 x 7 m to 30 x 20 m (Decision Record 10c), the site's sky computed once for all five | reports progress per candidate through `DesignProgress` |
 | Site resolution | network-bound | show partial `Site` as fields land, and keep the canvas responsive |
 | Crop catalog | 600 KB gzipped | columnar JSON, lazy-loaded after first paint |
 
 The frame rate during a bake was measured in headless Chromium on Metal, with an M-series GPU, a 120
 Hz display, the starting plot and two runs, as `requestAnimationFrame` gaps on the main thread. The
 scene keeps the display's cadence through the GPU work: while the draws run, the median gap is 8.3
-ms and no gap passes 17 ms, for the first light bake and for the layout search's five bakes alike.
-The frame where a bake lands is one more 8.3 ms frame. Three things keep the frame rate steady. The
-bake runs in a Worker on an `OffscreenCanvas`, so its JavaScript never holds the thread that draws.
-A draw is capped at `MAX_RAY_TESTS_PER_DRAW` cell-direction-panel tests (`src/sim/gpu/webgl2.ts`),
-about 20 ms of GPU, because the GPU's watchdog judges command buffers. And the loop paces itself on
-the GPU's own progress: a fence sync after every batch of draws, polled between tasks, at most
-`IN_FLIGHT` batches submitted ahead of the fences that settle them, each batch sized in whole draws
-to `frameBudgetMs` of GPU time from the cost per direction the fences measure, and the readback
-issued only once the last fence has signaled. `AccumulationRequest.passesPerFrame` is the first
-batch's size, before anything has been measured.
+ms and no gap passes 18 ms, for the first light bake and for the layout search's five bakes alike.
+The frame where a light check lands takes 17 to 25 ms, and the one where a precise check on 0.06 m
+squares lands takes about 125 ms. Three things keep the frame rate steady. The bake runs in a Worker
+on an `OffscreenCanvas`, so its JavaScript never holds the thread that draws. A draw is capped at
+`MAX_RAY_TESTS_PER_DRAW` cell-direction-panel tests, three for a panel that mirrors light
+(`src/sim/gpu/webgl2.ts`), about 20 ms of GPU, because the GPU's watchdog judges command buffers.
+And the loop paces itself on the GPU's own progress: a fence sync after every batch of draws, polled
+between tasks, at most `IN_FLIGHT` batches submitted ahead of the fences that settle them, each
+batch sized in whole draws to `frameBudgetMs` of GPU time from the cost per direction the fences
+measure, and the readback issued only once the last fence has signaled.
+`AccumulationRequest.passesPerFrame` is the first batch's size, before anything has been measured.
 
 The `IN_FLIGHT` depth sets the balance between the bake's speed and the scene's frame rate. The
 scene's frames share the GPU with the bake, and a frame waits behind any bake work already committed
 to the GPU. `IN_FLIGHT` is four, so a frame waits at most four batches of 8 ms. At six, a fifth of
-the layout search's frames stretch past 20 ms, and at twelve, half do. With the whole bake queued at
-once, the landing is a 330 ms freeze with the page's main thread idle throughout: the worker's
-`readPixels` waits for the backlog inside the GPU process, and the compositor waits behind it. A
-bake takes about a tenth longer than it would with the whole of it queued, 0.87 s against 0.79 s for
-the starting plot, and that tenth is the GPU time the scene's frames get while it runs.
+the layout search's frames stretch past 20 ms, and at twelve, half do. With the whole of a tracker's
+bake queued at once, the scene freezes for up to 650 ms with the page's main thread idle throughout:
+the worker's `readPixels` waits for the backlog inside the GPU process, and the compositor waits
+behind it. A bake takes up to a tenth longer than it would with the whole of it queued, and that is
+the GPU time the scene's frames get while it runs.
 
 The frames that do stretch are on the main thread, where a result lands: two hitches of 25 and
-33 ms in the first 150 ms of the first bake as the site and its weather land, and 40 to 100 ms
-once per candidate during the layout search as each one is evaluated, plus one of about 85 ms at
-the search's start (the solar year and the tilt sweep `design.ts` runs before the first bake).
-Those are the figures to hold the budget table above against.
+33 ms in the first 150 ms of the first bake as the site and its weather land, and 100 to 260 ms once
+per candidate during the layout search as each one is evaluated, plus four of 60 to 90 ms at the
+search's start (the solar year and the tilt sweep `design.ts` runs before the first bake, eight
+plans at a time). Those are the figures to hold the budget table above against.
 
 WebGPU (`src/sim/gpu/webgpu.ts`) reduces the accumulation term to ~30 ms where available.
 `detectBackendKind()` turns it on only where the browser supports it. WebGL2 shadow maps are the
@@ -562,9 +566,9 @@ baseline.
 
 Fixed by the Decision Record, and encoded as constants so code review doesn't reopen them:
 
-- `src/sim/skydome.ts`: `REINHART_MF2_PATCH_COUNT = 577`, `TREGENZA_PATCH_COUNT = 145`,
-  `DEFAULT_SUBSTEPS_PER_HOUR = 4`, `DEFAULT_SUN_BINNING_DEG = 2`. The beam is never binned into
-  sky patches.
+- `src/sim/skydome.ts`: `REINHART_MF4_PATCH_COUNT = 2305`, `REINHART_MF2_PATCH_COUNT = 577`,
+  `TREGENZA_PATCH_COUNT = 145`, `DEFAULT_SUBSTEPS_PER_HOUR = 4`, `DEFAULT_SUN_BINNING_DEG = 2`. The
+  beam is never binned into sky patches.
 - `src/sim/solar.ts`: `irradianceInstants` is the one place a weather row meets the sun (Decision
   Record 2.5a). A row's irradiance stands for `TmySeries.irradianceOffsetMs` after the start of its
   hour, and the hourly sun, the closure of the components, the Perez sky, the peak-hour pose, the PV
@@ -577,8 +581,8 @@ Fixed by the Decision Record, and encoded as constants so code review doesn't re
   `crates/agv-agro/src/energy/report.rs` hands it to the Rust report.
 - `src/sim/units.ts`: `PAR_FRACTION_DEFAULT = 0.45`, `PHOTON_CONVERSION_UMOL_PER_J = 4.57`,
   `BROADBAND_UMOL_PER_J = 2.06`, `SOLAR_CONSTANT_W_M2 = 1361.1`.
-- `src/sim/pipeline.ts`: `FINAL_OPTIONS.targetCellSizeM = 0.12`, the one quality every bake runs
-  at.
+- `src/sim/pipeline.ts`: `FINAL_OPTIONS`, the light check's cell size, sky, suns and poses, and
+  `preciseOptionsFor`, the precise light check's (Decision Record 5).
 - Ground shading is explicit per-panel polygon projection
   (`src/sim/shading.ts#projectPanelToGround`). `vfGroundSky2dOracle` in
   `src/sim/viewfactor.ts` exists solely as a unit-test oracle for the degenerate infinite-row case

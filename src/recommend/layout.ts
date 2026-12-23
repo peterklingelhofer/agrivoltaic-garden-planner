@@ -1,8 +1,11 @@
 import { clamp } from '../data/util'
 import {
+  areaMean,
   bedLight as bedLightOf,
-  cellIndicesInPolygon,
+  cellSharesInPolygon,
+  darkestCell,
   DAYS_PER_MONTH,
+  gather,
   monthsInWindow,
 } from '../sim/aggregate'
 import { cosDeg, sinDeg } from '../sim/math'
@@ -511,24 +514,15 @@ interface Measured {
 }
 
 const measure = (field: SeasonField, raster: DliRaster, footprint: Polygon2D): Measured => {
-  const indices = cellIndicesInPolygon(raster, footprint)
-  if (indices.length === 0) return { meanMolM2Day: 0, worstMolM2Day: 0, shadeRatio: 0 }
-  let under = 0
-  let open = 0
-  let worst = Infinity
-  for (const index of indices) {
-    const value = field.under[index] ?? 0
-    under += value
-    open += field.open[index] ?? 0
-    worst = Math.min(worst, value)
-  }
-  const meanUnder = under / indices.length
+  const { indices, shares } = cellSharesInPolygon(raster, footprint)
+  const under = gather(field.under, indices)
+  const meanUnder = areaMean(under, shares)
   return {
     meanMolM2Day: meanUnder,
-    worstMolM2Day: worst === Infinity ? 0 : worst,
+    worstMolM2Day: darkestCell(under, shares),
     shadeRatio: relativeShadeRatio(
       meanUnder as MolPerM2Day,
-      (open / indices.length) as MolPerM2Day,
+      areaMean(gather(field.open, indices), shares) as MolPerM2Day,
     ),
   }
 }

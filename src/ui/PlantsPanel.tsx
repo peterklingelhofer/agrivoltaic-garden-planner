@@ -3,7 +3,6 @@ import { isNativeIn } from '../data/catalog/native-ranges'
 import { ARCHETYPE_LABEL } from '../recommend/design'
 import { soilWaterStage } from '../recommend/stages/soil-water'
 import { AMBITION_CLASSES } from '../recommend/suggest'
-import { FINAL_OPTIONS } from '../sim/pipeline'
 import { bedLightSummary, zoneWord } from '../state/bed-light'
 import { growingWindowOf } from '../state/growing-window'
 import { EMPTY_LIST, type AppState } from '../state/slices'
@@ -267,9 +266,11 @@ const StatusLine = (): ReactElement => {
   // bedLightSubdivision carries what bedLight is actually baked at: a guided apply sets bedLight
   // straight from the search's own bake, always at FINAL_OPTIONS quality, without touching the
   // raster at all, and a canceled re-bake leaves the raster idle with the last reading still
-  // standing. The shipped example is the one case this actually catches, since its rasters are
-  // baked coarser
-  const fullCheck = useAppStore((s) => s.bedLightSubdivision === FINAL_OPTIONS.subdivision)
+  // standing. A dual axis is checked in full with a coarser sky than FINAL_OPTIONS names, so the
+  // one light that isn't a full check is the shipped example's, baked with Tregenza's sky
+  const fullCheck = useAppStore(
+    (s) => s.bedLightSubdivision !== null && s.bedLightSubdivision !== 'tregenza-mf1',
+  )
   const hasLight = useAppStore((s) => s.bedLight.length > 0)
   const planting = useAppStore((s) => s.planting)
   const origin = planting

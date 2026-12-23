@@ -10,12 +10,14 @@
 //! for a fixed row, an upright one and trackers turned either way, with and without a shadow on
 //! the face. The Rust function takes the sky's parts where pvlib takes a sky model, so each case
 //! carries the two parts pvlib builds from Hay-Davies. The rear reflectance is 0, which makes the
-//! inter-reflection gain 1 where pvlib has no such term
+//! inter-reflection gain 1 where pvlib has no such term, and the modules have no glass to mirror
+//! light, which pvlib has no term for either
 //!
 //! Tolerance is 1e-9 relative or 1e-9 W/m2, whichever is larger. The two implementations are the
 //! same arithmetic and the only thing between them is f64 rounding, so a looser bound would let a
 //! transcribed constant through
 
+use agv_sim::pv::glass::ModuleCover;
 use agv_sim::pv::sheds::{
     face_light, shaded_fraction, solar_projection_tangent, unshaded_ground_fraction,
     vf_ground_sky_2d_integ, vf_row_ground_2d_integ, vf_row_sky_2d, vf_row_sky_2d_integ,
@@ -179,7 +181,7 @@ fn both_faces_match_infinite_sheds_fed_hay_davies_parts() {
             front_face,
             sun,
             sky,
-            &FaceViews::new(front_face.tilt_deg, layout),
+            &FaceViews::new(front_face.tilt_deg, layout).under(ModuleCover::None),
             ground,
             DirectLightModel::Linear,
         );
@@ -187,7 +189,7 @@ fn both_faces_match_infinite_sheds_fed_hay_davies_parts() {
             back_face,
             sun,
             sky,
-            &FaceViews::new(back_face.tilt_deg, layout),
+            &FaceViews::new(back_face.tilt_deg, layout).under(ModuleCover::None),
             ground,
             DirectLightModel::Linear,
         );

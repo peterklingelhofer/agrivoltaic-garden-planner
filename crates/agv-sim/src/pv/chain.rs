@@ -2,7 +2,11 @@
 //!
 //! Perez sky split -> both faces of a row in rows that never end, or of a dual-axis array's panels
 //! on their grid -> cell temperature -> PVWatts DC -> loss stack -> inverter with clipping. Solar
-//! position is never re-derived here: it arrives already computed by the SPA
+//! position is never re-derived here: it arrives already computed by the SPA.
+//!
+//! Every module has coated glass on both faces (`glass.rs`). The cell temperature reads the light
+//! that arrives at the glass, as PVWatts section 9 does, and the DC power the light that goes
+//! through it, as section 10 does
 
 use crate::decomposition::DecompositionSample;
 use crate::geometry::{
@@ -12,6 +16,7 @@ use crate::geometry::{
 };
 use crate::math::{cos_deg, normalize_degrees};
 use crate::pv::dc::{pvwatts_dc, PVWATTS_GAMMA_PDC_PER_C};
+use crate::pv::glass::ModuleCover;
 use crate::pv::grid::PanelGrid;
 use crate::pv::inverter::{
     inverter_dc_rating_kw, nameplate_ac_kw, pvwatts_ac, InverterModel, DEFAULT_DC_AC_RATIO,
@@ -46,6 +51,8 @@ pub struct PvChainOptions {
     /// What the row ahead's shade costs the front face in direct light. The back face always
     /// pays the linear share, which is all pvlib's infinite sheds has
     pub direct_light: DirectLightModel,
+    /// The modules' glass, which loses light at each face and mirrors some of it on to the next row
+    pub cover: ModuleCover,
     pub ground_albedo: f64,
     /// One fraction per hour, or empty for a site with no winter to model
     pub snow_cover: Vec<f32>,
@@ -73,6 +80,7 @@ impl Default for PvChainOptions {
             bifacial: true,
             row_shading: true,
             direct_light: DirectLightModel::default(),
+            cover: ModuleCover::default(),
             ground_albedo: 0.2,
             snow_cover: Vec::new(),
         }
@@ -100,14 +108,16 @@ pub struct ArrayEnergy {
     pub nameplate_dc_kw: f64,
     pub nameplate_ac_kw: f64,
     pub dc_ac_ratio: f64,
-    /// The front face's light plus the back's, the back counted at the module's bifaciality
+    /// The front face's light plus the back's, the back counted at the module's bifaciality, as it
+    /// arrives at the glass
     pub annual_poa_kwh_per_m2: f64,
-    /// The back's light, at the module's bifaciality, over the front's
+    /// The back's light, at the module's bifaciality, over the front's, both as they arrive
     pub bifacial_gain_fraction: f64,
     /// The share of the array's light, the front plus the back at the module's bifaciality, that
     /// its rows, or a dual-axis array's panels, take from each other, against the same faces with no
     /// neighbors over the same ground: the beam and circumsolar light the neighbors shade (and the
-    /// diodes' share under the bypass-diode model), and the sky, horizon band and ground they hide
+    /// diodes' share under the bypass-diode model), and the sky, horizon band and ground they hide,
+    /// net of the light their glass mirrors back to each other. It reads the light as it arrives
     pub row_shading_loss_fraction: f64,
     pub system_loss_fraction: f64,
     pub annual_dc_kwh: f64,
@@ -116,6 +126,18 @@ pub struct ArrayEnergy {
     pub clipping_loss_fraction: f64,
     pub specific_yield_kwh_per_kwp: f64,
     pub performance_ratio: f64,
+    /// The same year's AC through the other cell-temperature model, from the same light, which the
+    /// energy ratio reads to measure what the choice of model moves
+    pub alternate_ac_kwh: f64,
+}
+
+/// One face's light this hour, W/m2, each at or above zero
+#[derive(Debug, Clone, Copy, Default)]
+struct Lit {
+    /// What arrives at the face's glass
+    arriving: f64,
+    /// What goes through it
+    through: f64,
 }
 
 fn fraction_of(part: f64, whole: f64) -> f64 {
@@ -264,13 +286,19 @@ pub fn run_annual_chain(
     let mut taken_wh = 0.0;
     let mut dc_kwh = 0.0;
     let mut ac_kwh = 0.0;
+    let mut alternate_ac_kwh = 0.0;
     let mut clipped_kwh = 0.0;
+    let alternate_model = match options.cell_temperature_model {
+        CellTemperatureModel::Faiman => CellTemperatureModel::Sapm,
+        CellTemperatureModel::Sapm => CellTemperatureModel::Faiman,
+    };
     let mut views: Option<PoseViews> = None;
     // a dual-axis array's panels shade and hide each other where they stand on their grid, and every
     // other mode's rows as rows that never end
     let mut grid = match array.tracker {
         Tracker::DualAxis { .. } if options.row_shading => {
             PanelGrid::new(array, front_direct, bifaciality > 0.0)
+                .map(|grid| grid.under(options.cover))
         }
         _ => None,
     };
@@ -331,13 +359,20 @@ pub fn run_annual_chain(
             albedo: ground_albedo,
             rear_reflectance: array.module.rear_reflectance,
         };
-        let (front_wm2, open_front_wm2, back_wm2, open_back_wm2) = match grid.as_mut() {
+        // each face's light, and what the same face would get with no neighbors
+        let (front, open_front_wm2, back, open_back_wm2) = match grid.as_mut() {
             Some(grid) => {
                 let light = grid.light(&orientation, sun, sky, ground);
                 (
-                    light.front_wm2,
+                    Lit {
+                        arriving: light.front_wm2,
+                        through: light.front_through_wm2,
+                    },
                     light.open_front_wm2,
-                    light.back_wm2,
+                    Lit {
+                        arriving: light.back_wm2,
+                        through: light.back_through_wm2,
+                    },
                     light.open_back_wm2,
                 )
             }
@@ -426,29 +461,37 @@ pub fn run_annual_chain(
                              across: Option<AcrossAxis>,
                              views: &FaceViews,
                              direct: DirectLightModel| {
-                    match across {
+                    let views = views.under(options.cover);
+                    let light = match across {
                         Some(across) => {
-                            sloped_face_light(face, across, sun, sky, views, ground, direct)
+                            sloped_face_light(face, across, sun, sky, &views, ground, direct)
                         }
-                        None => face_light(face, sun, sky, views, ground, direct),
+                        None => face_light(face, sun, sky, &views, ground, direct),
+                    };
+                    Lit {
+                        arriving: light.total_wm2().max(0.0),
+                        through: light.through_wm2.max(0.0),
                     }
-                    .total_wm2()
-                    .max(0.0)
                 };
-                let open_front_wm2 = light(
+                // a face with a row ahead on `neighbors` of the faces and open on the rest
+                let blend = |between: Lit, open: Lit| Lit {
+                    arriving: neighbors * between.arriving + (1.0 - neighbors) * open.arriving,
+                    through: neighbors * between.through + (1.0 - neighbors) * open.through,
+                };
+                let open_front = light(
                     front_face,
                     front_across,
                     &pose.open_front,
                     DirectLightModel::Linear,
                 );
-                let front_wm2 = match &pose.front {
-                    Some(between) => {
-                        neighbors * light(front_face, front_across, between, front_direct)
-                            + (1.0 - neighbors) * open_front_wm2
-                    }
-                    None => open_front_wm2,
+                let front = match &pose.front {
+                    Some(between) => blend(
+                        light(front_face, front_across, between, front_direct),
+                        open_front,
+                    ),
+                    None => open_front,
                 };
-                let (open_back_wm2, back_wm2) = if bifaciality > 0.0 {
+                let (open_back_wm2, back) = if bifaciality > 0.0 {
                     let open = light(
                         back_face,
                         back_across,
@@ -456,43 +499,52 @@ pub fn run_annual_chain(
                         DirectLightModel::Linear,
                     );
                     let blended = match &pose.back {
-                        Some(between) => {
-                            neighbors
-                                * light(back_face, back_across, between, DirectLightModel::Linear)
-                                + (1.0 - neighbors) * open
-                        }
+                        Some(between) => blend(
+                            light(back_face, back_across, between, DirectLightModel::Linear),
+                            open,
+                        ),
                         None => open,
                     };
-                    (open, blended)
+                    (open.arriving, blended)
                 } else {
-                    (0.0, 0.0)
+                    (0.0, Lit::default())
                 };
                 views = Some(pose);
-                (front_wm2, open_front_wm2, back_wm2, open_back_wm2)
+                (front, open_front.arriving, back, open_back_wm2)
             }
         };
-        let rear_wm2 = bifaciality * back_wm2;
-        let effective_wm2 = front_wm2 + rear_wm2;
+        let rear_wm2 = bifaciality * back.arriving;
+        let effective_wm2 = front.arriving + rear_wm2;
+        let through_wm2 = front.through + bifaciality * back.through;
 
-        let cell_c = cell_temperature(
-            options.cell_temperature_model,
-            effective_wm2,
-            hour.dry_bulb_c,
-            hour.wind_speed_ms,
-            options.faiman,
-            options.sapm,
-        );
-        let dc_kw =
-            pvwatts_dc(effective_wm2, cell_c, dc_nameplate, options.gamma_pdc_per_c) * derate;
-        let inverter_output = pvwatts_ac(dc_kw, inverter_dc_kw, Some(options.inverter));
+        // the hour's DC and AC at one model's cell temperature
+        let power = |model: CellTemperatureModel| {
+            let cell_c = cell_temperature(
+                model,
+                effective_wm2,
+                hour.dry_bulb_c,
+                hour.wind_speed_ms,
+                options.faiman,
+                options.sapm,
+            );
+            let dc_kw =
+                pvwatts_dc(through_wm2, cell_c, dc_nameplate, options.gamma_pdc_per_c) * derate;
+            (
+                dc_kw,
+                pvwatts_ac(dc_kw, inverter_dc_kw, Some(options.inverter)),
+            )
+        };
+        let (dc_kw, inverter_output) = power(options.cell_temperature_model);
+        let (_, alternate_output) = power(alternate_model);
 
-        front_wh += front_wm2;
+        front_wh += front.arriving;
         rear_wh += rear_wm2;
         let open_effective_wm2 = open_front_wm2 + bifaciality * open_back_wm2;
         open_wh += open_effective_wm2;
         taken_wh += open_effective_wm2 - effective_wm2;
         dc_kwh += dc_kw;
         ac_kwh += inverter_output.ac_kw;
+        alternate_ac_kwh += alternate_output.ac_kw;
         clipped_kwh += inverter_output.clipped_kw;
     }
 
@@ -523,6 +575,7 @@ pub fn run_annual_chain(
             0.0
         },
         performance_ratio: fraction_of(ac_kwh, dc_nameplate * annual_poa_kwh_per_m2),
+        alternate_ac_kwh,
     }
 }
 
@@ -595,6 +648,17 @@ mod tests {
         Tracker::DualAxis {
             max_rotation_deg: 60.0,
             min_elevation_deg: 5.0,
+        }
+    }
+
+    fn crop_favoring_edge_on() -> Tracker {
+        Tracker::CropFavoring {
+            axis_azimuth_deg: 180.0,
+            max_rotation_deg: 60.0,
+            backtracking: true,
+            track_from_solar_hour: 12.0,
+            track_until_solar_hour: 12.0,
+            panels_above_axis_m: 0.0,
         }
     }
 
@@ -1206,9 +1270,10 @@ mod tests {
     }
 
     /// A year on a sloped axis, held to the figures the chain gave once each part of it had its
-    /// own check: the shade against pvlib and rays, the horizon band against rays and the views
-    /// against the level ones. None of those reads the views the chain makes for each face, so
-    /// none would notice a face's views made from the other face's tilts, and this does
+    /// own check: the shade against pvlib and rays, the horizon band and the light the glass sends
+    /// down against rays and the views against the level ones. None of those reads the views the
+    /// chain makes for each face, so none would notice a face's views made from the other face's
+    /// tilts, and this does
     #[test]
     fn a_year_on_a_sloped_axis_holds_its_figures() {
         let mut suns = hours();
@@ -1220,21 +1285,144 @@ mod tests {
         };
         let year = run_annual_chain(&array(sloped_axis(), 4.0), &suns, &options, LATITUDE_DEG);
         for (name, got, want) in [
-            ("light", year.annual_poa_kwh_per_m2, 5.539928953390425),
+            ("light", year.annual_poa_kwh_per_m2, 5.547047064134588),
             (
                 "bifacial gain",
                 year.bifacial_gain_fraction,
-                0.09038358241842312,
+                0.09117529479235238,
             ),
             (
                 "loss to the rows",
                 year.row_shading_loss_fraction,
-                0.18821835207943305,
+                0.1874938576217907,
             ),
         ] {
             assert!(
                 (got - want).abs() <= 1e-9 * want.abs(),
                 "{name}: {got} against {want}"
+            );
+        }
+    }
+
+    /// With no glass on the modules every mode's year, and a year of upright rows, holds the
+    /// figures a chain that counts none gives, and the coated glass takes power off every one while
+    /// its mirrored light only adds to what arrives. The years under glass hold their own figures.
+    /// All of them are at PVWatts' coefficient for plain modules, so they hold whatever the default
+    #[test]
+    fn no_glass_holds_the_year_without_it_and_the_glass_takes_power_off_every_mode() {
+        let bare = PvChainOptions {
+            ground_albedo: ALBEDO,
+            cover: ModuleCover::None,
+            gamma_pdc_per_c: -0.0047,
+            ..PvChainOptions::default()
+        };
+        let glazed = PvChainOptions {
+            cover: ModuleCover::CoatedGlass,
+            ..bare.clone()
+        };
+        // light, bifacial gain, loss to the rows, DC and AC with no glass, then light, DC and AC
+        // under the coated glass
+        for (tracker, want, under_glass) in [
+            (
+                fixed(),
+                [
+                    4.495752098330082,
+                    0.11001062120827246,
+                    0.022248134112943404,
+                    45.93895564326541,
+                    43.85761788294734,
+                ],
+                [4.503626237050342, 44.6018405288531, 42.622277645620855],
+            ),
+            (
+                single_axis(true),
+                [
+                    5.518763384171523,
+                    0.08059048366951382,
+                    0.02058204074108701,
+                    56.065769822330196,
+                    53.798524527878754,
+                ],
+                [5.522670999637836, 55.464113035927305, 53.217884755712824],
+            ),
+            (
+                sloped_axis(),
+                [
+                    5.769825683719602,
+                    0.08522191685656436,
+                    0.04936769421590687,
+                    58.211604005293076,
+                    55.48018825164521,
+                ],
+                [5.773826002199246, 57.65472483360869, 55.04247319574251],
+            ),
+            (
+                dual_axis(),
+                [
+                    4.188077464666414,
+                    0.10711721871672746,
+                    0.32075260865452104,
+                    43.61176542919563,
+                    41.83132761609999,
+                ],
+                [4.194906066505302, 43.14307301574135, 41.377929277511946],
+            ),
+            (
+                crop_favoring_edge_on(),
+                [
+                    1.8994758737529087,
+                    0.41377491213476647,
+                    0.07967735842003228,
+                    20.365320402940682,
+                    19.283886656305228,
+                ],
+                [1.9084593615789114, 19.23906506555145, 18.188436061217544],
+            ),
+            (
+                // upright rows facing east
+                Tracker::Fixed {
+                    tilt_deg: 90.0,
+                    surface_azimuth_deg: 90.0,
+                },
+                [
+                    3.350302170917588,
+                    0.7469748763661171,
+                    0.11369472377038325,
+                    35.30818935241503,
+                    33.802457770942596,
+                ],
+                [3.3643881834316223, 34.38131319647379, 32.903216523428284],
+            ),
+        ] {
+            let array = array(tracker, 6.0);
+            let none = run_annual_chain(&array, &hours(), &bare, LATITUDE_DEG);
+            let got = [
+                none.annual_poa_kwh_per_m2,
+                none.bifacial_gain_fraction,
+                none.row_shading_loss_fraction,
+                none.annual_dc_kwh,
+                none.annual_ac_kwh,
+            ];
+            for (got, want) in got.into_iter().zip(want) {
+                assert!(close(got, want), "{tracker:?}: {got} against {want}");
+            }
+            let glass = run_annual_chain(&array, &hours(), &glazed, LATITUDE_DEG);
+            let got = [
+                glass.annual_poa_kwh_per_m2,
+                glass.annual_dc_kwh,
+                glass.annual_ac_kwh,
+            ];
+            for (got, want) in got.into_iter().zip(under_glass) {
+                assert!(
+                    close(got, want),
+                    "{tracker:?} under glass: {got} against {want}"
+                );
+            }
+            assert!(glass.annual_dc_kwh < none.annual_dc_kwh, "{tracker:?}");
+            assert!(glass.annual_ac_kwh < none.annual_ac_kwh, "{tracker:?}");
+            assert!(
+                glass.annual_poa_kwh_per_m2 > none.annual_poa_kwh_per_m2,
+                "{tracker:?}"
             );
         }
     }

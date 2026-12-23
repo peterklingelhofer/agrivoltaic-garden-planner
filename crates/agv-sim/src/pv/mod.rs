@@ -5,6 +5,7 @@
 
 pub mod chain;
 pub mod dc;
+pub mod glass;
 pub mod grid;
 pub mod inverter;
 pub mod losses;

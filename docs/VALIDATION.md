@@ -18,7 +18,8 @@ in a test file a reader can run.
 | Irradiance decomposition (Erbs, DISC, DIRINT, Engerer2) | Erbs 1982's published polynomial, `pvlib`'s published DIRINT and DISC output | `crates/agv-sim/tests/pvlib_decomposition.rs` |
 | Plane-of-array transposition (Perez 1990) | `pvlib.irradiance.perez`, all eight sky-clearness bins | `crates/agv-sim/tests/pvlib_transposition.rs` (`< 0.1 W/m2`) |
 | Single-axis tracker rotation, backtracking on, and the pose of a row on a level or sloped axis | `pvlib.tracking.singleaxis` (`tracker_theta`) and `pvlib.tracking.calc_surface_orientation`, level and tilted axes, three ground cover ratios | `crates/agv-sim/tests/pvlib_tracking.rs`, `src/sim/geometry.test.ts` (`< 1e-6 deg` on the rotation, `< 1e-8 deg` on the pose) |
-| Both faces of rows that never end: shaded fractions, view factors, each face's light | `pvlib.bifacial.infinite_sheds.get_irradiance` (Hay-Davies) and `pvlib.bifacial.utils`, pvlib 0.16.1 | `crates/agv-sim/tests/pvlib_infinite_sheds.rs` (`1e-9`) |
+| Both faces of rows that never end: shaded fractions, view factors, each face's light | `pvlib.bifacial.infinite_sheds.get_irradiance` (Hay-Davies) and `pvlib.bifacial.utils`, pvlib 0.16.1, with no glass over the cells | `crates/agv-sim/tests/pvlib_infinite_sheds.rs` (`1e-9`) |
+| What the modules' glass lets through, at each angle and averaged over an open face's sky, horizon and ground | `pvlib.iam.physical` with an anti-reflective coat, and `pvlib.iam.marion_integrate`, pvlib 0.16.1 | `crates/agv-sim/src/pv/glass.rs` (`1e-12` and `2e-5`) |
 | The row ahead's shade on a sloped axis | `pvlib.shading.shaded_fraction1d` with the axis tilt | `crates/agv-sim/src/pv/chain.rs` (`the_shade_across_a_sloped_axis_matches_pvlib_and_rays_between_two_posed_rows`, `1e-9`) |
 | Shade on a module's cells behind its bypass diodes | `pvlib.shading.direct_martinez` | `crates/agv-sim/src/pv/sheds.rs` (`martinez_reduces_to_linear_with_no_shade_and_matches_pvlib_where_there_is_some`, `1e-9`) |
 | Ground/module view factor (degenerate infinite-row case) | `pvlib.bifacial.utils.vf_ground_sky_2d` | `src/sim/shading.test.ts` (`vfGroundSky2dOracle`, `0.002` absolute) |
@@ -40,7 +41,10 @@ Two qualifications on that table:
   project's own check. The share of the horizon band a face on a sloped axis sees is pinned the same
   way, to rays along the horizon (`1e-4`). A dual-axis array's panel grid has no pvlib counterpart:
   it's held to rays cast at the app's own panel geometry, and its ground to pvlib's closed forms
-  where the panels stand square to their rows.
+  where the panels stand square to their rows. The light the glass mirrors has none either. What it
+  brings the next row, the neighbors of a panel on a grid and the ground between rows is held to
+  rays traced one by one (`sheds.rs` and `grid.rs` in `crates/agv-sim/src/pv/`), and what it brings
+  a bed to the spot where a flat mirror sends a low sun (`src/sim/shading.test.ts`).
 - The plane-of-array transposition (Perez 1990, `crates/agv-sim/src/transposition.rs`) is checked
   by `crates/agv-sim/tests/pvlib_transposition.rs`, which diffs fourteen skies against
   `pvlib.irradiance.perez` and agrees to better than a tenth of a watt on sky diffuse figures that

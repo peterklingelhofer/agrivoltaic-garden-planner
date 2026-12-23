@@ -24,6 +24,7 @@ import {
   patchWeightsOfSkies,
   perezSkyRadianceDistribution1993,
   REINHART_MF2_PATCH_COUNT,
+  REINHART_MF4_PATCH_COUNT,
   sampleTimeWindows,
   skyHoursOf,
   skyPatchGrid,
@@ -85,19 +86,23 @@ describe('sky patch grids', () => {
   it('produces the Tregenza and Reinhart patch counts fixed by the Decision Record', () => {
     expect(skyPatchGrid('tregenza-mf1')).toHaveLength(TREGENZA_PATCH_COUNT)
     expect(skyPatchGrid('reinhart-mf2')).toHaveLength(REINHART_MF2_PATCH_COUNT)
+    expect(skyPatchGrid('reinhart-mf4')).toHaveLength(REINHART_MF4_PATCH_COUNT)
   })
 
-  it.each(['tregenza-mf1', 'reinhart-mf2'] as const)('%s tiles the hemisphere', (subdivision) => {
-    const patches = skyPatchGrid(subdivision)
-    const solidAngle = patches.reduce((total, patch) => total + patch.solidAngleSr, 0)
-    expect(solidAngle).toBeCloseTo(2 * Math.PI, 6)
-    // sum of cos(zenith) x solid angle over a full hemisphere is pi, so an unobstructed SVF is 1
-    const projected = patches.reduce(
-      (total, patch) => total + sinDeg(patch.altitudeDeg) * patch.solidAngleSr,
-      0,
-    )
-    expect(projected / Math.PI).toBeCloseTo(1, 9)
-  })
+  it.each(['tregenza-mf1', 'reinhart-mf2', 'reinhart-mf4'] as const)(
+    '%s tiles the hemisphere',
+    (subdivision) => {
+      const patches = skyPatchGrid(subdivision)
+      const solidAngle = patches.reduce((total, patch) => total + patch.solidAngleSr, 0)
+      expect(solidAngle).toBeCloseTo(2 * Math.PI, 6)
+      // sum of cos(zenith) x solid angle over a full hemisphere is pi, so an unobstructed SVF is 1
+      const projected = patches.reduce(
+        (total, patch) => total + sinDeg(patch.altitudeDeg) * patch.solidAngleSr,
+        0,
+      )
+      expect(projected / Math.PI).toBeCloseTo(1, 9)
+    },
+  )
 })
 
 describe('Perez 1993 sky radiance', () => {

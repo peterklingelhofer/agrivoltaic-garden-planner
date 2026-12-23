@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, mock } from 'bun:test'
 import { vi } from '../../test/vi'
+import type { LatitudeBand } from '../data/timezone-bands'
 import { siteFixture, tmyFixture } from '../recommend/testkit'
 import { citedVerbatim } from '../types/cited'
 import type { LatLon } from '../types/geo'
@@ -25,15 +26,37 @@ mock.module('../data/retail-price', () => ({ ...actualRetailPrice, fetchRetailPr
  * differently under the whole suite's parallelism
  */
 const actualDesignBridge = await import('./design-bridge')
-mock.module('./design-bridge', () => ({
-  ...actualDesignBridge,
-  runDesignSuggestions: vi.fn(() => Promise.resolve({ ok: false, message: 'not the subject' })),
+const runDesignSuggestions = vi.fn(
+  (): Promise<unknown> => Promise.resolve({ ok: false, message: 'not the subject' }),
+)
+mock.module('./design-bridge', () => ({ ...actualDesignBridge, runDesignSuggestions }))
+
+/** The worker client, so a light check can be left at work and landed later */
+let landBake: (result: unknown) => void = () => undefined
+const lightResult = {
+  raster: { quality: { subdivision: 'reinhart-mf4' } },
+  bedLight: [],
+  elapsedMs: 1,
+  physics: 'rust-wasm',
+}
+const cancelAll = vi.fn()
+const actualWorkerClient = await import('../sim/worker/client')
+mock.module('../sim/worker/client', () => ({
+  ...actualWorkerClient,
+  createSimClient: () => ({
+    run: () =>
+      new Promise((resolve) => {
+        landBake = resolve
+      }),
+    cancelAll,
+    terminate: () => undefined,
+  }),
 }))
 
 const { DEFAULT_TIME, resetAppStore, showingExample, useAppStore } = await import('./store')
 const { DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL } = await import('./defaults')
 const { lightGeometryKey } = await import('./light-freshness')
-const { ACID_SOIL } = await import('./testkit')
+const { ACID_SOIL, scenarioSetFixture } = await import('./testkit')
 const { STORAGE_KEY, WRITE_DELAY_MS } = await import('./persist')
 
 const state = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
@@ -45,6 +68,7 @@ beforeEach(() => {
   resolveSite.mockResolvedValue({ site: siteFixture(), weather: tmyFixture(), years: [] })
   fetchRetailPrice.mockReset()
   fetchRetailPrice.mockResolvedValue(null)
+  cancelAll.mockReset()
 })
 
 /** MAS is the TDWG region for Massachusetts, which is the state EIA prices as MA */
@@ -79,12 +103,13 @@ describe('the place the app is already showing gets looked up', () => {
     expect(state().site.status).toBe('idle')
     await state().ensureSite()
     expect(resolveSite).toHaveBeenCalledTimes(1)
-    // no signal, and no country: the boot lookup has no geocoder answer to take one from. The
-    // function at the end is the store listening for each part of the lookup to land
+    // no country: the boot lookup has no geocoder answer to take one from. The signal ends its
+    // weather download when another place takes over, and the function at the end is the store
+    // listening for each part of the lookup to land
     expect(resolveSite).toHaveBeenCalledWith(
       DEFAULT_LOCATION,
       DEFAULT_LOCATION_LABEL,
-      null,
+      expect.any(AbortSignal),
       null,
       expect.any(Function),
     )
@@ -270,16 +295,32 @@ describe('a new place is a new sky', () => {
    * stay "ready", with its ranking, after another was typed over it. The lookup of a different
    * place idles the light, and the automatic run works the new sky out once the lookup lands
    */
-  it('idles the light when the place the site was resolved for changes', async () => {
+  it.each([
+    ['another latitude', degreesLatitude(42.32), DEFAULT_LOCATION.longitudeDeg],
+    ['another longitude', DEFAULT_LOCATION.latitudeDeg, degreesLongitude(-80)],
+  ])('idles the light when the site moves to %s', async (_, latitudeDeg, longitudeDeg) => {
     await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
     baked()
-    await state().resolveSite(
-      { latitudeDeg: degreesLatitude(42.32), longitudeDeg: degreesLongitude(-72.63) },
-      'Northampton',
-    )
+    await state().resolveSite({ latitudeDeg, longitudeDeg }, 'Elsewhere')
     expect(state().raster.status).toBe('idle')
     expect(state().bedLight).toEqual([])
     expect(state().lightGeometry).toBeNull()
+  })
+
+  /**
+   * The assistant's panel waits for a light run to end and starts the next one, so it may not see
+   * the run gone while the last place's site is still there to run it over
+   */
+  it("takes the last place's run off the screen together with its site", async () => {
+    await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
+    useAppStore.setState({ progress: { passesDone: 40, passesTotal: 100, elapsedMs: 9 } })
+    const sites: string[] = []
+    const stop = useAppStore.subscribe((s, previous) => {
+      if (previous.progress !== null && s.progress === null) sites.push(s.site.status)
+    })
+    await state().resolveSite(northampton, 'Northampton')
+    stop()
+    expect(sites).toEqual(['loading'])
   })
 
   /** The example's own town at startup, or coordinates looked up twice: nothing to throw away */
@@ -289,6 +330,132 @@ describe('a new place is a new sky', () => {
     await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
     expect(state().raster.status).toBe('ready')
     expect(state().bedLight.length).toBe(1)
+  })
+
+  const northampton = {
+    latitudeDeg: degreesLatitude(42.32),
+    longitudeDeg: degreesLongitude(-72.63),
+  }
+  const layouts = { ok: true, value: scenarioSetFixture() }
+
+  /** A run at work was started for the last place, so it ends with that place's light */
+  it('ends the light check and the search at work for the last place', async () => {
+    await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
+    let landSearch: (value: unknown) => void = () => undefined
+    runDesignSuggestions.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          landSearch = resolve
+        }),
+    )
+    const checking = state().runFinal()
+    const searching = state().suggestDesigns()
+    useAppStore.setState({ onboarding: { ...state().onboarding, progress: {} as never } })
+
+    await state().resolveSite(northampton, 'Northampton')
+    // the editor's client and the search's own
+    expect(cancelAll).toHaveBeenCalledTimes(2)
+    landBake(lightResult)
+    landSearch(layouts)
+    await Promise.all([checking, searching])
+    expect(state().raster.status).toBe('idle')
+    expect(state().onboarding.designs.status).toBe('idle')
+    expect(state().onboarding.progress).toBeNull()
+  })
+
+  it("drops the last place's layouts, their preview and the precise check", async () => {
+    await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
+    runDesignSuggestions.mockImplementationOnce(() => Promise.resolve(layouts))
+    await state().suggestDesigns()
+    state().previewScenario('balanced')
+    expect(state().previewPlot).not.toBeNull()
+    useAppStore.setState({ precise: { status: 'error', message: 'out of memory' } })
+
+    await state().resolveSite(northampton, 'Northampton')
+    expect(state().onboarding.designs.status).toBe('idle')
+    expect(state().previewPlot).toBeNull()
+    expect(state().previewArchetype).toBeNull()
+    expect(state().precise.status).toBe('idle')
+  })
+
+  /** The failed lookup leaves no site to compare with, and the last place's light still stands */
+  it("drops the last place's light after a second lookup of it failed", async () => {
+    await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
+    const checking = state().runFinal()
+    landBake(lightResult)
+    await checking
+    resolveSite.mockRejectedValueOnce(new Error('offline'))
+    await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
+    expect(state().site.status).toBe('error')
+    expect(state().raster.status).toBe('ready')
+
+    await state().resolveSite(northampton, 'Northampton')
+    expect(state().raster.status).toBe('idle')
+  })
+
+  it('ends the light check and the search at work for a design that was forgotten', async () => {
+    await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
+    let landSearch: (value: unknown) => void = () => undefined
+    runDesignSuggestions.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          landSearch = resolve
+        }),
+    )
+    const checking = state().runFinal()
+    const searching = state().suggestDesigns()
+
+    state().clearDesign()
+    expect(cancelAll).toHaveBeenCalledTimes(2)
+    landBake(lightResult)
+    landSearch(layouts)
+    await Promise.all([checking, searching])
+    expect(state().raster.status).toBe('idle')
+    expect(state().onboarding.designs.status).toBe('idle')
+  })
+
+  /** The search looks its own place up where there's no site, which may be a new one by then */
+  it("runs a search whose own lookup drops the last place's light", async () => {
+    await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
+    baked()
+    resolveSite.mockRejectedValueOnce(new Error('offline'))
+    await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
+    expect(state().raster.status).toBe('ready')
+    state().setLocation(northampton, 'Northampton')
+
+    runDesignSuggestions.mockImplementationOnce(() => Promise.resolve(layouts))
+    await state().suggestDesigns()
+    expect(state().raster.status).toBe('idle')
+    expect(state().onboarding.designs.status).toBe('ready')
+  })
+
+  /** The first lookup of a new town drops what the last place left, so a second has nothing to drop */
+  it('keeps what a search says when its new town is looked up again', async () => {
+    await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
+    resolveSite.mockRejectedValueOnce(new Error('offline'))
+    await state().resolveSite(northampton, 'Northampton')
+    resolveSite.mockRejectedValueOnce(new Error('offline'))
+    await state().suggestDesigns()
+    expect(state().onboarding.designs.status).toBe('error')
+
+    await state().resolveSite(northampton, 'Northampton')
+    expect(state().site.status).toBe('ready')
+    expect(state().onboarding.designs.status).toBe('error')
+  })
+
+  /** The search's own lookup where there's no site yet, and the same place looked up again */
+  it('keeps the light check and the layouts when the place is the same', async () => {
+    runDesignSuggestions.mockImplementationOnce(() => Promise.resolve(layouts))
+    await state().suggestDesigns()
+    expect(state().onboarding.designs.status).toBe('ready')
+    const checking = state().runFinal()
+
+    await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
+    expect(cancelAll).not.toHaveBeenCalled()
+    landBake(lightResult)
+    await checking
+    expect(state().raster.status).toBe('ready')
+    expect(state().onboarding.designs.status).toBe('ready')
   })
 })
 
@@ -457,6 +624,260 @@ describe('the shipped example through its own lookup', () => {
     }
   })
 
+  /** The band's own example off the disk, whatever time zone this runs in */
+  const withExample = async (band: LatitudeBand, run: () => Promise<void>): Promise<void> => {
+    const realFetch = globalThis.fetch
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const name = String(input).split('/').at(-1) ?? ''
+      const served = name.replace(/low|temperate|high/, band)
+      return new Response(readFileSync(join(process.cwd(), 'public', 'data', served)))
+    }) as never
+    try {
+      await run()
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  }
+  const answerFor = (location: LatLon): unknown => ({
+    site: siteFixture({ location }),
+    weather: tmyFixture(),
+    years: [],
+  })
+  const siteLocation = (): LatLon | null => {
+    const { site } = state()
+    return site.status === 'ready' ? site.value.location : null
+  }
+
+  /**
+   * The browser's time zone picks the example, and two of the three aren't where the page opens.
+   * Kept, the startup lookup would rank Phoenix's crops on Amherst's climate
+   */
+  it.each([
+    ['before', true],
+    ['after', false],
+  ])("looks up the example's own town when the first lookup lands %s it", async (_, first) => {
+    let landStartup: () => void = () => undefined
+    resolveSite.mockImplementation((location: LatLon) =>
+      location === DEFAULT_LOCATION
+        ? new Promise((resolve) => {
+            landStartup = () => resolve(answerFor(location))
+          })
+        : Promise.resolve(answerFor(location)),
+    )
+    await withExample('low', async () => {
+      const startup = state().ensureSite()
+      if (first) {
+        landStartup()
+        await startup
+      }
+      await state().loadExample()
+      const [, , signal] = resolveSite.mock.calls[0] as [LatLon, string, AbortSignal]
+      expect(signal.aborted).toBe(true)
+      landStartup()
+      await startup
+      expect(state().locationLabel).toBe('Phoenix, Arizona')
+      const posed = state().timeUtcMillis
+      // what has `useAutoRecommend` ask for the town now named
+      expect(state().site.status).toBe('idle')
+      expect(state().weather.status).toBe('idle')
+      await state().ensureSite()
+      expect(siteLocation()).toEqual(state().location)
+      // and the scene keeps its light and the hour it was posed at
+      expect(state().timeUtcMillis).toBe(posed)
+      expect(state().raster.status).toBe('ready')
+      expect(showingExample(state())).toBe(true)
+    })
+  })
+
+  it('looks nothing up again for an example where the page opens, or when it is cleared', async () => {
+    await withExample('temperate', async () => {
+      await state().ensureSite()
+      await state().loadExample()
+      expect(state().example).toBe('showing')
+      expect(state().site.status).toBe('ready')
+      state().clearExample()
+      expect(state().site.status).toBe('ready')
+    })
+  })
+
+  /**
+   * The writer saves whatever moves the design. The example isn't the visitor's until they edit it,
+   * and a browser that saved it would open on it next time as their own garden, with no light
+   */
+  it.each([['low'], ['temperate'], ['high']] as const)(
+    'saves nothing for a visit that touches nothing, nor for a cleared example, in the %s band',
+    async (band) => {
+      resolveSite.mockImplementation(async (location: LatLon) => answerFor(location))
+      const saved = (): string | null => {
+        vi.advanceTimersByTime(WRITE_DELAY_MS * 2)
+        return localStorage.getItem(STORAGE_KEY)
+      }
+      vi.useFakeTimers()
+      try {
+        await withExample(band, async () => {
+          const startup = state().ensureSite()
+          await state().loadExample()
+          expect(state().example).toBe('showing')
+          expect(saved()).toBeNull()
+          await startup
+          await state().ensureSite()
+          expect(saved()).toBeNull()
+          state().clearExample()
+          expect(saved()).toBeNull()
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
+  /** The retry of the startup lookup names the town the example names, in an object of its own */
+  it('saves nothing when the first lookup fails and its retry lands', async () => {
+    vi.useFakeTimers()
+    try {
+      await withExample('temperate', async () => {
+        resolveSite.mockRejectedValueOnce(new Error('offline'))
+        await state().ensureSite()
+        await state().loadExample()
+        expect(state().site.status).toBe('error')
+        await vi.advanceTimersByTimeAsync(60_000)
+        expect(state().site.status).toBe('ready')
+        expect(showingExample(state())).toBe(true)
+        vi.advanceTimersByTime(WRITE_DELAY_MS * 2)
+        expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  /** On a slow connection the example can land over a run that has started, and it ends them all */
+  it("leaves nothing on screen of the starting garden's runs", async () => {
+    await withExample('temperate', async () => {
+      const progress = { passesDone: 40, passesTotal: 100, elapsedMs: 9 }
+      useAppStore.setState({
+        progress,
+        precise: { status: 'running', progress },
+        onboarding: { ...state().onboarding, designs: { status: 'loading' } },
+      })
+      await state().loadExample()
+      expect(state().progress).toBeNull()
+      expect(state().precise.status).toBe('idle')
+      expect(state().onboarding.designs.status).toBe('idle')
+    })
+  })
+
+  /** As a town typed over it does, for the assistant's panel, which starts the next run */
+  it('takes a run off the screen together with its site, coming and going', async () => {
+    await withExample('low', async () => {
+      const progress = { passesDone: 40, passesTotal: 100, elapsedMs: 9 }
+      const sites: string[] = []
+      const stop = useAppStore.subscribe((s, previous) => {
+        if (previous.progress !== null && s.progress === null) sites.push(s.site.status)
+      })
+      await state().ensureSite()
+      useAppStore.setState({ progress })
+      await state().loadExample()
+      await state().ensureSite()
+      useAppStore.setState({ progress })
+      state().clearExample()
+      stop()
+      expect(sites).toEqual(['idle', 'idle'])
+    })
+  })
+
+  it('goes back to the starting town, site and all, when that example is cleared', async () => {
+    resolveSite.mockImplementation(async (location: LatLon) => answerFor(location))
+    await withExample('low', async () => {
+      await state().loadExample()
+      await state().ensureSite()
+      // coordinates typed and not looked up leave the site where it was, at the example's town
+      state().setLocation(DEFAULT_LOCATION, 'typed')
+      state().clearExample()
+      expect(state().locationLabel).toBe(DEFAULT_LOCATION_LABEL)
+      expect(state().site.status).toBe('idle')
+      await state().ensureSite()
+      expect(siteLocation()).toEqual(DEFAULT_LOCATION)
+    })
+  })
+
+  it('asks for the town typed over that example and for no other', async () => {
+    resolveSite.mockImplementation(async (location: LatLon) => answerFor(location))
+    const northampton = {
+      latitudeDeg: degreesLatitude(42.32),
+      longitudeDeg: degreesLongitude(-72.63),
+    }
+    await withExample('low', async () => {
+      await state().loadExample()
+      await state().ensureSite()
+      resolveSite.mockClear()
+      await state().resolveSite(northampton, 'Northampton')
+      expect(resolveSite).toHaveBeenCalledTimes(1)
+      expect(siteLocation()).toEqual(northampton)
+      expect(state().locationLabel).toBe('Northampton')
+      expect(showingExample(state())).toBe(false)
+      // noon, as the starting garden opens, on this town's clock, five hours behind UTC all year
+      expect(state().timeUtcMillis).toBe(epochMillis(Date.UTC(2024, 6, 23, 17, 0)))
+    })
+  })
+
+  /** On a slow connection the first check can start before the example has arrived */
+  it("keeps the example's light when the starting garden's check lands after it", async () => {
+    await withExample('temperate', async () => {
+      await state().ensureSite()
+      const checking = state().runFinal()
+      await state().loadExample()
+      const shipped = state().raster
+      landBake(lightResult)
+      await checking
+      expect(state().raster).toBe(shipped)
+    })
+  })
+
+  it('ends a light check at work for an example that was cleared', async () => {
+    await withExample('temperate', async () => {
+      await state().loadExample()
+      await state().ensureSite()
+      const checking = state().runFinal()
+      state().clearExample()
+      landBake(lightResult)
+      await checking
+      expect(state().raster.status).toBe('idle')
+    })
+  })
+
+  /** Once it's edited the example no longer gives way whole, and its light is still its own town's */
+  it('drops the light of an edited example when a new town is typed before its own lookup lands', async () => {
+    const realFetch = globalThis.fetch
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      const name = url.slice(url.lastIndexOf('/') + 1)
+      return new Response(readFileSync(join(process.cwd(), 'public', 'data', name)))
+    }) as never
+    try {
+      await state().loadExample()
+      const bed = state().plot?.beds[0]
+      if (bed === undefined) throw new Error('no bed')
+      state().upsertBed({ ...bed, label: 'Mine' })
+      expect(showingExample(state())).toBe(false)
+      expect(state().raster.status).toBe('ready')
+      const northampton = {
+        latitudeDeg: degreesLatitude(42.32),
+        longitudeDeg: degreesLongitude(-72.63),
+      }
+      resolveSite.mockResolvedValue({
+        site: siteFixture({ location: northampton }),
+        weather: tmyFixture(),
+        years: [],
+      })
+      await state().resolveSite(northampton, 'Northampton')
+      expect(state().raster.status).toBe('idle')
+      expect(state().bedLight).toEqual([])
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
+
   /**
    * The example looks its own place up at startup, and `showingExample` knows the example by the
    * plot object's identity: a pH default that rebuilt the plot would take the banner off the
@@ -580,6 +1001,123 @@ describe('a lookup that lands after a later one', () => {
     await slow
     expect(labelOf()).toBe('Sydney')
     expect(state().location).toEqual(sydney)
+  })
+
+  /** A lookup out at the default place until `end` says how it ends, and every later one landing */
+  const startupOut = (): { readonly end: (how: Promise<unknown>) => void } => {
+    let end: (how: Promise<unknown>) => void = () => undefined
+    resolveSite.mockImplementation((location: LatLon) =>
+      Promise.resolve({ site: siteFixture({ location }), weather: tmyFixture(), years: [] }),
+    )
+    resolveSite.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          end = resolve
+        }),
+    )
+    return { end: (how) => end(how) }
+  }
+  const denver = {
+    latitudeDeg: degreesLatitude(39.74),
+    longitudeDeg: degreesLongitude(-104.99),
+  }
+
+  /** The way a dropped lookup ends once its download is ended */
+  it('puts no error of its own on the later one', async () => {
+    const startup = startupOut()
+    const slow = state().ensureSite()
+    await state().resolveSite(denver, 'Denver')
+    startup.end(Promise.reject(new Error('the page ended it')))
+    await slow
+    expect(state().site.status).toBe('ready')
+    expect(state().locationLabel).toBe('Denver')
+  })
+
+  /** The weather record is megabytes, and a second press used to send for it from the start */
+  it('is the same lookup when the same place is asked for again', async () => {
+    const startup = startupOut()
+    runDesignSuggestions.mockClear()
+    const first = state().ensureSite()
+    // coordinates typed in between give way to the place, as they do to any other lookup
+    state().setLocation(denver, '39.7400, -104.9900')
+    const picked = { ...DEFAULT_LOCATION }
+    // what the assistant finds when the place it asked for is done
+    const again = state()
+      .resolveSite(picked, DEFAULT_LOCATION_LABEL)
+      .then(() => state().site.status)
+    // and the pick is the visitor's, which the writer tells by its object
+    expect(state().location).toBe(picked)
+    expect(state().locationLabel).toBe(DEFAULT_LOCATION_LABEL)
+    const searching = state().suggestDesigns()
+    startup.end(Promise.resolve({ site: siteFixture(), weather: tmyFixture(), years: [] }))
+    await Promise.all([first, searching])
+    expect(await again).toBe('ready')
+    expect(resolveSite).toHaveBeenCalledTimes(1)
+    const [, , signal] = resolveSite.mock.calls[0] as [LatLon, string, AbortSignal]
+    expect(signal.aborted).toBe(false)
+    expect(state().site.status).toBe('ready')
+    expect(runDesignSuggestions).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['under another name', DEFAULT_LOCATION, 'Home'],
+    ['for another place of that name', denver, DEFAULT_LOCATION_LABEL],
+  ])('is another lookup %s', async (_, location, label) => {
+    const startup = startupOut()
+    const first = state().ensureSite()
+    await state().resolveSite(location, label)
+    startup.end(Promise.reject(new Error('the page ended it')))
+    await first
+    expect(resolveSite).toHaveBeenCalledTimes(2)
+    expect(state().site.status).toBe('ready')
+    expect(state().location).toEqual(location)
+    expect(state().locationLabel).toBe(label)
+  })
+
+  it('runs a search that waited on the first one for the place that lands', async () => {
+    const startup = startupOut()
+    let land: (value: unknown) => void = () => undefined
+    resolveSite.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          land = resolve
+        }),
+    )
+    runDesignSuggestions.mockClear()
+    const searching = state().suggestDesigns()
+    const later = state().resolveSite(denver, 'Denver')
+    startup.end(Promise.reject(new Error('the page ended it')))
+    // the first one is over by now, and the later one is still out
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(state().onboarding.designs.status).toBe('loading')
+    land({ site: siteFixture({ location: denver }), weather: tmyFixture(), years: [] })
+    await Promise.all([searching, later])
+    const calls = runDesignSuggestions.mock.calls as unknown as [{ location: LatLon }][]
+    expect(calls.map(([answers]) => answers.location)).toEqual([denver])
+  })
+
+  it.each([
+    ['while one is out that then fails', true],
+    ['after one has failed', false],
+  ])('sends for nothing by itself where coordinates were typed %s', async (_, early) => {
+    const typed = (): void => state().setLocation(denver, '39.7400, -104.9900')
+    vi.useFakeTimers()
+    try {
+      const startup = startupOut()
+      const first = state().ensureSite()
+      if (early) typed()
+      startup.end(Promise.reject(new Error('offline')))
+      await first
+      expect(state().site.status).toBe('error')
+      expect(state().siteRetryAt === null).toBe(early)
+      if (!early) typed()
+      expect(state().siteRetryAt).toBeNull()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(resolveSite).toHaveBeenCalledTimes(1)
+      expect(state().location).toEqual(denver)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

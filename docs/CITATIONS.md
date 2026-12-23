@@ -655,12 +655,17 @@ Cook, Lauren M.; McCuen, Richard H. (2013). *Hydrologic Response of Solar Farms*
 
 Dobos, Aron P. (2014). *PVWatts Version 5 Manual*. National Renewable Energy Laboratory NREL/TP-6A20-62641
 
-- URL: <https://www.nrel.gov/docs/fy14osti/62641.pdf>
+- URL: <https://docs.nlr.gov/docs/fy14osti/62641.pdf>
 - Verification: URL-verified | Access: public-domain, evidence tier **B**
 - Backs:
   - the DC power model Pdc = (Gpoa/1000) * Pdc0 * (1 + gamma * (Tcell - 25))
   - the inverter part-load efficiency curve
   - the default loss stack: soiling, mismatch, wiring, connections, light-induced degradation, nameplate, availability
+  - the module cover's loss by angle of incidence: glass of index 1.526 under an anti-reflective coat of index 1.3, taken against light that arrives square on (sections 8 to 10)
+    - "Given the total POA irradiance incident on the module cover, PVWatts applies an AOI correction to adjust the direct beam irradiance to account for reflection losses." (p. 6, section 8, Module Cover)
+  - the premium module type: monocrystalline cells of about 19% efficiency, anti-reflective glass and 0.35% less power for each degree C
+    - "The “premium” option is appropriate for modeling high efficiency (∼18-20 %) monocrystalline silicon modules that have anti-reflective coatings and lower temperature coefficients." (p. 3, section 3, Model Inputs)
+    - "Premium ∼19 % Anti-reflective -0.35 %/◦ C" (p. 4, Table 3, the Premium row)
 - **Caveat:** An NREL technical report with no DOI. Its default loss percentages are generic industry values and weren't measured for any particular installation.
 
 #### `eia-faq-home-electricity-use`
@@ -969,6 +974,8 @@ Ward, Greg. (n.d.). *gendaymtx - generate an annual Perez sky matrix from a weat
 - Backs:
   - the cumulative-sky daylight-coefficient method this app's GPU pipeline reimplements
   - gendaymtx uses the Perez all-weather sky, which is why the PV plane and ground must share one sky model
+  - decision 5: MF:4 is 2,305 sky patches
+    - "For example, setting -m 4 yields a sky with 2305 patches plus one patch for the ground." (p. 1)
 
 #### `reda2004-spa`
 
@@ -1016,7 +1023,7 @@ Reinhart, Christoph F.; Walkenhorst, Oliver. (2001). *Validation of dynamic RADI
 - DOI: [10.1016/S0378-7788(01)00058-5](https://doi.org/10.1016/S0378-7788(01)00058-5)
 - Verification: Crossref-verified | Access: paywalled
 - Backs:
-  - decision 5: Reinhart MF:2 = 577-patch sky subdivision for the production cumulative-sky pass
+  - decision 5: the Reinhart sky subdivision of the production cumulative-sky pass, MF:4 with 2,305 patches and MF:2 with 577 on a plot with a dual-axis array
   - validity of the daylight-coefficient method
 
 #### `sager1988-photon-conversion`

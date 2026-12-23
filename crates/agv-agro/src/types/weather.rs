@@ -45,6 +45,7 @@ impl ClosureComponent {
 pub enum SkySubdivision {
     TregenzaMf1,
     ReinhartMf2,
+    ReinhartMf4,
 }
 
 /// Each monthly list runs January to December. The TypeScript types them as plain arrays, so

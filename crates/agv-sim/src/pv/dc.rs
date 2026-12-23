@@ -1,7 +1,9 @@
 //! The PVWatts v5 DC model
 
-/// PVWatts v5 temperature coefficient of power for crystalline silicon, per degree C
-pub const PVWATTS_GAMMA_PDC_PER_C: f64 = -0.0047;
+/// PVWatts v5's temperature coefficient of power for "Premium" modules, per degree C: crystalline
+/// silicon of about 19% efficiency under coated glass, which every module here has
+/// (`ModuleCover::CoatedGlass`). Its "Standard" type, about 15% under plain glass, loses 0.0047
+pub const PVWATTS_GAMMA_PDC_PER_C: f64 = -0.0035;
 pub const PVWATTS_REFERENCE_TEMP_C: f64 = 25.0;
 const STC_IRRADIANCE_W_M2: f64 = 1000.0;
 

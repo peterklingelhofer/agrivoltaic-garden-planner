@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { vi } from '../../test/vi'
 import { makeBed } from '../state/defaults'
 import { lightGeometryKey } from '../state/light-freshness'
-import { ready } from '../state/slices'
+import { loading, ready } from '../state/slices'
 import { resetAppStore, useAppStore } from '../state/store'
 import { mount, type Harness } from './testkit'
 import { AUTO_LIGHT_DELAY_MS, useAutoLight } from './useAutoLight'
@@ -15,11 +15,15 @@ const Probe = (): null => {
 
 const state = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
+/** The site and weather with empty values, because the hook reads their status and nothing else */
+const placed = { site: ready({} as never), weather: ready({} as never) }
+
 /** Puts a light field on the store as though a bake had just finished over the current plot */
 const bakeHappened = (): void => {
   const plot = state().plot
   useAppStore.setState((s) => ({
     ...s,
+    ...placed,
     raster: ready({} as never),
     lightGeometry: plot ? lightGeometryKey(plot) : null,
   }))
@@ -51,6 +55,11 @@ afterEach(async () => {
   harness = null
 })
 
+/** The first bed put where another would stand */
+const moveBedTo = (place: number): void => {
+  act(() => state().upsertBed(makeBed(1, { footprint: makeBed(place).footprint })))
+}
+
 const tick = (ms: number): void => {
   act(() => void vi.advanceTimersByTime(ms))
 }
@@ -66,7 +75,7 @@ describe('re-running the light after the garden moves', () => {
   it('runs once the garden has moved out from under it', async () => {
     bakeHappened()
     await probe()
-    act(() => state().upsertBed(makeBed(1, { label: 'moved' })))
+    moveBedTo(7)
     tick(AUTO_LIGHT_DELAY_MS + 20)
     expect(runFinal).toHaveBeenCalledTimes(1)
   })
@@ -75,9 +84,9 @@ describe('re-running the light after the garden moves', () => {
   it('waits for the last change, with one bake for the whole burst', async () => {
     bakeHappened()
     await probe()
-    act(() => state().upsertBed(makeBed(1, { label: 'first nudge' })))
+    moveBedTo(7)
     tick(AUTO_LIGHT_DELAY_MS / 2)
-    act(() => state().upsertBed(makeBed(1, { label: 'second nudge' })))
+    moveBedTo(8)
     tick(AUTO_LIGHT_DELAY_MS / 2 + 20)
     expect(runFinal).not.toHaveBeenCalled()
     tick(AUTO_LIGHT_DELAY_MS)
@@ -87,21 +96,35 @@ describe('re-running the light after the garden moves', () => {
   /** Nothing to read the light against yet: the place hasn't resolved */
   it("doesn't start the first bake before the place has been looked up", async () => {
     await probe()
-    act(() => state().upsertBed(makeBed(1, { label: 'drawn' })))
+    moveBedTo(7)
     tick(AUTO_LIGHT_DELAY_MS * 3)
     expect(runFinal).not.toHaveBeenCalled()
   })
 
   /**
+   * The example arrives with its light, and its town is looked up after it. A run started for an
+   * edit made in between would fail, and nothing would start another
+   */
+  it("waits for the place when the garden moves while it's being looked up", async () => {
+    bakeHappened()
+    useAppStore.setState({ site: loading(), weather: loading() })
+    await probe()
+    moveBedTo(7)
+    tick(AUTO_LIGHT_DELAY_MS * 3)
+    expect(runFinal).not.toHaveBeenCalled()
+    act(() => useAppStore.setState(placed))
+    tick(AUTO_LIGHT_DELAY_MS + 20)
+    expect(runFinal).toHaveBeenCalledTimes(1)
+  })
+
+  /**
    * The first light follows the place: a looked-up town and a bed are enough, and nobody has to
-   * find a button. The site and weather are stubbed ready with empty values
-   * because the hook reads their status and nothing else
+   * find a button
    */
   it("starts the first bake once the place has resolved and there's a bed", async () => {
     useAppStore.setState((s) => ({
       ...s,
-      site: ready({} as never),
-      weather: ready({} as never),
+      ...placed,
     }))
     await probe()
     tick(AUTO_LIGHT_DELAY_MS + 20)
@@ -112,8 +135,7 @@ describe('re-running the light after the garden moves', () => {
   it('leaves a failed run alone', async () => {
     useAppStore.setState((s) => ({
       ...s,
-      site: ready({} as never),
-      weather: ready({} as never),
+      ...placed,
       raster: { status: 'error', message: 'no worker' },
     }))
     await probe()
@@ -125,15 +147,14 @@ describe('re-running the light after the garden moves', () => {
   it("doesn't restart a run the grower canceled until the garden changes", async () => {
     useAppStore.setState((s) => ({
       ...s,
-      site: ready({} as never),
-      weather: ready({} as never),
+      ...placed,
       raster: { status: 'loading' },
     }))
     await probe()
     act(() => state().cancel())
     tick(AUTO_LIGHT_DELAY_MS * 3)
     expect(runFinal).not.toHaveBeenCalled()
-    act(() => state().upsertBed(makeBed(1, { label: 'moved after the cancel' })))
+    moveBedTo(7)
     tick(AUTO_LIGHT_DELAY_MS + 20)
     expect(runFinal).toHaveBeenCalledTimes(1)
   })
@@ -142,8 +163,7 @@ describe('re-running the light after the garden moves', () => {
   it('waits while the layout search is running', async () => {
     useAppStore.setState((s) => ({
       ...s,
-      site: ready({} as never),
-      weather: ready({} as never),
+      ...placed,
       onboarding: { ...s.onboarding, designs: { status: 'loading' } },
     }))
     await probe()

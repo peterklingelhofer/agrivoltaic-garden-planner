@@ -1,8 +1,10 @@
 import { describe, expect, it, mock } from 'bun:test'
 import { banded, interval } from '../types/band'
 import type { GardenPlot, Obstruction, Tree } from '../types/garden'
+import type { Polygon2D } from '../types/geo'
 import { arrayId, bedId, obstructionId, plotId, siteId } from '../types/ids'
 import { DEFAULT_GROUND_COVER } from '../types/ground'
+import type { DliRaster } from '../types/light'
 import type { PvArray } from '../types/pv'
 import type { Site } from '../types/site'
 import type {
@@ -21,12 +23,13 @@ import type {
   WattsPeak,
 } from '../types/units'
 import type { TmySeries } from '../types/weather'
-import { cellIndicesInPolygon } from './aggregate'
+import { cellSharesInPolygon } from './aggregate'
+import type { AccumulationRequest, SkyMatrixBackend } from './backend'
 import { checkMassachusettsSmart } from './compliance'
 import { resolveWeather } from './decomposition'
 import { at } from './math'
 import { leafOnMonthsFor } from './obstruction'
-import { FINAL_OPTIONS, runSimulation } from './pipeline'
+import { FINAL_OPTIONS, preciseOptionsFor, runSimulation } from './pipeline'
 import { monthlyRsrRaster } from './raster'
 import { groupSkyHours } from './sky-poses'
 import { skyHoursOf } from './skydome'
@@ -42,13 +45,47 @@ import { simCacheKey } from './worker/client'
 */
 const actualGeometry = { ...(await import('./geometry')) }
 const posedAt: number[] = []
+// how many panels each pose the bake asks for holds
+const panelCounts: number[] = []
+// while set, these arrays are posed in place of the ones the bake hands over to be cast
+let castInstead: readonly PvArray[] | null = null
 mock.module('./geometry', () => ({
   ...actualGeometry,
   panelSnapshot: (...args: Parameters<typeof actualGeometry.panelSnapshot>) => {
     posedAt.push(args[1])
-    return actualGeometry.panelSnapshot(...args)
+    const [arrays, ...rest] = args
+    const snapshot = actualGeometry.panelSnapshot(castInstead ?? arrays, ...rest)
+    panelCounts.push(snapshot.panels.length)
+    return snapshot
   },
 }))
+
+const actualCpu = { ...(await import('./cpu')) }
+// what the last bake handed the CPU reference, with the poses the panels had taken by then
+let handed: { request: AccumulationRequest; posedBefore: number } | null = null
+let disposed = 0
+mock.module('./cpu', () => ({
+  ...actualCpu,
+  createCpuReferenceBackend: (): SkyMatrixBackend => {
+    const backend = actualCpu.createCpuReferenceBackend()
+    return {
+      ...backend,
+      accumulate: (request, onProgress) => {
+        handed = { request, posedBefore: posedAt.length }
+        return backend.accumulate(request, onProgress)
+      },
+      dispose: () => {
+        disposed += 1
+      },
+    }
+  },
+}))
+
+// the cells of a raster at least half inside a footprint
+const cellsInside = (raster: DliRaster, footprint: Polygon2D): number[] => {
+  const { indices, shares } = cellSharesInPolygon(raster, footprint)
+  return Array.from(indices).filter((_, i) => at(shares, i) >= 0.5)
+}
 
 const HOURS = 8760
 
@@ -260,7 +297,9 @@ describe('annual simulation pipeline', () => {
       const under = at(result.raster.annualUnderArrayMolM2Day, i)
       const open = at(result.raster.annualOpenSkyMolM2Day, i)
       expect(open).toBeGreaterThan(0)
-      expect(under).toBeLessThanOrEqual(open * 1.001)
+      // the panels' glass mirrors light down, which gives a few cells beside the rows 1.2% more than
+      // the open sky does
+      expect(under).toBeLessThanOrEqual(open * 1.02)
       expect(at(result.raster.skyViewFactor, i)).toBeGreaterThanOrEqual(0)
       expect(at(result.raster.skyViewFactor, i)).toBeLessThanOrEqual(1.001)
       if (under < open * 0.95) shadedCells += 1
@@ -332,11 +371,9 @@ describe('annual simulation pipeline', () => {
 
     // the bed sits a meter from the house's near wall, so its darkest cell should darken further
     const bedFootprint = plot.beds[0]?.footprint ?? { exterior: [], holes: [] }
-    const bedIndices = cellIndicesInPolygon(bare.raster, bedFootprint)
     let bareMin = Infinity
     let shadedMin = Infinity
-    for (let k = 0; k < bedIndices.length; k += 1) {
-      const cell = at(bedIndices, k)
+    for (const cell of cellsInside(bare.raster, bedFootprint)) {
       bareMin = Math.min(bareMin, at(bare.raster.annualUnderArrayMolM2Day, cell))
       shadedMin = Math.min(shadedMin, at(shaded.raster.annualUnderArrayMolM2Day, cell))
     }
@@ -398,7 +435,7 @@ describe('annual simulation pipeline', () => {
     const plotWithTree: GardenPlot = { ...plot, obstructions: [tree] }
     const result = await runSimulation(site, plotWithTree, series, options, () => {})
 
-    const crownIndices = cellIndicesInPolygon(result.raster, tree.footprint)
+    const crownIndices = cellsInside(result.raster, tree.footprint)
     expect(crownIndices.length).toBeGreaterThan(0)
 
     const underOverOpenRatio = (month: number): number => {
@@ -406,8 +443,7 @@ describe('annual simulation pipeline', () => {
       const open = monthValue(result.raster.monthlyOpenSkyMolM2Day, month)
       let underSum = 0
       let openSum = 0
-      for (let k = 0; k < crownIndices.length; k += 1) {
-        const cell = at(crownIndices, k)
+      for (const cell of crownIndices) {
         underSum += at(under, cell)
         openSum += at(open, cell)
       }
@@ -416,6 +452,27 @@ describe('annual simulation pipeline', () => {
 
     // July (leaf-on, transmittance 0.15) lets less light through than January (leafless, 0.55)
     expect(underOverOpenRatio(6)).toBeLessThan(underOverOpenRatio(0))
+  }, 30_000)
+
+  it('disposes of the backend when a bake is stopped partway', async () => {
+    disposed = 0
+    const stopped = runSimulation(
+      site,
+      plot,
+      weather(),
+      {
+        ...FINAL_OPTIONS,
+        subdivision: 'tregenza-mf1',
+        substepsPerHour: 1,
+        targetCellSizeM: 3 as Meters,
+        backend: 'cpu-reference',
+      },
+      () => {
+        throw new Error('stopped')
+      },
+    )
+    await expect(stopped).rejects.toThrow('stopped')
+    expect(disposed).toBe(1)
   }, 30_000)
 
   it('bakes 8760 h x 4 sub-steps of solar position inside the 8 ms class budget', () => {
@@ -494,6 +551,14 @@ describe('annual simulation pipeline', () => {
     const base = simCacheKey(site, plot, series, options)
     expect(simCacheKey(site, plot, series, options)).toBe(base)
     expect(simCacheKey(site, { ...plot, label: 'renamed' }, series, options)).toBe(base)
+    // the ground the light covers reaches to the outline, so a wider plot isn't lit from memory
+    const outline = plot.boundary.exterior.map(({ xM, yM }) => ({
+      xM: (xM * 2) as Meters,
+      yM: (yM * 2) as Meters,
+    }))
+    expect(
+      simCacheKey(site, { ...plot, boundary: { exterior: outline, holes: [] } }, series, options),
+    ).not.toBe(base)
 
     const tilted: GardenPlot = {
       ...plot,
@@ -731,6 +796,64 @@ describe('the sky of a tracking array, cast in a pose for each group of hours', 
     }
   }, 60_000)
 
+  it('casts each row as one quad, which shades what a quad a module does', async () => {
+    for (const array of [pvArray, turning(FOLLOWING)]) {
+      const { modulesPerRow, rowCount } = array.geometry
+      expect(modulesPerRow).toBeGreaterThan(1)
+      panelCounts.length = 0
+      const rows = (await baked([array], 3)).raster
+      // the first call poses the scene's extent, which keeps the plot's own modules
+      expect(new Set(panelCounts.slice(1))).toEqual(new Set([rowCount]))
+
+      panelCounts.length = 0
+      castInstead = [array]
+      const modules = (
+        await baked([array], 3).finally(() => {
+          castInstead = null
+        })
+      ).raster
+      expect(new Set(panelCounts)).toEqual(new Set([rowCount * modulesPerRow]))
+
+      for (let month = 0; month < 12; month += 1) {
+        const open = monthValue(rows.monthlyOpenSkyMolM2Day, month)
+        const a = monthValue(rows.monthlyUnderArrayMolM2Day, month)
+        const b = monthValue(modules.monthlyUnderArrayMolM2Day, month)
+        expect(a.length).toBe(b.length)
+        for (let cell = 0; cell < a.length; cell += 1) {
+          expect(Math.abs(at(a, cell) - at(b, cell))).toBeLessThanOrEqual(1e-6 * at(open, cell))
+        }
+      }
+      for (let cell = 0; cell < rows.skyViewFactor.length; cell += 1) {
+        expect(at(rows.skyViewFactor, cell)).toBeCloseTo(at(modules.skyViewFactor, cell), 6)
+      }
+    }
+  }, 120_000)
+
+  it('casts a dual axis a quad a module, under 577 patches where 2,305 are asked for', async () => {
+    const dual = turning({
+      mode: 'dual-axis',
+      maxRotationDeg: 60 as Degrees,
+      minElevationDeg: 10 as Degrees,
+    })
+    panelCounts.length = 0
+    const { raster } = await runSimulation(
+      site,
+      { ...plot, arrays: [dual] },
+      series,
+      {
+        ...FINAL_OPTIONS,
+        substepsPerHour: 1,
+        windows: [],
+        targetCellSizeM: 1.5 as Meters,
+        backend: 'cpu-reference',
+      },
+      () => {},
+    )
+    expect(raster.quality.subdivision).toBe('reinhart-mf2')
+    const { rowCount, modulesPerRow } = dual.geometry
+    expect(new Set(panelCounts)).toEqual(new Set([rowCount * modulesPerRow]))
+  }, 120_000)
+
   it('casts the sky in a pose for each interval of rotation, and one at rest on its own', async () => {
     // every synthetic hour with sky falls before solar noon, so no interval stands level and the
     // pose at rest, which carries the sky view factor, is a group of its own
@@ -943,5 +1066,72 @@ describe('the sky of a tracking array, cast in a pose for each group of hours', 
     let worst = 0
     for (let i = 0; i < a.length; i += 1) worst = Math.max(worst, Math.abs(at(a, i) - at(b, i)))
     expect(worst).toBeLessThan(1e-6)
+  }, 120_000)
+
+  // rows that run east and west beside the north-south ones, on an axis at right angles to theirs
+  const across: PvArray = {
+    ...turning({ ...FOLLOWING, axisAzimuthDeg: 90 as Degrees }),
+    id: arrayId('array-2'),
+    geometry: {
+      ...turning(FOLLOWING).geometry,
+      rowAzimuthDeg: 90 as Degrees,
+      originM: { xM: 16 as Meters, yM: 0 as Meters },
+    },
+  }
+
+  it('lifts the limits for speed in the precise check, and keeps the squares and steps where poses multiply', () => {
+    const lifted = {
+      ...FINAL_OPTIONS,
+      dualAxisSubdivision: FINAL_OPTIONS.subdivision,
+      substepsPerHour: 12,
+      sunBinningDeg: 1 as Degrees,
+      maxSkyPoseCount: Number.POSITIVE_INFINITY,
+    }
+    const finer = { ...lifted, targetCellSizeM: 0.06 as Meters, trackerSkyPoses: 36 }
+    expect(preciseOptionsFor([])).toEqual(finer)
+    expect(preciseOptionsFor([pvArray, turning(FOLLOWING)])).toEqual(finer)
+    expect(preciseOptionsFor([turning(FOLLOWING), across])).toEqual(lifted)
+    const dual: PvArray['tracker'] = {
+      mode: 'dual-axis',
+      maxRotationDeg: 60 as Degrees,
+      minElevationDeg: 10 as Degrees,
+    }
+    expect(preciseOptionsFor([turning(dual)])).toEqual(lifted)
+  })
+
+  // a test has no WebGL2, which is where a light check falls back on the CPU
+  it('stops a precise check that would fall back on the CPU, and lets a light check', async () => {
+    const coarse = {
+      subdivision: 'tregenza-mf1' as const,
+      windows: [],
+      targetCellSizeM: 3 as Meters,
+      backend: 'webgl2-shadowmap' as const,
+    }
+    const bake = (options: ReturnType<typeof preciseOptionsFor>) =>
+      runSimulation(site, plot, weather(), { ...options, ...coarse }, () => {})
+    expect((await bake({ ...FINAL_OPTIONS, substepsPerHour: 1 })).raster.grid.cols).toBeGreaterThan(
+      0,
+    )
+    await expect(bake(preciseOptionsFor(plot.arrays))).rejects.toThrow('graphics processor')
+  }, 60_000)
+
+  it('casts two trackers in more poses than the light check allows, each built as it is read', async () => {
+    posedAt.length = 0
+    const both = [turning(FOLLOWING), across]
+    const { raster } = await baked(both, 18, plot.beds, centered, Number.POSITIVE_INFINITY)
+    const poses = raster.quality.skyPoseCount ?? 0
+    expect(poses).toBeGreaterThan(FINAL_OPTIONS.maxSkyPoseCount)
+    if (handed === null) throw new Error('the CPU reference was never asked')
+    const { request, posedBefore } = handed
+    // the groups' panels are posed as the bake reads them, so few poses come before it
+    expect(posedBefore).toBeLessThan(poses)
+    // and the groups can be read again, to the same panels and weights
+    const first = [...request.poseGroups]
+    expect(first).toHaveLength(poses)
+    expect([...request.poseGroups]).toEqual(first)
+    // each read builds the weights anew, so no walk leaves them held
+    expect([...request.poseGroups][0]?.weights).not.toBe(first[0]?.weights)
+    // a beam bin's panels aren't kept either
+    expect(request.beamPanels?.(0)).not.toBe(request.beamPanels?.(0))
   }, 120_000)
 })

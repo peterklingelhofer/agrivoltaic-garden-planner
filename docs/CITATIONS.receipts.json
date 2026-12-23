@@ -1124,6 +1124,41 @@
         }
       }
     ],
+    "dobos2014-pvwatts-v5": [
+      {
+        "quote": "5acd07ca02132d198b7c6a1e4225f0bfbfac15de8f4aab1f90e0c794dfa681d3",
+        "preview": "Given the total POA irradiance incident on the module cover,",
+        "found": {
+          "kind": "pdf",
+          "bytes": 730688,
+          "textSha256": "4d44422dbdad5ed4070c8e609434d2733201299411bbff70943a45f23928d9bd",
+          "via": "manual",
+          "date": "2026-12-23"
+        }
+      },
+      {
+        "quote": "acffbc7ab13dc1ea68b94f4fd72a075d1f7c67937f71fd37ac9e6d1bc65c5882",
+        "preview": "Premium ∼19 % Anti-reflective -0.35 %/◦ C",
+        "found": {
+          "kind": "pdf",
+          "bytes": 730688,
+          "textSha256": "4d44422dbdad5ed4070c8e609434d2733201299411bbff70943a45f23928d9bd",
+          "via": "manual",
+          "date": "2026-12-23"
+        }
+      },
+      {
+        "quote": "366aaffe801b76a82ffdf128175e672697ffd6f61d065c8674cf1a8026f12899",
+        "preview": "The “premium” option is appropriate for modeling high effici",
+        "found": {
+          "kind": "pdf",
+          "bytes": 730688,
+          "textSha256": "4d44422dbdad5ed4070c8e609434d2733201299411bbff70943a45f23928d9bd",
+          "via": "manual",
+          "date": "2026-12-23"
+        }
+      }
+    ],
     "duke-1983-cacao-energy-crops": [
       {
         "quote": "0369e919884385f1699a62574885eb6ed766dee716dc814e73d135131ecbf2a1",
@@ -5612,6 +5647,19 @@
           "textSha256": "788be9dd0ca201a7bfc7df164294a896b26e062b623709d0f304a63b5b5edeca",
           "via": "a-direct",
           "date": "2026-10-17"
+        }
+      }
+    ],
+    "radiance-gendaymtx": [
+      {
+        "quote": "f914cf91c0597b306d3fea9907ead3e0ef5dd30f66225d4b193b7a129c3fec67",
+        "preview": "For example, setting -m 4 yields a sky with 2305 patches plu",
+        "found": {
+          "kind": "pdf",
+          "bytes": 233799,
+          "textSha256": "055f65861f92ccab29638961da73ce192572e5f04eac9781557c50d2c6fc4a48",
+          "via": "manual",
+          "date": "2026-12-23"
         }
       }
     ],

@@ -1,13 +1,15 @@
 import type { Extent2D } from '../../types/geo'
 import type { Occluder } from '../../types/pv'
-import type { CumulativeSky } from '../../types/weather'
+import type { CumulativeSky, SunDirectionBin } from '../../types/weather'
 import type {
   AccumulationProgress,
   AccumulationRequest,
   AccumulationResult,
   SkyMatrixBackend,
 } from '../backend'
+import { N_COAT, N_GLASS } from '../glass'
 import { at, sinDeg } from '../math'
+import { MIRROR_CLEARANCE_M, sameNormal } from '../shading'
 import { sunUnitVector } from '../solar'
 
 export const isWebgl2Available = (): boolean => {
@@ -37,7 +39,9 @@ void main() {
 //
 // the panel texture gains a 5th row, one texel per quad: (transmittance, leaflessTransmittance,
 // 0, 0). Absent from a panel or a house face it reads 0 (opaque), the scalar every call already
-// passed. A tree's two figures land there instead (Decision Record 26)
+// passed. A tree's two figures land there instead (Decision Record 26). A 6th row holds what
+// mirrors: (normal x, normal y, normal z, run), where run counts the quads from this one on that are
+// panels with this normal, one after the other, and is 0 on a quad that mirrors nothing
 const FRAGMENT_SRC = `#version 300 es
 precision highp float;
 
@@ -70,6 +74,10 @@ vec2 panelTransmittance(int panelIndex) {
   return texelFetch(uPanels, ivec2(panelIndex, 4), 0).xy;
 }
 
+vec4 panelMirror(int panelIndex) {
+  return texelFetch(uPanels, ivec2(panelIndex, 5), 0);
+}
+
 bool inTriangle(vec3 x, vec3 a, vec3 b, vec3 c, vec3 n) {
   float s0 = dot(n, cross(b - a, x - a));
   float s1 = dot(n, cross(c - b, x - b));
@@ -77,7 +85,8 @@ bool inTriangle(vec3 x, vec3 a, vec3 b, vec3 c, vec3 n) {
   return (s0 >= 0.0 && s1 >= 0.0 && s2 >= 0.0) || (s0 <= 0.0 && s1 <= 0.0 && s2 <= 0.0);
 }
 
-float panelBlocks(vec3 p, vec3 d, int panelIndex) {
+// how far along a ray a quad stands, or 0 where the ray misses it
+float panelDistance(vec3 p, vec3 d, int panelIndex) {
   vec3 q0 = panelCorner(panelIndex, 0);
   vec3 q1 = panelCorner(panelIndex, 1);
   vec3 q2 = panelCorner(panelIndex, 2);
@@ -88,20 +97,86 @@ float panelBlocks(vec3 p, vec3 d, int panelIndex) {
   float t = dot(n, q0 - p) / denom;
   if (t <= 0.0) return 0.0;
   vec3 x = p + t * d;
-  return (inTriangle(x, q0, q1, q2, n) || inTriangle(x, q0, q2, q3, n)) ? 1.0 : 0.0;
+  return (inTriangle(x, q0, q1, q2, n) || inTriangle(x, q0, q2, q3, n)) ? t : 0.0;
 }
 
-// the running min over every blocking quad's (in-leaf, leafless) figure, on in x and off in y;
-// with uSeasonal off every figure is 0 or absent-as-0, so x collapses to the old binary visibility
-vec2 visibility(vec3 p, vec3 d) {
+// the running min over the (in-leaf, leafless) figure of every quad the ray meets past near and
+// short of far, on in x and off in y, leaving out the quads from skipFrom up to skipTo. A quad that
+// lies on the mirror at far counts where it comes earlier in the list, so of two mirrors in one place
+// one reflects.
+// With uSeasonal off every figure is 0 or absent-as-0, so x collapses to the old binary visibility
+vec2 visibility(vec3 p, vec3 d, int skipFrom, int skipTo, float near, float far) {
   vec2 vis = vec2(1.0, 1.0);
+  float farBefore = far + ${MIRROR_CLEARANCE_M};
+  float farAfter = far - ${MIRROR_CLEARANCE_M};
   for (int i = 0; i < uPanelCount; i += 1) {
-    if (panelBlocks(p, d, i) > 0.5) {
+    if (i >= skipFrom && i < skipTo) continue;
+    float t = panelDistance(p, d, i);
+    if (t > near && t < (i < skipFrom ? farBefore : farAfter)) {
       vis = min(vis, panelTransmittance(i));
       if (vis.x <= 0.0 && vis.y <= 0.0) return vis;
     }
   }
   return vis;
+}
+
+// the share of the light a module's glass sends back at the cosine c of its angle of incidence, as
+// glassReflectance in glass.ts has it
+float glassReflectance(float c) {
+  float s2 = 1.0 - c * c;
+  float coat = sqrt(1.0 - s2 / (${N_COAT} * ${N_COAT}));
+  float glass = sqrt(1.0 - s2 / (${N_GLASS} * ${N_GLASS}));
+  vec2 upper = vec2(
+    (c - ${N_COAT} * coat) / (c + ${N_COAT} * coat),
+    (coat - ${N_COAT} * c) / (coat + ${N_COAT} * c)
+  );
+  vec2 lower = vec2(
+    (${N_COAT} * coat - ${N_GLASS} * glass) / (${N_COAT} * coat + ${N_GLASS} * glass),
+    (${N_COAT} * glass - ${N_GLASS} * coat) / (${N_COAT} * glass + ${N_GLASS} * coat)
+  );
+  upper *= upper;
+  lower *= lower;
+  vec2 through = (1.0 - upper) * (1.0 - lower) / (1.0 - upper * lower);
+  return 1.0 - 0.5 * (through.x + through.y);
+}
+
+// the light from direction s that the panels' glass mirrors on to p, over what that direction lays
+// on open level ground, as mirroredLightRaster in shading.ts has it. A run of panels with one
+// normal mirrors s the same way, and only its nearest panel along that way shows p the source
+vec2 mirrored(vec3 p, vec3 s) {
+  vec2 sum = vec2(0.0);
+  int start = 0;
+  while (start < uPanelCount) {
+    vec4 mirror = panelMirror(start);
+    int run = int(mirror.w);
+    if (run == 0) {
+      start += 1;
+      continue;
+    }
+    float facing = dot(s, mirror.xyz);
+    vec3 q = s - 2.0 * facing * mirror.xyz;
+    if (q.z > 1e-6) {
+      float nearest = 1e30;
+      int hit = -1;
+      for (int i = start; i < start + run; i += 1) {
+        float t = panelDistance(p, q, i);
+        if (t > 0.0 && t < nearest) {
+          nearest = t;
+          hit = i;
+        }
+      }
+      if (hit >= 0) {
+        vec2 vis = visibility(p, q, start, start + run, 0.0, nearest);
+        if (vis.x > 0.0 || vis.y > 0.0) {
+          vec3 x = p + nearest * q;
+          vis = min(vis, visibility(x, s, hit, hit + 1, ${MIRROR_CLEARANCE_M}, 1e30));
+          sum += vis * glassReflectance(min(abs(facing), 1.0)) * q.z / s.z;
+        }
+      }
+    }
+    start += run;
+  }
+  return sum;
 }
 
 vec4 monthPair(float beamVis, float diffuseVis, float weightA, float weightB) {
@@ -146,7 +221,10 @@ void main() {
     vec4 row4 = texelFetch(uDirs, ivec2(j, 4), 0);
 
     float isBeam = row0.w;
-    vec2 vis = visibility(p, row0.xyz);
+    vec2 direct = visibility(p, row0.xyz, 0, 0, 0.0, 1e30);
+    // what the glass mirrors down counts in the months and the year. The time window keeps the light
+    // that gets past the panels, and the sky-view factor the direct view
+    vec2 vis = direct + mirrored(p, row0.xyz);
 
     if (uSeasonal == 1) {
       vec4 mp01 = seasonalMonthPair(vis, isBeam, row2.x, leafOn(0), row2.y, leafOn(1));
@@ -167,16 +245,16 @@ void main() {
       // month, so the annual weight in row 1 goes unread on this path (Decision Record 26)
       annual.xy += mp01.xy + mp01.zw + mp23.xy + mp23.zw + mp45.xy + mp45.zw
         + mp67.xy + mp67.zw + mp89.xy + mp89.zw + mp1011.xy + mp1011.zw;
-      annual.z += vis.x * (1.0 - isBeam) * row1.y;
-      annual.w += vis.x * row1.z;
+      annual.z += direct.x * (1.0 - isBeam) * row1.y;
+      annual.w += direct.x * row1.z;
     } else {
       float beamVis = vis.x * isBeam;
       float diffuseVis = vis.x * (1.0 - isBeam);
 
       annual.x += beamVis * row1.x;
       annual.y += diffuseVis * row1.x;
-      annual.z += diffuseVis * row1.y;
-      annual.w += vis.x * row1.z;
+      annual.z += direct.x * (1.0 - isBeam) * row1.y;
+      annual.w += direct.x * row1.z;
 
       month01 += monthPair(beamVis, diffuseVis, row2.x, row2.y);
       month23 += monthPair(beamVis, diffuseVis, row2.z, row2.w);
@@ -316,7 +394,7 @@ const setupSession = (canvas: OffscreenCanvas, cols: number, rows: number): Sess
   }
 
   const program = linkProgram(gl)
-  const panelTexture = createFloatTexture(gl, 1, 5)
+  const panelTexture = createFloatTexture(gl, 1, 6)
   const dirTexture = createFloatTexture(gl, 1, 5)
   const accumTextures = ATTACHMENTS.map(() => createFloatTexture(gl, cols, rows))
 
@@ -351,11 +429,11 @@ const setupSession = (canvas: OffscreenCanvas, cols: number, rows: number): Sess
   }
 }
 
-const buildPanelTextureData = (
+export const buildPanelTextureData = (
   panels: readonly Occluder[],
 ): { width: number; data: Float32Array } => {
   const width = Math.max(1, panels.length)
-  const data = new Float32Array(width * 5 * 4)
+  const data = new Float32Array(width * 6 * 4)
   panels.forEach((panel, col) => {
     for (let corner = 0; corner < 4; corner += 1) {
       const v = panel.corners.vertices[corner]
@@ -370,6 +448,18 @@ const buildPanelTextureData = (
     data[rowIdx] = panel.transmittance ?? 0
     data[rowIdx + 1] = panel.leaflessTransmittance ?? 0
   })
+  // row 5, filled from the last quad back, so that each one adds itself to the run after it
+  let run = 0
+  for (let col = panels.length - 1; col >= 0; col -= 1) {
+    const normal = panels[col]?.normal
+    if (normal === undefined) {
+      run = 0
+      continue
+    }
+    const next = panels[col + 1]?.normal
+    run = next !== undefined && sameNormal(normal, next) ? run + 1 : 1
+    data.set([normal.x, normal.y, normal.z, run], (5 * width + col) * 4)
+  }
   return { width, data }
 }
 
@@ -391,15 +481,15 @@ export const MAX_GPU_WINDOWS = 1
  * committed ahead of it, so this depth is the most the scene can be asked to wait: four batches of
  * 8 ms. Measured on an M-series GPU with a 120 Hz display: at three or four the scene keeps the
  * display's cadence through the bake, at six a fifth of the layout search's frames stretch past 20
- * ms, at twelve half do, and at thirty-two, or with the whole bake queued at once, the moment a
- * bake lands is a 180 to 330 ms freeze. The bake takes longer than it would with the whole of it
- * queued, about a tenth for the starting plot (0.87 s against 0.79 s) and 17 to 24% for the layout
- * search's candidates, and that extra time is the GPU time the scene's frames get while it runs
+ * ms, at twelve half do, and with the whole of a tracker's bake queued at once the scene freezes
+ * for 120 to 650 ms. The bake takes up to a tenth longer than it would with the whole of it
+ * queued, and that extra time is the GPU time the scene's frames get while it runs
  */
 const IN_FLIGHT = 4
 
 /**
- * How much of the ray casting one draw may carry, in cell-direction-panel tests.
+ * How much of the ray casting one draw may carry, in cell-direction-panel tests, counting three a
+ * panel where panels mirror light, since a direction then casts up to three rays.
  *
  * A draw is one command buffer's worth of work, and the GPU's watchdog judges command buffers:
  * a draw that runs long under contention is killed, and every other context on the GPU loses
@@ -423,13 +513,21 @@ interface GpuDirection {
   readonly svfWeight: number
   readonly windowWeight: number
   readonly monthly: readonly number[]
-  // null where the direction is cast against `request.panels`. Otherwise the array the direction
-  // is posed with: a tracking array's beam bin has one of its own, and a sky pose group's patches
-  // share their group's, so the draw loop batches a run of directions that hold the same array
-  readonly panels: readonly Occluder[] | null
 }
 
-export const buildDirections = (request: AccumulationRequest): readonly GpuDirection[] => {
+// directions cast against one panels array, which a draw can carry together
+interface DirectionRun {
+  // null where they're cast against `request.panels`
+  readonly panels: readonly Occluder[] | null
+  readonly directions: readonly GpuDirection[]
+}
+
+/**
+ * The bake's directions in runs: the beam bins, then each pose group's patches. A tracking array's
+ * beam bin has a pose of its own, so it's a run of one. Each run is built as it's asked for, which
+ * holds one pose group in memory at a time, and none is empty
+ */
+export function* buildDirections(request: AccumulationRequest): Generator<DirectionRun> {
   const { sky, monthlySkies, windowSkies, beamPanels, poseGroups } = request
   const alignedTo = (skies: readonly CumulativeSky[]): readonly CumulativeSky[] =>
     skies.filter(
@@ -439,44 +537,51 @@ export const buildDirections = (request: AccumulationRequest): readonly GpuDirec
     )
   const aligned = alignedTo(monthlySkies)
   const window = alignedTo(windowSkies)[0]
-  const dirs: GpuDirection[] = []
-  sky.sunDirections.forEach((bin, j) => {
-    if (bin.z <= 0) return
-    dirs.push({
-      x: bin.x,
-      y: bin.y,
-      z: bin.z,
-      isBeam: 1,
-      annualWeight: bin.beamWeightWhPerM2 * bin.z,
-      svfWeight: 0,
-      windowWeight: (window?.sunDirections[j]?.beamWeightWhPerM2 ?? 0) * bin.z,
-      monthly: aligned.map((month) => (month.sunDirections[j]?.beamWeightWhPerM2 ?? 0) * bin.z),
-      panels: beamPanels === null ? null : beamPanels(j),
-    })
+  const runOf = (
+    posed: readonly Occluder[],
+    directions: readonly GpuDirection[],
+  ): DirectionRun => ({ panels: posed === request.panels ? null : posed, directions })
+  const beamOf = (bin: SunDirectionBin, j: number): GpuDirection => ({
+    x: bin.x,
+    y: bin.y,
+    z: bin.z,
+    isBeam: 1,
+    annualWeight: bin.beamWeightWhPerM2 * bin.z,
+    svfWeight: 0,
+    windowWeight: (window?.sunDirections[j]?.beamWeightWhPerM2 ?? 0) * bin.z,
+    monthly: aligned.map((month) => (month.sunDirections[j]?.beamWeightWhPerM2 ?? 0) * bin.z),
   })
-  for (const group of poseGroups) {
-    // a group posed as `request.panels` is posed that way, so a fixed plot's directions all hold null
-    const panels = group.panels === request.panels ? null : group.panels
-    const { weights } = group
-    sky.patches.forEach((patch, i) => {
-      if (patch.altitudeDeg <= 0) return
-      const dir = sunUnitVector(patch.altitudeDeg, patch.azimuthDeg)
-      dirs.push({
-        x: dir.x,
-        y: dir.y,
-        z: dir.z,
-        isBeam: 0,
-        annualWeight: at(weights.annual, i),
-        svfWeight: group.carriesSkyViewFactor
-          ? (sinDeg(patch.altitudeDeg) * patch.solidAngleSr) / Math.PI
-          : 0,
-        windowWeight: at(weights.windows[0] ?? [], i),
-        monthly: weights.monthly.map((month) => at(month, i)),
-        panels,
-      })
-    })
+
+  if (beamPanels === null) {
+    const beams = sky.sunDirections.flatMap((bin, j) => (bin.z > 0 ? [beamOf(bin, j)] : []))
+    if (beams.length > 0) yield runOf(request.panels, beams)
+  } else {
+    for (const [j, bin] of sky.sunDirections.entries()) {
+      if (bin.z > 0) yield runOf(beamPanels(j), [beamOf(bin, j)])
+    }
   }
-  return dirs
+  for (const group of poseGroups) {
+    const { weights } = group
+    const patches = sky.patches.flatMap((patch, i): GpuDirection[] => {
+      if (patch.altitudeDeg <= 0) return []
+      const dir = sunUnitVector(patch.altitudeDeg, patch.azimuthDeg)
+      return [
+        {
+          x: dir.x,
+          y: dir.y,
+          z: dir.z,
+          isBeam: 0,
+          annualWeight: at(weights.annual, i),
+          svfWeight: group.carriesSkyViewFactor
+            ? (sinDeg(patch.altitudeDeg) * patch.solidAngleSr) / Math.PI
+            : 0,
+          windowWeight: at(weights.windows[0] ?? [], i),
+          monthly: weights.monthly.map((month) => at(month, i)),
+        },
+      ]
+    })
+    if (patches.length > 0) yield runOf(group.panels, patches)
+  }
 }
 
 const buildDirTextureData = (
@@ -513,22 +618,10 @@ const yieldTask = (): Promise<void> =>
     setTimeout(resolve, 1)
   })
 
-/**
- * How many directions the draw at `offset` carries: the run that holds the same panels array, up
- * to `remaining` and `maxDraw`, and never fewer than one. A beam bin posed on its own is a run of
- * one, and so is a draw of its own inside the batch
- */
-export const drawSpan = (
-  directions: readonly Pick<GpuDirection, 'panels'>[],
-  offset: number,
-  remaining: number,
-  maxDraw: number,
-): number => {
-  const limit = Math.max(1, Math.min(maxDraw, remaining))
-  const panels = directions[offset]?.panels
-  let span = 1
-  while (span < limit && directions[offset + span]?.panels === panels) span += 1
-  return span
+// a GPU that resets drops its context. From then on no fence signals, a new fence is null, which
+// reads as finished, and a readback gives zeros
+const throwIfContextLost = (gl: WebGL2RenderingContext): void => {
+  if (gl.isContextLost()) throw new Error('the graphics processor was reset')
 }
 
 const readAttachment = (
@@ -608,7 +701,7 @@ export const createWebgl2Backend = (canvas: OffscreenCanvas): SkyMatrixBackend =
         if (posed === boundPanels) return
         boundPanels = posed
         const panelData = buildPanelTextureData(posed)
-        uploadTexture(gl, 0, session.panelTexture, panelData.width, 5, panelData.data)
+        uploadTexture(gl, 0, session.panelTexture, panelData.width, 6, panelData.data)
         gl.uniform1i(session.uPanels, 0)
         gl.uniform1i(session.uPanelCount, posed.length)
       }
@@ -618,22 +711,24 @@ export const createWebgl2Backend = (canvas: OffscreenCanvas): SkyMatrixBackend =
       gl.uniform1i(session.uSeasonal, request.leafOnMonths === null ? 0 : 1)
       gl.uniform1i(session.uLeafOnMask, leafOnMask(request.leafOnMonths))
 
-      const directions = buildDirections(request)
       const passesTotal =
         request.sky.sunDirections.length + request.poseGroups.length * request.sky.patches.length
-      const total = directions.length
+      const testsPerPanel = panels.some((panel) => panel.normal !== undefined) ? 3 : 1
       const maxDraw = Math.max(
         1,
-        Math.floor(MAX_RAY_TESTS_PER_DRAW / (cells * Math.max(1, panels.length))),
+        Math.min(
+          // a draw's directions are the columns of one texture, which the GPU caps in width
+          gl.getParameter(gl.MAX_TEXTURE_SIZE) as number,
+          Math.floor(MAX_RAY_TESTS_PER_DRAW / (cells * Math.max(1, panels.length) * testsPerPanel)),
+        ),
       )
       // directions in the first batch, before a fence has measured anything
       const startingDirs = Math.max(
         1,
-        Math.min(total || 1, Math.floor(request.passesPerFrame) || 40),
+        Math.min(passesTotal, Math.floor(request.passesPerFrame) || 40),
       )
       // GPU milliseconds per direction, an EMA of what the fences measure, 0 until the first
       let msPerDir = 0
-      let offset = 0
       let completed = 0
       let lastSignaledAt = 0
       interface Batch {
@@ -643,8 +738,12 @@ export const createWebgl2Backend = (canvas: OffscreenCanvas): SkyMatrixBackend =
       }
       // submitted and not yet settled, oldest first
       const queue: Batch[] = []
-      const signaled = (batch: Batch): boolean =>
-        batch.sync === null || gl.getSyncParameter(batch.sync, gl.SYNC_STATUS) === gl.SIGNALED
+      const signaled = (batch: Batch): boolean => {
+        throwIfContextLost(gl)
+        return (
+          batch.sync === null || gl.getSyncParameter(batch.sync, gl.SYNC_STATUS) === gl.SIGNALED
+        )
+      }
 
       // waits for the oldest batch by yielding a task at a time: a blocking wait would hold the
       // GPU process the way a readback of unfinished work does. Every batch found finished at that
@@ -673,35 +772,35 @@ export const createWebgl2Backend = (canvas: OffscreenCanvas): SkyMatrixBackend =
         onProgress({ passesDone: completed, passesTotal, elapsedMs: now - started })
       }
 
-      while (offset < total) {
-        const submittedAt = performance.now()
-        // a batch is whole draws: a run of directions on one panels array fills a draw to the
-        // cap, and a beam bin posed on its own is a draw of one, so every draw but the end of a
-        // run goes out at the size the cap was set for
-        const unit = drawSpan(directions, offset, total - offset, maxDraw)
-        const draws =
-          msPerDir === 0
-            ? Math.max(1, Math.round(startingDirs / unit))
-            : Math.max(1, Math.round(request.frameBudgetMs / (msPerDir * unit)))
-        const end = Math.min(total, offset + draws * unit)
-        const count = end - offset
-        while (offset < end) {
-          const posed = directions[offset]?.panels ?? null
-          const n = drawSpan(directions, offset, end - offset, maxDraw)
-          bindPanels(posed ?? panels)
-          const drawDirs = directions.slice(offset, offset + n)
-          const dirData = buildDirTextureData(drawDirs)
-          uploadTexture(gl, 1, session.dirTexture, dirData.width, 5, dirData.data)
-          gl.uniform1i(session.uDirs, 1)
-          gl.uniform1i(session.uDirCount, n)
-          gl.drawArrays(gl.TRIANGLES, 0, 3)
-          offset += n
-        }
+      // the batch being drawn: when its first draw went out, and the directions it holds
+      let submittedAt = 0
+      let count = 0
+      const submit = async (): Promise<void> => {
         const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
         gl.flush()
         queue.push({ sync, submittedAt, count })
+        count = 0
         if (queue.length >= IN_FLIGHT) await settleOldest()
       }
+
+      // a draw takes as much of a run as `maxDraw` allows. A batch is whole draws: at least one,
+      // then each next one while half of it fits under the directions the batch aims at
+      for (const run of buildDirections(request)) {
+        for (let from = 0; from < run.directions.length; from += maxDraw) {
+          const drawDirs = run.directions.slice(from, from + maxDraw)
+          const aim = msPerDir === 0 ? startingDirs : request.frameBudgetMs / msPerDir
+          if (count > 0 && count + drawDirs.length / 2 > aim) await submit()
+          if (count === 0) submittedAt = performance.now()
+          bindPanels(run.panels ?? panels)
+          const dirData = buildDirTextureData(drawDirs)
+          uploadTexture(gl, 1, session.dirTexture, dirData.width, 5, dirData.data)
+          gl.uniform1i(session.uDirs, 1)
+          gl.uniform1i(session.uDirCount, drawDirs.length)
+          gl.drawArrays(gl.TRIANGLES, 0, 3)
+          count += drawDirs.length
+        }
+      }
+      if (count > 0) await submit()
       while (queue.length > 0) await settleOldest()
       // every fence has now signaled, so the readback below only copies finished work
 
@@ -733,6 +832,8 @@ export const createWebgl2Backend = (canvas: OffscreenCanvas): SkyMatrixBackend =
           if (diffuseB !== undefined) diffuseB[idx] = buf[idx * 4 + 3] ?? 0
         }
       }
+      // a context lost since the last fence leaves the buffers above at zero
+      throwIfContextLost(gl)
 
       onProgress({ passesDone: passesTotal, passesTotal, elapsedMs: performance.now() - started })
       return {

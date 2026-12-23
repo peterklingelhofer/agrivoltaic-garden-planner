@@ -828,7 +828,7 @@ describe('the archetype names have to match the figures beside them', () => {
   /**
    * Which way tilt moves the light on the ground, at one row count: a STEEPER row covers less
    * ground from overhead, and the bake agrees. Measured on rows running east to
-   * west: 0.256 -> 0.243 -> 0.218 at 10, 20 and 35 degrees on this 16 by 12 m plot.
+   * west: 0.255 -> 0.240 -> 0.211 at 10, 20 and 35 degrees on this 16 by 12 m plot.
    *
    * A broken array's geometry can make either direction look like the faithful reading: rows
    * stepped sideways gives one, rows tilted along their own row gives the other. See `groundLightPlan`
@@ -855,8 +855,8 @@ describe('the archetype names have to match the figures beside them', () => {
    * The other falsifiable name. `food-first` promises the most light left on the ground, and its
    * latitude rule, `0.60 phi`, has no idea which way that quantity moves. At 55 N the rule asks for
    * 33 degrees, which closes the rows up enough to fit a second one on a 16 x 12 m plot: season RSR
-   * 0.2197 against 0.1293 at the derived tilt, and 78 admissible crops against
-   * 122. See `groundLightPlan`
+   * 0.215 against 0.125 at the derived tilt, and 103 admissible crops against
+   * 159. See `groundLightPlan`
    */
   it.each([20, 42.37, 55])(
     'keeps the most light on the ground at %s degrees',
@@ -1044,7 +1044,7 @@ describe('the archetype names have to match the figures beside them', () => {
         : found.candidate.groundCoverRatio
     expect(footprint).toBeLessThanOrEqual(shadeBudgetFor(answers) + 1e-9)
     // neither a bound nor a restatement: on a 12 m plot the second row's shadow reaches past
-    // the bare margin, and the bake measured 0.217 against a footprint of 0.165
+    // the bare margin, and the bake measured 0.212 against a footprint of 0.165
     expect(Math.abs(found.flags.shade.measuredRatio - footprint)).toBeGreaterThan(0.01)
     expect(found.flags.shade.withinBudget).toBe(
       found.flags.shade.measuredRatio <= shadeBudgetFor(answers) + 1e-9,
@@ -1077,6 +1077,7 @@ describe('the archetype names have to match the figures beside them', () => {
       /this site's own weather|out-generated every fixed tilt/,
     )
     expect(energyFirst.candidate.rationale).not.toContain('of the site latitude')
+    expect(energyFirst.candidate.rationale).not.toContain('through a house')
   }, 600_000)
 })
 
@@ -1122,6 +1123,38 @@ describe('a house on the plot keeps the search off its footprint', () => {
     expect(set.scenarios.map((entry) => entry.candidate.archetype)).toEqual(['no-array-control'])
     expect(set.notConsidered.join(' ')).toContain('House 1')
     expect(set.notConsidered.join(' ')).toContain('rows run through')
+  }, 600_000)
+
+  /**
+   * The plan that makes the most electricity can stand on a sibling's wider spacing, whose last row
+   * then runs through a house that tighter rows stand clear of. A plan the search has to drop can't
+   * be the one it picks, and a pick the house narrowed says so where it claims the most
+   */
+  it('still offers energy-first where only a wider spacing reaches the house', async () => {
+    const site = siteAt(42.37)
+    const answers = answersFor({
+      location: site.location,
+      mounting: 'ground-rows',
+      plotWidthM: meters(20),
+      plotDepthM: meters(18),
+    })
+    const atTheNorthEdge: House = {
+      ...houseAt(8, 4),
+      footprint: polygonOf(rectangleRing(vec2(0, 9), 8, 4)),
+    }
+    const set = await suggestDesigns(answers, {
+      site,
+      weather: tmyFixture(),
+      backend: 'cpu-reference',
+      targetCellSizeM: meters(0.5),
+      trackerSkyPoses: 1,
+      obstructions: [atTheNorthEdge],
+    })
+    const offered = new Map(
+      set.scenarios.map(({ candidate }) => [candidate.archetype, candidate.rationale]),
+    )
+    expect(offered.get('energy-first')).toContain('with no row through a house')
+    expect(offered.has('balanced')).toBe(false)
   }, 600_000)
 })
 

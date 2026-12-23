@@ -53,8 +53,8 @@ export const MA_GROWING_SEASON_HOURS: TimeWindowSpec = {
 // fallback only, for a raster baked without the window: the GSH months with no hour restriction
 const MA_GROWING_SEASON_MONTHS = [2, 3, 4, 5, 6, 7, 8, 9] as const
 
-const MA_GSH_DISCLAIMER =
-  "Measured over the rule's Growing Season Hours, every 15 minutes on the local clock, with daylight saving where the site's time zone is known. The figure is for the darkest point, with its light totaled over the whole window. The rule doesn't say whether \"9 AM\" means clock time or solar time, and daylight saving is in force for all of those hours"
+const growingSeasonHoursDisclaimer = (substepsPerHour: number): string =>
+  `Measured over the rule's Growing Season Hours, every ${String(60 / substepsPerHour)} minutes on the local clock, with daylight saving where the site's time zone is known. The figure is for the darkest point, with its light totaled over the whole window. The rule doesn't say whether "9 AM" means clock time or solar time, and daylight saving is in force for all of those hours`
 
 const MA_MONTH_FALLBACK_DISCLAIMER =
   "Measured over March-October with no hour-of-day restriction, because this light map was computed without the Growing Season Hours window. The rule's hours are April-September 09:00-18:00 and March/October 10:00-17:00, so this over-counts early and late daylight. Compute the light again to measure over the rule's hours"
@@ -176,7 +176,7 @@ const growingSeasonHours = (
       (index) => at(window.underArrayMolM2Day, index),
       (index) => at(window.openSkyMolM2Day, index),
     ),
-    disclaimer: MA_GSH_DISCLAIMER,
+    disclaimer: growingSeasonHoursDisclaimer(raster.quality.substepsPerHour),
   }
 }
 

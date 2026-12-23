@@ -4,6 +4,7 @@ import { arrayId } from '../types/ids'
 import type {
   DerivedArrayMetrics,
   ModuleSpec,
+  Occluder,
   PvArray,
   RowGeometry,
   TrackerConfig,
@@ -21,9 +22,11 @@ import type {
 } from '../types/units'
 import type { SkyPatch } from '../types/weather'
 import { panelSnapshot } from './geometry'
-import { degreesToRadians } from './math'
+import { glassReflectance } from './glass'
+import { cosDeg, degreesToRadians, sinDeg, tanDeg } from './math'
 import {
   beamVisibilityRaster,
+  mirroredLightRaster,
   penumbraWidthM,
   pointInPolygon,
   projectPanelToGround,
@@ -340,5 +343,177 @@ describe('pitch-averaged shaded ground fraction vs shadedGroundFractionInfiniteR
 
     // measured absolute error: 0.0014 at elevation 40 deg, 0.0013 at elevation 25 deg
     expect(Math.abs(measured - expected)).toBeLessThan(0.005)
+  })
+})
+
+// a quad from corners given as (x, y, z), with a panel's normal where one is given
+const quadOf = (
+  corners: readonly (readonly [number, number, number])[],
+  extra: Partial<Occluder> = {},
+): Occluder => ({
+  corners: {
+    vertices: corners.map(([xM, yM, zM]) => ({
+      xM: xM as Meters,
+      yM: yM as Meters,
+      zM: zM as Meters,
+    })),
+  },
+  ...extra,
+})
+
+// a level quad `zM` up, from `fromXM` to `toXM` and well past the panels across
+const roof = (zM: number, fromXM: number, toXM: number, extra: Partial<Occluder> = {}) =>
+  quadOf(
+    [
+      [fromXM, -2, zM],
+      [toXM, -2, zM],
+      [toXM, 2, zM],
+      [fromXM, 2, zM],
+    ],
+    extra,
+  )
+
+// an upright panel 2 m wide and 2 m tall from 1 m up, facing east, `atXM` east of the origin
+const upright = (atXM: number): Occluder =>
+  quadOf(
+    [
+      [atXM, -1, 1],
+      [atXM, 1, 1],
+      [atXM, 1, 3],
+      [atXM, -1, 3],
+    ],
+    { normal: { x: 1, y: 0, z: 0 } },
+  )
+
+// a panel 2 m wide and 2 m up its slope from 1 m up, rising north at 30 degrees
+const TILTED = quadOf(
+  [
+    [-1, 0, 1],
+    [1, 0, 1],
+    [1, 2 * cosDeg(30), 1 + 2 * sinDeg(30)],
+    [-1, 2 * cosDeg(30), 1 + 2 * sinDeg(30)],
+  ],
+  { normal: { x: 0, y: -sinDeg(30), z: cosDeg(30) } },
+)
+
+describe('mirroredLightRaster', () => {
+  const cell = 0.05
+  const grid: GridSpec = {
+    extent: {
+      minXM: -10 as Meters,
+      minYM: -2 as Meters,
+      maxXM: 10 as Meters,
+      maxYM: 2 as Meters,
+    },
+    cellSizeM: cell as Meters,
+    cols: 400,
+    rows: 80,
+  }
+  const cells = Array.from({ length: grid.cols * grid.rows }, (_v, i) => ({
+    xM: grid.extent.minXM + ((i % grid.cols) + 0.5) * cell,
+    yM: grid.extent.minYM + (Math.floor(i / grid.cols) + 0.5) * cell,
+  }))
+  const eastSun = sunUnitVector(20 as Degrees, 90 as Degrees)
+  // the low east sun in an upright panel lands east of it, between where its foot and its head send it
+  const uprightPatch = { x: [1 / tanDeg(20), 3 / tanDeg(20)], y: [-1, 1] } as const
+
+  const inside = (
+    point: { readonly xM: number; readonly yM: number },
+    patch: { readonly x: readonly [number, number]; readonly y: readonly [number, number] },
+  ): boolean =>
+    point.xM > patch.x[0] && point.xM < patch.x[1] && point.yM > patch.y[0] && point.yM < patch.y[1]
+  const largest = (values: Float32Array): number => values.reduce((a, b) => Math.max(a, b), 0)
+  // the most any cell of `values` differs from the figure wanted of it
+  const worst = (values: Float32Array, wanted: (cell: number) => number): number =>
+    values.reduce((off, value, i) => Math.max(off, Math.abs(value - wanted(i))), 0)
+
+  it.each([
+    {
+      // the angle of incidence is 20 degrees, and a vertical mirror keeps the ray's height, so q.z
+      // is s.z
+      name: 'an upright panel and a low sun before it',
+      panel: upright(0),
+      sun: eastSun,
+      patch: uprightPatch,
+      cosIncidence: cosDeg(20),
+      steeper: 1,
+      panelAreaM2: 4,
+    },
+    {
+      // the low sun is behind the panel, so its back face mirrors it down at 40 degrees from the
+      // zenith, from a sun 10 degrees up, at 70 degrees incidence
+      name: 'a tilted panel and a low sun behind it, on its back face',
+      panel: TILTED,
+      sun: sunUnitVector(10 as Degrees, 0 as Degrees),
+      patch: {
+        x: [-1, 1] as const,
+        y: [-tanDeg(40), 2 * cosDeg(30) - 2 * tanDeg(40)] as const,
+      },
+      cosIncidence: cosDeg(70),
+      steeper: cosDeg(40) / sinDeg(10),
+      panelAreaM2: 4,
+    },
+  ])(
+    'puts $name where the geometry does',
+    ({ panel, sun, patch, cosIncidence, steeper, panelAreaM2 }) => {
+      const light = mirroredLightRaster(grid, [panel], sun)
+      const lit = glassReflectance(cosIncidence) * steeper
+      expect(worst(light, (i) => (inside(cells[i]!, patch) ? lit : 0))).toBeLessThan(1e-6)
+      // summed over the ground it's R |s.n| times the panel's area times the light square on to the sun,
+      // which is 1 / s.z of the light on open level ground
+      const total = light.reduce((sum, value) => sum + value, 0) * cell * cell
+      const wanted = (glassReflectance(cosIncidence) * cosIncidence * panelAreaM2) / sun.z
+      const span = Math.min(patch.x[1] - patch.x[0], patch.y[1] - patch.y[0])
+      expect(Math.abs(total / wanted - 1)).toBeLessThan(cell / span)
+    },
+  )
+
+  it('mirrors nothing off a quad with no normal', () => {
+    const { normal: _normal, ...plain } = upright(0)
+    expect(largest(mirroredLightRaster(grid, [plain], eastSun))).toBe(0)
+  })
+
+  it('shows a point the nearer of two mirrors alone, and two in one place as one', () => {
+    const once = glassReflectance(cosDeg(20))
+    // the second panel stands 3 m behind the first, where its own reflection would fall on top of
+    // the first's
+    for (const panels of [
+      [upright(0), upright(-3)],
+      [upright(0), upright(0)],
+    ]) {
+      const light = mirroredLightRaster(grid, panels, eastSun)
+      // the figure of one mirror in every cell of the first's patch, and no more anywhere
+      expect(
+        worst(light, (i) => (inside(cells[i]!, uprightPatch) ? once : light[i]!)),
+      ).toBeLessThan(1e-6)
+      expect(largest(light)).toBeCloseTo(once, 6)
+    }
+  })
+
+  // the way to the mirror stays under 3 m and the way on to the sun climbs through 5 m beyond
+  // x = 5.5, so each roof below stands in one leg alone
+  const firstLeg = (extra?: Partial<Occluder>) => roof(0.5, 0.1, 10, extra)
+  const secondLeg = (extra?: Partial<Occluder>) => roof(5, 0.5, 12, extra)
+
+  it('takes it out where a second panel stands in either leg', () => {
+    const level = { normal: { x: 0, y: 0, z: 1 } }
+    for (const panel of [firstLeg(level), secondLeg(level)]) {
+      expect(largest(mirroredLightRaster(grid, [upright(0), panel], eastSun))).toBe(0)
+    }
+  })
+
+  it("leaves a crown's transmittance of it, the lesser of the two legs' where both cross one", () => {
+    const whole = mirroredLightRaster(grid, [upright(0)], eastSun)
+    const thin = { transmittance: 0.2 as Fraction }
+    const thick = { transmittance: 0.6 as Fraction }
+    for (const crowns of [
+      [firstLeg(thin)],
+      [secondLeg(thin)],
+      [firstLeg(thin), secondLeg(thick)],
+      [firstLeg(thick), secondLeg(thin)],
+    ]) {
+      const left = mirroredLightRaster(grid, [upright(0), ...crowns], eastSun)
+      expect(worst(left, (i) => 0.2 * whole[i]!)).toBeLessThan(1e-6)
+    }
   })
 })

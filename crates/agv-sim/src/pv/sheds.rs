@@ -14,9 +14,21 @@
 //! On a single axis that slopes along its rows, the rows shade and hide each other in the plane
 //! across the axis, where they stand level with each other. `sloped_face_light` reads the shade
 //! there and `FaceViews::sloped` what the rows hide, the horizon band included, with a lone plane's
-//! open views kept at its tilt in space
+//! open views kept at its tilt in space.
+//!
+//! The modules' glass (`glass.rs`) sends some of what reaches a face back, so each face also has
+//! the light that goes through it, and the glass of the row ahead mirrors sky, ground and the sun's
+//! image into a face between rows. The rows' glass also mirrors sunlight and skylight down onto the
+//! ground between them, which every face beside them sees
 
-use crate::math::{clamp, cos_deg, sin_deg, tan_deg, RAD_TO_DEG};
+use std::f64::consts::FRAC_PI_2;
+use std::sync::OnceLock;
+
+use crate::math::{clamp, cos_deg, sin_deg, tan_deg, DEG_TO_RAD, RAD_TO_DEG};
+use crate::pv::glass::{
+    horizon_modifier, incidence_modifier, reflectance, wedge, ModuleCover, K, R, RK,
+};
+use crate::pv::grid::gauss_legendre;
 use crate::transposition::PerezSkyState;
 use crate::viewfactor::interreflection_gain;
 
@@ -524,6 +536,224 @@ pub struct FaceViews {
     ground_sky: f64,
     /// The share of Perez's horizon band the face sees past the row ahead
     horizon: f64,
+    /// The views through the face's glass, None with no glass on any module
+    glass: Option<GlassViews>,
+}
+
+/// A face's views through its glass, and of what the glass of the row ahead mirrors into it
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GlassViews {
+    /// The sky and the ground past the neighbors, each direction weighted by what the cells keep
+    pub sky: f64,
+    pub ground: f64,
+    /// The mean modifier of the part of Perez's horizon band that the face sees
+    pub horizon: f64,
+    pub mirrored: Mirrored,
+    /// The even sky that the rows' glass mirrors down onto the ground between them, per unit of
+    /// even sky and of ground, the same for both faces of a row
+    pub sky_on_ground: f64,
+}
+
+/// The sky and the ground that the neighbors' glass mirrors into a face, as views of each: as they
+/// arrive at the face, and as they go through its glass
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Mirrored {
+    pub sky: f64,
+    pub ground: f64,
+    pub sky_through: f64,
+    pub ground_through: f64,
+}
+
+/// Gauss-Legendre points up a face that its glass views past the row ahead are averaged over. From
+/// 16, every view is within 1e-5 of 64 points over tilts from 0 to 180 and ground cover ratios from
+/// 0.05 to 0.95, where 12 are out by up to 1.3e-5
+const ROW_FACE_POINTS: usize = 16;
+
+fn row_face_points() -> &'static [(f64, f64)] {
+    static POINTS: OnceLock<Vec<(f64, f64)>> = OnceLock::new();
+    POINTS.get_or_init(|| gauss_legendre(ROW_FACE_POINTS))
+}
+
+/// The views through its glass of a face with no neighbors, tilted `tilt_deg`: the open half of the
+/// sky, the horizon band and the open half of the ground, and nothing mirrored
+pub(crate) fn open_glass(tilt_deg: f64) -> GlassViews {
+    // the horizon stands `tilt - 90` degrees off the normal
+    let ground = wedge((tilt_deg - 90.0) * DEG_TO_RAD)[K];
+    GlassViews {
+        sky: wedge(FRAC_PI_2)[K] - ground,
+        ground,
+        horizon: horizon_modifier(tilt_deg, 1.0),
+        mirrored: Mirrored::default(),
+        sky_on_ground: 0.0,
+    }
+}
+
+/// The views through its glass of a face with a row ahead, tilted `tilt_deg` in space and
+/// `across_tilt_deg` in the plane across the rows, the same on a level axis, and seeing `band_share`
+/// of the horizon band past the row. The open views are read at `tilt_deg`, and what the row hides
+/// and mirrors at `across_tilt_deg`, as `FaceViews::sloped` reads the plain views, each averaged
+/// over the face.
+///
+/// In collector widths, from a point `x` up the face from its middle, the row ahead stands `out`
+/// along the normal and spans from `up - 1/2` to `up + 1/2` up the slope. A direction is an angle
+/// `phi` off the normal, from straight down the face to straight up it. The sky is above the row
+/// ahead's upper edge and the ground below its lower one. The row ahead is a mirror: a ray that
+/// meets it comes back past this face's upper edge, showing sky, or under its lower edge, showing
+/// ground, and between the two it shows this face, which is dark. The horizon band mirrored in the
+/// row ahead is left out
+fn glass_behind_row(tilt_deg: f64, across_tilt_deg: f64, gcr: f64, band_share: f64) -> GlassViews {
+    let open = open_glass(tilt_deg);
+    let pitch = 1.0 / gcr;
+    let out = pitch * sin_deg(across_tilt_deg);
+    let up = -pitch * cos_deg(across_tilt_deg);
+    // the horizon of a face at the tilt across the rows, which splits what the row hides into sky
+    // and ground
+    let horizon = wedge((across_tilt_deg - 90.0) * DEG_TO_RAD)[K];
+    let (mut hidden_sky, mut hidden_ground) = (0.0, 0.0);
+    let mut mirrored = Mirrored::default();
+    for &(t, weight) in row_face_points() {
+        let x = t - 0.5;
+        let low = (up - 0.5 - x).atan2(out);
+        let high = (up + 0.5 - x).atan2(out);
+        let (at_low, at_high) = (wedge(low), wedge(high));
+        hidden_sky += weight * (at_high[K] - horizon);
+        hidden_ground += weight * (horizon - at_low[K]);
+        let over = (0.5 - x).atan2(2.0 * out).max(low);
+        if over < high {
+            let at_over = wedge(over);
+            mirrored.sky += weight * (at_high[R] - at_over[R]);
+            mirrored.sky_through += weight * (at_high[RK] - at_over[RK]);
+        }
+        let under = (-0.5 - x).atan2(2.0 * out).min(high);
+        if under > low {
+            let at_under = wedge(under);
+            mirrored.ground += weight * (at_under[R] - at_low[R]);
+            mirrored.ground_through += weight * (at_under[RK] - at_low[RK]);
+        }
+    }
+    GlassViews {
+        sky: open.sky - hidden_sky,
+        ground: open.ground - hidden_ground,
+        horizon: horizon_modifier(tilt_deg, band_share),
+        mirrored,
+        sky_on_ground: sky_mirrored_to_ground(across_tilt_deg, gcr),
+    }
+}
+
+/// The even sky that the rows' glass mirrors down onto the ground between them, per unit of even sky
+/// and of ground, with the rows tilted `tilt_deg` in the plane across them.
+///
+/// A direction `phi` off a face's normal, as `glass_behind_row` measures it, comes back at `-phi`.
+/// Sky comes in above both the row ahead and the horizon, and lands on the ground where `-phi` is
+/// under both the row ahead's lower edge and the horizon. From a point `x` up the face, with `c` and
+/// `s` the pitch times the tilt's cosine and sine, the four limits come to one, `phi` above
+/// `atan((1/2 + |x + c|) / s)`. The back sends down what the front does: turned half a turn about
+/// the row's middle, a path from the sky off the front to the ground is a path from the sky off the
+/// back to the ground
+fn sky_mirrored_to_ground(tilt_deg: f64, gcr: f64) -> f64 {
+    let pitch = 1.0 / gcr;
+    let (c, s) = (pitch * cos_deg(tilt_deg), pitch * sin_deg(tilt_deg));
+    let whole = wedge(FRAC_PI_2)[R];
+    // the integrand has a kink where `x + c` crosses 0, so the face is split there
+    let kink = (-c).clamp(-0.5, 0.5);
+    let face: f64 = [(-0.5, kink), (kink, 0.5)]
+        .into_iter()
+        .filter(|&(from, to)| to > from)
+        .map(|(from, to)| {
+            let points = row_face_points().iter().map(|&(t, weight)| {
+                let x = from + t * (to - from);
+                weight * (whole - wedge((0.5 + (x + c).abs()).atan2(s))[R]).max(0.0)
+            });
+            (to - from) * points.sum::<f64>()
+        })
+        .sum();
+    2.0 * gcr * face
+}
+
+/// The sunlight that the rows' glass mirrors down onto the ground between them, per unit of light
+/// square on to the sun and of ground.
+///
+/// Only the side of the row that the sun is on sends any, whichever face asks: `cos_aoi` is the
+/// asking face's, below zero where the sun is on the other side, and `tilt_deg` and `across` are its
+/// tilt in space and its place across the rows. The light leaves the lit part of the sun's side at
+/// the mirror angle, and goes down where the mirrored ray's vertical part,
+/// `2 cos(aoi) cos(tilt) - cos(zenith)`, is below zero. A ray that misses the row ahead misses
+/// every row past it, which all stand level with it, so one that goes down and misses lands on the
+/// ground. On a sloped axis most of those rise over the plane the axes lie in and come down past
+/// the array, and they count here all the same: 0.002% of a year on an axis sloped 20 degrees toward
+/// the equator, at most 0.06% on one sloped away from it
+fn sun_mirrored_to_ground(
+    cos_aoi: f64,
+    tilt_deg: f64,
+    across: AcrossAxis,
+    apparent_zenith_deg: f64,
+    gcr: f64,
+) -> f64 {
+    let (cos, tilt_deg, across) = if cos_aoi >= 0.0 {
+        (cos_aoi, tilt_deg, across)
+    } else {
+        let other = AcrossAxis {
+            tilt_deg: 180.0 - across.tilt_deg,
+            sun_deg: -across.sun_deg,
+        };
+        (-cos_aoi, 180.0 - tilt_deg, other)
+    };
+    if 2.0 * cos * cos_deg(tilt_deg) >= cos_deg(apparent_zenith_deg) {
+        return 0.0;
+    }
+    // the sun's parts along the side's normal and up its slope, across the rows
+    let (sin_tilt, cos_tilt) = (sin_deg(across.tilt_deg), cos_deg(across.tilt_deg));
+    let (sin_sun, cos_sun) = (sin_deg(across.sun_deg), cos_deg(across.sun_deg));
+    let facing = sin_sun * sin_tilt + cos_sun * cos_tilt;
+    let climbing = cos_sun * sin_tilt - sin_sun * cos_tilt;
+    if facing < 1e-12 {
+        return 0.0;
+    }
+    // how far up the slope the mirrored ray climbs for each unit it goes out from the face
+    let climb = -climbing / facing;
+    let pitch = 1.0 / gcr;
+    let (out, up) = (pitch * sin_tilt, -pitch * cos_tilt);
+    // the lit part, in collector widths up the face from its middle: the shade starts at the lower
+    // edge for a sun over the plane the axes lie in, and at the upper edge for a sun under it
+    let shade = shaded_fraction_across(across, gcr);
+    let (from, to) = if across.sun_deg.abs() > 90.0 {
+        (-0.5, 0.5 - shade)
+    } else {
+        (shade - 0.5, 0.5)
+    };
+    // the stretch of it whose mirrored ray meets the row ahead
+    let met = (to.min(up + 0.5 - climb * out) - from.max(up - 0.5 - climb * out)).max(0.0);
+    gcr * cos * reflectance(cos) * (to - from - met)
+}
+
+/// The share of a face that the sun's image in the glass of the row ahead lights, in rows that never
+/// end. In the plane across the rows the face is tilted `tilt_deg` and the sun stands `sun_deg`
+/// from straight up toward the side the face looks to, and `gcr` is the collector width over the
+/// pitch.
+///
+/// The image lights the stretch of the face whose mirrored ray meets the row ahead, less the stretch
+/// whose point on the row ahead stands in this row's own shadow. A sun in front of the face, or
+/// edge-on to it, has no image there
+fn mirrored_sun_share(tilt_deg: f64, sun_deg: f64, gcr: f64) -> f64 {
+    let (sin_tilt, cos_tilt) = (sin_deg(tilt_deg), cos_deg(tilt_deg));
+    let (sin_sun, cos_sun) = (sin_deg(sun_deg), cos_deg(sun_deg));
+    // the sun's parts along the face's normal and up its slope
+    let facing = sin_sun * sin_tilt + cos_sun * cos_tilt;
+    let climbing = cos_sun * sin_tilt - sin_sun * cos_tilt;
+    if facing > -1e-12 {
+        return 0.0;
+    }
+    // how far up the slope the mirrored ray climbs for each unit it goes out from the face
+    let climb = climbing / -facing;
+    let pitch = 1.0 / gcr;
+    let (out, up) = (pitch * sin_tilt, -pitch * cos_tilt);
+    let from = (up - 0.5 - out * climb).max(-0.5);
+    let to = (up + 0.5 - out * climb).min(0.5);
+    if to <= from {
+        return 0.0;
+    }
+    let shaded = (to.min(0.5 - 2.0 * out * climb) - from.max(-0.5 - 2.0 * out * climb)).max(0.0);
+    to - from - shaded
 }
 
 /// How many rows either side the ground's view of the sky sums over: pvlib's, out to where a row's
@@ -551,6 +781,7 @@ impl FaceViews {
                     ground: vf_row_ground_2d_integ(tilt_deg, spacing, Span::WHOLE, Span::WHOLE),
                     ground_sky: vf_ground_sky_2d_integ(tilt_deg, spacing, max_rows, Span::WHOLE),
                     horizon: 0.0,
+                    glass: Some(glass_behind_row(tilt_deg, tilt_deg, spacing.gcr, 0.0)),
                 }
             }
             None => Self {
@@ -560,6 +791,19 @@ impl FaceViews {
                 ground: (1.0 - cos_deg(tilt_deg)) / 2.0,
                 ground_sky: 1.0,
                 horizon: 1.0,
+                glass: Some(open_glass(tilt_deg)),
+            },
+        }
+    }
+
+    /// The same views under the modules' cover. With `ModuleCover::None` there's no glass to lose
+    /// light at or to mirror it
+    pub fn under(self, cover: ModuleCover) -> Self {
+        match cover {
+            ModuleCover::CoatedGlass => self,
+            ModuleCover::None => Self {
+                glass: None,
+                ..self
             },
         }
     }
@@ -578,6 +822,10 @@ impl FaceViews {
             ground: (1.0 - cos_deg(tilt_deg)) / 2.0,
             ground_sky: vf_ground_sky_2d_integ(tilt_deg, rows, max_rows, Span::WHOLE),
             horizon: 1.0,
+            glass: Some(GlassViews {
+                sky_on_ground: sky_mirrored_to_ground(tilt_deg, rows.gcr),
+                ..open_glass(tilt_deg)
+            }),
         }
     }
 
@@ -604,6 +852,7 @@ impl FaceViews {
             - vf_row_sky_2d_integ(across_tilt_deg, rows.gcr, Span::WHOLE);
         let hidden_ground = (1.0 - cos_deg(across_tilt_deg)) / 2.0
             - vf_row_ground_2d_integ(across_tilt_deg, rows, Span::WHOLE, Span::WHOLE);
+        let horizon = horizon_seen_across(across_tilt_deg, axis_tilt_deg, rows.gcr);
         Self {
             rows: Some(rows),
             row_ahead: true,
@@ -615,14 +864,21 @@ impl FaceViews {
                 ground_sky_rows(rows),
                 Span::WHOLE,
             ),
-            horizon: horizon_seen_across(across_tilt_deg, axis_tilt_deg, rows.gcr),
+            horizon,
+            glass: Some(glass_behind_row(
+                tilt_deg,
+                across_tilt_deg,
+                rows.gcr,
+                horizon,
+            )),
         }
     }
 
     /// The views of a face with no row in front of it, on a sloped axis: the open half of the sky
     /// and of the ground at `tilt_deg`, the face's tilt in space, and the ground between the rows
-    /// seeing the sky past them at `across_tilt_deg`, the face's tilt in the plane across the axis.
-    /// With the two tilts the same these are the views `outer` gives
+    /// seeing the sky past them and taking the sky their glass mirrors down at `across_tilt_deg`,
+    /// the face's tilt in the plane across the axis. With the two tilts the same these are the views
+    /// `outer` gives
     pub fn sloped_outer(tilt_deg: f64, across_tilt_deg: f64, rows: RowSpacing) -> Self {
         Self {
             rows: Some(rows),
@@ -636,6 +892,10 @@ impl FaceViews {
                 Span::WHOLE,
             ),
             horizon: 1.0,
+            glass: Some(GlassViews {
+                sky_on_ground: sky_mirrored_to_ground(across_tilt_deg, rows.gcr),
+                ..open_glass(tilt_deg)
+            }),
         }
     }
 }
@@ -651,6 +911,11 @@ pub struct FaceLight {
     /// collects all of it
     pub horizon_wm2: f64,
     pub ground_wm2: f64,
+    /// What the neighbors' glass mirrors into the face: sky, ground and the sun's image in the row
+    /// ahead
+    pub mirrored_wm2: f64,
+    /// What the cells keep of all that arrives at the face, counted against light square on
+    pub through_wm2: f64,
     /// The share of the face its neighbors shade from the beam. For rows it's a share of the face's
     /// height, from the lower edge up, or from the upper edge down on a sloped axis with the sun
     /// under the plane the axes lie in
@@ -661,8 +926,14 @@ pub struct FaceLight {
 }
 
 impl FaceLight {
+    /// What arrives at the face's glass
     pub fn total_wm2(&self) -> f64 {
-        self.beam_wm2 + self.circumsolar_wm2 + self.sky_wm2 + self.horizon_wm2 + self.ground_wm2
+        self.beam_wm2
+            + self.circumsolar_wm2
+            + self.sky_wm2
+            + self.horizon_wm2
+            + self.ground_wm2
+            + self.mirrored_wm2
     }
 }
 
@@ -671,8 +942,9 @@ impl FaceLight {
 ///
 /// - the beam and the circumsolar light, on the share of the face the row ahead leaves in the sun
 /// - the even sky, through the face's view of the sky past the row ahead
-/// - the ground's light: the beam and circumsolar light on the unshaded ground and the even sky
-///   through the ground's view of the sky, through the face's view of the ground
+/// - the ground's light: the beam and circumsolar light on the unshaded ground, the even sky
+///   through the ground's view of the sky and what the rows' glass mirrors down onto it, through
+///   the face's view of the ground
 ///
 /// The ground's light is raised by the inter-reflection gain at the ground's view of the sky,
 /// which the module's rear reflectance and the albedo set (Decision Record section 3).
@@ -717,10 +989,26 @@ pub fn face_light(
         None => (0.0, 1.0),
     };
 
+    // level rows are read across too: the face at its own tilt, and the sun at the angle whose
+    // tangent the shade is cast with
+    let across = AcrossAxis {
+        tilt_deg: face.tilt_deg,
+        sun_deg: (sin_deg(sun.geometric_zenith_deg) * cos_deg(sun.azimuth_deg - face.azimuth_deg))
+            .atan2(cos_deg(sun.geometric_zenith_deg))
+            * RAD_TO_DEG,
+    };
     exposed_face_light(
         face.tilt_deg,
         sky,
-        &row_exposure(face, sun, views, direct, shaded_fraction, unshaded_ground),
+        &row_exposure(
+            face,
+            across,
+            sun,
+            views,
+            direct,
+            shaded_fraction,
+            unshaded_ground,
+        ),
         ground,
     )
 }
@@ -849,7 +1137,15 @@ pub fn sloped_face_light(
     exposed_face_light(
         face.tilt_deg,
         sky,
-        &row_exposure(face, sun, views, direct, shaded_fraction, unshaded_ground),
+        &row_exposure(
+            face,
+            across,
+            sun,
+            views,
+            direct,
+            shaded_fraction,
+            unshaded_ground,
+        ),
         ground,
     )
 }
@@ -877,28 +1173,66 @@ pub struct FaceExposure {
     pub unshaded_ground: f64,
     /// The ground's view of the sky
     pub ground_sky: f64,
+    /// What the modules' glass does to each part, None with no glass
+    pub glass: Option<FaceGlass>,
+}
+
+/// What the modules' glass does to a face's light, its own glass and its neighbors'
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FaceGlass {
+    pub views: GlassViews,
+    /// The share of the face that the sun's image in the glass of the row ahead lights
+    pub image_share: f64,
+    /// The cosine of the angle of incidence of the sun on that glass, which is also the angle at
+    /// which its image reaches the face
+    pub image_cos: f64,
+    /// The sunlight that the rows' glass mirrors down onto the ground between them, per unit of
+    /// light square on to the sun and of ground
+    pub sun_on_ground: f64,
 }
 
 /// A face's exposure between rows that never end, or in a row with no neighbors, once the shade
 /// the neighbors cast is known: `shaded_fraction` of the face, and `unshaded_ground` of the ground
 /// lit by the beam. Every other part of it comes from the face, the sun and the face's `views`,
-/// whichever plane the shade was read in
+/// whichever plane the shade was read in, and `across` places the face and the sun in the plane
+/// across the rows
 fn row_exposure(
     face: Face,
+    across: AcrossAxis,
     sun: Sun,
     views: &FaceViews,
     direct: DirectLightModel,
     shaded_fraction: f64,
     unshaded_ground: f64,
 ) -> FaceExposure {
+    let cos_aoi = incidence_cosine(
+        face.tilt_deg,
+        face.azimuth_deg,
+        sun.apparent_zenith_deg,
+        sun.azimuth_deg,
+    );
+    let glass = views.glass.map(|glass| {
+        // only a sun behind the face has an image in the row ahead, whose side facing this face
+        // meets the sun at the cosine of this face's own, negated
+        let image_share = match views.rows {
+            Some(rows) if views.row_ahead && cos_aoi < 0.0 => {
+                mirrored_sun_share(across.tilt_deg, across.sun_deg, rows.gcr)
+            }
+            _ => 0.0,
+        };
+        let sun_on_ground = views.rows.map_or(0.0, |rows| {
+            let zenith_deg = sun.apparent_zenith_deg;
+            sun_mirrored_to_ground(cos_aoi, face.tilt_deg, across, zenith_deg, rows.gcr)
+        });
+        FaceGlass {
+            views: glass,
+            image_share,
+            image_cos: -cos_aoi,
+            sun_on_ground,
+        }
+    });
     FaceExposure {
-        cos_aoi: incidence_cosine(
-            face.tilt_deg,
-            face.azimuth_deg,
-            sun.apparent_zenith_deg,
-            sun.azimuth_deg,
-        )
-        .max(0.0),
+        cos_aoi: cos_aoi.max(0.0),
         shaded_fraction,
         direct_factor: direct.direct_factor(shaded_fraction),
         sky_view: views.sky,
@@ -906,6 +1240,7 @@ fn row_exposure(
         ground_view: views.ground,
         unshaded_ground,
         ground_sky: views.ground_sky,
+        glass,
     }
 }
 
@@ -914,8 +1249,15 @@ fn row_exposure(
 /// - the beam and the circumsolar light, on the share of the face its neighbors leave in the sun
 /// - the even sky, through the face's view of the sky
 /// - Perez's horizon band, through the share of it the face sees
-/// - the ground's light: the beam and circumsolar light on the unshaded ground and the even sky
-///   through the ground's view of the sky, through the face's view of the ground
+/// - the ground's light: the beam and circumsolar light on the unshaded ground, the even sky
+///   through the ground's view of the sky and what the rows' glass mirrors down onto it, through
+///   the face's view of the ground
+/// - what the neighbors' glass mirrors into it: the even sky and the ground's light, and the sun's
+///   image in the row ahead, which the bypass diodes don't cut
+///
+/// Each part also goes through the face's own glass: the beam and circumsolar light by the modifier
+/// at their angle of incidence, the sky and the ground by the views through the glass, the horizon
+/// band by its mean modifier and each mirrored part by what the glass keeps at its angles
 ///
 /// The ground's light is raised by the inter-reflection gain at the ground's view of the sky,
 /// which the module's rear reflectance and the albedo set (Decision Record section 3). On a face
@@ -945,11 +1287,48 @@ pub fn exposed_face_light(
     // which would have the ground's direct share run past the whole global light. The ground reads
     // it at no less than zero, and the faces keep Perez's own sky
     let even_on_ground_wm2 = sky.even_wm2.max(0.0);
-    let ground_wm2 = ground.albedo
+    // what the rows' glass mirrors down onto the ground, none with no glass
+    let (sun_on_ground, sky_on_ground) = exposure.glass.map_or((0.0, 0.0), |glass| {
+        (glass.sun_on_ground, glass.views.sky_on_ground)
+    });
+    // the ground's light, before the face's view of the ground
+    let from_ground_wm2 = ground.albedo
         * (exposure.unshaded_ground * (sky.ghi_wm2 - even_on_ground_wm2)
-            + exposure.ground_sky * even_on_ground_wm2)
-        * gain
-        * exposure.ground_view;
+            + exposure.ground_sky * even_on_ground_wm2
+            + sun_on_ground * (sky.dni_wm2 + sky.circumsolar_normal_wm2)
+            + sky_on_ground * even_on_ground_wm2)
+        * gain;
+    let ground_wm2 = from_ground_wm2 * exposure.ground_view;
+
+    let (mirrored_wm2, through_wm2) = match exposure.glass {
+        None => (
+            0.0,
+            beam_wm2 + circumsolar_wm2 + sky_wm2 + horizon_wm2 + ground_wm2,
+        ),
+        Some(glass) => {
+            // the sun's image: the beam and circumsolar light on the row ahead's glass, sent back
+            // onto this face at the angle it met that glass
+            let (image_wm2, image_through_wm2) = if glass.image_share > 0.0 {
+                let arriving = (sky.dni_wm2 + sky.circumsolar_normal_wm2)
+                    * glass.image_cos
+                    * reflectance(glass.image_cos)
+                    * glass.image_share;
+                (arriving, arriving * incidence_modifier(glass.image_cos))
+            } else {
+                (0.0, 0.0)
+            };
+            let views = glass.views;
+            let mirrored_wm2 = sky.even_wm2 * views.mirrored.sky
+                + from_ground_wm2 * views.mirrored.ground
+                + image_wm2;
+            let through_wm2 = (beam_wm2 + circumsolar_wm2) * incidence_modifier(cos_aoi)
+                + sky.even_wm2 * (views.sky + views.mirrored.sky_through)
+                + horizon_wm2 * views.horizon
+                + from_ground_wm2 * (views.ground + views.mirrored.ground_through)
+                + image_through_wm2;
+            (mirrored_wm2, through_wm2)
+        }
+    };
 
     FaceLight {
         beam_wm2,
@@ -957,6 +1336,8 @@ pub fn exposed_face_light(
         sky_wm2,
         horizon_wm2,
         ground_wm2,
+        mirrored_wm2,
+        through_wm2,
         shaded_fraction: exposure.shaded_fraction,
         direct_taken_wm2: (sky.dni_wm2 + sky.circumsolar_normal_wm2) * cos_aoi * (1.0 - factor),
     }
@@ -1248,6 +1629,7 @@ mod tests {
             ground_view: 0.6,
             unshaded_ground: 0.8,
             ground_sky: 0.5,
+            glass: None,
         };
         let sky_sum = |sky: SkyLight, horizon_share: f64| {
             let light = exposed_face_light(120.0, sky, &exposure(horizon_share), GROUND);
@@ -1561,11 +1943,34 @@ mod tests {
         let alike = |got: FaceViews, want: FaceViews, label: &str| {
             assert_eq!(got.rows, want.rows, "{label}");
             assert_eq!(got.row_ahead, want.row_ahead, "{label}");
+            let (glass, plain) = (
+                got.glass.expect("glass by default"),
+                want.glass.expect("glass by default"),
+            );
             for (name, got, want) in [
                 ("sky", got.sky, want.sky),
                 ("ground", got.ground, want.ground),
                 ("ground sky", got.ground_sky, want.ground_sky),
                 ("horizon", got.horizon, want.horizon),
+                ("sky through", glass.sky, plain.sky),
+                ("ground through", glass.ground, plain.ground),
+                ("band through", glass.horizon, plain.horizon),
+                ("sky mirrored", glass.mirrored.sky, plain.mirrored.sky),
+                (
+                    "ground mirrored",
+                    glass.mirrored.ground,
+                    plain.mirrored.ground,
+                ),
+                (
+                    "sky mirrored through",
+                    glass.mirrored.sky_through,
+                    plain.mirrored.sky_through,
+                ),
+                (
+                    "ground mirrored through",
+                    glass.mirrored.ground_through,
+                    plain.mirrored.ground_through,
+                ),
             ] {
                 assert!(
                     (got - want).abs() < 1e-12,
@@ -1611,6 +2016,120 @@ mod tests {
                     "pitch {pitch_m}, tilt {tilt}: horizon {} against 1",
                     views.horizon
                 );
+            }
+        }
+    }
+
+    /// Tilt, ground cover ratio, then views of a face between rows: sky and ground through the
+    /// glass, then sky and ground mirrored in the row ahead, as they arrive and through the glass.
+    /// Traced from 200 points up the face, ray by ray against 13 rows, at 8,000 angles across them
+    #[rustfmt::skip]
+    const ROW_VIEWS: [[f64; 8]; 13] = [
+        [90.0, 0.2, 0.4282498723, 0.4282498723, 0.0007942654, 0.0007942654, 0.0007594479, 0.0007594479],
+        [90.0, 0.343, 0.3947252329, 0.3947252329, 0.0013331825, 0.0013331825, 0.0012733671, 0.0012733671],
+        [90.0, 0.6, 0.3402021407, 0.3402021407, 0.0021978187, 0.0021978187, 0.0020926400, 0.0020926400],
+        [25.0, 0.39, 0.8955046633, 0.0237036823, 0.0000000000, 0.0047545392, 0.0000000000, 0.0040221364],
+        [155.0, 0.39, 0.0237036823, 0.8955046633, 0.0047545392, 0.0000000000, 0.0040221364, 0.0000000000],
+        [60.0, 0.2, 0.6838605975, 0.1967199169, 0.0000000000, 0.0028588769, 0.0000000000, 0.0026940178],
+        [120.0, 0.2, 0.1967199169, 0.6838605975, 0.0028588769, 0.0000000000, 0.0026940178, 0.0000000000],
+        [60.0, 0.4, 0.6359723648, 0.1699482023, 0.0000000000, 0.0057349385, 0.0000000000, 0.0054046562],
+        [120.0, 0.4, 0.1699482023, 0.6359723648, 0.0057349385, 0.0000000000, 0.0054046562, 0.0000000000],
+        [75.0, 0.5, 0.4816813163, 0.2514449929, 0.0000000000, 0.0056568824, 0.0000000000, 0.0053774505],
+        [105.0, 0.5, 0.2514449929, 0.4816813163, 0.0056568824, 0.0000000000, 0.0053774505, 0.0000000000],
+        [5.0, 0.4, 0.9535369418, 0.0003236100, 0.0000000000, 0.0010767856, 0.0000000000, 0.0004319310],
+        [175.0, 0.4, 0.0003236100, 0.9535369418, 0.0010767856, 0.0000000000, 0.0004319310, 0.0000000000],
+    ];
+
+    /// The views through the glass of a face between rows, and of what the row ahead mirrors into
+    /// it, are what rays traced one by one find, to 1e-5
+    #[test]
+    fn the_glass_views_between_rows_are_what_rays_traced_one_by_one_find() {
+        for [tilt, gcr, sky, ground, mirrored_sky, mirrored_ground, sky_through, ground_through] in
+            ROW_VIEWS
+        {
+            let rows = RowSpacing {
+                gcr,
+                height_m: 2.0,
+                pitch_m: 2.0 / gcr,
+            };
+            let glass = FaceViews::new(tilt, Some(rows))
+                .glass
+                .expect("glass by default");
+            for (name, got, want) in [
+                ("sky", glass.sky, sky),
+                ("ground", glass.ground, ground),
+                ("sky mirrored", glass.mirrored.sky, mirrored_sky),
+                ("ground mirrored", glass.mirrored.ground, mirrored_ground),
+                (
+                    "sky mirrored through",
+                    glass.mirrored.sky_through,
+                    sky_through,
+                ),
+                (
+                    "ground mirrored through",
+                    glass.mirrored.ground_through,
+                    ground_through,
+                ),
+            ] {
+                assert!(
+                    (got - want).abs() < 1e-5,
+                    "tilt {tilt}, gcr {gcr}, {name}: {got} against the rays' {want}"
+                );
+            }
+        }
+    }
+
+    /// Tilt, ground cover ratio, the sun's angle across the rows from straight up toward the side
+    /// the face looks to, and the share of the face its image in the row ahead lights, traced
+    const DIRECT_SHARE: [(f64, f64, f64, f64); 18] = [
+        (90.0, 0.343, -80.0, 0.485925),
+        (90.0, 0.343, -85.0, 0.255070),
+        (90.0, 0.343, -60.0, 0.000000),
+        (90.0, 0.6, -70.0, 0.393385),
+        (90.0, 0.2, -80.0, 0.118365),
+        (90.0, 0.343, 50.0, 0.000000),
+        (155.0, 0.5, 40.0, 1.000000),
+        (155.0, 0.5, 32.0, 0.488935),
+        (155.0, 0.5, 50.0, 0.000000),
+        (155.0, 0.39, 40.0, 1.000000),
+        (155.0, 0.22, 42.0, 0.594005),
+        (155.0, 0.5, 80.0, 0.000000),
+        (120.0, 0.4, -30.0, 1.000000),
+        (120.0, 0.4, -24.0, 0.676990),
+        (120.0, 0.4, -38.0, 0.624740),
+        (105.0, 0.5, -60.0, 1.000000),
+        (105.0, 0.5, -68.0, 0.474405),
+        (60.0, 0.4, -60.0, 0.000000),
+    ];
+
+    /// The share of a face the sun's image in the row ahead lights is what rays traced one by one
+    /// find, to 1e-5. Rows that overlap, a level face and a sun edge-on give a share from 0 to 1
+    #[test]
+    fn the_suns_image_in_the_row_ahead_lights_what_rays_traced_one_by_one_find() {
+        for (tilt, gcr, sun, want) in DIRECT_SHARE {
+            let got = mirrored_sun_share(tilt, sun, gcr);
+            assert!(
+                (got - want).abs() < 1e-5,
+                "tilt {tilt}, gcr {gcr}, sun {sun}: {got} against the rays' {want}"
+            );
+        }
+        for tilt in [0.0, 1e-9, 30.0, 90.0, 150.0, 180.0] {
+            for gcr in [0.3, 1.0, 2.5] {
+                for sun in [
+                    -90.0,
+                    -89.999999,
+                    0.0,
+                    90.0,
+                    tilt - 90.0,
+                    tilt + 90.0,
+                    180.0,
+                ] {
+                    let got = mirrored_sun_share(tilt, sun, gcr);
+                    assert!(
+                        (0.0..=1.0).contains(&got),
+                        "tilt {tilt}, gcr {gcr}, sun {sun}: {got}"
+                    );
+                }
             }
         }
     }
@@ -1668,6 +2187,158 @@ mod tests {
                     "axis {axis_tilt_deg}, across {across_tilt_deg}: {got}"
                 );
             }
+        }
+    }
+
+    /// The sun's light the rows' glass mirrors down onto the ground, traced in space through 2
+    /// million points up the side the sun is on against 30 rows either way: the face's tilt in space
+    /// and across the rows, the sun's angle across them, its zenith, the cosine at which it meets
+    /// the front, the ground cover ratio and the share per unit of light square on to the sun and of
+    /// ground
+    #[rustfmt::skip]
+    const SUN_TO_GROUND_RAYS: [[f64; 7]; 11] = [
+        // vertical, the sun in front
+        [90.0, 90.0, 51.0434205994, 55.0, 0.709406479916, 0.343, 0.007365237],
+        // fixed at 25, the sun behind the row
+        [25.0, 25.0, -80.0, 80.0, -0.258819045103, 0.392, 0.021016842],
+        // a tracker turned past the sun
+        [55.0, 55.0, 5.0383687733, 10.0, 0.635984651325, 0.202, 0.004707557],
+        // a tracker at its stop, the sun near edge-on
+        [60.0, 60.0, -20.0, 20.0, 0.173648177667, 0.202, 0.011929774],
+        // an axis sloped 20 degrees
+        [43.958207, 40.0, -41.7632974177, 40.0, 0.13825835481, 0.39, 0.022683408],
+        // an axis sloped 20 degrees, the sun under the rows' plane, part of the lit side shaded
+        [27.99089072, 20.0, -108.424617646, 72.0, -0.065121411275, 0.8, 0.021869785],
+        // part of the lit side shaded and part of its rays meeting the row ahead
+        [90.0, 90.0, -74.2706459704, 78.0, -0.738217365146, 0.39, 0.003650210],
+        // part of the rays meeting the row ahead
+        [60.0, 60.0, 18.8262489905, 27.0, 0.708583539859, 0.6, 0.005531787],
+        // an axis sloped 20 degrees, shade and rays meeting the row ahead
+        [90.0, 90.0, -74.1467543913, 65.0, -0.453153893518, 0.39, 0.006034341],
+        // every ray rises
+        [25.0, 25.0, 40.0, 40.0, 0.965925826289, 0.392, 0.0],
+        // every ray meets the row ahead
+        [90.0, 90.0, 85.0, 85.0, 0.996194698092, 0.9, 0.0],
+    ];
+
+    /// The even sky the rows' glass mirrors down onto the ground, both sides of a row, per unit of
+    /// even sky and of ground: the tilt across the rows, the ground cover ratio and the share, traced
+    /// in space from 600 points up each side at 4,000 angles across the rows and 48 along them
+    const SKY_TO_GROUND_RAYS: [(f64, f64, f64); 6] = [
+        (90.0, 0.343, 0.020394494),
+        (25.0, 0.392, 0.008517452),
+        (60.0, 0.2, 0.009585623),
+        (120.0, 0.5, 0.022176663),
+        (5.0, 0.4, 0.000835307),
+        (90.0, 0.8, 0.040154410),
+    ];
+
+    /// The sun's light the rows' glass sends to the ground is what rays traced one by one find, to
+    /// 1e-7, about the error of the rays' own spacing
+    #[test]
+    fn the_rows_glass_sends_the_sun_to_the_ground_as_rays_traced_one_by_one_do() {
+        for [tilt, across_tilt, sun_across, zenith, cos_aoi, gcr, want] in SUN_TO_GROUND_RAYS {
+            let across = AcrossAxis {
+                tilt_deg: across_tilt,
+                sun_deg: sun_across,
+            };
+            let got = sun_mirrored_to_ground(cos_aoi, tilt, across, zenith, gcr);
+            assert!(
+                (got - want).abs() < 1e-7,
+                "tilt {tilt}, across {across_tilt}, sun {sun_across}, gcr {gcr}: {got} against the rays' {want}"
+            );
+        }
+    }
+
+    /// The even sky the rows' glass sends to the ground is what rays traced one by one find, to
+    /// 1e-6, about the error of the rays' own spacing
+    #[test]
+    fn the_rows_glass_sends_the_sky_to_the_ground_as_rays_traced_one_by_one_do() {
+        for (tilt, gcr, want) in SKY_TO_GROUND_RAYS {
+            let got = sky_mirrored_to_ground(tilt, gcr);
+            assert!(
+                (got - want).abs() < 1e-6,
+                "tilt {tilt}, gcr {gcr}: {got} against the rays' {want}"
+            );
+        }
+    }
+
+    /// Rows that overlap, a level face, an upright one and a sun edge-on to the face send the ground
+    /// a finite share, none below zero and none past what the rows receive
+    #[test]
+    fn the_rows_never_send_the_ground_more_than_they_receive() {
+        for tilt in [0.0, 1e-9, 30.0, 90.0, 150.0, 180.0] {
+            for gcr in [0.3, 1.0, 2.5] {
+                // what the two sides see of the sky between them, per unit of ground
+                let seen = gcr
+                    * (vf_row_sky_2d_integ(tilt, gcr, Span::WHOLE)
+                        + vf_row_sky_2d_integ(180.0 - tilt, gcr, Span::WHOLE));
+                let sky = sky_mirrored_to_ground(tilt, gcr);
+                assert!(
+                    (0.0..=seen).contains(&sky),
+                    "tilt {tilt}, gcr {gcr}: {sky} of {seen}"
+                );
+                for sun in [
+                    -90.0,
+                    -89.999999,
+                    -45.0,
+                    0.0,
+                    60.0,
+                    90.0,
+                    tilt - 90.0,
+                    tilt + 90.0,
+                    120.0,
+                ] {
+                    let across = AcrossAxis {
+                        tilt_deg: tilt,
+                        sun_deg: sun,
+                    };
+                    let cos_aoi = cos_deg(tilt - sun);
+                    let zenith = sun.abs().min(89.0);
+                    let got = sun_mirrored_to_ground(cos_aoi, tilt, across, zenith, gcr);
+                    assert!(
+                        (0.0..=gcr * cos_aoi.abs()).contains(&got),
+                        "tilt {tilt}, gcr {gcr}, sun {sun}: {got}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// (the face's tilt across the axis, the axis tilt, ground cover ratio, the mean modifier of the
+    /// horizon band past the row ahead, how far under it the modifier may read): rays along the
+    /// horizon from 200 points up a face at 5,760 azimuths, against 40 rows either side, each
+    /// weighted by its cosine with the face's normal
+    #[rustfmt::skip]
+    const BAND_MODIFIER_RAYS: [(f64, f64, f64, f64, f64); 5] = [
+        (30.0, 5.0, 0.39155555555555555, 0.80721, 0.025),  // front, axis 5, turn 30, pitch 9 m
+        (55.0, 20.0, 0.39155555555555555, 0.94315, 0.002), // front, axis 20, turn 55, pitch 9 m
+        (125.0, 20.0, 0.7048, 0.92483, 0.005),             // back, axis 20, turn 55, pitch 5 m
+        (135.0, 10.0, 0.39155555555555555, 0.90165, 0.006), // back, axis 10, turn 45, pitch 9 m
+        (30.0, 5.0, 0.7048, 0.77519, 0.06),                // front, axis 5, turn 30, pitch 5 m
+    ];
+
+    /// The band's modifier past the row ahead takes the hidden directions as the ones nearest
+    /// straight ahead, which reads low against rays, most where rows stand close on a gentle slope:
+    /// the face looks a little off straight across the axis there, so the rows hide more on one
+    /// side of it than the other
+    #[test]
+    fn the_glass_keeps_of_the_band_past_the_row_ahead_nearly_what_rays_along_the_horizon_find() {
+        for (across_tilt_deg, axis_tilt_deg, gcr, want, low) in BAND_MODIFIER_RAYS {
+            let tilt_deg = (cos_deg(across_tilt_deg) * cos_deg(axis_tilt_deg)).acos() * RAD_TO_DEG;
+            let rows = RowSpacing {
+                gcr,
+                height_m: 2.5,
+                pitch_m: 3.524 / gcr,
+            };
+            let got = FaceViews::sloped(tilt_deg, across_tilt_deg, axis_tilt_deg, rows)
+                .glass
+                .expect("glass by default")
+                .horizon;
+            assert!(
+                (want - low..=want).contains(&got),
+                "across {across_tilt_deg}, axis {axis_tilt_deg}, gcr {gcr}: {got} against the rays' {want}"
+            );
         }
     }
 }

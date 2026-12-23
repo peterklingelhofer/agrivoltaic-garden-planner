@@ -25,7 +25,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { PanelPolygon } from '../src/types/pv'
+import type { Occluder, PanelPolygon } from '../src/types/pv'
 import type { Degrees, EpochMillis, Fraction, Meters } from '../src/types/units'
 import { installPhysicsCore } from '../src/sim/core'
 import { createCpuReferenceBackend } from '../src/sim/cpu'
@@ -257,14 +257,18 @@ process.stdout.write(
 )
 
 /*
-  gap.test.ts again, line for line from here to the readings: its `toDli`, `peakHour` and
-  `snapshotFor`, then the strip bake of its last `describe` block
+  gap.test.ts again, line for line from here to the readings: its `toDli`, `unmirrored`,
+  `peakHour` and `snapshotFor`, then the strip bake of its last `describe` block
 */
 const PAR_FRACTION = 0.45 as Fraction
 const DAYS_PER_YEAR = 365
 
 const toDli = (whPerM2: number): number =>
   molPerM2FromWhPerM2(whPerM2, PAR_FRACTION) / DAYS_PER_YEAR
+
+/** The panels as quads alone, which mirror nothing */
+const unmirrored = (panels: readonly PanelPolygon[]): readonly Occluder[] =>
+  panels.map(({ corners }) => ({ corners }))
 
 /** The peak-elevation hour, which is the pose `panelSnapshot` is asked for */
 const peakHour = (): number => {
@@ -314,7 +318,7 @@ const bakeStrips = async (rowCount: number) => {
     rows,
   }
   const weights = patchWeightsOfSkies(sky, [], [])
-  const requestFor = (panels: readonly PanelPolygon[]) => ({
+  const requestFor = (panels: readonly Occluder[]) => ({
     grid,
     sky,
     monthlySkies: [],
@@ -328,7 +332,7 @@ const bakeStrips = async (rowCount: number) => {
   })
   const backend = createCpuReferenceBackend()
   const under = await backend.accumulate(
-    requestFor(snapshotFor(buildArray(rowCount, MODULES_PER_ROW)).panels),
+    requestFor(unmirrored(snapshotFor(buildArray(rowCount, MODULES_PER_ROW)).panels)),
     () => {},
   )
   // the same bake with the panels taken away, every cell of which is the open sky

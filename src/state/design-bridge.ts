@@ -30,11 +30,11 @@ export interface DesignInputs {
   /** What already stands near the space, so a house the grower drew shades the search's own bakes too (Decision Record 26) */
   readonly obstructions?: readonly Obstruction[]
   /**
-   * The runner the search bakes each candidate with. One annual bake per candidate is measured
-   * at about 4.5 s for the five, which is far too long to hold the thread at the one moment the
-   * visitor is watching hardest. Passing the worker client's `run` moves it off that thread and
-   * through the client's memo. Leaving it out falls back to the engine's own direct import,
-   * which is what still works where no worker could be created
+   * The runner the search bakes each candidate with. A search of five annual bakes is measured
+   * at 0.7 to 1.9 s on an M-series GPU and at about 10 s on the CPU, which is far too long to hold
+   * the thread at the one moment the visitor is watching hardest. Passing the worker client's
+   * `run` moves the bakes off that thread and through the client's memo. Leaving it out falls back
+   * to the engine's own direct import, which is what still works where no worker could be created
    */
   readonly run?: SimulationRunner
   readonly onProgress?: (progress: DesignProgress) => void

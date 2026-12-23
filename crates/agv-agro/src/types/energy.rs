@@ -10,7 +10,7 @@ use crate::band::Banded;
 use crate::cited::Cited;
 
 /// Faiman is the default and the Sandia/King form stays available, because the energy ratio
-/// measures its own model-form spread by running the chain both ways
+/// measures its own model-form spread from the AC each year of the chain works out both ways
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CellTemperatureModel {
@@ -113,6 +113,9 @@ pub struct ArrayEnergy {
     pub clipping_loss_fraction: f64,
     pub specific_yield_kwh_per_kwp: f64,
     pub performance_ratio: f64,
+    /// The same year's AC through the other cell-temperature model, which the energy ratio's
+    /// band reads
+    pub alternate_ac_kwh: f64,
 }
 
 /// The denominator of the land equivalent ratio's electricity term (Decision Record 2.8). The

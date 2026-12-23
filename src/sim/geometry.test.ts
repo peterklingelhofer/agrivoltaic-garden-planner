@@ -457,6 +457,27 @@ describe('panelSnapshot', () => {
     for (const panel of snapshot.panels) expect(panel.corners.vertices).toHaveLength(4)
   })
 
+  it('gives each panel the normal of the plane its corners span, whichever way its row runs', () => {
+    // rows square to the facing both ways, then turned off it, and last one that runs along it
+    for (const rowAzimuthDeg of [90, 270, 60, 45, 10, 135, 250, 0]) {
+      for (const tiltDeg of [5, 30, 90]) {
+        const array = rawArray(
+          { rowAzimuthDeg: rowAzimuthDeg as Degrees },
+          { mode: 'fixed', tiltDeg: tiltDeg as Degrees, surfaceAzimuthDeg: 180 as Degrees },
+        )
+        for (const panel of snapshotOf(array, 45, 180).panels) {
+          const own = planeNormal(panel.corners.vertices)
+          const handed = [panel.normal.x, panel.normal.y, panel.normal.z]
+          const label = `row ${rowAzimuthDeg}, tilt ${tiltDeg}`
+          expect(Math.hypot(...handed), label).toBeCloseTo(1, 12)
+          const along = own.reduce((sum, c, axis) => sum + c * (handed[axis] ?? 0), 0)
+          expect(Math.abs(along), label).toBeCloseTo(1, 12)
+          expect(panel.normal.z, label).toBeGreaterThanOrEqual(0)
+        }
+      }
+    }
+  })
+
   it('points normals straight up at tilt 0', () => {
     const snapshot = snapshotOf(fixed, 45, 180)
     for (const panel of snapshot.panels) {

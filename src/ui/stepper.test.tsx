@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { vi } from '../../test/vi'
 import { lightGeometryKey } from '../state/light-freshness'
 import { resetAppStore, useAppStore } from '../state/store'
+import type { Planting } from '../types/garden'
 import type { BedLight, DliRaster } from '../types/light'
 import type { Site } from '../types/site'
 import { ready } from '../state/slices'
@@ -308,12 +309,54 @@ describe('auto-run', () => {
   })
 
   /**
+   * And the bed's water. The light's stamp holds a bed's outline alone, so nothing but the bed
+   * itself in this key tells the ranking that its irrigation moved
+   */
+  it("re-ranks when a bed's irrigation moves, which moves no shadow", () => {
+    const bed = useAppStore.getState().plot?.beds[0]
+    if (bed === undefined) throw new Error('no bed')
+    const before = autoRunKey(useAppStore.getState())
+    useAppStore
+      .getState()
+      .upsertBed({ ...bed, irrigation: { ...bed.irrigation, method: 'sprinkler' } })
+    expect(autoRunKey(useAppStore.getState())).not.toBe(before)
+  })
+
+  /** The companion stage reads which crops share a bed, so a swap ranks again at the same count */
+  it('re-ranks when one crop takes the place of another', () => {
+    const { plot } = useAppStore.getState()
+    if (plot === null) throw new Error('no plot')
+    const keyWith = (crop: string): string => {
+      const plantings = [{ cropId: crop } as unknown as Planting]
+      useAppStore.setState({
+        plot: { ...plot, beds: plot.beds.map((bed) => ({ ...bed, plantings })) },
+      })
+      return autoRunKey(useAppStore.getState())
+    }
+    expect(keyWith('basil')).not.toBe(keyWith('tomato'))
+  })
+
+  /**
    * And a typed shade figure, which dims every bed's light the way the cards do. The beds are read
    * again when it moves and their count stays the same, so the key has to carry the figure itself
    */
   it('re-ranks when a shade figure is typed, because it dims the light every bed is ranked on', () => {
     const before = autoRunKey(useAppStore.getState())
     useAppStore.getState().answerOnboarding({ surroundingsShadePercent: 45 })
+    expect(autoRunKey(useAppStore.getState())).not.toBe(before)
+  })
+
+  /**
+   * And a precise check, which lands new figures for the same beds over the same arrangement, so
+   * only the figures themselves tell the ranking that the light moved
+   */
+  it("re-ranks when a bed's light moves and nothing else does", () => {
+    const light = (annualMeanDliMolM2Day: number): readonly BedLight[] => [
+      { bedId: bedId('bed-1'), annualMeanDliMolM2Day } as unknown as BedLight,
+    ]
+    useAppStore.setState({ bedLight: light(20) })
+    const before = autoRunKey(useAppStore.getState())
+    useAppStore.setState({ bedLight: light(20.5) })
     expect(autoRunKey(useAppStore.getState())).not.toBe(before)
   })
 

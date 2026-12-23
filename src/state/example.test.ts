@@ -24,6 +24,7 @@ import {
 import { polygonOf, rectangleRing, vec2 } from './geom'
 import { SCHEMA_VERSION } from '../types/persist'
 import { defaultDesign, PERSISTED_KEYS, snapshotDesign, STORAGE_KEY } from './persist'
+import { loading } from './slices'
 import { degrees, meters } from '../types/units'
 import { lightIsStale } from './light-freshness'
 import { resetAppStore, showingExample, useAppStore } from './store'
@@ -297,7 +298,7 @@ describe('the store shows the example without adopting it', () => {
     // outlive every change made to it, an applied layout included
     expect(state.lightGeometry).not.toBeNull()
     expect(lightIsStale(state)).toBe(false)
-    useAppStore.getState().upsertBed(makeBed(1, { label: 'moved' }))
+    useAppStore.getState().upsertBed(makeBed(1, { footprint: makeBed(7).footprint }))
     expect(lightIsStale(useAppStore.getState())).toBe(true)
     // the design on screen isn't the visitor's, so the writer never sees it
     expect(setItem).not.toHaveBeenCalledWith(STORAGE_KEY, expect.anything())
@@ -355,10 +356,13 @@ describe('the store shows the example without adopting it', () => {
   it('clears back to the design the app opens on, and never loads twice', async () => {
     serve(goodAssets())
     await useAppStore.getState().loadExample()
+    // a layout search over the example's garden is one for a garden that's going
+    useAppStore.setState((s) => ({ onboarding: { ...s.onboarding, designs: loading() } }))
     useAppStore.getState().clearExample()
 
     const state = useAppStore.getState()
     expect(state.example).toBe('cleared')
+    expect(state.onboarding.designs.status).toBe('idle')
     expect(state.exampleProvenance).toBeNull()
     expect(state.raster.status).toBe('idle')
     expect(state.bedLight).toEqual([])

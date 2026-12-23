@@ -14,8 +14,8 @@ import type {
   WattsPeak,
 } from '../types/units'
 import type { KilowattsAc, KilowattsDc } from '../types/units'
-import { bedLight, cellIndicesInPolygon, homogeneity, seasonLight } from './aggregate'
-import { checkAllRegimes, checkMassachusettsSmart } from './compliance'
+import { bedLight, cellSharesInPolygon, homogeneity, seasonLight } from './aggregate'
+import { checkAllRegimes, checkMassachusettsSmart, MA_GROWING_SEASON_HOURS } from './compliance'
 import { at } from './math'
 import {
   applyInterreflection,
@@ -135,55 +135,205 @@ describe('DLI raster assembly', () => {
   })
 })
 
+const polygon = (
+  points: readonly (readonly [number, number])[],
+  holes: Polygon2D['holes'] = [],
+) => ({
+  exterior: points.map(([x, y]) => ({ xM: x as Meters, yM: y as Meters })),
+  holes,
+})
+
+// a raster whose under-array light is a given figure in each cell, the same every month
+const fieldRaster = (value: (col: number, row: number) => number): DliRaster => {
+  const field = Float32Array.from({ length: CELLS }, (_, i) =>
+    value(i % COLS, Math.floor(i / COLS)),
+  )
+  return {
+    ...raster(),
+    annualUnderArrayMolM2Day: field,
+    monthlyUnderArrayMolM2Day: byMonth(() => field),
+  }
+}
+
+// the share of one cell of the test grid inside a footprint, as the footprint's own cells report it
+const shareOf = (footprint: Polygon2D, col: number, row: number): number => {
+  const { indices, shares } = cellSharesInPolygon(raster(), footprint)
+  return shares[indices.indexOf(row * COLS + col)] ?? 0
+}
+
 describe('per-bed aggregation', () => {
-  it('selects the cells whose centers fall inside the footprint', () => {
-    const indices = cellIndicesInPolygon(raster(), square(2, 2, 3))
-    expect(indices).toHaveLength(9)
+  it('shares each cell by the part of it inside the footprint', () => {
+    const whole = cellSharesInPolygon(raster(), square(2, 2, 3))
+    expect(Array.from(whole.indices)).toEqual([18, 19, 20, 26, 27, 28, 34, 35, 36])
+    expect(Array.from(whole.shares)).toEqual(Array.from({ length: 9 }, () => 1))
+
+    // 2.25 to 4.25 across and 2.5 to 4.5 up, so three columns and three rows of cells
+    const shifted = cellSharesInPolygon(
+      raster(),
+      polygon([
+        [2.25, 2.5],
+        [4.25, 2.5],
+        [4.25, 4.5],
+        [2.25, 4.5],
+      ]),
+    )
+    expect(Array.from(shifted.indices)).toEqual([18, 19, 20, 26, 27, 28, 34, 35, 36])
+    expect(Array.from(shifted.shares)).toEqual(
+      [0.5, 1, 0.5].flatMap((up) => [0.75, 1, 0.25].map((across) => across * up)),
+    )
   })
 
   /**
-   * `cellIndicesInPolygon` narrows its scan to the rows and columns the footprint's own bounding
-   * box can reach before it tests a single cell, and this checks that narrowing never drops a
-   * cell a full scan would have kept: a brute-force pass over every cell in the grid, against the
-   * same `pointInPolygon` predicate, has to agree on the indices and their order for a shape
-   * square in the grid, one with a diagonal edge, one that hangs off the grid's own edge and one
-   * that stands nowhere near it
+   * `cellSharesInPolygon` narrows its scan to the rows and columns the footprint's own bounding
+   * box can reach before it clips a single cell. A brute-force pass over every cell in the grid,
+   * which counts the points of a fine lattice in each cell that `pointInPolygon` puts inside, has
+   * to agree with the shares for shapes inside the grid, one that hangs off its edge and one that
+   * stands nowhere near it
    */
   it('agrees with a brute-force scan of every cell, on the grid, off its edge and clear of it', () => {
     const built = raster()
-    const bruteForce = (footprint: Polygon2D): number[] => {
-      const { extent, cellSizeM, cols, rows } = built.grid
-      const indices: number[] = []
-      for (let row = 0; row < rows; row += 1) {
-        const yM = (extent.minYM + (row + 0.5) * cellSizeM) as Meters
-        for (let col = 0; col < cols; col += 1) {
-          const xM = (extent.minXM + (col + 0.5) * cellSizeM) as Meters
-          if (pointInPolygon({ xM, yM }, footprint)) indices.push(row * cols + col)
+    const lattice = 64
+    const bruteForce = (footprint: Polygon2D): number[] =>
+      Array.from({ length: CELLS }, (_, cell) => {
+        let inside = 0
+        for (let j = 0; j < lattice; j += 1) {
+          const yM = (Math.floor(cell / COLS) + (j + 0.5) / lattice) as Meters
+          for (let i = 0; i < lattice; i += 1) {
+            const xM = ((cell % COLS) + (i + 0.5) / lattice) as Meters
+            if (pointInPolygon({ xM, yM }, footprint)) inside += 1
+          }
         }
-      }
-      return indices
-    }
-    const triangle: Polygon2D = {
-      exterior: [
-        { xM: 1 as Meters, yM: 1 as Meters },
-        { xM: 6 as Meters, yM: 1 as Meters },
-        { xM: 1 as Meters, yM: 6 as Meters },
+        return inside / lattice ** 2
+      })
+    const triangle = polygon([
+      [1, 1],
+      [6.3, 1.2],
+      [1.4, 5.7],
+    ])
+    const notched = polygon([
+      [0.7, 0.6],
+      [6.4, 1.1],
+      [3.2, 3.3],
+      [6.1, 6.8],
+      [1.2, 6.3],
+    ])
+    const holed = polygon(
+      [
+        [0.5, 0.5],
+        [7.2, 0.9],
+        [6.8, 7.4],
+        [0.9, 6.9],
       ],
-      holes: [],
-    }
-    const hangingOffTheEdge = square(6, 6, 4)
+      [
+        polygon([
+          [2.2, 2.1],
+          [5.6, 2.4],
+          [4.9, 5.3],
+        ]).exterior,
+      ],
+    )
+    const hangingOffTheEdge = square(6.3, 5.6, 4)
     const whollyOffTheGrid = square(20, 20, 3)
     for (const [label, footprint] of [
       ['a square inside the grid', square(2, 2, 3)],
       ['a triangle inside the grid', triangle],
+      ['a concave footprint', notched],
+      ['a footprint with a hole', holed],
       ['a footprint hanging off the grid', hangingOffTheEdge],
       ['a footprint wholly off the grid', whollyOffTheGrid],
     ] as const) {
-      expect(Array.from(cellIndicesInPolygon(built, footprint)), label).toEqual(
-        bruteForce(footprint),
-      )
+      const { indices, shares } = cellSharesInPolygon(built, footprint)
+      const exact = new Array<number>(CELLS).fill(0)
+      indices.forEach((index, i) => {
+        exact[index] = shares[i] ?? 0
+      })
+      const sampled = bruteForce(footprint)
+      for (let cell = 0; cell < CELLS; cell += 1) {
+        expect(
+          Math.abs((exact[cell] ?? 0) - (sampled[cell] ?? 0)),
+          `${label}, cell ${cell}`,
+        ).toBeLessThan(1 / 32)
+      }
+      expect(Array.from(indices), label).toEqual([...indices].sort((a, b) => a - b))
     }
-    expect(cellIndicesInPolygon(built, whollyOffTheGrid)).toHaveLength(0)
+    expect(cellSharesInPolygon(built, whollyOffTheGrid).indices).toHaveLength(0)
+  })
+
+  it("sums to the footprint's own area, run either way round, concave or with a hole", () => {
+    const area = (footprint: Polygon2D): number =>
+      cellSharesInPolygon(raster(), footprint).shares.reduce((total, share) => total + share, 0)
+    const reversed = (footprint: Polygon2D): Polygon2D => ({
+      exterior: [...footprint.exterior].reverse(),
+      holes: footprint.holes.map((hole) => [...hole].reverse()),
+    })
+    const triangle = polygon([
+      [1.3, 1.1],
+      [6.3, 1.7],
+      [2.4, 5.9],
+    ])
+    // a U whose notch is narrower than a cell, so that one cell holds a part of both its arms
+    const notched = polygon([
+      [1.2, 1.3],
+      [4.8, 1.3],
+      [4.8, 4.2],
+      [2.8, 4.2],
+      [2.8, 2.5],
+      [2.2, 2.5],
+      [2.2, 4.2],
+      [1.2, 4.2],
+    ])
+    // the hole takes in the cells from 2 to 4 each way, which drop out altogether
+    const holed: Polygon2D = { ...square(1, 1, 4), holes: [square(1.75, 1.75, 2.5).exterior] }
+    for (const [label, footprint, expected] of [
+      ['a triangle', triangle, 11.67],
+      ['a concave footprint', notched, 3.6 * 2.9 - 0.6 * 1.7],
+      ['a footprint with a hole', holed, 16 - 2.5 ** 2],
+    ] as const) {
+      expect(area(footprint), label).toBeCloseTo(expected, 9)
+      expect(area(reversed(footprint)), `${label}, the other way round`).toBeCloseTo(expected, 9)
+    }
+    expect(shareOf(notched, 2, 3)).toBeCloseTo(0.4, 12)
+    expect(cellSharesInPolygon(raster(), holed).indices).not.toContain(2 * COLS + 2)
+  })
+
+  /**
+   * A bed a whole number of cells across, slid to any place on a field that varies linearly, has
+   * to read the field's value at its own center: the two cells an edge crosses count by their
+   * shares, so no offset moves a whole cell in or out
+   */
+  it("reads a linear field's value at the bed's center, wherever between the cells it lies", () => {
+    const at2 = (xM: number, yM: number): number => 2 + 0.5 * xM + 0.25 * yM
+    const built = fieldRaster((col, row) => at2(col + 0.5, row + 0.5))
+    for (const dx of [0, 0.1, 0.25, 0.5, 0.73, 0.999]) {
+      for (const dy of [0, 0.3, 0.5, 0.82]) {
+        const bed = polygon([
+          [1 + dx, 2 + dy],
+          [4 + dx, 2 + dy],
+          [4 + dx, 4 + dy],
+          [1 + dx, 4 + dy],
+        ])
+        expect(
+          bedLight(built, bedId('bed-1'), bed).annualMeanDliMolM2Day,
+          `slid ${dx} by ${dy}`,
+        ).toBeCloseTo(at2(2.5 + dx, 3 + dy), 6)
+      }
+    }
+  })
+
+  it('reads a bed narrower than a cell from the cells it covers the most of', () => {
+    const built = fieldRaster((col) => (col === 2 ? 10 : 4))
+    // 0.2 of each cell of column 2 and 0.1 of each cell of column 3, two rows of them
+    const narrow = polygon([
+      [2.8, 2],
+      [3.1, 2],
+      [3.1, 4],
+      [2.8, 4],
+    ])
+    const light = bedLight(built, bedId('bed-1'), narrow)
+    expect(light.annualMeanDliMolM2Day).toBeCloseTo((0.2 * 10 + 0.1 * 4) / 0.3, 5)
+    expect(light.monthlyMinDliMolM2Day[5]).toBe(10)
+    expect(light.cellCount).toBe(2)
+    expect(light.homogeneity.minOverMean).toBe(1)
   })
 
   it('summarizes a bed and its season', () => {
@@ -231,10 +381,17 @@ describe('per-bed aggregation', () => {
   })
 
   it('reports homogeneity from the spread of cell values', () => {
-    expect(homogeneity(Float32Array.from([10, 10, 10])).coefficientOfVariation).toBeCloseTo(0, 9)
-    const mixed = homogeneity(Float32Array.from([5, 10, 15]))
+    const whole = Float64Array.of(1, 1, 1)
+    expect(homogeneity(Float32Array.from([10, 10, 10]), whole).coefficientOfVariation).toBeCloseTo(
+      0,
+      9,
+    )
+    const mixed = homogeneity(Float32Array.from([5, 10, 15]), whole)
     expect(mixed.minOverMean).toBeCloseTo(0.5, 6)
     expect(mixed.coefficientOfVariation).toBeGreaterThan(0.3)
+    // a cell a quarter inside counts a quarter in the mean, 9, and not at all as the darkest
+    const edged = homogeneity(Float32Array.from([5, 15, 1]), Float64Array.of(1, 1, 0.25))
+    expect(edged.minOverMean).toBeCloseTo(5 / 9, 6)
   })
 })
 
@@ -336,6 +493,30 @@ describe('MA SMART compliance', () => {
     const sunlight = check.results.find((result) => result.criterion.key === 'sunlight-everywhere')
     expect(sunlight?.outcome).toBe('approximate')
     expect(check.overall).toBe('requires-exception-request')
+  })
+
+  it("names the step the rule's hours were summed at, which is the bake's own", () => {
+    const windowed = (result: AccumulationResult): AccumulationResult => ({
+      ...result,
+      windowWhPerM2: [new Float32Array(CELLS).fill(1000)],
+    })
+    for (const [substepsPerHour, minutes] of [
+      [4, 15],
+      [12, 5],
+    ] as const) {
+      const check = checkMassachusettsSmart({
+        plot: plot(2.5, 12),
+        raster: dliRasterFromAccumulation(
+          grid,
+          windowed(accumulation(200_000, 150_000, 0.4)),
+          windowed(openSky),
+          { ...quality, substepsPerHour },
+          [{ spec: MA_GROWING_SEASON_HOURS, dayCount: 245 }],
+        ),
+        growingWindow: window,
+      })
+      expect(JSON.stringify(check.results)).toContain(`every ${minutes} minutes on the local clock`)
+    }
   })
 
   it('enforces the 8 ft fixed clearance and the DC nameplate ceiling', () => {

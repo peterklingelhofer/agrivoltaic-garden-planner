@@ -156,6 +156,12 @@ export interface DesignSlice {
   restoreDesign(snapshot: HistorySnapshot): void
 }
 
+/** Where the precise light check is: not running, at work, or stopped by an error */
+export type PreciseState =
+  | { readonly status: 'idle' }
+  | { readonly status: 'running'; readonly progress: AccumulationProgress | null }
+  | { readonly status: 'error'; readonly message: string }
+
 export interface LightSlice {
   readonly options: SimulationOptions
   readonly progress: AccumulationProgress | null
@@ -179,8 +185,14 @@ export interface LightSlice {
   readonly lightGeometry: string | null
   /** Annual PV energy for the plot as designed. Idle until run: there's no default figure */
   readonly energy: AsyncState<PvEnergyReport>
+  /**
+   * The precise light check, which a grower starts by hand. Its progress and errors are kept apart
+   * from `progress` and `raster`, which other readers take as the light check's
+   */
+  readonly precise: PreciseState
   setOptions(options: Partial<SimulationOptions>): void
   runFinal(): Promise<void>
+  runPrecise(): Promise<void>
   runEnergy(): void
   cancel(): void
 }

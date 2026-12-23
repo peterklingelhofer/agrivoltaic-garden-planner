@@ -26,11 +26,11 @@ pub fn pv_chain_provenance() -> Vec<Cited<String>> {
             Some("Faiman is the default, because a, b and dT here are empirical per module construction and mounting, and this app has none of them for a user-entered module"),
         ),
         cited_computed(
-            "DC power, PVWatts v5: Pdc = (G_poa / 1000) Pdc0 (1 + gamma (T_cell - 25)), gamma = -0.0047 per degree C".to_owned(),
+            "DC power, PVWatts v5: Pdc = (G_cells / 1000) Pdc0 (1 + gamma (T_cell - 25)), G_cells the light that gets through the glass, gamma = -0.0035 per degree C".to_owned(),
             DataTier::B,
             &["dobos2014-pvwatts-v5", "pvlib-python"],
             "pvwatts-v5-dc",
-            None,
+            Some("The coefficient is PVWatts’ own for its premium module, monocrystalline cells of about 19% efficiency under anti-reflective glass"),
         ),
         cited_computed(
             "Inverter, PVWatts v5 efficiency curve with a hard AC limit, eta_nom = 0.96 against eta_ref = 0.9637".to_owned(),
@@ -49,11 +49,18 @@ pub fn pv_chain_provenance() -> Vec<Cited<String>> {
         // the 3-8% magnitude has no PV-literature source, and the rows' model is Decision Record
         // 2.1. The pointers live here so the sentence on a phone stays short
         cited_computed(
-            "Both faces of a row from pvlib’s infinite sheds model: each face takes the sun on its unshaded part, the sky past the row ahead and the light the ground reflects, the back at the module’s bifaciality".to_owned(),
+            "Both faces of a row from pvlib’s infinite sheds model: each face takes the sun on its unshaded part, the sky past the row ahead, the light the ground reflects and the light the row ahead’s glass mirrors, the back at the module’s bifaciality".to_owned(),
             DataTier::B,
             &["mikofski2019-bifacial-large-arrays", "pvlib-python"],
             "infinite-sheds-both-faces",
-            Some("The rows are taken as rows that never end, except that the outer row’s outward face has no row in front of it, and the ground every face sees is lit and shaded as it is between the rows. A dual-axis array’s panels are counted one by one, each shaded and hidden by the neighbors that stand in front of it. Between level rows the row ahead hides the sky’s bright band along the horizon at any spacing, and on a sloped axis it hides part of it. The two-surface inter-reflection term it reuses has an unverifiable 3-8% magnitude: the formula is valid theory, and the range appears in no PV publication"),
+            Some("The rows are taken as rows that never end, except that the outer row’s outward face has no row in front of it, and the ground every face sees is lit and shaded as it is between the rows. A dual-axis array’s panels are counted where they stand, each shaded and hidden by the neighbors in front of it, and past 128 panels a sample of them stands for the rest. Between level rows the row ahead hides the sky’s bright band along the horizon at any spacing, and on a sloped axis it hides part of it. The two-surface inter-reflection term it reuses has an unverifiable 3-8% magnitude: the formula is valid theory, and the range appears in no PV publication"),
+        ),
+        cited_computed(
+            "Loss through the glass, PVWatts v5’s module cover: light that arrives at a slant loses more to reflection than light that arrives square on, for glass of index 1.526 under a coat of 1.3".to_owned(),
+            DataTier::B,
+            &["dobos2014-pvwatts-v5", "pvlib-python"],
+            "pvwatts-v5-module-cover",
+            Some("Every module is taken as coated glass on both faces. PVWatts applies the loss to the sun’s direct light, and here the sky’s and the ground’s light take it too, averaged over the angles at which each face sees them. The glass mirrors what it doesn’t let through, once, onto the next row and the ground"),
         ),
         cited_computed(
             "Shade on a module’s cells, Martinez-Moreno et al. 2010: a shaded front keeps (1 - shaded share) (1 - shaded blocks / (blocks + 1)) of its direct light, a block being the cells behind one bypass diode".to_owned(),

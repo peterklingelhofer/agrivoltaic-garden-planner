@@ -125,5 +125,6 @@ export const runAnnualChain = (
     clippingLossFraction: energy.clippingLossFraction as Fraction,
     specificYieldKwhPerKwp: energy.specificYieldKwhPerKwp as KwhPerKwp,
     performanceRatio: energy.performanceRatio as Fraction,
+    alternateAcKwh: energy.alternateAcKwh as KilowattHours,
   }
 }

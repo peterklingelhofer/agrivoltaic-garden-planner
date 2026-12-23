@@ -15,16 +15,20 @@
 //! - the ground, lit and seeing the sky between the panels of a lattice that never ends, as the rows'
 //!   model has its ground
 //!
+//! Through the modules' glass (`glass.rs`), each face's sky and ground past its neighbors are
+//! weighted by the angle along each slice, and the neighbors' glass mirrors sky and ground into it.
+//!
 //! Panels with the same neighbors form a class, and the array's light is the mean over the classes
-//! weighted by the panels each has. The views depend on the pose alone, whatever the hour, so
-//! they're kept on a table of poses, filled for the cells the year visits and read between
-//! its nodes
+//! weighted by the panels each stands for. A small array has a class for every panel, and a large
+//! one for a sample of them. The views depend on the pose alone, whatever the hour, so they're kept
+//! on a table of poses, filled for the cells the year visits and read between its nodes
 
 use crate::geometry::{PvArray, SurfaceOrientation};
 use crate::math::{clamp, cos_deg, normalize_degrees, sin_deg, tan_deg};
+use crate::pv::glass::{slice, ModuleCover, K, R, RK};
 use crate::pv::sheds::{
-    exposed_face_light, incidence_cosine, martinez_factor, DirectLightModel, Face, FaceExposure,
-    Ground, SkyLight, Sun, SHADE_NOISE_FLOOR,
+    exposed_face_light, incidence_cosine, martinez_factor, open_glass, DirectLightModel, Face,
+    FaceExposure, FaceGlass, GlassViews, Ground, Mirrored, SkyLight, Sun, SHADE_NOISE_FLOOR,
 };
 
 type Vec3 = [f64; 3];
@@ -34,15 +38,27 @@ fn dot(a: Vec3, b: Vec3) -> f64 {
 }
 
 /// The most classes an array is cut into. Every panel of an array of up to this many is its own
-/// class and sees every other panel. A larger array sees its neighbors out to the most grid steps
-/// that keep its classes under the cap, at least 5, and the panels past that would have hidden its
-/// horizon band and some of its low sky. Against every panel, measured on New Brunswick's year: 6
-/// rows of 24 (10 steps) read 0.38% high in AC, 3 rows of 60 (20 steps) 0.10%, 20 rows of 20 (5
-/// steps) 1.7% and 10 rows of 50 (5 steps) 2.7%. Counting every panel of those two takes over a
-/// second a year, where the cap keeps them under 0.15 s
+/// class and sees every other panel. A larger array is read from some of its panels (`stations`),
+/// which see their neighbors out to `REACH_M`. Against every panel, New Brunswick's year of AC from
+/// arrays of 129 to 1,000 panels is within 0.1% that way, and within 0.2% with rows 3 to 4 m apart, in
+/// 0.1 to 1.3 s in the page's build where every panel of 10 rows of 50 takes 7.5 s
 const CLASS_CAP: usize = 128;
 
 const CLASS_WORDS: usize = CLASS_CAP / 64;
+
+/// How many times further in from an end of the array each panel that's looked at stands than the
+/// one before it
+const STATION_GROWTH: usize = 3;
+
+/// How far the panels of an array past the cap see, and the most grid steps that takes, which keeps
+/// `stations` to 11 classes a side. A panel further off than this hides next to nothing: seeing 90 m
+/// moves a year of the largest arrays by under 0.03%
+const REACH_M: f64 = 60.0;
+const REACH_MAX_STEPS: f64 = 64.0;
+
+/// How far such an array's slices of sky and ground read their neighbors. The beam and the horizon
+/// band read them out to `REACH_M`, since a low sun and the horizon meet the far ones first
+const SLICE_REACH_M: f64 = 20.0;
 
 /// A set of classes, one bit each
 type ClassSet = [u64; CLASS_WORDS];
@@ -200,39 +216,85 @@ impl Class {
     }
 }
 
-/// The positions along one side of the array, grouped by how many places lie before and after each
-/// within reach, with how many positions each group has
-fn groups(count: usize, reach: i32) -> Vec<((i32, i32), usize)> {
-    let mut out: Vec<((i32, i32), usize)> = Vec::new();
-    for position in 0..count {
-        let before = i32::try_from(position).unwrap_or(i32::MAX).min(reach);
-        let after = i32::try_from(count - 1 - position)
-            .unwrap_or(i32::MAX)
-            .min(reach);
-        match out.iter_mut().find(|(key, _)| *key == (before, after)) {
-            Some(group) => group.1 += 1,
-            None => out.push(((before, after), 1)),
+/// The positions along one side of an array past the cap that are looked at, each with how many of
+/// the side's positions it stands for: from either end the first, the second and then each
+/// `STATION_GROWTH` times further in, and the middle one.
+///
+/// What the neighbors take changes from the end inward about as one over the distance to it, so a
+/// position between two of these is read between them on that scale, off both ends at once
+fn stations(count: usize) -> Vec<(usize, f64)> {
+    let last = count - 1;
+    let mut at = vec![0, count / 2, last];
+    let mut step = 1;
+    while 2 * step < last {
+        at.extend([step, last - step]);
+        step *= STATION_GROWTH;
+    }
+    at.sort_unstable();
+    at.dedup();
+    if at.len() == 1 {
+        return vec![(0, 1.0)];
+    }
+    let scale = |i: usize| 1.0 / (last - i + 1) as f64 - 1.0 / (i + 1) as f64;
+    let mut stands_for = vec![0.0; at.len()];
+    let mut left = 0;
+    for i in 0..count {
+        while left + 2 < at.len() && at[left + 1] <= i {
+            left += 1;
+        }
+        let (from, to) = (scale(at[left]), scale(at[left + 1]));
+        let part = (scale(i) - from) / (to - from);
+        stands_for[left] += 1.0 - part;
+        stands_for[left + 1] += part;
+    }
+    at.into_iter().zip(stands_for).collect()
+}
+
+/// The grid steps of `step_m` that reach `length_m`
+fn steps_within(length_m: f64, step_m: f64) -> i32 {
+    (length_m / step_m).ceil().min(REACH_MAX_STEPS) as i32
+}
+
+/// The places along one side of the array: how many lie before and after each within reach, and how
+/// many of the side's positions it stands for. With `every` they're all looked at and see to both
+/// ends
+fn places(count: usize, step_m: f64, every: bool) -> Vec<((i32, i32), f64)> {
+    let (positions, reach) = if every {
+        ((0..count).map(|at| (at, 1.0)).collect(), i32::MAX)
+    } else {
+        (stations(count), steps_within(REACH_M, step_m))
+    };
+    let seen = |steps: usize| i32::try_from(steps).unwrap_or(i32::MAX).min(reach);
+    let mut out: Vec<((i32, i32), f64)> = Vec::new();
+    for (at, stands_for) in positions {
+        let key = (seen(at), seen(count - 1 - at));
+        match out.iter_mut().find(|(other, _)| *other == key) {
+            Some(place) => place.1 += stands_for,
+            None => out.push((key, stands_for)),
         }
     }
     out
 }
 
-/// How many grid steps the panels see out to: every panel of the array where that keeps the classes
-/// under the cap, and otherwise the most steps that do
-fn reach_for(rows: usize, columns: usize) -> i32 {
-    let classes = |reach: i32| {
-        let span = usize::try_from(2 * reach + 1).unwrap_or(usize::MAX);
-        rows.min(span) * columns.min(span)
-    };
-    let all = i32::try_from(rows.max(columns) - 1).unwrap_or(i32::MAX);
-    if classes(all) <= CLASS_CAP {
-        return all;
-    }
-    let mut reach = 0;
-    while classes(reach + 1) <= CLASS_CAP {
-        reach += 1;
-    }
-    reach
+/// Every pairing of the places along the rows with the places along the columns
+fn classes_of(
+    rows: &[((i32, i32), f64)],
+    columns: &[((i32, i32), f64)],
+    panels: f64,
+) -> Vec<Class> {
+    rows.iter()
+        .flat_map(|&((rows_before, rows_after), in_rows)| {
+            columns.iter().map(
+                move |&((columns_before, columns_after), in_columns)| Class {
+                    rows_before,
+                    rows_after,
+                    columns_before,
+                    columns_after,
+                    weight: in_rows * in_columns / panels,
+                },
+            )
+        })
+        .collect()
 }
 
 fn gcd(a: i32, b: i32) -> i32 {
@@ -253,7 +315,7 @@ struct Offset {
 
 /// Gauss-Legendre nodes on [0, 1] and their weights, which sum to 1, by Newton's method on the
 /// Legendre polynomial of degree `n`
-fn gauss_legendre(n: usize) -> Vec<(f64, f64)> {
+pub(crate) fn gauss_legendre(n: usize) -> Vec<(f64, f64)> {
     let degree = n as f64;
     (0..n)
         .map(|i| {
@@ -323,22 +385,125 @@ fn union_length(spans: impl IntoIterator<Item = (f64, f64)>, low: f64, high: f64
     (all, inside)
 }
 
+/// Adds the stretch from `low` to `high` to `covered`, stretches apart from each other and sorted
+fn cover(covered: &mut Vec<(f64, f64)>, mut low: f64, mut high: f64) {
+    let first = covered.partition_point(|span| span.1 < low);
+    let mut last = first;
+    while last < covered.len() && covered[last].0 <= high {
+        low = low.min(covered[last].0);
+        high = high.max(covered[last].1);
+        last += 1;
+    }
+    covered.splice(first..last, std::iter::once((low, high)));
+}
+
+/// How far a slice runs from `point` along the unit vector `way` before it leaves the panel, whose
+/// half width and half height are `half`, all in the panel's own axes
+fn to_edge(point: (f64, f64), way: (f64, f64), half: (f64, f64)) -> f64 {
+    [(point.0, way.0, half.0), (point.1, way.1, half.1)]
+        .into_iter()
+        .filter(|&(_, step, _)| step != 0.0)
+        .map(|(at, step, half)| (half * step.signum() - at) / step)
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// The stretch of sin^2 of the angle off the normal where a ray mirrored back past a face's own panel
+/// rises. A ray at r, the tangent of that angle, comes back toward the face's plane heading
+/// (r wx, r wy, -1) along its edge, up its slope and out of it, so it rises where r times `rise`,
+/// which is wy times the slope's upward part, is above the upward part of the normal
+fn mirrored_rises(rise: f64, normal_z: f64) -> (f64, f64) {
+    if rise > 0.0 {
+        let from = if normal_z > 0.0 {
+            off_normal(normal_z / rise)
+        } else {
+            0.0
+        };
+        (from, 1.0)
+    } else if normal_z >= 0.0 {
+        (0.0, 0.0)
+    } else if rise < 0.0 {
+        (0.0, off_normal(normal_z / rise))
+    } else {
+        (0.0, 1.0)
+    }
+}
+
+/// What the glass makes of one slice's hits, the sky and the ground each time: what they hide from
+/// the face through its glass, then what their glass mirrors into it, as it arrives and as it goes
+/// through the face's glass.
+///
+/// `through` are the hits' stretches weighted by what the cells keep, sorted by their starts, and
+/// `through_sky` the sky's stretch weighted the same. `nearest` are the hits nearest first, each its
+/// stretch and where its mirrored ray clears the face's own panel: each counts where no nearer one
+/// covers it, and `mirrored_sky` is the stretch where a mirrored ray rises
+fn glass_on_slice(
+    through: impl Iterator<Item = (f64, f64)>,
+    through_sky: (f64, f64),
+    nearest: impl Iterator<Item = (f64, f64, f64)>,
+    mirrored_sky: (f64, f64),
+    covered: &mut Vec<(f64, f64)>,
+) -> [f64; 6] {
+    let (all, sky) = union_length(through, through_sky.0, through_sky.1);
+    let mut seen = [sky, all - sky, 0.0, 0.0, 0.0, 0.0];
+    covered.clear();
+    for (low, high, clear) in nearest {
+        let mut mirror = |from: f64, to: f64| {
+            let from = from.max(clear);
+            if to <= from {
+                return;
+            }
+            // the whole of the stretch, and the part of it where the mirrored ray rises
+            let (whole_from, whole_to) = (slice(from), slice(to));
+            let (rises_from, rises_to) = (from.max(mirrored_sky.0), to.min(mirrored_sky.1));
+            let (sky_r, sky_rk) = if rises_to > rises_from {
+                let (a, b) = (slice(rises_from), slice(rises_to));
+                (b[R] - a[R], b[RK] - a[RK])
+            } else {
+                (0.0, 0.0)
+            };
+            seen[2] += sky_r;
+            seen[3] += whole_to[R] - whole_from[R] - sky_r;
+            seen[4] += sky_rk;
+            seen[5] += whole_to[RK] - whole_from[RK] - sky_rk;
+        };
+        let mut from = low;
+        for &(a, b) in covered.iter() {
+            if a >= high {
+                break;
+            }
+            if b > from {
+                mirror(from, a);
+                from = b;
+            }
+        }
+        mirror(from, high);
+        cover(covered, low, high);
+    }
+    seen
+}
+
 /// One node of the pose table: what each class's neighbors hide from it and the ground's sky view
 #[derive(Debug, Clone)]
 struct Node {
     /// For each class: the front's sky, ground and horizon band its neighbors hide, then the back's
     hidden: Vec<[f64; 6]>,
+    /// For each class, the front's six then the back's: the sky and the ground its neighbors hide
+    /// from it through its glass, then the sky and the ground their glass mirrors into it, as they
+    /// arrive and as they go through its glass. Empty with no glass
+    glass: Vec<[f64; 12]>,
     ground_sky: f64,
 }
 
 /// One hour's light on the faces of a dual-axis array's panels, W/m2 on each face's own plane: the
-/// mean over the array's panels, each face's sum held at or above zero, and the same faces with no
-/// neighbors, seeing the same ground
+/// mean over the array's panels, each face's sum held at or above zero, as it arrives at the glass
+/// and as it goes through it, and the same faces with no neighbors, seeing the same ground
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GridLight {
     pub front_wm2: f64,
+    pub front_through_wm2: f64,
     pub open_front_wm2: f64,
     pub back_wm2: f64,
+    pub back_through_wm2: f64,
     pub open_back_wm2: f64,
 }
 
@@ -351,6 +516,9 @@ pub struct PanelGrid {
     /// How many rows and columns either way the offsets reach
     row_reach: i32,
     column_reach: i32,
+    /// How many of those the slices of sky and ground read
+    slice_rows: i32,
+    slice_columns: i32,
     /// Which offset stands at each step of the reach, rows by columns, `NO_OFFSET` where none does
     index: Vec<u32>,
     /// The front's bypass-diode blocks, across and up the panel, or none where the direct light
@@ -361,6 +529,8 @@ pub struct PanelGrid {
     nodes: Vec<Option<Node>>,
     /// This hour's views, read off the table
     hidden: Vec<[f64; 6]>,
+    /// This hour's views through the glass, read off the table, empty with no glass
+    glass: Vec<[f64; 12]>,
     ground_sky: f64,
     factors: Vec<f64>,
     shaded: Vec<f64>,
@@ -391,22 +561,39 @@ impl PanelGrid {
             height_m: g.clearance_height_m,
             row_azimuth_deg: g.row_azimuth_deg,
         };
-        let reach = reach_for(g.row_count, g.modules_per_row);
-        let panels = (g.row_count * g.modules_per_row) as f64;
-        let mut classes = Vec::new();
-        for ((rows_before, rows_after), in_rows) in groups(g.row_count, reach) {
-            for ((columns_before, columns_after), in_columns) in groups(g.modules_per_row, reach) {
-                classes.push(Class {
-                    rows_before,
-                    rows_after,
-                    columns_before,
-                    columns_after,
-                    weight: (in_rows * in_columns) as f64 / panels,
-                });
-            }
-        }
+        let panels = g.row_count.saturating_mul(g.modules_per_row);
+        let every = panels <= CLASS_CAP;
+        let classes = classes_of(
+            &places(g.row_count, g.pitch_m, every),
+            &places(g.modules_per_row, column_m, every),
+            panels as f64,
+        );
+        let slice_reach_m = (!every).then_some(SLICE_REACH_M);
+        Some(Self::of_classes(
+            lattice,
+            classes,
+            slice_reach_m,
+            front_direct,
+            with_back,
+        ))
+    }
+
+    /// The grid as these classes of its panels see it, at most `CLASS_CAP` of them. Their slices of
+    /// sky and ground read every neighbor the classes have, or those within `slice_reach_m`
+    fn of_classes(
+        lattice: Lattice,
+        classes: Vec<Class>,
+        slice_reach_m: Option<f64>,
+        front_direct: DirectLightModel,
+        with_back: bool,
+    ) -> Self {
         let row_reach = classes.iter().map(|c| c.rows_after).max().unwrap_or(0);
         let column_reach = classes.iter().map(|c| c.columns_after).max().unwrap_or(0);
+        let read = |reach: i32, step_m: f64| {
+            slice_reach_m.map_or(reach, |length_m| reach.min(steps_within(length_m, step_m)))
+        };
+        let slice_rows = read(row_reach, lattice.pitch_m);
+        let slice_columns = read(column_reach, lattice.column_m);
         let mut offsets = Vec::new();
         let mut index = Vec::new();
         for rows in -row_reach..=row_reach {
@@ -443,22 +630,36 @@ impl PanelGrid {
             _ => None,
         };
         let count = classes.len();
-        Some(Self {
+        Self {
             lattice,
             classes,
             offsets,
             row_reach,
             column_reach,
+            slice_rows,
+            slice_columns,
             index,
             blocks,
             with_back,
             points: gauss_legendre(FACE_POINTS),
             nodes: vec![None; TILT_NODES * AZIMUTH_NODES],
             hidden: vec![[0.0; 6]; count],
+            glass: vec![[0.0; 12]; count],
             ground_sky: 0.0,
             factors: vec![1.0; count],
             shaded: vec![0.0; count],
-        })
+        }
+    }
+
+    /// The same grid under the modules' cover, where `new` gives the coated glass
+    pub fn under(mut self, cover: ModuleCover) -> Self {
+        let classes = match cover {
+            ModuleCover::CoatedGlass => self.classes.len(),
+            ModuleCover::None => 0,
+        };
+        self.glass = vec![[0.0; 12]; classes];
+        self.nodes.fill(None);
+        self
     }
 
     /// One hour's light on the array's faces. The views come off the pose table and the beam's
@@ -491,7 +692,7 @@ impl PanelGrid {
         );
         let unshaded_ground = self.unshaded_ground(&front, toward_sun);
 
-        let (open_front_wm2, front_wm2) = self.face_means(
+        let (open_front_wm2, front_wm2, front_through_wm2) = self.face_means(
             front_face,
             &front,
             toward_sun,
@@ -501,7 +702,7 @@ impl PanelGrid {
             ground,
             unshaded_ground,
         );
-        let (open_back_wm2, back_wm2) = if self.with_back {
+        let (open_back_wm2, back_wm2, back_through_wm2) = if self.with_back {
             self.face_means(
                 back_face,
                 &front.back(),
@@ -513,19 +714,24 @@ impl PanelGrid {
                 unshaded_ground,
             )
         } else {
-            (0.0, 0.0)
+            (0.0, 0.0, 0.0)
         };
         GridLight {
             front_wm2,
+            front_through_wm2,
             open_front_wm2,
             back_wm2,
+            back_through_wm2,
             open_back_wm2,
         }
     }
 
-    /// One face's light with no neighbors, then the mean over the classes. `first` is where the
-    /// face's views start in each class's row of the table. The front counts its shade through the
-    /// array's blocks and the back pays the linear share, as between rows
+    /// One face's light with no neighbors, then the mean over the classes of what arrives and of
+    /// what goes through the glass. `first` is where the face's views start in each class's row of
+    /// the table, and twice that where its views through the glass do. The front counts its shade
+    /// through the array's blocks and the back pays the linear share, as between rows. A dual axis
+    /// faces the sun or stops short of it, so its panels send the beam up and away and no neighbor
+    /// catches it: the sun's image in their glass is left out
     #[allow(clippy::too_many_arguments)]
     fn face_means(
         &mut self,
@@ -537,7 +743,7 @@ impl PanelGrid {
         sky: SkyLight,
         ground: Ground,
         unshaded_ground: f64,
-    ) -> (f64, f64) {
+    ) -> (f64, f64, f64) {
         let blocks = if first == 0 { self.blocks } else { None };
         self.shade(axes, toward_sun, blocks);
         let cos_aoi = incidence_cosine(
@@ -550,10 +756,20 @@ impl PanelGrid {
         // the open views as `FaceViews::new` gives a face with no neighbors
         let open_sky = (1.0 + cos_deg(face.tilt_deg)) / 2.0;
         let open_ground = (1.0 - cos_deg(face.tilt_deg)) / 2.0;
+        let open_views = (!self.glass.is_empty()).then(|| open_glass(face.tilt_deg));
+        // the panels' glass also mirrors sun and sky down onto the ground, which is left out here:
+        // that light is about 0.4% of the ground's on the default array, where the ground gives 8%
+        // of a year, so the year reads about 0.04% low
+        let through_glass = |views: GlassViews| FaceGlass {
+            views,
+            image_share: 0.0,
+            image_cos: 0.0,
+            sun_on_ground: 0.0,
+        };
+        // what arrives at the face and what goes through its glass
         let total = |exposure: FaceExposure| {
-            exposed_face_light(face.tilt_deg, sky, &exposure, ground)
-                .total_wm2()
-                .max(0.0)
+            let light = exposed_face_light(face.tilt_deg, sky, &exposure, ground);
+            (light.total_wm2().max(0.0), light.through_wm2.max(0.0))
         };
         let open = total(FaceExposure {
             cos_aoi,
@@ -564,12 +780,31 @@ impl PanelGrid {
             ground_view: open_ground,
             unshaded_ground,
             ground_sky: self.ground_sky,
+            glass: open_views.map(through_glass),
         });
         // the mean is the open face's light and each class's difference from it, weighted, so that
         // classes whose neighbors take nothing add exactly nothing
-        let mut taken = 0.0;
+        let (mut taken, mut taken_through) = (0.0, 0.0);
         for (c, class) in self.classes.iter().enumerate() {
             let hidden = &self.hidden[c];
+            let glass = open_views.map(|open| {
+                let views = &self.glass[c][2 * first..2 * first + 6];
+                through_glass(GlassViews {
+                    sky: (open.sky - views[0]).max(0.0),
+                    ground: (open.ground - views[1]).max(0.0),
+                    // the open face's figure, though the neighbors hide the band straight ahead
+                    // first: the light through the glass reads 0.04% of a year high on the default
+                    // array and 0.06% at a 5 m pitch
+                    horizon: open.horizon,
+                    mirrored: Mirrored {
+                        sky: views[2],
+                        ground: views[3],
+                        sky_through: views[4],
+                        ground_through: views[5],
+                    },
+                    sky_on_ground: 0.0,
+                })
+            });
             let light = total(FaceExposure {
                 cos_aoi,
                 shaded_fraction: self.shaded[c],
@@ -579,10 +814,12 @@ impl PanelGrid {
                 ground_view: (open_ground - hidden[first + 1]).max(0.0),
                 unshaded_ground,
                 ground_sky: self.ground_sky,
+                glass,
             });
-            taken += class.weight * (open - light);
+            taken += class.weight * (open.0 - light.0);
+            taken_through += class.weight * (open.1 - light.1);
         }
-        (open, open - taken)
+        (open.0, open.0 - taken, open.1 - taken_through)
     }
 
     /// Reads the views at a pose off the table, between its nodes, making the nodes it needs. The
@@ -599,6 +836,9 @@ impl PanelGrid {
         let azimuth_index = (azimuth_floor as usize) % AZIMUTH_NODES;
         for cell in self.hidden.iter_mut() {
             *cell = [0.0; 6];
+        }
+        for cell in self.glass.iter_mut() {
+            *cell = [0.0; 12];
         }
         self.ground_sky = 0.0;
         for (tilt_step, tilt_weight) in [(0, 1.0 - tilt_part), (1, tilt_part)] {
@@ -622,6 +862,11 @@ impl PanelGrid {
                         *value += weight * part;
                     }
                 }
+                for (cell, from) in self.glass.iter_mut().zip(&node.glass) {
+                    for (value, part) in cell.iter_mut().zip(from) {
+                        *value += weight * part;
+                    }
+                }
                 self.ground_sky += weight * node.ground_sky;
             }
         }
@@ -633,12 +878,14 @@ impl PanelGrid {
             self.lattice.row_azimuth_deg + azimuth_index as f64 * TABLE_STEP_DEG,
         );
         let mut hidden = vec![[0.0; 6]; self.classes.len()];
-        self.hide(&front, 0, &mut hidden);
+        let mut glass = vec![[0.0; 12]; self.glass.len()];
+        self.hide(&front, 0, &mut hidden, &mut glass);
         if self.with_back {
-            self.hide(&front.back(), 3, &mut hidden);
+            self.hide(&front.back(), 3, &mut hidden, &mut glass);
         }
         Node {
             hidden,
+            glass,
             ground_sky: self.ground_sky_view(&front, GROUND_SKY_FLOOR_DEG),
         }
     }
@@ -698,9 +945,9 @@ impl PanelGrid {
         let within = half_l * nx.abs() + half_w * ny.abs();
         let per_column = nx * column_step[0] + ny * column_step[1];
         let across = [way.0, way.1].map(|step| if step.abs() < 1e-15 { 0.0 } else { 1.0 / step });
-        let columns = f64::from(self.column_reach);
+        let columns = f64::from(self.slice_columns);
         let width = usize::try_from(2 * self.column_reach + 1).unwrap_or(0);
-        for rows in -self.row_reach..=self.row_reach {
+        for rows in -self.slice_rows..=self.slice_rows {
             let row = f64::from(rows);
             let from_row = nx * (row * row_step[0] - point.0) + ny * (row * row_step[1] - point.1);
             let (first, last) = if per_column.abs() < 1e-12 {
@@ -772,14 +1019,24 @@ impl PanelGrid {
     }
 
     /// What each class's neighbors hide from a face: its sky, its ground and its horizon band, into
-    /// `hidden[c][first..first + 3]`.
+    /// `hidden[c][first..first + 3]`, and through its glass what they hide and mirror, into
+    /// `glass[c][2 * first..2 * first + 6]` unless `glass` is empty.
     ///
     /// From a point on the face, a direction is a point (x, y) on the plane a unit out along the
     /// normal, and on a slice through the normal at azimuth psi it's r (cos psi, sin psi). A
     /// neighbor in front is a copy of the panel moved `edge_m`, `up_m` and `normal_m`, so the slice
     /// meets it on one stretch of r, and sin^2 of the angle off the normal, r^2 / (1 + r^2), is the
-    /// cosine-weighted measure along the slice. The point's horizon is one value of r on a slice
-    fn hide(&self, axes: &Axes, first: usize, hidden: &mut [[f64; 6]]) {
+    /// cosine-weighted measure along the slice. The point's horizon is one value of r on a slice.
+    ///
+    /// Through the glass each end of a stretch moves to the slice's measure weighted by what the
+    /// cells keep at its angle, which only rises, so the stretches' union stays the same one. A
+    /// neighbor's glass is also a mirror: a ray at r that meets one `d` out along the normal comes
+    /// back to the face's plane 2 d r along the slice, so it shows the face, which is dark, until
+    /// that passes the panel's own edge, and past it sky or ground. Other panels in the way of a
+    /// mirrored ray are left out, so it passes through every panel but the face's own. Traced against
+    /// every panel, the mirrored light reads 5% high on the default array, 0.02% of a year, and 15%
+    /// high at a 5 m pitch, 0.07% of a year
+    fn hide(&self, axes: &Axes, first: usize, hidden: &mut [[f64; 6]], glass: &mut [[f64; 12]]) {
         let in_front = self.in_front(axes);
         if in_front.is_empty() {
             return;
@@ -787,15 +1044,29 @@ impl PanelGrid {
         let (half_l, half_w) = (self.lattice.column_m / 2.0, self.lattice.width_m / 2.0);
         let (up_z, normal_z) = (axes.up[2], axes.normal[2]);
         let steps = self.steps(axes);
+        let glazed = !glass.is_empty();
+        // how far each neighbor stands out from the face's plane
+        let out: Vec<f64> = self
+            .offsets
+            .iter()
+            .map(|o| f64::from(o.rows) * steps[0][2] + f64::from(o.columns) * steps[1][2])
+            .collect();
         let mut hits: Vec<(f64, f64, usize)> = Vec::with_capacity(in_front.len());
+        // the hits through the glass, and nearest first with where their mirrored rays clear the
+        // face's own panel
+        let mut through: Vec<(f64, f64)> = Vec::new();
+        let mut nearest: Vec<(f64, f64, f64, usize)> = Vec::new();
+        let mut covered: Vec<(f64, f64)> = Vec::new();
         // what every class would have hidden if it held every hit, and each class's difference
         // from that, which only a class that lacks a hit has. A class no hit ever reaches keeps
         // exactly nothing hidden
         let count = self.classes.len();
         let (mut all_sky, mut all_ground) = (0.0, 0.0);
         let mut differs = vec![(0.0, 0.0); count];
+        let mut all_glass = [0.0; 6];
+        let mut glass_differs = vec![[0.0; 6]; glass.len()];
         let mut reached = [0u64; CLASS_WORDS];
-        let mut patterns: Vec<(u64, f64, f64)> = Vec::new();
+        let mut patterns: Vec<(u64, f64, f64, [f64; 6])> = Vec::new();
         let mut turn = 0.5;
         for &(pu, wu) in &self.points {
             let u = -half_l + self.lattice.column_m * pu;
@@ -836,6 +1107,30 @@ impl PanelGrid {
                         union_length(hits.iter().map(|h| (h.0, h.1)), sky_low, sky_high);
                     all_sky += weight * sky;
                     all_ground += weight * (all - sky);
+                    let glass_sky = (slice(sky_low)[K], slice(sky_high)[K]);
+                    let mirrored_sky = mirrored_rises(rise, normal_z);
+                    let mut seen = [0.0; 6];
+                    if glazed {
+                        through.clear();
+                        through.extend(hits.iter().map(|h| (slice(h.0)[K], slice(h.1)[K])));
+                        let edge = to_edge((u, v), (wx, wy), (half_l, half_w));
+                        nearest.clear();
+                        nearest.extend(
+                            hits.iter()
+                                .map(|h| (h.0, h.1, off_normal(edge / (2.0 * out[h.2])), h.2)),
+                        );
+                        nearest.sort_by(|a, b| out[a.3].total_cmp(&out[b.3]));
+                        seen = glass_on_slice(
+                            through.iter().copied(),
+                            glass_sky,
+                            nearest.iter().map(|h| (h.0, h.1, h.2)),
+                            mirrored_sky,
+                            &mut covered,
+                        );
+                        for (all, seen) in all_glass.iter_mut().zip(seen) {
+                            *all += weight * seen;
+                        }
+                    }
                     // the classes that lack one of the hits
                     let mut lacking = [0u64; CLASS_WORDS];
                     for h in &hits {
@@ -858,23 +1153,46 @@ impl PanelGrid {
                         } else {
                             None
                         };
-                        let (own_all, own_sky) = match known {
-                            Some((_, own_all, own_sky)) => (own_all, own_sky),
+                        let (own_all, own_sky, own_seen) = match known {
+                            Some((_, own_all, own_sky, own_seen)) => (own_all, own_sky, own_seen),
                             None => {
+                                let has = |offset: usize| holds(&self.offsets[offset].classes, c);
                                 let (own_all, own_sky) = union_length(
-                                    hits.iter()
-                                        .filter(|h| holds(&self.offsets[h.2].classes, c))
-                                        .map(|h| (h.0, h.1)),
+                                    hits.iter().filter(|h| has(h.2)).map(|h| (h.0, h.1)),
                                     sky_low,
                                     sky_high,
                                 );
-                                patterns.push((pattern, own_all, own_sky));
-                                (own_all, own_sky)
+                                let own_seen = if glazed {
+                                    glass_on_slice(
+                                        hits.iter()
+                                            .zip(&through)
+                                            .filter(|(h, _)| has(h.2))
+                                            .map(|(_, span)| *span),
+                                        glass_sky,
+                                        nearest
+                                            .iter()
+                                            .filter(|h| has(h.3))
+                                            .map(|h| (h.0, h.1, h.2)),
+                                        mirrored_sky,
+                                        &mut covered,
+                                    )
+                                } else {
+                                    seen
+                                };
+                                patterns.push((pattern, own_all, own_sky, own_seen));
+                                (own_all, own_sky, own_seen)
                             }
                         };
                         let difference = &mut differs[c];
                         difference.0 += weight * (own_sky - sky);
                         difference.1 += weight * ((own_all - own_sky) - (all - sky));
+                        if glazed {
+                            for (difference, (own, all)) in
+                                glass_differs[c].iter_mut().zip(own_seen.iter().zip(seen))
+                            {
+                                *difference += weight * (own - all);
+                            }
+                        }
                     }
                 }
             }
@@ -883,6 +1201,16 @@ impl PanelGrid {
             if holds(&reached, c) {
                 cell[first] = (all_sky + differs[c].0).max(0.0);
                 cell[first + 1] = (all_ground + differs[c].1).max(0.0);
+            }
+        }
+        for (c, cell) in glass.iter_mut().enumerate() {
+            if holds(&reached, c) {
+                for (value, (all, differs)) in cell[2 * first..2 * first + 6]
+                    .iter_mut()
+                    .zip(all_glass.iter().zip(glass_differs[c]))
+                {
+                    *value = (all + differs).max(0.0);
+                }
             }
         }
         // the horizon band at a point's own height: every neighbor in front stands there as a level
@@ -1322,6 +1650,7 @@ mod tests {
     use super::*;
     use crate::geom::Vec2M;
     use crate::geometry::{panel_snapshot, surface_orientation, ModuleSpec, RowGeometry, Tracker};
+    use crate::pv::glass::{incidence_modifier, reflectance};
     use crate::pv::sheds::{
         solar_projection_tangent, unshaded_ground_fraction, vf_ground_sky_2d_integ, RowSpacing,
         Span,
@@ -1565,8 +1894,8 @@ mod tests {
             let pose = surface_orientation(&array, elevation, azimuth, LATITUDE_DEG);
             let front = Axes::front(pose.tilt_deg, pose.surface_azimuth_deg);
             let mut hidden = vec![[0.0; 6]; 6];
-            grid.hide(&front, 0, &mut hidden);
-            grid.hide(&front.back(), 3, &mut hidden);
+            grid.hide(&front, 0, &mut hidden, &mut []);
+            grid.hide(&front.back(), 3, &mut hidden, &mut []);
             let panels = quads(&array, elevation, azimuth);
             for (first, axes) in [(0, front), (3, front.back())] {
                 for (index, quad) in &panels {
@@ -1607,6 +1936,107 @@ mod tests {
             }
         }
         assert!(worst > 0.0);
+    }
+
+    /// The faces' views through the glass and of the neighbors' glass against rays, with the same
+    /// array, points and rays: a ray meets the nearest neighbor in its way, what the neighbor hides
+    /// is weighted by what the cells keep at the ray's angle, and the ray mirrored off it comes back
+    /// past the face's plane to the sky or the ground unless it meets the face's own panel, weighted
+    /// by what the neighbor's glass sends back there and what the face's glass keeps of that
+    #[test]
+    fn what_the_neighbors_glass_shows_each_face_is_what_rays_mirrored_off_them_find() {
+        let array = dual(RowGeometry {
+            collector_width_m: 2.0,
+            pitch_m: 4.0,
+            row_length_m: 6.0,
+            row_count: 2,
+            modules_per_row: 3,
+            clearance_height_m: 2.0,
+            row_azimuth_deg: 0.0,
+            origin_m: Vec2M { x_m: 0.0, y_m: 0.0 },
+        });
+        let grid = PanelGrid::new(&array, DirectLightModel::Linear, true).expect("a grid");
+        let rays = 4096;
+        let golden = 0.5 * (5.0_f64.sqrt() - 1.0);
+        // each ray with what the cells keep, what the glass sends back and both at its angle
+        let spread: Vec<(Vec3, [f64; 3])> = (0..rays)
+            .map(|k| {
+                let off = (k as f64 + 0.5) / rays as f64;
+                let turn = std::f64::consts::TAU * ((k as f64 * golden) % 1.0);
+                let cos = (1.0 - off).sqrt();
+                let kept = incidence_modifier(cos);
+                let sent_back = reflectance(cos);
+                (
+                    [off.sqrt() * turn.cos(), off.sqrt() * turn.sin(), cos],
+                    [kept, sent_back, sent_back * kept],
+                )
+            })
+            .collect();
+        let mut mirrored: f64 = 0.0;
+        for (elevation, azimuth) in [(50.0, 150.0), (30.0, 100.0), (65.0, 205.0)] {
+            let pose = surface_orientation(&array, elevation, azimuth, LATITUDE_DEG);
+            let front = Axes::front(pose.tilt_deg, pose.surface_azimuth_deg);
+            let mut hidden = vec![[0.0; 6]; 6];
+            let mut glass = vec![[0.0; 12]; 6];
+            grid.hide(&front, 0, &mut hidden, &mut glass);
+            grid.hide(&front.back(), 3, &mut hidden, &mut glass);
+            let panels = quads(&array, elevation, azimuth);
+            for (first, axes) in [(0, front), (3, front.back())] {
+                for (index, quad) in &panels {
+                    let (along, up) = (sub(quad[1], quad[0]), sub(quad[3], quad[0]));
+                    let mut found = [0.0; 6];
+                    for &(a, wa) in &grid.points {
+                        for &(b, wb) in &grid.points {
+                            let from = on_quad(quad, a, b);
+                            let mut seen = [0.0; 6];
+                            for (s, [kept, sent_back, both]) in &spread {
+                                let tangent: Vec3 =
+                                    [0, 1, 2].map(|i| s[0] * axes.edge[i] + s[1] * axes.up[i]);
+                                let way = [0, 1, 2].map(|i| tangent[i] + s[2] * axes.normal[i]);
+                                let nearest = panels
+                                    .iter()
+                                    .filter(|(other, q)| other != index && hits_quad(from, way, q))
+                                    .map(|(_, q)| dot(sub(q[0], from), axes.normal))
+                                    .fold(f64::INFINITY, f64::min);
+                                if nearest == f64::INFINITY {
+                                    continue;
+                                }
+                                seen[usize::from(way[2] <= 0.0)] += kept;
+                                // back to the face's plane, as far again along it
+                                let back =
+                                    [0, 1, 2].map(|i| from[i] + 2.0 * nearest / s[2] * tangent[i]);
+                                let from_corner = sub(back, quad[0]);
+                                let own = [along, up].iter().all(|side| {
+                                    let share = dot(from_corner, *side) / dot(*side, *side);
+                                    (0.0..=1.0).contains(&share)
+                                });
+                                if !own {
+                                    let rises = tangent[2] - s[2] * axes.normal[2] > 0.0;
+                                    let at = usize::from(!rises);
+                                    seen[2 + at] += sent_back;
+                                    seen[4 + at] += both;
+                                }
+                            }
+                            for (found, seen) in found.iter_mut().zip(seen) {
+                                *found += wa * wb * seen / rays as f64;
+                            }
+                        }
+                    }
+                    // what's hidden to the sampling of the slices, as the plain views are, and the
+                    // mirrored views, some 30 times smaller, to 1e-4
+                    let got = &glass[*index][2 * first..2 * first + 6];
+                    for (k, (got, found)) in got.iter().zip(found).enumerate() {
+                        let within = if k < 2 { 2e-3 } else { 1e-4 };
+                        assert!(
+                            (got - found).abs() < within,
+                            "sun {elevation}/{azimuth}, face {first}, panel {index}, {k}: {got} against rays {found}"
+                        );
+                        mirrored = mirrored.max(if k < 2 { 0.0 } else { found });
+                    }
+                }
+            }
+        }
+        assert!(mirrored > 5e-3, "{mirrored}");
     }
 
     /// Panels facing square to their rows stand edge to edge along them, so the lattice under them
@@ -1835,8 +2265,8 @@ mod tests {
             let pose = surface_orientation(&array, elevation, azimuth, LATITUDE_DEG);
             let front = Axes::front(pose.tilt_deg, pose.surface_azimuth_deg);
             let mut hidden = vec![[0.0; 6]; grid.classes.len()];
-            grid.hide(&front, 0, &mut hidden);
-            grid.hide(&front.back(), 3, &mut hidden);
+            grid.hide(&front, 0, &mut hidden, &mut []);
+            grid.hide(&front.back(), 3, &mut hidden, &mut []);
             let panels = quads(&array, elevation, azimuth);
             for (first, axes) in [(0, front), (3, front.back())] {
                 let facing = axes.normal[1].atan2(axes.normal[0]);
@@ -1917,8 +2347,8 @@ mod tests {
             grid.read_table(tilt, off_rows);
             let front = Axes::front(tilt, array.geometry.row_azimuth_deg + off_rows);
             let mut exact = vec![[0.0; 6]; grid.classes.len()];
-            grid.hide(&front, 0, &mut exact);
-            grid.hide(&front.back(), 3, &mut exact);
+            grid.hide(&front, 0, &mut exact, &mut []);
+            grid.hide(&front.back(), 3, &mut exact, &mut []);
             for (read, want) in grid.hidden.iter().zip(&exact) {
                 for (got, want) in read.iter().zip(want) {
                     worst = worst.max((got - want).abs());
@@ -1926,6 +2356,91 @@ mod tests {
             }
         }
         assert!(worst < 5e-3, "{worst}");
+    }
+
+    /// A side is looked at in 11 places at most, whatever its length and its step, so the classes fit
+    /// the set's bits, and the places stand for each of its positions once
+    #[test]
+    fn the_places_looked_at_fit_the_cap_and_stand_for_every_panel() {
+        for step_m in [0.3, 1.134, 4.0, 9.0, 40.0] {
+            for count in (1..400).chain([999, 5000]) {
+                let side = places(count, step_m, false);
+                assert!(
+                    side.len() * side.len() <= CLASS_CAP,
+                    "{count} at {step_m} m: {}",
+                    side.len()
+                );
+                let panels: f64 = side.iter().map(|place| place.1).sum();
+                assert!(
+                    (panels / count as f64 - 1.0).abs() < 1e-12,
+                    "{count} at {step_m} m: {panels}"
+                );
+                assert!(side.iter().all(|place| place.1 > 0.0));
+            }
+        }
+    }
+
+    /// An array past the cap, read from a sample of its panels, against the same array with a class
+    /// for every panel that sees every other one, half of them at a time. Hour by hour the front is
+    /// within 0.1% and the back within 0.3%
+    #[test]
+    fn a_sample_of_a_large_arrays_panels_reads_what_all_of_them_do() {
+        let mut array = default_dual();
+        (array.geometry.row_count, array.geometry.modules_per_row) = (8, 20);
+        array.geometry.row_length_m = 20.0 * 1.134;
+        let model = DirectLightModel::HalfCutModules.for_modules(2, true);
+        let mut sample = PanelGrid::new(&array, model, true).expect("a grid");
+        let side = |count, step_m| places(count, step_m, true);
+        let every = classes_of(&side(8, 9.0), &side(20, 1.134), 80.0);
+        assert_eq!(every.len(), 160);
+        let mut halves: Vec<PanelGrid> = every
+            .chunks(80)
+            .map(|half| PanelGrid::of_classes(sample.lattice, half.to_vec(), None, model, true))
+            .collect();
+        let ground = Ground {
+            albedo: 0.2,
+            rear_reflectance: 0.05,
+        };
+        let sky = SkyLight {
+            dni_wm2: 600.0,
+            ghi_wm2: 400.0,
+            circumsolar_normal_wm2: 60.0,
+            even_wm2: 90.0,
+            horizon_wm2: 15.0,
+        };
+        for (elevation, azimuth) in [
+            (6.0, 110.0),
+            (12.0, 120.0),
+            (20.0, 140.0),
+            (30.0, 180.0),
+            (40.0, 90.0),
+            (60.0, 200.0),
+        ] {
+            let pose = surface_orientation(&array, elevation, azimuth, LATITUDE_DEG);
+            let sun = Sun {
+                azimuth_deg: azimuth,
+                apparent_zenith_deg: 90.0 - elevation,
+                geometric_zenith_deg: 90.0 - elevation,
+            };
+            let read = sample.light(&pose, sun, sky, ground);
+            let parts: Vec<GridLight> = halves
+                .iter_mut()
+                .map(|half| half.light(&pose, sun, sky, ground))
+                .collect();
+            let mean = |of: fn(&GridLight) -> f64| (of(&parts[0]) + of(&parts[1])) / 2.0;
+            for (of, within) in [
+                ((|light| light.front_wm2) as fn(&GridLight) -> f64, 0.001),
+                (|light| light.front_through_wm2, 0.001),
+                (|light| light.back_wm2, 0.003),
+                (|light| light.back_through_wm2, 0.003),
+            ] {
+                let (got, want) = (of(&read), mean(of));
+                assert!(
+                    (got / want - 1.0).abs() < within,
+                    "{elevation}, {azimuth}: {got} against {want}"
+                );
+            }
+        }
     }
 
     /// Gauss-Legendre's nodes integrate every polynomial up to degree 2n - 1 exactly
