@@ -1643,6 +1643,43 @@ fn gives_the_same_season_for_the_same_seed_and_garden_and_moves_a_draw_for_anoth
         .any(|(one, other)| one.realized != other.realized));
 }
 
+/// The example plot with the ten plantings it held when the TypeScript ran it, since a new bake of
+/// the example garden can move a date or change a crop
+fn replayed_plot() -> GardenPlot {
+    let mut plot = example_plot();
+    let ran: [&[(&str, f64, f64, f64)]; 4] = [
+        &[
+            ("tomato", 88.0, 249.0, 305.0),
+            ("lablab", 130.0, 263.0, 305.0),
+            ("napa-cabbage", 93.0, 163.0, 177.0),
+        ],
+        &[
+            ("brussels-sprouts", 132.0, 277.0, 291.0),
+            ("lentil", 93.0, 193.0, 207.0),
+        ],
+        &[
+            ("ramps", 87.0, 113.0, 119.0),
+            ("teaberry", 91.0, 244.0, 274.0),
+        ],
+        &[
+            ("tomatillo", 88.0, 249.0, 305.0),
+            ("chervil", 93.0, 143.0, 157.0),
+            ("aronia", 91.0, 245.0, 266.0),
+        ],
+    ];
+    assert_eq!(plot.beds.len(), ran.len());
+    for (bed, crops) in plot.beds.iter_mut().zip(ran) {
+        bed.plantings = crops
+            .iter()
+            .map(|&(crop_id, sow, start, end)| Planting {
+                id: format!("{}:{crop_id}:{sow}", bed.id),
+                ..planting(&bed.id, crop_id, sow, start, end)
+            })
+            .collect();
+    }
+    plot
+}
+
 /// What the TypeScript's twelve seasons of the example plot printed, season by season: the
 /// harvest index and the season line
 const REPLAY: [(f64, &str); 12] = [
@@ -1776,7 +1813,7 @@ fn replays_twelve_seasons_of_the_example_plot_on_its_saved_seed_as_the_typescrip
     assert_eq!(saved.simulation.seed, 1);
     assert_eq!(saved.simulation.year_choice, YearChoice::Typical);
     assert_eq!(saved.frost_percentile, ExceedancePercentile::P50);
-    let plot = example_plot();
+    let plot = replayed_plot();
     let seed = saved.simulation.seed;
     let mut history: Vec<SeasonRecord> = Vec::new();
     let mut tally = [(Harvested, 0), (TooDark, 0), (Refused, 0)];

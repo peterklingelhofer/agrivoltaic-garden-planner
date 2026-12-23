@@ -1,20 +1,20 @@
 {
   "version": 7,
-  "savedAtUtcMillis": 1797684778426,
+  "savedAtUtcMillis": 1798065780567,
   "sceneTimeUtcMillis": 1723491000000,
   "example": {
     "label": "Example agrivoltaic garden, Bergen, Norway",
-    "generatedAtUtc": "2026-12-19T12:52:58.426Z",
+    "generatedAtUtc": "2026-12-23T22:43:00.568Z",
     "generator": "scripts/bake-example-garden.mjs",
     "siteLabel": "Bergen, Norway",
     "weather": "open-meteo typical meteorological year, 8760 hours",
     "backend": "tregenza-mf1",
     "targetCellSizeM": 0.4,
-    "bakeElapsedMs": 2052,
-    "quantizationErrorMolM2Day": 0.003528594970703125,
+    "bakeElapsedMs": 300,
+    "quantizationErrorMolM2Day": 0.003856658935546875,
     "notes": [
       "70 x 90 cells at 0.4 m, baked on the CPU reference backend",
-      "1160 binned sun directions, tregenza-mf1 sky, 2 sub-steps per hour",
+      "1161 binned sun directions, tregenza-mf1 sky, 2 sub-steps per hour",
       "9 plantings, each ranked against this bake and derived through derivePlanting"
     ]
   },
@@ -179,28 +179,28 @@
           "waterHarvesting": [],
           "plantings": [
             {
-              "id": "bed-2:currant-red:91",
+              "id": "bed-2:comfrey:91",
               "bedId": "bed-2",
-              "cropId": "currant-red",
+              "cropId": "comfrey",
               "cultivarId": null,
               "role": "target-crop",
               "tier": "shrub",
               "sowDay": 91,
-              "harvestStartDay": 188,
-              "harvestEndDay": 249,
-              "plantCount": 4
-            },
-            {
-              "id": "bed-2:sorrel:91",
-              "bedId": "bed-2",
-              "cropId": "sorrel",
-              "cultivarId": null,
-              "role": "target-crop",
-              "tier": "herb-ground",
-              "sowDay": 91,
               "harvestStartDay": 112,
               "harvestEndDay": 307,
-              "plantCount": 50
+              "plantCount": 6
+            },
+            {
+              "id": "bed-2:canada-anemone:100",
+              "bedId": "bed-2",
+              "cropId": "canada-anemone",
+              "cultivarId": null,
+              "role": "insectary",
+              "tier": "herb-ground",
+              "sowDay": 100,
+              "harvestStartDay": 274,
+              "harvestEndDay": 304,
+              "plantCount": 30
             }
           ]
         },
