@@ -48,7 +48,6 @@
     "rust:fmt": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings",
     "secret:nsrdb": "wrangler secret put NSRDB_API_KEY --env production",
     "secret:nsrdb-email": "wrangler secret put NSRDB_EMAIL --env production",
-    "secret:eia": "wrangler secret put EIA_API_KEY --env production",
     "secret:open-meteo": "wrangler secret put OPEN_METEO_API_KEY --env production",
     "secret:open-meteo-delete": "wrangler secret delete OPEN_METEO_API_KEY --env production",
     "tail": "wrangler tail --env production",

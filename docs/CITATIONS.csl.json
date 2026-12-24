@@ -1619,30 +1619,28 @@
   {
     "id": "eia-electric-power-monthly-5-6-a",
     "type": "dataset",
-    "title": "Electric Power Monthly, Table 5.6.A: Average Price of Electricity to Ultimate Customers by End-Use Sector, by State",
+    "title": "Electricity Data Browser: Average Retail Price of Electricity, Annual",
     "publisher": "U.S. Energy Information Administration",
-    "URL": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a",
+    "URL": "https://www.eia.gov/electricity/data/browser/#/topic/7?agg=0,1&geo=vvvvvvvvvvvvo&endsec=8&freq=A",
     "accessed": {
       "date-parts": [
         [
           2026,
-          9,
-          4
+          12,
+          23
         ]
       ]
     },
-    "note": "Read from the live table page on 2026-09-04, which carried data for June 2026 and names its own source as 'U.S. Energy Information Administration, Form EIA-861M (formerly EIA-826), Monthly Electric Power Industry Report'. The same series is served by the EIA API v2 route electricity/retail-sales, which is what this app calls through its Worker proxy. The route metadata and an annual residential query were both exercised on 2026-09-04 and returned price in cents per kilowatt-hour under facets stateid and sectorid.",
+    "note": "Read in a browser on 2026-12-23: the 2025 residential price of the fifty states and the District of Columbia, series ELEC.PRICE.<state>-RES.A, in cents per kilowatt-hour.",
     "custom": {
       "group": "software",
       "verification": "url-verified",
       "accessLevel": "public-domain",
       "evidenceTier": null,
       "backsClaims": [
-        "the residential retail price of electricity for a US state, in cents per kilowatt-hour",
-        "that the price series is collected on Form EIA-861M and published by state and end-use sector"
+        "the average residential price of electricity in each US state in 2025, in cents per kilowatt-hour"
       ],
-      "caveat": "A retail price is what a kilowatt-hour costs to buy. What an exported kilowatt-hour earns is a separate figure. This app models no net metering, time-of-use rates or export tariffs below retail. Any value computed from this figure therefore assumes that every kilowatt-hour generated displaces one that would have been bought. It's a state-wide, year-long average that no customer pays as a tariff. It covers the United States only, and no equally free per-country series covers the rest of this app's scope.",
-      "archived": "https://web.archive.org/web/20260905203258/https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a"
+      "caveat": "A retail price is what a kilowatt-hour costs to buy. What an exported kilowatt-hour earns is a separate figure. This app models no net metering, time-of-use rates or export tariffs below retail. Any value computed from this figure therefore assumes that every kilowatt-hour generated displaces one that would have been bought. It's a state-wide, year-long average that no customer pays as a tariff. It covers the United States only, and no equally free per-country series covers the rest of this app's scope."
     }
   },
   {

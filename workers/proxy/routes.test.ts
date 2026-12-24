@@ -20,7 +20,6 @@ import {
   normalizeQuery,
   TTL_GEOCODE_SECONDS,
   TTL_OUTAGE_SECONDS,
-  TTL_RETAIL_PRICE_SECONDS,
   TTL_SOIL_SECONDS,
   TTL_TMY_SECONDS,
 } from './cache'
@@ -28,7 +27,6 @@ import {
 const ENV: ProxyEnv = {
   NSRDB_API_KEY: 'secret-key',
   NSRDB_EMAIL: 'grower@example.org',
-  EIA_API_KEY: 'eia-secret-key',
   NSRDB_HOST: 'developer.nlr.gov',
   PVGIS_HOST: 're.jrc.ec.europa.eu',
   ALLOWED_ORIGINS: 'https://garden.example.org,http://localhost:5173',
@@ -70,16 +68,11 @@ const METEO_PATH = `${PROXY_PREFIX}/open-meteo/v1/archive`
 const SEARCH_PATH = `${PROXY_PREFIX}/nominatim/search`
 const REVERSE_PATH = `${PROXY_PREFIX}/nominatim/reverse`
 const PHOTON_PATH = `${PROXY_PREFIX}/photon/api`
-const EIA_PATH = `${PROXY_PREFIX}/eia/v2/electricity/retail-sales/data/`
 const SOIL_PATH = `${PROXY_PREFIX}/soilgrids/soilgrids/v2.0/properties/query`
 
 /** the soil request `src/data/static-layers.ts` actually builds, in its own words */
 const soilQuery = (lat: number, lon: number): string =>
   `lat=${String(lat)}&lon=${String(lon)}&property=phh2o&property=clay&property=sand&property=soc&depth=0-5cm&value=mean`
-
-/** the annual residential query `src/data/retail-price.ts` actually builds, in its own words */
-const EIA_QUERY =
-  'frequency=annual&data%5B0%5D=price&facets%5Bstateid%5D%5B%5D=MA&facets%5Bsectorid%5D%5B%5D=RES&sort%5B0%5D%5Bcolumn%5D=period&sort%5B0%5D%5Bdirection%5D=desc&length=1'
 
 /** the two open-meteo requests `src/data` actually builds, in their own words */
 const NORMALS_QUERY =
@@ -175,8 +168,8 @@ describe('the weather, cached at the edge', () => {
   })
 
   /**
-   * The paid plan wants its key as `apikey` on a host prefixed `customer-`, where NSRDB and EIA
-   * take `api_key`. A caller's own copy under any of the three spellings is dropped first
+   * The paid plan wants its key as `apikey` on a host prefixed `customer-`, where NSRDB takes
+   * `api_key`. A caller's own copy under any of the three spellings is dropped first
    */
   it('injects the paid key as apikey on the customer host and never trusts a client-supplied one', async () => {
     passthroughCaches()
@@ -648,7 +641,7 @@ describe('handleRoute error paths', () => {
 
 /**
  * The allowlist pins what can be asked, and nothing stopped one script asking it all day with the
- * NSRDB and EIA keys. The limit sits after the cache lookup and before the upstream call, so a
+ * NSRDB key. The limit sits after the cache lookup and before the upstream call, so a
  * hit costs nobody anything and what is metered is exactly what spends a quota
  */
 describe('the per-caller limit', () => {
@@ -920,74 +913,5 @@ describe('the geocoders, which have a policy rather than a rate limit', () => {
   it('holds a place name for a week rather than a year', () => {
     expect(matchRoute(SEARCH_PATH)?.ttlSeconds).toBe(TTL_GEOCODE_SECONDS)
     expect(TTL_GEOCODE_SECONDS).toBeLessThan(TTL_TMY_SECONDS)
-  })
-})
-
-/**
- * The electricity price, which is the first route here that answers about a whole state, and
- * the second that holds a credential a browser must never see
- */
-describe('the retail electricity price', () => {
-  it('injects the eia key server-side and never trusts a client-supplied one', async () => {
-    passthroughCaches()
-    const fetched = captureFetch(new Response('{}'))
-    await call(`${EIA_PATH}?${EIA_QUERY}&api_key=attacker&apikey=attacker&api-key=attacker`)
-    const url = new URL(fetched.url())
-    expect(url.host).toBe('api.eia.gov')
-    expect(url.pathname).toBe('/v2/electricity/retail-sales/data/')
-    expect(url.searchParams.getAll('api_key')).toEqual(['eia-secret-key'])
-    expect(url.searchParams.has('apikey')).toBe(false)
-    expect(url.searchParams.has('api-key')).toBe(false)
-    // and the query the client built arrives as the client built it
-    expect(url.searchParams.get('facets[stateid][]')).toBe('MA')
-    expect(url.searchParams.get('frequency')).toBe('annual')
-  })
-
-  /**
-   * `api.eia.gov/v2` is a general query API over every series EIA publishes. One allowlisted
-   * path is what keeps a free key of ours from becoming somebody else's data pipeline
-   */
-  it('refuses every other path on the same host', () => {
-    expect(matchRoute(EIA_PATH)?.upstream).toBe('eia')
-    expect(matchRoute(`${PROXY_PREFIX}/eia/v2/electricity/retail-sales`)).toBeNull()
-    expect(matchRoute(`${PROXY_PREFIX}/eia/v2/electricity/rto/region-data/data/`)).toBeNull()
-    expect(matchRoute(`${PROXY_PREFIX}/eia/v2/`)).toBeNull()
-    expect(
-      matchRoute(`${PROXY_PREFIX}/eia/v2/electricity/retail-sales/data/../../admin`),
-    ).toBeNull()
-  })
-
-  it("503s with a named cause when the EIA secret is unset, and doesn't call upstream", async () => {
-    passthroughCaches()
-    const spy = vi.fn(() => Promise.resolve(new Response('')))
-    vi.stubGlobal('fetch', spy)
-    const response = await call(`${EIA_PATH}?${EIA_QUERY}`, { ...ENV, EIA_API_KEY: undefined })
-    expect(response.status).toBe(503)
-    expect(await response.json()).toEqual({
-      error: "eia isn't configured: EIA_API_KEY secret is unset",
-    })
-    expect(spy).not.toHaveBeenCalled()
-  })
-
-  /**
-   * A key-holding route with no parameters would ask the upstream for every series it has and
-   * hold the answer for a month, so an empty question is refused the way an empty search is
-   */
-  it('refuses a request with nothing in it, and one long enough to be another query entirely', async () => {
-    passthroughCaches()
-    captureFetch(new Response('{}'))
-    expect((await call(EIA_PATH)).status).toBe(400)
-    expect((await call(`${EIA_PATH}?frequency=${'a'.repeat(QUERY_LIMIT)}`)).status).toBe(400)
-  })
-
-  it('keys two states apart, and holds a yearly figure for a month', () => {
-    const keyFor = (state: string): string =>
-      queryVariant(new URLSearchParams(EIA_QUERY.replace('%5B%5D=MA', `%5B%5D=${state}`)))
-    expect(keyFor('MA')).not.toBe(keyFor('AZ'))
-    // and the same question asked twice is one entry, which is what the cache is for
-    expect(keyFor('MA')).toBe(keyFor('MA'))
-    expect(matchRoute(EIA_PATH)?.ttlSeconds).toBe(TTL_RETAIL_PRICE_SECONDS)
-    expect(TTL_RETAIL_PRICE_SECONDS).toBeLessThan(TTL_TMY_SECONDS)
-    expect(TTL_RETAIL_PRICE_SECONDS).toBeGreaterThan(TTL_GEOCODE_SECONDS)
   })
 })

@@ -9,14 +9,13 @@ export type UpstreamId =
   | 'soilgrids'
   | 'pvgis'
   | 'nsrdb'
-  | 'eia'
 
 export const BROWSER_DIRECT: readonly UpstreamId[] = ['nasa-power', 'overpass']
 
 /**
  * Through the Worker, and cached at its edge.
  *
- * `pvgis`, `nsrdb` and `eia` are here because they need a credential or a policy exemption a
+ * `pvgis` and `nsrdb` are here because they need a credential or a policy exemption a
  * browser can't hold. `open-meteo` is here for load: it's free, unauthenticated and rate limited
  * per IP unless the Worker holds its optional paid key, it's called on every single site resolve,
  * and a measured session earned a 429 from it after a handful of reloads by one person. Thirty
@@ -43,7 +42,6 @@ export const BROWSER_DIRECT: readonly UpstreamId[] = ['nasa-power', 'overpass']
 export const WORKER_PROXIED: readonly UpstreamId[] = [
   'pvgis',
   'nsrdb',
-  'eia',
   'open-meteo',
   'nominatim',
   'photon',
@@ -161,7 +159,6 @@ const ORIGINS: Readonly<Record<UpstreamId, string>> = {
   soilgrids: 'https://rest.isric.org',
   pvgis: 'https://re.jrc.ec.europa.eu',
   nsrdb: 'https://developer.nlr.gov',
-  eia: 'https://api.eia.gov',
 }
 
 export const MIN_INTERVAL_MS: Readonly<Record<UpstreamId, number>> = {
@@ -173,7 +170,6 @@ export const MIN_INTERVAL_MS: Readonly<Record<UpstreamId, number>> = {
   soilgrids: 0,
   pvgis: 0,
   nsrdb: 0,
-  eia: 0,
 }
 
 export const isProxied = (upstream: UpstreamId): boolean => WORKER_PROXIED.includes(upstream)
@@ -220,7 +216,6 @@ export const UPSTREAM_LABEL: Readonly<Record<UpstreamId, string>> = {
   soilgrids: 'the soil database',
   pvgis: 'the solar radiation service',
   nsrdb: 'the solar radiation service',
-  eia: 'the electricity price lookup',
 }
 
 /**

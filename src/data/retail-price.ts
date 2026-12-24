@@ -1,18 +1,17 @@
 import { citedDerived, citedVerbatim } from '../types/cited'
 import type { DerivedCited } from '../types/cited'
 import type { RetailPrice } from '../types/economy'
-import { DEFAULT_FETCH_OPTIONS, fetchJson } from './http'
 import { WGSRPD_ATTRIBUTION } from './static-layers'
 
 /**
  * `RetailPrice` is declared in `src/types/economy.ts`, because a season report carries the price
  * it was valued at and `src/types` is the only layer a report may name. Re-exported here so the
- * fetch and its shape are found together
+ * prices and their shape are found together
  */
 export type { RetailPrice }
 
 export const EIA_ATTRIBUTION =
-  'U.S. Energy Information Administration, Electric Power Monthly Table 5.6.A, Form EIA-861M'
+  'U.S. Energy Information Administration, Electricity Data Browser, average retail price of electricity, residential, annual'
 
 /** The half of the caveat that holds for any retail price, a typed tariff included */
 export const EXPORT_CAVEAT =
@@ -101,110 +100,92 @@ export const TDWG_LEVEL3_TO_USPS: DerivedCited<Readonly<Record<string, string>>>
 export const usStateOf = (botanicalArea: string | null): string | null =>
   botanicalArea === null ? null : (TDWG_LEVEL3_TO_USPS.value[botanicalArea] ?? null)
 
-/**
- * Wide on purpose, like `implausibleWeather`: these catch a wrong unit.
- *
- * The floor is below any US state average ever published and the ceiling is well above Hawaii,
- * the dearest, which was 52.72 cents in the June 2026 table. A dollars-per-kWh figure read as
- * cents lands at 0.3 and a cents figure read as dollars lands at 3,000. Both are caught here
- */
-export const MIN_PLAUSIBLE_CENTS_PER_KWH = 3
-export const MAX_PLAUSIBLE_CENTS_PER_KWH = 70
+/** The year every price below is the average of */
+export const RETAIL_PRICE_YEAR = 2025
 
-export const implausiblePrice = (centsPerKwh: number): string | null =>
-  centsPerKwh >= MIN_PLAUSIBLE_CENTS_PER_KWH && centsPerKwh <= MAX_PLAUSIBLE_CENTS_PER_KWH
-    ? null
-    : `${EIA_ATTRIBUTION}: ${centsPerKwh.toFixed(2)} cents per kWh, which no US state pays`
+/**
+ * What a residential kilowatt-hour cost on average over that year, in US cents, by USPS state code.
+ *
+ * Read on 2026-12-23 off the EIA's Electricity Data Browser, series `ELEC.PRICE.<state>-RES.A`:
+ * https://www.eia.gov/electricity/data/browser/#/topic/7?agg=0,1&geo=vvvvvvvvvvvvo&endsec=8&freq=A
+ * The final figures for a year come out in October of the next one, so this table is read again
+ * once a year. The app carries it so that no service has to answer before a year can be valued
+ */
+export const RETAIL_PRICE_CENTS: Readonly<Record<string, number>> = {
+  AK: 26.11,
+  AL: 16.09,
+  AR: 12.87,
+  AZ: 15.26,
+  CA: 31.35,
+  CO: 15.69,
+  CT: 29.31,
+  DC: 21.92,
+  DE: 17.15,
+  FL: 15.21,
+  GA: 14.74,
+  HI: 40.4,
+  IA: 13.62,
+  ID: 11.83,
+  IL: 17.67,
+  IN: 15.96,
+  KS: 14.44,
+  KY: 13.13,
+  LA: 12.52,
+  MA: 30.41,
+  MD: 19.53,
+  ME: 27.69,
+  MI: 20.03,
+  MN: 15.83,
+  MO: 13.3,
+  MS: 14.03,
+  MT: 12.99,
+  NC: 14,
+  ND: 11.82,
+  NE: 12.05,
+  NH: 24.53,
+  NJ: 22.48,
+  NM: 14.85,
+  NV: 13.26,
+  NY: 26.39,
+  OH: 16.9,
+  OK: 13.21,
+  OR: 15.46,
+  PA: 19.29,
+  RI: 29.48,
+  SC: 15.12,
+  SD: 13.32,
+  TN: 13.22,
+  TX: 15.4,
+  UT: 13.02,
+  VA: 15.28,
+  VT: 22.79,
+  WA: 13.17,
+  WI: 18.08,
+  WV: 15.39,
+  WY: 13.37,
+}
 
 const CENTS_PER_DOLLAR = 100
 
-export interface RetailPriceDeps {
-  readonly signal: AbortSignal | null
-}
-
-interface EiaRow {
-  readonly period?: unknown
-  readonly price?: unknown
-}
-
-interface EiaBody {
-  readonly response?: { readonly data?: readonly EiaRow[] }
-}
-
-/** EIA sends numbers as strings, and a null price is a real answer for a state-year with no data */
-const numberOf = (raw: unknown): number | null => {
-  if (typeof raw !== 'number' && (typeof raw !== 'string' || raw.trim().length === 0)) return null
-  const value = Number(raw)
-  return Number.isFinite(value) ? value : null
-}
-
 /**
- * The newest annual row that actually carries a price.
+ * The residential retail price at a site's botanical region, or null outside the United States.
  *
- * `sort` is asked for in the request, but the newest row is still picked here, by its year: a sort
- * the upstream silently ignored would otherwise hand back a price from 2001 with this year’s label
- * on it, and the year is shown to the grower
+ * Null is a supported answer everywhere. There's no free per-country series with this coverage, so
+ * the honest answer off the US grid is no price, and never a borrowed one
  */
-const newestPriced = (
-  rows: readonly EiaRow[],
-): { readonly year: number; readonly cents: number } | null => {
-  let best: { year: number; cents: number } | null = null
-  for (const row of rows) {
-    const year = numberOf(row.period)
-    const cents = numberOf(row.price)
-    if (year === null || cents === null || !Number.isInteger(year)) continue
-    if (best === null || year > best.year) best = { year, cents }
-  }
-  return best
-}
-
-/**
- * The residential retail price for one state, or null.
- *
- * Null is a supported answer everywhere, and it's what a garden outside the United States gets:
- * there's no free per-country series with this coverage, so
- * the honest answer off the US grid is no price, and never a borrowed one. Nothing here throws.
- * The API key is added by the Worker at the edge and never exists in this bundle
- */
-export const fetchRetailPrice = async (
-  stateCode: string,
-  deps: RetailPriceDeps,
-): Promise<RetailPrice | null> => {
-  try {
-    const body = await fetchJson<EiaBody>(
-      'eia',
-      '/v2/electricity/retail-sales/data/',
-      new URLSearchParams({
-        frequency: 'annual',
-        'data[0]': 'price',
-        'facets[stateid][]': stateCode,
-        'facets[sectorid][]': 'RES',
-        'sort[0][column]': 'period',
-        'sort[0][direction]': 'desc',
-        length: '1',
-      }),
-      // asked once: an optional figure isn't worth riding out a fault for, and a browser logs
-      // every failed request, so without the key a US site would show three lines for one
-      // figure the panel already says it lacks
-      { ...DEFAULT_FETCH_OPTIONS, retries: 0, signal: deps.signal },
-    )
-    const newest = newestPriced(body.response?.data ?? [])
-    if (newest === null) return null
-    if (implausiblePrice(newest.cents) !== null) return null
-    return {
-      usdPerKwh: citedVerbatim(
-        newest.cents / CENTS_PER_DOLLAR,
-        'B',
-        ['eia-electric-power-monthly-5-6-a'],
-        RETAIL_PRICE_CAVEAT,
-      ),
-      stateCode,
-      year: newest.year,
-      sourceLabel: EIA_ATTRIBUTION,
-    }
-  } catch {
-    // a missing price is a state the economy block simply doesn't render, so an upstream that
-    // is down, unconfigured or refusing degrades to the same answer as a garden outside the US
-    return null
+export const retailPriceAt = (botanicalArea: string | null): RetailPrice | null => {
+  const stateCode = usStateOf(botanicalArea)
+  const cents = stateCode === null ? undefined : RETAIL_PRICE_CENTS[stateCode]
+  if (stateCode === null || cents === undefined) return null
+  return {
+    usdPerKwh: citedVerbatim(
+      cents / CENTS_PER_DOLLAR,
+      'B',
+      ['eia-electric-power-monthly-5-6-a'],
+      RETAIL_PRICE_CAVEAT,
+    ),
+    stateCode,
+    year: RETAIL_PRICE_YEAR,
+    sourceLabel: EIA_ATTRIBUTION,
   }
 }

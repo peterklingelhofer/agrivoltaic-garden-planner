@@ -7,7 +7,7 @@ import {
 } from '../data/companions'
 import { loadCropCatalog } from '../data/crops'
 import { timezoneFor, utcOffsetHoursFor } from '../data/geocode'
-import { fetchRetailPrice, usStateOf } from '../data/retail-price'
+import { retailPriceAt } from '../data/retail-price'
 import { resolveSite, SITE_PARTS } from '../data/site'
 import { UpstreamError } from '../data/http'
 import { loadTekRules } from '../data/tek'
@@ -186,8 +186,6 @@ let runToken = 0
 let recommendToken = 0
 let designToken = 0
 let noPanelsToken = 0
-/** The place a retail price was asked for, so a slow answer never lands on the place after it */
-let priceToken = 0
 /** The lookup in flight. An earlier one that lands after a later one is dropped */
 let siteToken = 0
 /** The last lookup asked for, whether it landed, failed or is still out */
@@ -263,7 +261,6 @@ const initialData = (): DataOnly<AppState> => ({
   seasonYears: null,
   siteRetryAt: null,
   sitePending: [],
-  retailPrice: null,
   simulationNotice: null,
   sweeping: false,
   // on by default: the light colors are the point of running a season on this ground
@@ -495,10 +492,9 @@ const runBake = async (
 const samePlace = (a: LatLon, b: LatLon): boolean =>
   a.latitudeDeg === b.latitudeDeg && a.longitudeDeg === b.longitudeDeg
 
-/** Drops a lookup still out, and the price it goes on to ask for */
+/** Drops a lookup still out */
 const endLookup = (): void => {
   siteToken += 1
-  priceToken += 1
   asked?.requests.abort()
 }
 
@@ -1193,7 +1189,6 @@ export const useAppStore = create<AppState>()(
         endLookup()
         asked = { location, label, requests: new AbortController() }
         const { signal } = asked.requests
-        const token = priceToken
         const lookup = siteToken
         /*
           A light field is a fact about one sky, and so is a layout search. `lightGeometryKey` reads
@@ -1230,7 +1225,6 @@ export const useAppStore = create<AppState>()(
           s.seasonYears = null
           // whichever retry was pending is superseded by this lookup
           s.siteRetryAt = null
-          s.retailPrice = null
           s.energy = idle()
         })
         // the error itself and not only its sentence, because an upstream that refused for the
@@ -1412,25 +1406,6 @@ export const useAppStore = create<AppState>()(
         }
         recheckCompliance(set, get)
         siteRetries = 0
-        /*
-          And what electricity costs here, which is deliberately NOT waited on.
-
-          The place resolving is what unblocks every panel in the sidebar, and the price is worth
-          one readout at the bottom of the seasons step. Awaiting a third upstream here would let
-          a slow or unconfigured EIA hold the whole app behind a dollar figure. So it lands late
-          or never: `fetchRetailPrice` answers null for every failure of its own, and `attemptAsync`
-          catches anything it didn't think of, because a promise nobody awaits that rejects takes
-          the page with it. Off the US grid there is no series to ask for and nothing is sent
-        */
-        const stateCode = usStateOf(result.value.site.botanicalArea)
-        if (stateCode === null) return
-        void attemptAsync(() => fetchRetailPrice(stateCode, { signal: null })).then((priced) => {
-          // a price for the place before last isn't a price for this one
-          if (token !== priceToken) return
-          set((s) => {
-            s.retailPrice = priced.ok ? priced.value : null
-          })
-        })
       },
 
       /**
@@ -1842,7 +1817,7 @@ export const useAppStore = create<AppState>()(
             season,
             seed,
             frostPercentile: state.frostPercentile,
-            retailPrice: state.retailPrice,
+            retailPrice: retailPriceAt(site.botanicalArea),
             economyInputs: state.economyInputs,
           }),
         )
@@ -1922,7 +1897,6 @@ export const useAppStore = create<AppState>()(
         // read outside the closure below: none of this is the real plot's own bedLight, the real
         // report or the real history
         const frostPercentile = state.frostPercentile
-        const retailPrice = state.retailPrice
         const economyInputs = state.economyInputs
         const seed = state.simulation.seed
         const season = latest.season
@@ -1955,7 +1929,7 @@ export const useAppStore = create<AppState>()(
             season,
             seed,
             frostPercentile,
-            retailPrice,
+            retailPrice: retailPriceAt(site.botanicalArea),
             economyInputs,
           }),
         )
@@ -3110,8 +3084,7 @@ export const resetAppStore = (): void => {
   // and the same for a comparison bake in flight, whose own worker would otherwise outlive
   // every reset in the suite exactly as the other two would without the lines below
   noPanelsToken += 1
-  // and a place lookup in flight, which would mark its site ready over the store that replaced it,
-  // and the price it asks for
+  // and a place lookup in flight, which would mark its site ready over the store that replaced it
   endLookup()
   resolvedPlace = null
   // the retries one store's lookup had spent would otherwise shorten the next store's schedule

@@ -188,7 +188,7 @@ const namesCrops = (understanding: Understanding | null): boolean =>
  *
  * `allowRemoteModels` is false on purpose. The weights are served from this origin like every
  * other asset, so the agent works offline, adds no third-party request to a page that carefully
- * routes nine upstreams through its own proxy, and can't start depending on a CDN staying up
+ * routes its upstreams, and can't start depending on a CDN staying up
  */
 const load = async (modelPath: string): Promise<Vectors | null> => {
   try {

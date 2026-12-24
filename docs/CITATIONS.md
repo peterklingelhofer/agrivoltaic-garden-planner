@@ -7421,14 +7421,12 @@ U.S. Food and Drug Administration. (n.d.). *Import Alert 54-10: Detention Withou
 
 #### `eia-electric-power-monthly-5-6-a`
 
-(n.d.). *Electric Power Monthly, Table 5.6.A: Average Price of Electricity to Ultimate Customers by End-Use Sector, by State*. U.S. Energy Information Administration
+(n.d.). *Electricity Data Browser: Average Retail Price of Electricity, Annual*. U.S. Energy Information Administration
 
-- URL: <https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a>
-- Archived: <https://web.archive.org/web/20260905203258/https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a>
+- URL: <https://www.eia.gov/electricity/data/browser/#/topic/7?agg=0,1&geo=vvvvvvvvvvvvo&endsec=8&freq=A>
 - Verification: URL-verified | Access: public-domain
 - Backs:
-  - the residential retail price of electricity for a US state, in cents per kilowatt-hour
-  - that the price series is collected on Form EIA-861M and published by state and end-use sector
+  - the average residential price of electricity in each US state in 2025, in cents per kilowatt-hour
 - **Caveat:** A retail price is what a kilowatt-hour costs to buy. What an exported kilowatt-hour earns is a separate figure. This app models no net metering, time-of-use rates or export tariffs below retail. Any value computed from this figure therefore assumes that every kilowatt-hour generated displaces one that would have been bought. It's a state-wide, year-long average that no customer pays as a tariff. It covers the United States only, and no equally free per-country series covers the rest of this app's scope.
 
 #### `fao-ecocrop`

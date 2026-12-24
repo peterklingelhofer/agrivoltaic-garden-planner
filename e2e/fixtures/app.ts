@@ -21,8 +21,6 @@ export interface Upstreams {
   readonly daily?: unknown
   readonly hourly?: unknown
   readonly soil?: unknown
-  /** the EIA retail-sales answer, in the shape `fetchRetailPrice` decodes */
-  readonly price?: unknown
   readonly geocode?: unknown
   /**
    * The pre-baked example garden is served only where it's the subject. Every other spec here
@@ -50,22 +48,6 @@ export interface Upstreams {
 
 const json = (route: Route, body: unknown): Promise<void> =>
   route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
-
-/** One annual residential row, the way EIA's API v2 answers `electricity/retail-sales` */
-const retailPriceBody = (): unknown => ({
-  response: {
-    total: '1',
-    data: [
-      {
-        period: '2025',
-        stateid: 'MA',
-        sectorid: 'RES',
-        price: '30.48',
-        'price-units': 'cents per kilowatthour',
-      },
-    ],
-  },
-})
 
 /**
  * Every upstream is stubbed and anything else off-origin is aborted, so a test that starts
@@ -123,13 +105,6 @@ export const stubUpstreams = async (page: Page, over: Upstreams = {}): Promise<v
   const soil = (route: Route): Promise<void> => json(route, over.soil ?? soilBody())
   await page.route(/isric\.org/, soil)
   await page.route('**/api/proxy/soilgrids/**', soil)
-  /*
-   * The electricity price, same-origin behind the proxy like the weather, and stubbed for the
-   * same reason: aborted, it showed up as `net::ERR_FAILED` console lines on every US site the
-   * moment the simulation started asking for it. Stubbed with a Massachusetts price, the
-   * "What it costs" block renders in full here, which is the only place it does without a key
-   */
-  await page.route('**/api/proxy/eia/**', (route) => json(route, over.price ?? retailPriceBody()))
   /*
    * The place-name lookup, on both legs. It went behind `/api/proxy` for the User-Agent the OSM
    * policy asks for and a browser may not set, which puts it inside the blanket abort above: the

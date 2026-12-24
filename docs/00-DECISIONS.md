@@ -705,16 +705,17 @@ establish, so each such criterion is labeled as requiring field agronomy.
 
 Open-Meteo is the primary weather source, the one global, keyless, CC BY 4.0 source returning GHI,
 DNI and DHI. The Worker proxies it, with PVGIS v5.3 (which forbids AJAX by written policy), NREL
-NSRDB (for key secrecy, at `developer.nlr.gov` as GOES TMY v4.0.0), Nominatim, Photon, the EIA
-retail price and SoilGrids (ISRIC's fair-use limit is 5 calls a minute and the API is a beta with
-no uptime guarantee). It caches weather by latitude and longitude rounded to 0.01 deg, and soil to
+NSRDB (for key secrecy, at `developer.nlr.gov` as GOES TMY v4.0.0), Nominatim, Photon and
+SoilGrids (ISRIC's fair-use limit is 5 calls a minute and the API is a beta with no uptime
+guarantee). It caches weather by latitude and longitude rounded to 0.01 deg, and soil to
 0.001 deg because the soil map's pixels are 250 m across. NASA POWER and Overpass stay
 browser-direct, CORS verified.
 
 Bundled static, detailed in `docs/STATIC-LAYERS.md`: the official 2023 USDA PRISM hardiness grid, the
 published 5 arcmin Köppen aggregate (Beck et al. 2018), NRCan's 4th edition Canadian zones under the
 Open Government Licence Canada, FAO ECOCROP at about 2568 species, and frost normals. No official USDA
-hardiness API exists.
+hardiness API exists. The EIA's average residential electricity price of each US state ships as a
+table in `src/data/retail-price.ts`, read again once a year.
 
 PFAF and Permapeople are CC BY-SA, which is viral, so each is isolated behind a boundary or
 excluded, and Trefle is unusable after repeated shutdowns. No open, well-licensed horticultural
@@ -1053,9 +1054,9 @@ That's installed cost only, 2020 US dollars, a 500 kW benchmark over eight US st
 operations or revenue. Its smallest modeled system is 200 kW and cost per watt rises as size falls,
 so a garden sits below the smallest size on its curve, and costs more per watt by an unstated
 amount. A year's electricity value is the season's AC generation at the residential retail price of
-the site's US state (EIA Electric Power Monthly Table 5.6.A, through the Worker), null wherever no
-price reaches, which is everywhere outside the United States. A grower may type a tariff and an
-installed cost in the currency they name. Payback is the cost divided by one year's electricity
+the site's US state (the EIA's average for the newest full year, from the table in Record 9), null
+wherever no price reaches, which is everywhere outside the United States. A grower may type a tariff
+and an installed cost in the currency they name. Payback is the cost divided by one year's electricity
 value, undiscounted, null where either side is missing or the currencies differ. A retail price is a
 buying price, and with net metering, time-of-use rates and export tariffs unmodeled the value
 assumes each kilowatt-hour displaces one bought. Labor is a count of the applied rules'

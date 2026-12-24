@@ -25,11 +25,6 @@ const realResolveSite = actualSite.resolveSite
 const resolveSite = vi.fn(realResolveSite)
 mock.module('../data/site', () => ({ ...actualSite, resolveSite }))
 
-/** `usStateOf` stays real, so only the moment a price lands is held here */
-const fetchRetailPrice = vi.fn()
-const actualRetailPrice = await import('../data/retail-price')
-mock.module('../data/retail-price', () => ({ ...actualRetailPrice, fetchRetailPrice }))
-
 const { resetAppStore, showingExample, useAppStore } = await import('./store')
 const { canUndo, redo, undo, useHistory } = await import('./history')
 const { DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL, DEFAULT_SOIL, makeBed } = await import(
@@ -77,8 +72,6 @@ beforeEach(() => {
   // a lookup no test drove would reach the real services, so it fails where it can be seen
   resolveSite.mockReset()
   resolveSite.mockImplementation(() => Promise.reject(new Error('a lookup no test drove')))
-  fetchRetailPrice.mockReset()
-  fetchRetailPrice.mockResolvedValue(null)
   // a failed lookup schedules its own retry, which has no business running inside another test
   vi.useFakeTimers()
 })
@@ -152,55 +145,6 @@ describe('a lookup that lands after the design was forgotten', () => {
     await first.done
     expect(state().site.status).toBe('ready')
     expect(state().locationLabel).toBe(DEFAULT_LOCATION_LABEL)
-  })
-})
-
-describe('a price still in flight when the design is forgotten', () => {
-  const PRICE = { usdPerKwh: 0.3, stateCode: 'MA', year: 2025, sourceLabel: 'test' } as never
-
-  /** A lookup that lands in Massachusetts at once, and whose price is held until the test says */
-  const landWithPriceHeld = async (): Promise<(price: unknown) => void> => {
-    let deliver: (price: unknown) => void = () => undefined
-    resolveSite.mockImplementationOnce(() =>
-      Promise.resolve({
-        site: siteFixture({ botanicalArea: 'MAS' }),
-        weather: tmyFixture(),
-        years: [],
-      }),
-    )
-    fetchRetailPrice.mockReturnValueOnce(
-      new Promise((resolve) => {
-        deliver = resolve
-      }),
-    )
-    await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
-    // the site is ready and the price is the part still out, which is the point of not awaiting it
-    expect(state().site.status).toBe('ready')
-    expect(fetchRetailPrice).toHaveBeenCalledTimes(1)
-    return deliver
-  }
-
-  it('lands on the design it was asked for', async () => {
-    const deliver = await landWithPriceHeld()
-    deliver(PRICE)
-    await vi.advanceTimersByTimeAsync(0)
-    expect(state().retailPrice).toBe(PRICE)
-  })
-
-  it('is dropped by forgetting the saved design', async () => {
-    const deliver = await landWithPriceHeld()
-    state().clearDesign()
-    deliver(PRICE)
-    await vi.advanceTimersByTimeAsync(0)
-    expect(state().retailPrice).toBeNull()
-  })
-
-  it('is dropped by resetting the store', async () => {
-    const deliver = await landWithPriceHeld()
-    resetAppStore()
-    deliver(PRICE)
-    await vi.advanceTimersByTimeAsync(0)
-    expect(state().retailPrice).toBeNull()
   })
 })
 

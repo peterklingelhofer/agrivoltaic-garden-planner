@@ -6,7 +6,6 @@ import {
   partitionCompanionRules,
 } from '../data/companions'
 import { loadCropCatalog } from '../data/crops'
-import { RETAIL_PRICE_CAVEAT } from '../data/retail-price'
 import {
   bedFixture,
   bedLightFixture,
@@ -24,8 +23,6 @@ import { SEASON_NEEDS_SITE } from '../state/simulation'
 import { ready } from '../state/slices'
 import { resetAppStore, useAppStore } from '../state/store'
 import type { Banded } from '../types/band'
-import { citedVerbatim } from '../types/cited'
-import type { RetailPrice } from '../types/economy'
 import type { Bed, Planting } from '../types/garden'
 import type { BedId, CropId, PlantingId, RuleId } from '../types/ids'
 import type { PvArray } from '../types/pv'
@@ -529,17 +526,13 @@ const managedBeds = (): readonly Bed[] => [
   }),
 ]
 
-const MA_PRICE: RetailPrice = {
-  usdPerKwh: citedVerbatim(0.3048, 'B', ['eia-electric-power-monthly-5-6-a'], RETAIL_PRICE_CAVEAT),
-  stateCode: 'MA',
-  year: 2025,
-  sourceLabel: 'test',
-}
+/** MAS is the botanical region of Massachusetts, so a season here has a state price */
+const MA_SITE = ready(siteFixture({ botanicalArea: 'MAS' }))
 
 describe('what the season costs', () => {
   it('costs the panels, values the year, pays them back and lists the tasks', async () => {
     seedGarden(managedBeds(), [makeArray(1)])
-    useAppStore.setState({ retailPrice: MA_PRICE })
+    useAppStore.setState({ site: MA_SITE })
     const harness = await mount(<SimulationPanel />)
     await harness.click('control-seasons-run')
 
@@ -587,7 +580,7 @@ describe('what the season costs', () => {
   it('values the year at a typed tariff, and says payback needs a cost in that currency', async () => {
     seedGarden(managedBeds(), [makeArray(1)])
     useAppStore.setState({
-      retailPrice: MA_PRICE,
+      site: MA_SITE,
       economyInputs: { perKwh: 0.4, currency: 'EUR', installedCost: null },
     })
     const harness = await mount(<SimulationPanel />)
@@ -705,7 +698,7 @@ describe('what the season costs', () => {
 
   it('has tasks and no money at all for a garden with no panels', async () => {
     seedGarden(managedBeds())
-    useAppStore.setState({ retailPrice: MA_PRICE })
+    useAppStore.setState({ site: MA_SITE })
     const harness = await mount(<SimulationPanel />)
     await harness.click('control-seasons-run')
 

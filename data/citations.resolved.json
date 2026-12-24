@@ -536,9 +536,9 @@
       "id": "eia-electric-power-monthly-5-6-a",
       "authors": [],
       "year": null,
-      "title": "Electric Power Monthly, Table 5.6.A: Average Price of Electricity to Ultimate Customers by End-Use Sector, by State",
+      "title": "Electricity Data Browser: Average Retail Price of Electricity, Annual",
       "container": "U.S. Energy Information Administration",
-      "url": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a",
+      "url": "https://www.eia.gov/electricity/data/browser/#/topic/7?agg=0,1&geo=vvvvvvvvvvvvo&endsec=8&freq=A",
       "tier": null,
       "quotes": []
     },

@@ -3,7 +3,6 @@ import {
   buildQueryCacheKey,
   type CachedUpstream,
   TTL_GEOCODE_SECONDS,
-  TTL_RETAIL_PRICE_SECONDS,
   TTL_SOIL_SECONDS,
   TTL_TMY_SECONDS,
   withCache,
@@ -57,18 +56,15 @@ export interface Route {
   readonly coordinateDecimals?: number
   /**
    * How long an answer from this route stays good for: a year where the weather windows asked
-   * about are closed and in the past, a week for a geocode, a month for a price that moves once
-   * a year. `cache.ts` says why for each
+   * about are closed and in the past, and a week for a geocode. `cache.ts` says why for each
    */
   readonly ttlSeconds?: number
   /**
    * What the answer is ABOUT, and so what its cache key is built from. Most of these answer
    * about a point on the ground. A geocode search answers about the words somebody typed: it has
-   * no coordinates at all, being the question that produces them. The electricity price answers
-   * about a state and a sector, which are neither a point nor a phrase, so `params` keys on the
-   * whole query the way the geocoders key on the phrase
+   * no coordinates at all, being the question that produces them
    */
-  readonly subject?: 'location' | 'query' | 'params'
+  readonly subject?: 'location' | 'query'
   /**
    * Headers this route must send upstream.
    *
@@ -156,7 +152,7 @@ const openMeteoKey = (env: ProxyEnv): string | undefined => {
 /**
  * An allowlist: only these exact upstream paths are reachable, so the proxy can never be turned
  * into an open relay for the hosts behind it. Each is here for something this deployment holds
- * and a stranger must not spend: a key (NSRDB, EIA, and Open-Meteo's paid one when it's set), a
+ * and a stranger must not spend: a key (NSRDB, and Open-Meteo's paid one when it's set), a
  * policy exemption (PVGIS), a name the upstream can ban (the two geocoders) or an allowance every
  * visitor shares (Open-Meteo, SoilGrids)
  */
@@ -205,7 +201,7 @@ export const ROUTES: readonly Route[] = [
    * an answer is good for as long as the cache will hold it.
    *
    * The key is optional. With the `OPEN_METEO_API_KEY` secret set, the route asks the paid host,
-   * `customer-archive-api.open-meteo.com`, and sends the key as `apikey`, where NSRDB and EIA take
+   * `customer-archive-api.open-meteo.com`, and sends the key as `apikey`, where NSRDB takes
    * `api_key`. Unset, empty or whitespace only, it asks the free host with no key and never answers
    * 503, because the free service answers the same questions. `openMeteoKey` reads the secret for
    * the host and the key alike, so they can't disagree, and neither reaches the cache key, so one
@@ -294,25 +290,6 @@ export const ROUTES: readonly Route[] = [
     subject: 'query',
     ttlSeconds: TTL_GEOCODE_SECONDS,
     headers: (env) => ({ 'User-Agent': identifyingUserAgent(env) }),
-  },
-  /**
-   * The retail price of electricity, which the economy block needs and a browser must not hold
-   * the key for.
-   *
-   * One path, and deliberately only one. `api.eia.gov/v2` is a general query API over every
-   * series EIA publishes, so an allowlist entry per dataset is what stops a free key of ours
-   * becoming somebody else's data pipeline. The annual residential price is the one series this
-   * app asks for. Keyed on the query, because a state code isn't a point
-   * this proxy could quantize
-   */
-  {
-    upstream: 'eia',
-    path: '/v2/electricity/retail-sales/data/',
-    dataset: 'retail-sales',
-    host: () => 'api.eia.gov',
-    apiKey: (env) => env.EIA_API_KEY,
-    subject: 'params',
-    ttlSeconds: TTL_RETAIL_PRICE_SECONDS,
   },
 ]
 
@@ -512,22 +489,6 @@ export const searchKeyQuery = (query: string, params: URLSearchParams): string =
 }
 
 const subjectKeyFor = (route: Route, params: URLSearchParams): string | Response => {
-  if (route.subject === 'params') {
-    const variant = queryVariant(params)
-    // a bare path here would ask the upstream for every series it has, capped only by its own
-    // row limit, and cache the answer for a month. The same cap as a geocode query applies for
-    // the same reason: this proxy holds the key, so what can be asked with it is our problem
-    if (variant === '') return jsonError(400, 'a query is required: this route has no default')
-    if (variant.length > QUERY_LIMIT) {
-      return jsonError(400, `a query may be at most ${String(QUERY_LIMIT)} characters`)
-    }
-    return buildQueryCacheKey({
-      upstream: route.upstream,
-      query: variant,
-      dataset: route.dataset,
-      schemaVersion: CACHE_SCHEMA_VERSION,
-    })
-  }
   if (route.subject === 'query') {
     const query = params.get('q')?.trim() ?? ''
     if (query === '') return jsonError(400, 'a query is required: q=<place name or address>')
@@ -568,7 +529,7 @@ const unconfigured = (route: Route, binding: 'API_KEY' | 'EMAIL'): Response => {
  * The per-caller limit, keyed on the connecting address the way the helper's is.
  *
  * The allowlist pins what can be asked, and nothing stopped one script asking it all day with
- * the NSRDB and EIA keys. `withCache` asks this after both cache tiers have missed and before the
+ * the NSRDB key. `withCache` asks this after both cache tiers have missed and before the
  * upstream is called, so a hit costs nobody anything and what is metered is exactly what spends
  * a quota: 120 a minute is a site resolve every half second, a rate only a script reaches.
  * The refusal is cached nowhere. No binding, as under local dev, means no limit, which is right

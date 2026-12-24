@@ -4,21 +4,15 @@ import { beforeEach, describe, expect, it, mock } from 'bun:test'
 import { vi } from '../../test/vi'
 import type { LatitudeBand } from '../data/timezone-bands'
 import { siteFixture, tmyFixture } from '../recommend/testkit'
-import { citedVerbatim } from '../types/cited'
 import type { LatLon } from '../types/geo'
 import type { SoilProfile } from '../types/site'
 import { degreesLatitude, degreesLongitude, epochMillis } from '../types/units'
 
 const resolveSite = vi.fn()
-const fetchRetailPrice = vi.fn()
 
 /* captured before the mock is installed, so the spread carries the real module */
 const actualSite = await import('../data/site')
 mock.module('../data/site', () => ({ ...actualSite, resolveSite }))
-
-/** `usStateOf` stays real: which places have a price is the half of this worth testing */
-const actualRetailPrice = await import('../data/retail-price')
-mock.module('../data/retail-price', () => ({ ...actualRetailPrice, fetchRetailPrice }))
 
 /**
  * The layout search itself isn't the subject here, only that the site is settled before it. Left
@@ -66,26 +60,8 @@ beforeEach(() => {
   resetAppStore()
   resolveSite.mockReset()
   resolveSite.mockResolvedValue({ site: siteFixture(), weather: tmyFixture(), years: [] })
-  fetchRetailPrice.mockReset()
-  fetchRetailPrice.mockResolvedValue(null)
   cancelAll.mockReset()
 })
-
-/** MAS is the TDWG region for Massachusetts, which is the state EIA prices as MA */
-const resolvesInMassachusetts = (): void => {
-  resolveSite.mockResolvedValue({
-    site: siteFixture({ botanicalArea: 'MAS' }),
-    weather: tmyFixture(),
-    years: [],
-  })
-}
-
-const MA_PRICE = {
-  usdPerKwh: citedVerbatim(0.3048, 'B', ['eia-electric-power-monthly-5-6-a'], null),
-  stateCode: 'MA',
-  year: 2025,
-  sourceLabel: 'test',
-}
 
 /**
  * With no unusual action at all, a design restored without its site can show its town in the
@@ -201,75 +177,6 @@ describe('the place the app is already showing gets looked up', () => {
     await state().ensureSite()
     expect(resolveSite).toHaveBeenCalledTimes(1)
     expect(state().locationLabel).toBe('Singapore')
-  })
-})
-
-/**
- * What a kilowatt-hour costs where the garden is, which the seasons step values a year of panels
- * at. It's looked up beside the site and never in front of it: the place resolving unblocks
- * every panel in the sidebar, and a state price is worth one readout at the bottom of one of them
- */
-describe('the price of electricity where the garden is', () => {
-  it('looks the state price up once the place is known, without holding the place up', async () => {
-    resolvesInMassachusetts()
-    let settle: (price: unknown) => void = () => undefined
-    fetchRetailPrice.mockReturnValue(
-      new Promise((resolve) => {
-        settle = resolve
-      }),
-    )
-
-    await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
-    // the site is ready with the price still in flight, which is the whole point of not awaiting it
-    expect(state().site.status).toBe('ready')
-    expect(state().retailPrice).toBeNull()
-    expect(fetchRetailPrice).toHaveBeenCalledWith('MA', { signal: null })
-
-    settle(MA_PRICE)
-    await vi.waitFor(() => {
-      expect(state().retailPrice).toEqual(MA_PRICE)
-    })
-  })
-
-  it('asks nobody for a price outside the states EIA publishes', async () => {
-    // the fixture carries no botanical region at all, which is every garden off the region grid
-    await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
-    expect(state().site.status).toBe('ready')
-    expect(state().retailPrice).toBeNull()
-    expect(fetchRetailPrice).not.toHaveBeenCalled()
-  })
-
-  /**
-   * A garden with no price is supported everywhere, so a refusing upstream reads as one
-   */
-  it('leaves the price null when the lookup fails, and the site alone', async () => {
-    resolvesInMassachusetts()
-    fetchRetailPrice.mockRejectedValue(
-      new Error("eia isn't configured: EIA_API_KEY secret is unset"),
-    )
-    await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
-    await vi.waitFor(() => {
-      expect(fetchRetailPrice).toHaveBeenCalled()
-    })
-    expect(state().retailPrice).toBeNull()
-    expect(state().site.status).toBe('ready')
-  })
-
-  /** A price for the place before last isn't a price for this one */
-  it('forgets the price the moment another place is asked for', async () => {
-    resolvesInMassachusetts()
-    fetchRetailPrice.mockResolvedValue(MA_PRICE)
-    await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
-    await vi.waitFor(() => {
-      expect(state().retailPrice).not.toBeNull()
-    })
-
-    resolveSite.mockResolvedValue({ site: siteFixture(), weather: tmyFixture(), years: [] })
-    await state().resolveSite(
-      { latitudeDeg: degreesLatitude(1.35), longitudeDeg: degreesLongitude(103.8) },
-      'Singapore',
-    )
-    expect(state().retailPrice).toBeNull()
   })
 })
 

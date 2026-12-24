@@ -6,7 +6,7 @@ import type { VerbatimCited } from './cited'
  * The shape lives here, because a season report carries
  * the price it was valued at, and `src/types` is the only layer a report may name: Biome enforces
  * `types -> sim -> data`, so `src/types/simulation.ts` can't reach into `src/data/retail-price.ts`
- * for it. `src/data/retail-price.ts` re-exports it beside the fetch that fills it.
+ * for it. `src/data/retail-price.ts` re-exports it beside the table that fills it.
  *
  * The price is carried as a `Cited` so the caveat travels with the number:
  * EIA publishes what a residential customer PAYS, and this app has no model of what an exported
@@ -15,9 +15,9 @@ import type { VerbatimCited } from './cited'
 export interface RetailPrice {
   /** USD per kWh, converted from the cents per kWh EIA publishes */
   readonly usdPerKwh: VerbatimCited<number>
-  /** USPS two-letter code, which is the facet the EIA series is keyed by */
+  /** USPS two-letter code, which the EIA series is keyed by */
   readonly stateCode: string
-  /** the calendar year the annual average is for, read off the answer and never assumed */
+  /** the calendar year the annual average is for */
   readonly year: number
   readonly sourceLabel: string
 }

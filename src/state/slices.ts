@@ -9,7 +9,7 @@ import type {
 } from '../types/companion'
 import type { ComplianceCheck } from '../types/compliance'
 import type { Crop } from '../types/crop'
-import type { EconomyInputs, RetailPrice } from '../types/economy'
+import type { EconomyInputs } from '../types/economy'
 import type { PvEnergyReport } from '../types/energy'
 import type { DesignProgress } from '../recommend/design'
 import type { Derivation, PlanRefusal } from '../recommend/planting'
@@ -735,18 +735,9 @@ export interface SimulationSlice {
   readonly simulation: SimulationState
   readonly seasonYears: readonly SeasonYear[] | null
   /**
-   * What a kilowatt-hour costs to buy at the resolved site, or null.
-   *
-   * Transient and never persisted, like `seasonYears`: it's looked up once per place and a
-   * saved garden must not carry last year's price to a machine that would show it as this
-   * year's. Null off the US grid, until the lookup lands, and whenever it fails, which the
-   * season and the panel both treat as the same supported answer
-   */
-  readonly retailPrice: RetailPrice | null
-  /**
    * What the grower typed about money, persisted with the design: their tariff and its currency,
-   * which stand in for `retailPrice` wherever typed, and what the panels cost, which stands in
-   * for the US-dollar benchmark. Each figure is null until typed
+   * which stand in for the state's average price (`retailPriceAt`) wherever typed, and what the
+   * panels cost, which stands in for the US-dollar benchmark. Each figure is null until typed
    */
   readonly economyInputs: EconomyInputs
   readonly simulationNotice: string | null

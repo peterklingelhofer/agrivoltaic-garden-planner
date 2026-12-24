@@ -1,38 +1,12 @@
-import { beforeEach, describe, expect, it, mock } from 'bun:test'
-import { vi } from '../../test/vi'
-
-const fetchJson = vi.fn()
-
-/* captured before the mock is installed, so the spread carries the real module */
-const actualHttp = await import('./http')
-mock.module('./http', () => ({ ...actualHttp, fetchJson }))
-
-const {
-  fetchRetailPrice,
-  implausiblePrice,
-  MAX_PLAUSIBLE_CENTS_PER_KWH,
-  MIN_PLAUSIBLE_CENTS_PER_KWH,
+import { describe, expect, it } from 'bun:test'
+import {
+  RETAIL_PRICE_CAVEAT,
+  RETAIL_PRICE_CENTS,
+  RETAIL_PRICE_YEAR,
+  retailPriceAt,
   TDWG_LEVEL3_TO_USPS,
   usStateOf,
-} = await import('./retail-price')
-
-/** the shape api.eia.gov actually answers with, prices included */
-const body = (rows: readonly { period: string; price: string | null }[]): unknown => ({
-  response: {
-    total: String(rows.length),
-    dateFormat: 'YYYY',
-    frequency: 'annual',
-    data: rows.map((row) => ({
-      period: row.period,
-      stateid: 'MA',
-      stateDescription: 'Massachusetts',
-      sectorid: 'RES',
-      sectorName: 'residential',
-      price: row.price,
-      'price-units': 'cents per kilowatt-hour',
-    })),
-  },
-})
+} from './retail-price'
 
 describe('usStateOf', () => {
   it('maps the TDWG level 3 codes onto the states EIA prices', () => {
@@ -72,79 +46,34 @@ describe('usStateOf', () => {
   })
 })
 
-describe('implausiblePrice', () => {
-  it('passes what a US state actually pays', () => {
-    for (const cents of [MIN_PLAUSIBLE_CENTS_PER_KWH, 15.32, 30.48, 52.72]) {
-      expect(implausiblePrice(cents)).toBeNull()
-    }
-    expect(implausiblePrice(MAX_PLAUSIBLE_CENTS_PER_KWH)).toBeNull()
+describe('RETAIL_PRICE_CENTS', () => {
+  it('holds a price for every state the crosswalk reaches, and for no other', () => {
+    const codes = [...new Set(Object.values(TDWG_LEVEL3_TO_USPS.value))]
+    expect(Object.keys(RETAIL_PRICE_CENTS).sort()).toEqual(codes.sort())
+    expect(codes).toHaveLength(51)
   })
 
-  it('names a wrong unit', () => {
-    // dollars read as cents, and cents read as dollars: the two failures this gate is for
-    expect(implausiblePrice(0.3048)).toContain('cents per kWh')
-    expect(implausiblePrice(3048)).toContain('no US state pays')
-    expect(implausiblePrice(-1)).not.toBeNull()
+  it('holds every price in cents per kilowatt-hour', () => {
+    // dollars read as cents come out near 0.3, and cents read as dollars near 3,000
+    for (const cents of Object.values(RETAIL_PRICE_CENTS)) {
+      expect(cents).toBeGreaterThanOrEqual(3)
+      expect(cents).toBeLessThanOrEqual(70)
+    }
   })
 })
 
-describe('fetchRetailPrice', () => {
-  beforeEach(() => {
-    fetchJson.mockReset()
-  })
-
-  it('reads the newest annual price and converts cents to dollars', async () => {
-    fetchJson.mockResolvedValue(
-      body([
-        { period: '2024', price: '29.35' },
-        { period: '2025', price: '30.48' },
-      ]),
-    )
-    const price = await fetchRetailPrice('MA', { signal: null })
-    expect(price?.usdPerKwh.value).toBeCloseTo(0.3048, 10)
-    expect(price?.year).toBe(2025)
+describe('retailPriceAt', () => {
+  it("prices a garden at its state's average, in dollars per kilowatt-hour", () => {
+    const price = retailPriceAt('MAS')
+    expect(price?.usdPerKwh.value).toBeCloseTo(Number(RETAIL_PRICE_CENTS.MA) / 100, 10)
+    expect(price?.year).toBe(RETAIL_PRICE_YEAR)
     expect(price?.stateCode).toBe('MA')
     expect(price?.usdPerKwh.citations).toEqual(['eia-electric-power-monthly-5-6-a'])
-    expect(price?.usdPerKwh.caveat).toContain('An exported kilowatt-hour earns less')
+    expect(price?.usdPerKwh.caveat).toBe(RETAIL_PRICE_CAVEAT)
   })
 
-  it('asks the proxy for the annual residential series and never sends a key', async () => {
-    fetchJson.mockResolvedValue(body([{ period: '2025', price: '30.48' }]))
-    await fetchRetailPrice('MA', { signal: null })
-    const [upstream, path, params] = fetchJson.mock.calls[0] as [string, string, URLSearchParams]
-    expect(upstream).toBe('eia')
-    expect(path).toBe('/v2/electricity/retail-sales/data/')
-    expect(params.get('facets[stateid][]')).toBe('MA')
-    expect(params.get('facets[sectorid][]')).toBe('RES')
-    expect(params.get('data[0]')).toBe('price')
-    expect(params.get('frequency')).toBe('annual')
-    expect([...params.keys()].some((name) => /api[-_]?key/i.test(name))).toBe(false)
-  })
-
-  it('is null on an implausible price', async () => {
-    fetchJson.mockResolvedValue(body([{ period: '2025', price: '0.3048' }]))
-    await expect(fetchRetailPrice('MA', { signal: null })).resolves.toBeNull()
-  })
-
-  it('is null on a malformed, empty or price-less answer', async () => {
-    for (const answer of [
-      {},
-      { response: {} },
-      { response: { data: [] } },
-      body([{ period: '2025', price: null }]),
-      { response: { data: [{ period: 'not-a-year', price: '30.48' }] } },
-    ]) {
-      fetchJson.mockResolvedValue(answer)
-      await expect(fetchRetailPrice('MA', { signal: null })).resolves.toBeNull()
-    }
-  })
-
-  /**
-   * The upstream needs a secret this deployment may not have, and a garden with no price is a
-   * supported state everywhere. Nothing here may reach the caller as a throw
-   */
-  it('is null when the upstream fails, and never throws', async () => {
-    fetchJson.mockRejectedValue(new Error("eia isn't configured: EIA_API_KEY secret is unset"))
-    await expect(fetchRetailPrice('MA', { signal: null })).resolves.toBeNull()
+  it('has no price outside the United States', () => {
+    expect(retailPriceAt('NOR')).toBeNull()
+    expect(retailPriceAt(null)).toBeNull()
   })
 })

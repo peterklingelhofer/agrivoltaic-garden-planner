@@ -25,9 +25,9 @@ pub struct RetailPrice {
     /// US dollars per kWh, converted from the cents per kWh EIA publishes. The TypeScript types it
     /// as a verbatim record, and here it's any `Cited`, as the other narrowed records are
     pub usd_per_kwh: Cited<f64>,
-    /// The USPS two-letter code, which is the facet the EIA series is keyed by
+    /// The USPS two-letter code, which the EIA series is keyed by
     pub state_code: String,
-    /// The calendar year the annual average is for, read off the answer and never assumed
+    /// The calendar year the annual average is for
     pub year: u32,
     pub source_label: String,
 }

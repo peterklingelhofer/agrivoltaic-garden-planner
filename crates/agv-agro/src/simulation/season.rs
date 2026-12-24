@@ -64,9 +64,9 @@ pub struct SeasonInput<'a> {
     pub season: u32,
     pub seed: u32,
     pub frost_percentile: ExceedancePercentile,
-    /// What a kilowatt-hour costs to buy at this site, or `None`: off the US grid, before the
-    /// lookup lands, and whenever it fails. `None` leaves the year's electricity unvalued, because
-    /// a borrowed price is worse than no price
+    /// What a kilowatt-hour costs to buy at this site, the average of its US state, or `None` where
+    /// there's no such price, which is everywhere off the US grid. `None` leaves the year's
+    /// electricity unvalued, because a borrowed price is worse than no price
     pub retail_price: Option<&'a RetailPrice>,
     /// What the grower typed about money, which stands in for the price and the benchmark where
     /// typed

@@ -43,8 +43,8 @@ on. `src/agent/flag.ts` has the rule and the reason it's off.
 
 Under plain `bun run dev` the dev server proxies weather (Open-Meteo) and place-name lookups
 (Nominatim, Photon) straight to their upstreams, so a site resolves with nothing else running.
-`dev-proxy.ts` holds the proxy table. PVGIS, NSRDB and the EIA retail price route through the
-Cloudflare Worker, and with no worker listening those requests fail and the app uses its fallbacks.
+`dev-proxy.ts` holds the proxy table. PVGIS and NSRDB route through the Cloudflare Worker,
+and with no worker listening those requests fail and the app uses its fallbacks.
 To exercise them run the worker too:
 
 ```sh

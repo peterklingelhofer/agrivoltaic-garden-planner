@@ -294,7 +294,6 @@ describe('the client and the allowlist agree on every proxied path', () => {
     ['nominatim', '/search'],
     ['nominatim', '/reverse'],
     ['photon', '/api'],
-    ['eia', '/v2/electricity/retail-sales/data/'],
     ['soilgrids', '/soilgrids/v2.0/properties/query'],
   ]
 

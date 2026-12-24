@@ -3,8 +3,8 @@
  * Fetches the agent's sentence embedder into `models/` at the repo root.
  *
  * Self-hosted, for the same reason every upstream in
- * `src/data/http.ts` is either allowlisted or proxied: a page that carefully routes nine third
- * parties shouldn't quietly acquire a tenth, and an agent that stops working on a train isn't
+ * `src/data/http.ts` is either allowlisted or proxied: a page that carefully routes its third
+ * parties shouldn't quietly acquire another, and an agent that stops working on a train isn't
  * an agent. It also keeps the weights out of git, which is what `scripts/fetch-static-layers.mjs`
  * does with the climate rasters and for the same reason: 23 MB of binary isn't a diff.
  *

@@ -946,7 +946,7 @@ const BENCHMARK_ECONOMY: &str = r#"{
     },
     "stateCode": "NJ",
     "year": 2024,
-    "sourceLabel": "U.S. Energy Information Administration, Electric Power Monthly Table 5.6.A, Form EIA-861M"
+    "sourceLabel": "U.S. Energy Information Administration, Electricity Data Browser, average retail price of electricity, residential, annual"
   },
   "paybackYears": {
     "provenance": "derived",

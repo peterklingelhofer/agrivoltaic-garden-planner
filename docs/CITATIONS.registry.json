@@ -1,5 +1,5 @@
 {
-  "checked": "2026-12-23T19:02:36.762Z",
+  "checked": "2026-12-24T00:23:26.275Z",
   "dois": {
     "adhikary2025-clubroot-review": {
       "agrees": {
@@ -10006,11 +10006,11 @@
       "url": "https://patents.google.com/patent/US11736061B2/en"
     },
     "eia-electric-power-monthly-5-6-a": {
-      "bodySha256": "9fac1f22fcfc223a784050d74264a7b6298d8108fe5ce9bc914754b644dbeb8f",
-      "checked": "2026-10-17T22:24:35.491Z",
-      "finalUrl": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a",
+      "bodySha256": "fd855d76b2dacdfcce7e0ff522be00bdc78c6f2270b934a1e62621721916fdd5",
+      "checked": "2026-12-24T00:23:26.389Z",
+      "finalUrl": "https://www.eia.gov/electricity/data/browser/#/topic/7?agg=0,1&geo=vvvvvvvvvvvvo&endsec=8&freq=A",
       "status": 200,
-      "url": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a"
+      "url": "https://www.eia.gov/electricity/data/browser/#/topic/7?agg=0,1&geo=vvvvvvvvvvvvo&endsec=8&freq=A"
     },
     "eia-faq-home-electricity-use": {
       "bodySha256": "f0474d2fbcd5d92c83db367116a24cc5e4546d80c7811f0e5b05aff61c69be5b",

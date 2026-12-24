@@ -29,8 +29,6 @@ export interface ProxyEnv {
    * the key and the route answers 503 without it
    */
   readonly NSRDB_EMAIL?: string
-  /** secret binding, set with `wrangler secret put EIA_API_KEY`, absent in local dev */
-  readonly EIA_API_KEY?: string
   /**
    * secret binding, set with `wrangler secret put OPEN_METEO_API_KEY --env production`, absent in
    * local dev. Optional: without it, or with an empty or blank one, the open-meteo route uses the

@@ -28,16 +28,6 @@ export const TTL_OUTAGE_SECONDS = 10
 export const TTL_GEOCODE_SECONDS = 604_800
 
 /**
- * A month, for the one answer here that is neither closed nor live.
- *
- * The annual retail price of electricity for a state gains exactly one new value a year, some
- * months into the year after it. A year would mean a garden could be shown a price a full
- * revision behind. A week would spend fifty-two upstream requests a year on a figure that moved
- * once. A month bounds the staleness at a twelfth of the cycle it is tracking
- */
-export const TTL_RETAIL_PRICE_SECONDS = 2_592_000
-
-/**
  * A year, for a map that doesn't change between releases.
  *
  * SoilGrids 2.0 is a published release, and the release is named in the path the route allows. An
@@ -50,7 +40,7 @@ export const TTL_SOIL_SECONDS = 31_536_000
 /**
  * The upstreams whose answers this proxy holds.
  *
- * `pvgis`, `nsrdb` and `eia` are here because they need a credential or a policy exemption the
+ * `pvgis` and `nsrdb` are here because they need a credential or a policy exemption the
  * browser can't be given. `open-meteo` below is here for a different reason: it's free,
  * unauthenticated and per-IP rate limited unless its optional paid key is set, and every visit
  * calls it. A classroom opening this at once is thirty browsers asking the same question about the
@@ -69,14 +59,7 @@ export const TTL_SOIL_SECONDS = 31_536_000
  * year however many visitors ask about it, and a stall costs a visitor one `UPSTREAM_TIMEOUT_MS`,
  * because the 504 is held for the retries behind it
  */
-export type CachedUpstream =
-  | 'pvgis'
-  | 'nsrdb'
-  | 'open-meteo'
-  | 'nominatim'
-  | 'photon'
-  | 'eia'
-  | 'soilgrids'
+export type CachedUpstream = 'pvgis' | 'nsrdb' | 'open-meteo' | 'nominatim' | 'photon' | 'soilgrids'
 
 export interface CacheKeyParts {
   readonly upstream: CachedUpstream
