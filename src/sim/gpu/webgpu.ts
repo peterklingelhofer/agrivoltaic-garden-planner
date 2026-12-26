@@ -14,8 +14,8 @@ export const isWebgpuAvailable = (): boolean => {
   }
 }
 
-// deliberately deferred per docs/ARCHITECTURE.md section 5: WebGPU is a detected, optional
-// optimization on top of the WebGL2 baseline, so this stub never fakes a result
+// deliberately deferred: WebGPU is a detected, optional optimization on top of the WebGL2
+// baseline, so this stub never fakes a result
 export const createWebgpuBackend = (): Promise<SkyMatrixBackend> =>
   Promise.resolve({
     kind: 'webgpu-raycast',

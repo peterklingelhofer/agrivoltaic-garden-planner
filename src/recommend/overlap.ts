@@ -1,3 +1,4 @@
+import { rowStrips } from '../state/derive'
 import { polygonOf, polygonsOverlap, rectangleRing } from '../state/geom'
 import type { Bed, GardenPlot, House, Obstruction } from '../types/garden'
 import type { Polygon2D } from '../types/geo'
@@ -18,10 +19,11 @@ export const overlapsAHouse = (footprint: Polygon2D, houses: readonly House[]): 
   houses.find((house) => polygonsOverlap(footprint, house.footprint)) ?? null
 
 /**
- * The ground rectangle an array's rows stand on: across from the center of the first row to the
- * last with the collector's own width added either side, and the row's own length along it.
- * `panelCeilings` builds the same shape for what a plant may stand under (`scene/sceneMath.ts`),
- * with a sloped row shortened to its length on the ground
+ * The ground rectangle an array's rows stand on, every collector taken flat: across from the
+ * center of the first row to the last with the collector's own width added either side, and the
+ * row's own length along it. It takes in the aisles, and the layout search (`design.ts`) keeps
+ * houses out of those on purpose. The notice below and the plant drawing read the rows alone, a
+ * fixed one at its own tilt (`rowStrips` in `state/derive.ts`)
  */
 export const rowsFootprint = (geometry: RowGeometry): Polygon2D =>
   polygonOf(
@@ -50,11 +52,11 @@ export const overlapNotices = (plot: GardenPlot): readonly string[] => {
     const house = overlapsAHouse(bed.footprint, houses)
     return house === null ? [] : [bedNotice(bed, house)]
   })
-  const arrayHits = plot.arrays
-    .filter((array) => array.geometry.rowCount > 0)
-    .flatMap((array) => {
-      const house = overlapsAHouse(rowsFootprint(array.geometry), houses)
-      return house === null ? [] : [arrayNotice(array, house)]
-    })
+  // row by row, since a house standing wholly in an aisle has no panel through its walls
+  const arrayHits = plot.arrays.flatMap((array) => {
+    const rows = rowStrips(array)
+    const house = houses.find((entry) => rows.some((row) => polygonsOverlap(row, entry.footprint)))
+    return house === undefined ? [] : [arrayNotice(array, house)]
+  })
   return [...bedHits, ...arrayHits]
 }

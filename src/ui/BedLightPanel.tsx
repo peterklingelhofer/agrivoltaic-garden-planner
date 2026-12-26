@@ -4,6 +4,7 @@ import { surroundingsNote } from '../recommend/surroundings'
 import { bedLightSummary, zoneWord } from '../state/bed-light'
 import { growingWindowOf } from '../state/growing-window'
 import { EMPTY_LIST } from '../state/slices'
+import { isPreciseLight } from '../sim/pipeline'
 import { useAppStore } from '../state/store'
 import { formatDli } from './format'
 import { InfoTip } from './InfoTip'
@@ -18,7 +19,7 @@ const monthName = (month: number): string => MONTH_NAMES[month - 1] ?? String(mo
  * overlay's channel tip
  */
 const LIGHT_WORDS =
-  'DLI, daily light integral: the light landing on a square meter in one day. A woodland floor gets about 5, an open field in midsummer about 40. Sunny keeps at least 85% of the open sky’s light over the growing season, part shade 60 to 85%, shady under 60%. The whole-year map on the garden runs lower than these growing-season figures.'
+  'DLI, daily light integral: the light landing on a square meter in one day. The floor of a closed forest gets about 1 or 2 in midsummer, an open field about 40. Sunny keeps at least 85% of the open sky’s light over the growing season, part shade 60 to 85%, shady under 60%. The whole-year map on the garden runs lower than these growing-season figures.'
 
 /**
  * Each bed's light, live, on the step that computes it.
@@ -31,7 +32,7 @@ const LIGHT_WORDS =
 export const BedLightPanel = (): ReactElement => {
   const bedLight = useAppStore((s) => s.bedLight)
   const beds = useAppStore((s) => s.plot?.beds ?? null)
-  const rasterReady = useAppStore((s) => s.raster.status === 'ready')
+  const quality = useAppStore((s) => (s.raster.status === 'ready' ? s.raster.value.quality : null))
   const surroundings = surroundingsNote(
     useAppStore((s) => s.answers),
     useAppStore((s) => s.plot?.obstructions ?? EMPTY_LIST),
@@ -58,13 +59,19 @@ export const BedLightPanel = (): ReactElement => {
         <>
           <p className="panel-sub" data-testid="readout-bed-light-source">
             <span className="with-tip">
-              {rasterReady
-                ? 'From the light check.'
-                : 'From the layout search, until the light check replaces them.'}
+              {quality === null
+                ? 'From the layout search, until the light check replaces them.'
+                : isPreciseLight(quality)
+                  ? 'From the precise check.'
+                  : 'From the light check.'}
               <InfoTip label="DLI, sunny, part shade and shady" testId="info-bed-light-words">
                 {LIGHT_WORDS}
               </InfoTip>
             </span>
+          </p>
+          <p className="panel-sub" data-testid="readout-bed-light-heights">
+            These figures are at the ground, for a typical year. Each crop is judged on the light at
+            its own height.
           </p>
           {/* the surroundings answer dims every figure below before the panels do, and the map on
               the ground doesn't follow it, so the difference is said where the figures are */}

@@ -13,8 +13,9 @@ import { waterBalanceView } from '../state/water'
 import type { UnsourcedCited } from '../types/cited'
 import type { BedWaterBalance, WaterLimitation } from '../types/water'
 import { SelectField } from './controls'
-import { bandBasisLabel, formatBandPercent, formatBandRange } from './format'
+import { bandBasisLabel, formatBandPercent, formatBandRange, formatLengthTo } from './format'
 import { InfoTip } from './InfoTip'
+import { useLengthUnit } from './length-units'
 import { Panel, Readout } from './Panel'
 import { useAgroCore } from './useAgroCore'
 
@@ -61,6 +62,7 @@ const Unsourced = <T,>({
 )
 
 const Balance = ({ balance }: { readonly balance: BedWaterBalance }): ReactElement => {
+  const unit = useLengthUnit()
   const shade = balance.shadeBenefit
   const saving = balance.evapotranspirationSaving
   return (
@@ -99,7 +101,7 @@ const Balance = ({ balance }: { readonly balance: BedWaterBalance }): ReactEleme
         <Readout
           id="water-soil"
           label="Water the soil can hold"
-          value={`${balance.capacity.texture}, ${millimeters(balance.capacity.totalAvailableWaterMm.lower)} to ${millimeters(balance.capacity.totalAvailableWaterMm.upper)} in a ${balance.capacity.rootDepthM.toFixed(2)} m root zone`}
+          value={`${balance.capacity.texture}, ${millimeters(balance.capacity.totalAvailableWaterMm.lower)} to ${millimeters(balance.capacity.totalAvailableWaterMm.upper)} in a ${formatLengthTo(balance.capacity.rootDepthM, unit, 2)} root zone`}
         />
         <Readout
           id="water-rain-split"

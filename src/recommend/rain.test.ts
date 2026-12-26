@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'bun:test'
 import { panelSnapshot } from '../sim/geometry'
 import { cosDeg, sinDeg, tanDeg } from '../sim/math'
-import { makeArray, makePlot } from '../state/defaults'
+import { DEFAULT_MODULE, makeArray, makePlot } from '../state/defaults'
 import { polygonAreaM2, polygonOf, rectangleRing, ringAreaM2, vec2 } from '../state/geom'
 import type { Vec3M } from '../types/geo'
 import type { Bed, GardenPlot } from '../types/garden'
@@ -57,7 +57,7 @@ const ORIGIN = vec2(10, 10)
 const ROW_GEOMETRY: RowGeometry = {
   collectorWidthM: 3.524 as Meters,
   pitchM: 9 as Meters,
-  rowLengthM: 13.6 as Meters,
+  rowLengthM: (12 * DEFAULT_MODULE.widthM) as Meters,
   rowCount: 1,
   modulesPerRow: 12,
   clearanceHeightM: 2.5 as Meters,
@@ -309,6 +309,16 @@ describe('rainField: shelter and drip over a single row', () => {
     if (south === undefined || north === undefined) throw new Error('no bed rain')
     expect(Math.abs(south.dripMultiple - north.dripMultiple) / south.dripMultiple).toBeLessThan(0.1)
     expect(middle?.shelteredFraction).toBeGreaterThan(0.9)
+  })
+
+  it('names a long side of a bed that runs along the row, and never its end', () => {
+    // the strip lies down the middle of this bed, which reaches past the row's east end, so the
+    // strip's own center is west of the bed's
+    const bed = rectBed('under-the-edge', 14, FLAT_LOW_EDGE_Y, 16, 0.6)
+    const field = rainField(plotWith([bed], [rowArray(FLAT_TRACKER)]), stillAir())
+    const sides = field.beds.flatMap((entry) => entry.crossings.map((crossing) => crossing.side))
+    expect(sides.length).toBeGreaterThan(0)
+    for (const side of sides) expect(['north', 'south']).toContain(side)
   })
 
   it('widens the strip with wind, conserving the same drip multiple a wider bed still holds whole', () => {
@@ -752,7 +762,7 @@ describe("rainField: Elamri et al. 2018's rig, in still air", () => {
     const geometry: RowGeometry = {
       collectorWidthM: 2 as Meters,
       pitchM: 6.4 as Meters,
-      rowLengthM: 20 as Meters,
+      rowLengthM: (12 * DEFAULT_MODULE.widthM) as Meters,
       rowCount: 4,
       modulesPerRow: 12,
       clearanceHeightM: 5 as Meters,
@@ -1155,7 +1165,6 @@ describe("rainField: Elamri et al. 2018's Eq. 4, in geometric form", () => {
         geometry: {
           ...ROW_GEOMETRY,
           modulesPerRow: 1,
-          rowLengthM: 4 as Meters,
           // the rows run across the panel's own facing direction, the way `ArrayPanel` seeds them
           rowAzimuthDeg: degrees(azimuthDeg + 90),
         },
@@ -1227,7 +1236,8 @@ describe('rainField over the default plot', () => {
    * slopes (this file's `symmetric` above stands in with one fall speed for every class)
    *
    * A change to the physics moves them on purpose, and the commit that does it re-pins them with
-   * the reason
+   * the reason. The peaks were re-pinned when a row became as long as its panels: the starting
+   * plot's twelve make 13.608 m, 8 mm more than the 13.6 m they were read on
    */
   it("holds the starting plot's own figures, so a change to the physics moves them on purpose", () => {
     const productionRose = (speedMS: number): RainWind => ({
@@ -1275,7 +1285,7 @@ describe('rainField over the default plot', () => {
         wind: rainWind(null),
         meanShelter: 0.15,
         meanDrip: 0.15,
-        peak: 17.45,
+        peak: 17.46,
         beds: [
           { bedId: 'bed-1', sheltered: 0, dripMultiple: 0, crossings: [] },
           { bedId: 'bed-2', sheltered: 1, dripMultiple: 0, crossings: [] },
@@ -1287,7 +1297,7 @@ describe('rainField over the default plot', () => {
         wind: productionRose(3),
         meanShelter: 0.15,
         meanDrip: 0.15,
-        peak: 8.62,
+        peak: 8.77,
         beds: [
           { bedId: 'bed-1', sheltered: 0.095, dripMultiple: 0, crossings: [] },
           { bedId: 'bed-2', sheltered: 0.77, dripMultiple: 0, crossings: [] },
@@ -1299,7 +1309,7 @@ describe('rainField over the default plot', () => {
         wind: productionRose(6),
         meanShelter: 0.146,
         meanDrip: 0.15,
-        peak: 6.62,
+        peak: 6.63,
         beds: [
           {
             bedId: 'bed-1',
@@ -1325,7 +1335,7 @@ describe('rainField over the default plot', () => {
         wind: productionBin(240, 3),
         meanShelter: 0.169,
         meanDrip: 0.168,
-        peak: 19.45,
+        peak: 19.46,
         beds: [
           { bedId: 'bed-1', sheltered: 0, dripMultiple: 0, crossings: [] },
           { bedId: 'bed-2', sheltered: 1, dripMultiple: 0, crossings: [] },

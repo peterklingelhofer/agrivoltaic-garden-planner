@@ -3,7 +3,7 @@ import { cropById, loadCropCatalog } from '../data/crops'
 import type { CropCalendar } from '../types/calendar'
 import type { Crop } from '../types/crop'
 import type { CropId } from '../types/ids'
-import type { ExceedancePercentile } from '../types/site'
+import type { ExceedancePercentile, Site } from '../types/site'
 import type {
   Celsius,
   DayOfYear,
@@ -28,10 +28,11 @@ import {
   seasonOrigin,
   shortDayHarvestLag,
   siteMaturityDays,
+  SOIL_PROXY_NOTE,
   successionDays,
   wetSeasonNote,
 } from './calendar'
-import { photoperiodGate } from './stages/climate-gate'
+import { climateGate, photoperiodGate } from './stages/climate-gate'
 import {
   bedLightFixture,
   dailyMinimaFixture,
@@ -67,6 +68,10 @@ const sowDay = (calendar: CropCalendar): number => {
   if (window === undefined) throw new Error('no sowing window')
   return window.recommended
 }
+
+/** Each planting's method with its first and last day */
+const windowsOf = (calendar: CropCalendar) =>
+  calendar.plantings.map(({ method, earliest, latest }) => [method, earliest, latest])
 
 /** Days from the first thing the gardener does to the first thing they pick */
 const seedToHarvestDays = (calendar: CropCalendar): number =>
@@ -284,6 +289,16 @@ describe('dtmReference', () => {
       calendar.harvest.basis.kind === 'days-to-maturity' ? calendar.harvest.basis.backedOffDays : 0,
     ).toBe(siteMaturityDays(crop, siteFixture(), 155))
   })
+
+  it('picks a tomato sooner than at the old heat need, never before its catalog days', async () => {
+    const tomato = need(await catalogPromise, 'tomato')
+    const calendar = calendarFor(tomato)
+    const setOut = calendar.plantings.find((planting) => planting.method === 'transplant-out')
+    const days = forwardDays(setOut?.recommended ?? 0, calendar.harvest.start)
+    // at 12 degree-days a catalog day this site's 1600 over 155 days gave 93
+    expect(days).toBeLessThan(93)
+    expect(days).toBeGreaterThanOrEqual(tomato.thermal?.daysToMaturity ?? Number.NaN)
+  })
 })
 
 describe('feasibility', () => {
@@ -341,6 +356,148 @@ describe('feasibility', () => {
     expect(calendar.plantings[0]?.method).toBe('start-indoors')
     // the DTM already runs from sowing, so raising indoors must not extend it
     expect(seedToHarvestDays(calendar)).toBe(siteMaturityDays(crop, site, 60))
+  })
+
+  /**
+   * A crop after a cold spring. The last freeze is on day 110 and the soil proxy reaches basil's
+   * 13 C on day 151, so 79 of the 120 frost-free days are left from its first planting day. `supply`
+   * is the season's degree-days over 10 C, against basil's need of 600
+   */
+  const afterAColdSpring = (crop: Crop, supply: number): CropCalendar => {
+    const every = (day: number) => ({ 10: day, 20: day, 30: day, 40: day, 50: day }) as never
+    const site = siteFixture({
+      frost: [
+        {
+          ...FROST_EVERY_YEAR,
+          thresholdC: 0 as Celsius,
+          lastSpringFreeze: every(110),
+          firstFallFreeze: every(230),
+          frostFreeDays: every(120),
+        },
+      ],
+      normals: {
+        ...siteFixture().normals,
+        monthlyMeanTempC: [-4, -2, 2, 7, 11, 15, 18, 17, 13, 8, 3, -2].map((v) => v as Celsius),
+      },
+      seasonGdd: { base4C: 1800 as DegreeDaysC, base10C: supply as DegreeDaysC, percentile: 20 },
+    })
+    return calendarFor(crop, 20, 0, site)
+  }
+
+  it('falls back to an indoor start when a crop that passes the count has no room sown outside', async () => {
+    // 100 days from sowing at 6 degree-days a day pass the count against 120 frost-free days and
+    // run 21 past the freeze from day 151. With 28 of them under cover, 72 in the field fit
+    const basil = need(await catalogPromise, 'basil')
+    const calendar = afterAColdSpring(basil, 720)
+    expect(calendar.feasibility).toEqual({ kind: 'needs-indoor-start', weeksBefore: 4 })
+    expect(windowsOf(calendar)).toEqual([
+      ['start-indoors', 123, 130],
+      ['transplant-out', 151, 158],
+    ])
+    expect(calendar.harvest).toMatchObject({ start: 223, end: 230 })
+    expect(calendar.notes).toEqual([
+      CALENDAR_PROVENANCE_NOTE,
+      "The heat supply here stretches maturity from the catalog's 60 days to about 100",
+      SOIL_PROXY_NOTE,
+    ])
+    // 120 days at 5 a day are too many either way, and the shortfall is the one sown outside
+    const neither = afterAColdSpring(basil, 600)
+    expect(neither.feasibility).toEqual({
+      kind: 'season-too-short',
+      shortfallDays: 41 as Days,
+      reason: 'frost',
+    })
+    expect(neither.plantings).toEqual([])
+  })
+
+  it('sows a crop outside when it fits from its first planting day', async () => {
+    const calendar = afterAColdSpring(need(await catalogPromise, 'basil'), 1200)
+    expect(calendar.feasibility).toEqual({ kind: 'fits', slackDays: 19 as Days })
+    expect(windowsOf(calendar)).toEqual([['direct-sow', 151, 170]])
+    expect(calendar.harvest).toMatchObject({ start: 211, end: 230 })
+  })
+
+  /**
+   * Okra with its heat written out, so a change to the catalog leaves these cases be. Its 432
+   * degree-days over 12.8 C in 60 days are 600 over 10 C, the need the season gate holds
+   */
+  const okra = async (): Promise<Crop> =>
+    withThermal(need(await catalogPromise, 'okra'), {
+      gddBaseC: 12.8 as Celsius,
+      gddToMaturity: 432 as DegreeDaysC,
+      daysToMaturity: 60 as Days,
+    })
+
+  /** The test site's 155-day season with this many degree-days over 10 C */
+  const seasonOf = (supply: number) =>
+    siteFixture({
+      seasonGdd: { base4C: 1406 as DegreeDaysC, base10C: supply as DegreeDaysC, percentile: 20 },
+    })
+
+  it('gives no dates to a crop the season gate refuses on heat', async () => {
+    const cool = seasonOf(579)
+    // 600 degree-days at 579 in 155 days take 161
+    const calendar = calendarFor(await okra(), 20, 0, cool)
+    expect(calendar.feasibility).toEqual({
+      kind: 'season-too-short',
+      shortfallDays: 6 as Days,
+      reason: 'frost',
+    })
+    expect(calendar.plantings).toEqual([])
+    expect(calendar.successions).toEqual([])
+    expect(calendar.notes).toEqual([
+      CALENDAR_PROVENANCE_NOTE,
+      "The heat supply here stretches maturity from the catalog's 60 days to about 161",
+      "The season supplies about 579 degree-days (each day's warmth above a base temperature, added up) and this crop needs 600",
+    ])
+    // its own 432 come in 88 days at 590 in 120, which leave room for an indoor start, and it gets
+    // none: the 600 take 123
+    const sownEarly: Crop = { ...(await okra()), minSoilTempC: 13 as Celsius }
+    const refused = afterAColdSpring(sownEarly, 590)
+    expect(refused.feasibility).toEqual({
+      kind: 'season-too-short',
+      shortfallDays: 3 as Days,
+      reason: 'frost',
+    })
+    expect(refused.plantings).toEqual([])
+    expect(afterAColdSpring(sownEarly, 600).feasibility.kind).toBe('needs-indoor-start')
+    // and the same for every crop the calendar dates by itself
+    for (const crop of (await catalogPromise).filter((one) => one.sowWindow === null)) {
+      if (climateGate(crop, cool, 20).limiting?.cause.kind !== 'season-gdd') continue
+      expect(calendarFor(crop, 20, 0, cool).plantings, crop.id).toEqual([])
+    }
+  })
+
+  it('dates the same crop once the season holds its need', async () => {
+    // its own 432 at 4 a day come in 108 days
+    const calendar = calendarFor(await okra(), 20, 0, seasonOf(620))
+    expect(calendar.feasibility).toEqual({ kind: 'fits', slackDays: 20 as Days })
+    expect(windowsOf(calendar)).toEqual([['direct-sow', 152, 172]])
+    expect(calendar.harvest).toMatchObject({ start: 260, end: 280 })
+    expect(calendar.notes).toEqual([
+      CALENDAR_PROVENANCE_NOTE,
+      "The heat supply here stretches maturity from the catalog's 60 days to about 108",
+    ])
+    // a season of 600 is enough too, as the gate has it
+    expect(calendarFor(await okra(), 20, 0, seasonOf(600)).feasibility.kind).toBe('fits')
+  })
+
+  /**
+   * Garlic goes in in October and comes out the next summer, so it's in the ground through months
+   * the frost-free season's heat leaves out. The season gate refuses it on a season of 1,406
+   * degree-days over 4.4 C, the calendar leaves its own sow window alone, and no note says it's short
+   * of heat
+   */
+  it('keeps the dates of a crop with its own sow window on a season short of its heat', async () => {
+    const garlic = need(await catalogPromise, 'garlic')
+    if (garlic.sowWindow === null) throw new Error('garlic lost its sow window')
+    const { earliest, latest } = garlic.sowWindow
+    const cool = seasonOf(579)
+    expect(climateGate(garlic, cool, 20).limiting?.cause.kind).toBe('season-gdd')
+    const calendar = calendarFor(garlic, 20, 0, cool)
+    expect(windowsOf(calendar)).toEqual([['direct-sow', earliest, latest]])
+    expect(calendar.feasibility.kind).toBe('fits')
+    expect(calendar.notes).toEqual([CALENDAR_PROVENANCE_NOTE])
   })
 
   it('closes the window under a bed that never reaches the crop minimum', async () => {
@@ -611,6 +768,55 @@ describe('a site with no frost in the record', () => {
     expect(forwardDays(out.recommended, calendar.harvest.start)).toBeGreaterThanOrEqual(
       tomato.thermal?.daysToMaturity ?? 0,
     )
+  })
+
+  /**
+   * Soybean needs 1,400 degree-days over 10 C, its figures written out here so a change to the
+   * catalog leaves this be. At an even 14 C the monthly means give it 4 a day, so it's ready in 350
+   * days. The season gate reads the weather year's own heat, and 1,387 is 5% under what the means
+   * add up to: at that rate the 1,400 take 369 days, 4 more than a year. Where the year holds the
+   * need, the dates are the means' own
+   */
+  it('gives no dates without frost to a crop the season gate refuses on heat', async () => {
+    const catalog = await catalogPromise
+    const soybean = withThermal(need(catalog, 'soybean'), {
+      gddBaseC: 10 as Celsius,
+      gddToMaturity: 1400 as DegreeDaysC,
+      daysToMaturity: 140 as Days,
+    })
+    const yearOf = (supply: number) =>
+      frostFreeSiteFixture({
+        normals: {
+          ...pune.normals,
+          monthlyMeanTempC: Array.from({ length: 12 }, () => 14 as Celsius),
+          monthlyPrecipMm: Array.from({ length: 12 }, () => 60 as Millimeters),
+        },
+        seasonGdd: { base4C: 3329 as DegreeDaysC, base10C: supply as DegreeDaysC, percentile: 20 },
+      })
+    const dates = (crop: Crop, site: Site) =>
+      cropCalendar({ crop, site, light: ownLight(), percentile: 20 })
+    const cool = yearOf(1387)
+    const refused = dates(soybean, cool)
+    expect(refused.feasibility).toEqual({
+      kind: 'season-too-short',
+      shortfallDays: 4 as Days,
+      reason: 'warmth',
+    })
+    expect(refused.plantings).toEqual([])
+    expect(refused.successions).toEqual([])
+    expect(refused.notes).toEqual([
+      FROST_FREE_NOTE,
+      "The heat supply here stretches maturity from the catalog's 140 days to about 369",
+      "The season supplies about 1387 degree-days (each day's warmth above a base temperature, added up) and this crop needs 1400",
+    ])
+    for (const crop of catalog.filter((one) => one.sowWindow === null)) {
+      if (climateGate(crop, cool, 20).limiting?.cause.kind !== 'season-gdd') continue
+      expect(dates(crop, cool).plantings, crop.id).toEqual([])
+    }
+    const dated = dates(soybean, yearOf(1400))
+    expect(dated.feasibility.kind).toBe('fits')
+    expect(windowsOf(dated)).toEqual([['direct-sow', 1, 365]])
+    expect(dated.harvest.start).toBe(351 as DayOfYear)
   })
 
   it('sows a crop the whole year suits at the start of the wet season Pune names', async () => {
@@ -1063,9 +1269,9 @@ describe('a short-day crop', () => {
     expect(tomato.photoperiod).toBeNull()
     const calendar = calendarFor(tomato)
     expect(calendar.harvest).toEqual({
-      start: 225,
-      end: 280,
-      basis: { kind: 'days-to-maturity', backedOffDays: 93 },
+      start: 212,
+      end: 272,
+      basis: { kind: 'days-to-maturity', backedOffDays: 80 },
     })
     expect(citationsFor(calendar.harvest.basis, tomato)).toEqual(['open-meteo'])
   })

@@ -47,7 +47,6 @@ const examplePlot = (): GardenPlot => ({
         rowAzimuthDeg: degrees(180),
         rowCount: 2,
         pitchM: meters(9),
-        rowLengthM: meters(10),
       },
     }),
   ],
@@ -80,6 +79,7 @@ const rasterFor = (plot: GardenPlot): DliRaster => {
     monthlyUnderArrayMolM2Day: byMonth(() => ramp(25)),
     monthlyOpenSkyMolM2Day: byMonth(() => new Float32Array(cells).fill(34)),
     windows: [],
+    planes: [],
     quality: {
       subdivision: 'tregenza-mf1',
       sunDirectionCount: 1255,
@@ -412,6 +412,17 @@ describe('the baked example assets on disk', () => {
   it.each([...SHIPPED_BANDS])('ships a %s light field beside it', (band) => {
     expect(readFileSync(dataFile(`example-garden-${band}.raster`)).byteLength).toBeGreaterThan(0)
   })
+
+  // an empty bed in the garden a visitor sees first reads as a broken page. The bake writes whatever
+  // the ranking gives, so this is what refuses a file with one
+  it.each([...SHIPPED_BANDS])('ships a %s garden with something planted in every bed', (band) => {
+    const { design } = JSON.parse(
+      readFileSync(dataFile(`example-garden-${band}.json`), 'utf8'),
+    ) as { readonly design: { readonly plot: GardenPlot } }
+    for (const bed of design.plot.beds) {
+      expect(bed.plantings.length, `${band} ${bed.label}`).toBeGreaterThan(0)
+    }
+  })
 })
 
 describe('a new place ends the example', () => {
@@ -433,6 +444,19 @@ describe('a new place ends the example', () => {
     expect(showingExample(useAppStore.getState())).toBe(false)
     expect(useAppStore.getState().example).toBe('cleared')
     expect(useAppStore.getState().locationLabel).toBe('Northampton')
+    await lookup.catch(() => undefined)
+  })
+
+  /** The coordinate fields write the page's place as they're typed, ahead of the lookup's press */
+  it('clears the example when coordinates typed over it are looked up', async () => {
+    serve(goodAssets())
+    await useAppStore.getState().loadExample()
+    const typed = { latitudeDeg: degrees(45.5) as never, longitudeDeg: degrees(-122.6) as never }
+    useAppStore.getState().setLocation(typed, 'a place')
+    expect(showingExample(useAppStore.getState())).toBe(true)
+    const lookup = useAppStore.getState().resolveSite(typed, 'a place')
+    expect(useAppStore.getState().example).toBe('cleared')
+    expect(useAppStore.getState().location).toEqual(typed)
     await lookup.catch(() => undefined)
   })
 })

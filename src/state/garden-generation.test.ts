@@ -1,11 +1,16 @@
 import { beforeEach, describe, expect, it } from 'bun:test'
 import { siteFixture } from '../recommend/testkit'
 import { DEFAULT_MAX_CROPS_PER_BED } from '../recommend/suggest'
-import type { Bed } from '../types/garden'
+import type { Bed, GardenPlot, Planting } from '../types/garden'
+import { bedId, cropId, plantingId } from '../types/ids'
 import type { CandidateArchetype } from '../types/onboarding'
+import { meters, type DayOfYear } from '../types/units'
+import { makeBed } from './defaults'
+import { polygonOf, rectangleRing, vec2 } from './geom'
+import { redo, resetHistory, undo } from './history'
 import { cropsPerBedFor, OBJECTIVE_PRESETS } from './onboarding'
 import { failed, ready } from './slices'
-import { GENERATION_NEEDS_SITE, getAppState, resetAppStore, useAppStore } from './store'
+import { GENERATION_NEEDS_SITE, getAppState, resetAppStore, scenePlot, useAppStore } from './store'
 import { designScenarioFixture as scenarioFor, scenarioSetFixture } from './testkit'
 
 /**
@@ -201,6 +206,101 @@ describe('applying a scenario hands over a planted garden', () => {
     expect(getAppState().plot).not.toBe(firstGenerated)
     getAppState().undoGeneration()
     expect(getAppState().plot).toBe(before)
+  })
+})
+
+/**
+ * A suggested layout is drawn in the garden's place, so an edit made while one is drawn would change
+ * the garden and leave the picture as it was. Whatever makes the edit, the picture goes back to the
+ * garden, with the edit in it
+ */
+describe('an edit of the garden while a suggested layout is drawn', () => {
+  const kale = (sowDay: number): Planting => ({
+    id: plantingId(`bed-1:kale:${String(sowDay)}`),
+    bedId: bedId('bed-1'),
+    cropId: cropId('kale'),
+    cultivarId: null,
+    role: 'target-crop',
+    tier: 'herb-ground',
+    sowDay: sowDay as DayOfYear,
+    harvestStartDay: (sowDay + 60) as DayOfYear,
+    harvestEndDay: (sowDay + 90) as DayOfYear,
+    plantCount: 4,
+  })
+  const garden = (): GardenPlot => {
+    const plot = getAppState().plot
+    if (plot === null) throw new Error('no garden')
+    return plot
+  }
+
+  beforeEach(() => {
+    getAppState().upsertBed(makeBed(1, { plantings: [kale(100)] }))
+    getAppState().addHouse()
+    useAppStore.setState({
+      onboarding: { ...getAppState().onboarding, designs: ready(scenarioSetFixture()) },
+    })
+    getAppState().previewScenario('balanced')
+  })
+
+  it.each<[string, () => void]>([
+    [
+      'the space between the rows',
+      () => {
+        for (const array of garden().arrays) {
+          const geometry = { ...array.geometry, pitchM: meters(12) }
+          getAppState().upsertArray({ ...array, geometry })
+        }
+      },
+    ],
+    ['a new bed', () => getAppState().upsertBed(makeBed(2))],
+    ['a tree', () => getAppState().addTree()],
+    [
+      'a house taken away',
+      () => {
+        for (const { id } of garden().obstructions) getAppState().removeObstruction(id)
+      },
+    ],
+    ['the outline', () => getAppState().setBoundary(polygonOf(rectangleRing(vec2(0, 0), 20, 20)))],
+    ['a planting', () => getAppState().addPlanting(kale(120))],
+    ['the ground cover', () => getAppState().setGroundCover('straw-mulch')],
+    ['an undo', undo],
+    [
+      'a redo',
+      () => {
+        undo()
+        getAppState().previewScenario('balanced')
+        redo()
+      },
+    ],
+  ])('%s shows', (_, edit) => {
+    const before = garden()
+    let changed = false
+    const stop = useAppStore.subscribe((state) => {
+      changed ||= state.plot !== before
+    })
+    edit()
+    stop()
+    expect(changed).toBe(true)
+    expect(getAppState().previewArchetype).toBeNull()
+    expect(getAppState().previewPlot).toBeNull()
+    expect(scenePlot(getAppState())).toBe(getAppState().plot)
+  })
+
+  it("stays drawn through a selection, a hover and an undo that isn't the garden's", () => {
+    const own = garden()
+    resetHistory(getAppState())
+    getAppState().setPlantYear(4)
+    const drawn = getAppState().previewPlot
+    getAppState().selectBed(bedId('bed-1'))
+    getAppState().selectArray(own.arrays[0]?.id ?? null)
+    getAppState().selectObstruction(own.obstructions[0]?.id ?? null)
+    getAppState().setHovered({ kind: 'bed', bedId: bedId('bed-1') })
+    undo()
+    expect(getAppState().plantYear).toBe(1)
+    expect(garden()).toBe(own)
+    expect(drawn).not.toBeNull()
+    expect(getAppState().previewPlot).toBe(drawn)
+    expect(getAppState().previewArchetype).toBe('balanced')
   })
 })
 

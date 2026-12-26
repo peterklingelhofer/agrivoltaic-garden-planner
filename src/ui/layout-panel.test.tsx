@@ -1,6 +1,9 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { vi } from '../../test/vi'
+import { undo } from '../state/history'
+import { candidatesFor } from '../recommend/design'
+import { siteFixture } from '../recommend/testkit'
 import { ready } from '../state/slices'
 import { getAppState, resetAppStore, useAppStore } from '../state/store'
 import { designScenarioFixture, scenarioSetFixture } from '../state/testkit'
@@ -130,6 +133,62 @@ describe('the comparison', () => {
     expect(getAppState().previewPlot).toBeNull()
   })
 
+  /**
+   * An edit of the garden takes the suggestion off the picture, and the card stays open. Its tab is
+   * the way to have it drawn again, and it's the tab that's already open
+   */
+  it('draws a layout again when its tab is pressed after an edit, the open one too', async () => {
+    const harness = await showResults(scenarioSetFixture('balanced'))
+    await harness.type('control-panels-spacing', '6.5')
+    expect(getAppState().previewArchetype).toBeNull()
+    expect(shown(harness)).toBe('balanced')
+    await harness.click('action-onboarding-show-balanced')
+    expect(getAppState().previewArchetype).toBe('balanced')
+    expect(getAppState().previewPlot?.arrays[0]?.geometry.pitchM).toBe(9)
+    // drawing it writes nothing to the garden
+    expect(getAppState().plot?.arrays[0]?.geometry.pitchM).toBe(6.5)
+
+    await harness.type('control-panels-spacing', '7')
+    await harness.click('action-onboarding-show-energy-first')
+    expect(getAppState().previewArchetype).toBe('energy-first')
+    await harness.unmount()
+  })
+
+  /** The garden on screen is the applied layout, so its own tab draws nothing over it */
+  it('draws nothing over the garden for the tab of the layout that was applied', async () => {
+    useAppStore.setState({
+      onboarding: { ...getAppState().onboarding, appliedArchetype: 'balanced' },
+    })
+    const harness = await showResults(scenarioSetFixture('balanced'))
+    expect(shown(harness)).toBe('balanced')
+    expect(getAppState().previewArchetype).toBeNull()
+    await harness.click('action-onboarding-show-energy-first')
+    expect(getAppState().previewArchetype).toBe('energy-first')
+    await harness.click('action-onboarding-show-balanced')
+    expect(getAppState().previewArchetype).toBeNull()
+    await harness.unmount()
+  })
+
+  /**
+   * Undo also forgets which layout was applied, and the comparison mustn't answer that by drawing its
+   * open card over the garden the press has just put back
+   */
+  it('leaves the garden drawn after an undo, with a layout applied before it', async () => {
+    useAppStore.setState({
+      onboarding: { ...getAppState().onboarding, appliedArchetype: 'food-first' },
+    })
+    const harness = await showResults(scenarioSetFixture('balanced'))
+    const before = getAppState().plot
+    await harness.type('control-panels-spacing', '6.5')
+    await harness.click('action-onboarding-show-balanced')
+    expect(getAppState().previewArchetype).toBe('balanced')
+    await act(async () => undo())
+    expect(getAppState().plot).toBe(before)
+    expect(getAppState().onboarding.appliedArchetype).toBeNull()
+    expect(getAppState().previewArchetype).toBeNull()
+    await harness.unmount()
+  })
+
   it('opens on the best layout with panels when the pick is the open sky', async () => {
     const harness = await showResults(scenarioSetFixture('no-array-control'))
     expect(shown(harness)).not.toBe('no-array-control')
@@ -140,6 +199,68 @@ describe('the comparison', () => {
     )
     expect(harness.get('readout-onboarding-why').textContent).not.toMatch(/one press away/)
     await harness.unmount()
+  })
+
+  /** The open sky's reason opens with its own name and a colon, which "because" can't take */
+  it("gives the open sky's reason as one sentence", async () => {
+    const set = scenarioSetFixture('no-array-control')
+    const openSky = candidatesFor(set.answers, siteFixture()).find(
+      (candidate) => candidate.archetype === 'no-array-control',
+    )
+    if (openSky === undefined) throw new Error('the search offers no open sky')
+    const harness = await showResults({
+      ...set,
+      scenarios: set.scenarios.map((scenario) =>
+        scenario.candidate.archetype === 'no-array-control'
+          ? { ...scenario, candidate: openSky }
+          : scenario,
+      ),
+    })
+    expect(harness.get('readout-onboarding-why').textContent).toContain(
+      "No panels at all is marked because it's the open sky over your plot, and the garden you already have.",
+    )
+    await harness.unmount()
+  })
+
+  /** A layout's reason is written as sentences, and the first one follows "because" */
+  it('opens a layout\'s reason without a capital after "because"', async () => {
+    const set = scenarioSetFixture()
+    const harness = await showResults({
+      ...set,
+      scenarios: set.scenarios.map((scenario) =>
+        scenario.candidate.archetype === set.recommendedArchetype
+          ? {
+              ...scenario,
+              candidate: {
+                ...scenario.candidate,
+                rationale: 'Panels are fixed at 30 degrees. Rows sit 5.0 m apart',
+              },
+            }
+          : scenario,
+      ),
+    })
+    expect(harness.get('readout-onboarding-why').textContent).toContain(
+      'is marked because panels are fixed at 30 degrees. Rows sit 5.0 m apart',
+    )
+    await harness.unmount()
+  })
+
+  /** The upright panels' sentence follows the layout's own, which can end without a period */
+  it('keeps one period between what a layout costs and the line on upright panels', async () => {
+    const set = scenarioSetFixture()
+    const upright = designScenarioFixture('vertical-east-west')
+    const costs = async (tradeoff: string): Promise<string> => {
+      const harness = await showResults({
+        ...set,
+        scenarios: [...set.scenarios, { ...upright, tradeoff }],
+      })
+      await harness.click('action-onboarding-show-vertical-east-west')
+      const line = harness.get('readout-onboarding-tradeoff-vertical-east-west').textContent ?? ''
+      await harness.unmount()
+      return line
+    }
+    expect(await costs('plant it much the same way')).toContain('the same way. Upright panels')
+    expect(await costs('the light is even.')).toContain('the light is even. Upright panels')
   })
 
   /** The ceiling is said in full in the reading fold, with no separate line under the tabs */
@@ -273,6 +394,18 @@ describe('the comparison', () => {
     await harness.unmount()
   })
 
+  it("draws the card's layout again for that press, after an edit took it off the picture", async () => {
+    const harness = await showResults(scenarioSetFixture('balanced'))
+    await harness.type('control-panels-spacing', '6.5')
+    expect(getAppState().previewArchetype).toBeNull()
+    await harness.click('action-layouts-see-balanced')
+    expect(getAppState().previewArchetype).toBe('balanced')
+    expect(getAppState().surface).toBe('garden')
+    // drawing it writes nothing to the garden
+    expect(getAppState().plot?.arrays[0]?.geometry.pitchM).toBe(6.5)
+    await harness.unmount()
+  })
+
   it('applies a layout through the store and lands on the plants step', async () => {
     const harness = await showResults()
     await harness.click('action-onboarding-apply-balanced')
@@ -282,6 +415,33 @@ describe('the comparison', () => {
     expect(state.previewArchetype).toBeNull()
     expect(state.plot?.arrays.length).toBe(1)
     expect(state.plot?.arrays[0]?.geometry.pitchM).toBe(9)
+    await harness.unmount()
+  })
+})
+
+describe('the panels step once feet are chosen', () => {
+  beforeEach(() => {
+    getAppState().setLengthUnit('ft')
+  })
+
+  // the default rows are 2.5 m up and 9 m apart
+  it('says the two dials in feet, and leaves their steps and what they store in meters', async () => {
+    const harness = await mount(<LayoutPanel />)
+    const dials = harness.get('panel-move-panels').textContent
+    expect(dials).toContain('How high the panels sit 8.2 ft')
+    expect(dials).toContain('Space between the rows 29.5 ft')
+    const spacing = harness.get('control-panels-spacing') as HTMLInputElement
+    expect([spacing.min, spacing.max, spacing.step, spacing.value]).toEqual(['2', '16', '0.5', '9'])
+    expect(spacing.getAttribute('aria-valuetext')).toBe('29.5 ft')
+    await harness.type('control-panels-spacing', '6.5')
+    expect(getAppState().plot?.arrays[0]?.geometry.pitchM).toBe(6.5)
+    expect(harness.get('panel-move-panels').textContent).toContain('Space between the rows 21.3 ft')
+    await harness.unmount()
+  })
+
+  it('gives the plot area in square feet where the comparison is read', async () => {
+    const harness = await showResults()
+    expect(harness.get('readout-onboarding-why').textContent).toContain(' in 517 sq ft.')
     await harness.unmount()
   })
 })

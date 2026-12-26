@@ -23,11 +23,11 @@ use agv_agro::calendar::{
 };
 use agv_agro::cited::Cited;
 use agv_agro::clock::{forward_days, math_round, season_anchors, season_origin};
-use agv_agro::stages::photoperiod_gate;
+use agv_agro::stages::{photoperiod_gate, season_gdd_gate};
 use agv_agro::types::ExceedancePercentile::{P10, P20, P50};
 use agv_agro::types::{
-    BedLight, Crop, DtmReference, ExceedancePercentile, GrowingWindow, LightHomogeneity,
-    PerennialHarvest, PhotoperiodTrigger, RasterQuality, Site, SkySubdivision,
+    BedLight, BedLightAtHeight, Crop, DtmReference, ExceedancePercentile, GrowingWindow,
+    LightHomogeneity, PerennialHarvest, PhotoperiodTrigger, RasterQuality, Site, SkySubdivision,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -313,6 +313,7 @@ fn bed_light_fixture(bed_id: &str, rsr: f64, open: [f64; 12]) -> BedLight {
     let under = open.map(|value| value * (1.0 - rsr));
     BedLight {
         bed_id: bed_id.to_owned(),
+        raised_height_m: 0.35,
         cell_count: 400,
         monthly_mean_dli_mol_m2_day: under,
         monthly_baked_mean_dli_mol_m2_day: under,
@@ -325,6 +326,7 @@ fn bed_light_fixture(bed_id: &str, rsr: f64, open: [f64; 12]) -> BedLight {
             coefficient_of_variation: 0.15,
             min_over_mean: 0.8,
         },
+        at_heights: Vec::new(),
         quality: RasterQuality {
             subdivision: SkySubdivision::ReinhartMf2,
             sun_direction_count: 780,
@@ -676,6 +678,22 @@ fn never_double_counts_the_raising_period_on_a_sow_referenced_crop() {
     );
 }
 
+#[test]
+fn picks_a_tomato_sooner_than_at_the_old_heat_need_never_before_its_catalog_days() {
+    let tomato = need("tomato");
+    let calendar = default_calendar(tomato);
+    let set_out = planting_of(&calendar, PlantingMethod::TransplantOut).expect("tomato is set out");
+    let days = forward_days(set_out.recommended, calendar.harvest.start);
+    // at 12 degree-days a catalog day this site's 1600 over 155 days gave 93
+    assert!(days < 93.0, "{days}");
+    assert!(
+        tomato
+            .thermal
+            .is_some_and(|thermal| days >= thermal.days_to_maturity),
+        "{days}"
+    );
+}
+
 // feasibility
 
 #[test]
@@ -734,6 +752,195 @@ fn asks_for_an_indoor_start_when_only_a_transplant_fits_the_season() {
     );
 }
 
+/// A crop after a cold spring. The last freeze is on day 110 and the soil proxy reaches basil's 13 C
+/// on day 151, so 79 of the 120 frost-free days are left from its first planting day. `supply` is
+/// the season's degree-days over 10 C, against basil's need of 600
+fn after_a_cold_spring(crop: &Crop, supply: u32) -> CropCalendar {
+    let site = site_with(vec![json!({
+        "frost": frost_every_year([110; 5], [230; 5], [120; 5]),
+        "normals": normals_with(json!({
+            "monthlyMeanTempC": [-4, -2, 2, 7, 11, 15, 18, 17, 13, 8, 3, -2],
+        })),
+        "seasonGdd": { "base4C": 1800, "base10C": supply, "percentile": 20 },
+    })]);
+    calendar_for(crop, P20, 0.0, &site)
+}
+
+/// Each planting's method with its first and last day
+fn windows_of(calendar: &CropCalendar) -> Vec<(PlantingMethod, f64, f64)> {
+    calendar
+        .plantings
+        .iter()
+        .map(|planting| (planting.method, planting.earliest, planting.latest))
+        .collect()
+}
+
+/// At 6 degree-days a day basil takes 100 days from sowing. That passes the count against 120
+/// frost-free days and runs 21 past the freeze from day 151. With 28 of them under cover, 72 in the
+/// field fit with 7 to spare. At 5 a day it takes 120, too many either way, and the shortfall is the
+/// one sown outside, 41 days
+#[test]
+fn falls_back_to_an_indoor_start_when_a_crop_that_passes_the_count_has_no_room_sown_outside() {
+    let calendar = after_a_cold_spring(need("basil"), 720);
+    assert_eq!(
+        calendar.feasibility,
+        CalendarFeasibility::NeedsIndoorStart { weeks_before: 4.0 }
+    );
+    assert_eq!(
+        windows_of(&calendar),
+        [
+            (PlantingMethod::StartIndoors, 123.0, 130.0),
+            (PlantingMethod::TransplantOut, 151.0, 158.0),
+        ]
+    );
+    assert_eq!(
+        (calendar.harvest.start, calendar.harvest.end),
+        (223.0, 230.0)
+    );
+    assert_eq!(
+        calendar.notes,
+        [
+            CALENDAR_PROVENANCE_NOTE,
+            "The heat supply here stretches maturity from the catalog's 60 days to about 100",
+            SOIL_PROXY_NOTE,
+        ]
+    );
+    let neither = after_a_cold_spring(need("basil"), 600);
+    assert_eq!(
+        neither.feasibility,
+        CalendarFeasibility::SeasonTooShort {
+            shortfall_days: 41.0,
+            reason: SeasonShortfall::Frost,
+        }
+    );
+    assert!(neither.plantings.is_empty());
+}
+
+/// At 10 degree-days a day basil takes its catalog 60 days, which fit from day 151 with 19 to spare
+#[test]
+fn sows_a_crop_outside_when_it_fits_from_its_first_planting_day() {
+    let calendar = after_a_cold_spring(need("basil"), 1200);
+    assert_eq!(
+        calendar.feasibility,
+        CalendarFeasibility::Fits { slack_days: 19.0 }
+    );
+    assert_eq!(
+        windows_of(&calendar),
+        [(PlantingMethod::DirectSow, 151.0, 170.0)]
+    );
+    assert_eq!(
+        (calendar.harvest.start, calendar.harvest.end),
+        (211.0, 230.0)
+    );
+}
+
+/// Okra with its heat written out, so a change to the catalog leaves these cases be. Its 432
+/// degree-days over 12.8 C in 60 days are 600 over 10 C, the need the season gate holds
+fn okra() -> Crop {
+    let mut okra = need("okra").clone();
+    let thermal = okra.thermal.as_mut().expect("okra carries thermal figures");
+    thermal.gdd_base_c = 12.8;
+    thermal.gdd_to_maturity = 432.0;
+    thermal.days_to_maturity = 60.0;
+    okra
+}
+
+/// The test site's 155-day season with this many degree-days over 10 C
+fn season_of(supply: u32) -> Site {
+    site_with(vec![json!({
+        "seasonGdd": { "base4C": 1406, "base10C": supply, "percentile": 20 },
+    })])
+}
+
+/// In a season of 579 degree-days okra would take 161 days to gather its 600, 6 more than there are.
+/// After a cold spring, with 590 in 120 days, it would take 123, 3 too many. Its own 432 come in 88
+/// days there, which leave room for an indoor start, and it gets none
+#[test]
+fn gives_no_dates_to_a_crop_the_season_gate_refuses_on_heat() {
+    let short_by = |shortfall_days: f64| CalendarFeasibility::SeasonTooShort {
+        shortfall_days,
+        reason: SeasonShortfall::Frost,
+    };
+    let cool = season_of(579);
+    let calendar = calendar_for(&okra(), P20, 0.0, &cool);
+    assert_eq!(calendar.feasibility, short_by(6.0));
+    assert!(calendar.plantings.is_empty());
+    assert!(calendar.successions.is_empty());
+    assert_eq!(
+        calendar.notes,
+        [
+            CALENDAR_PROVENANCE_NOTE,
+            "The heat supply here stretches maturity from the catalog's 60 days to about 161",
+            "The season supplies about 579 degree-days (each day's warmth above a base temperature, added up) and this crop needs 600",
+        ]
+    );
+    let sown_early = Crop {
+        min_soil_temp_c: 13.0,
+        ..okra()
+    };
+    let refused = after_a_cold_spring(&sown_early, 590);
+    assert_eq!(refused.feasibility, short_by(3.0));
+    assert!(refused.plantings.is_empty());
+    let raised = after_a_cold_spring(&sown_early, 600);
+    assert_eq!(kind(&raised.feasibility), "needs-indoor-start");
+    // and the same for every crop the calendar dates by itself
+    for crop in catalog().iter().filter(|crop| crop.sow_window.is_none()) {
+        if !season_gdd_gate(crop, &cool, P20).passed {
+            let calendar = calendar_for(crop, P20, 0.0, &cool);
+            assert!(calendar.plantings.is_empty(), "{}", crop.id);
+        }
+    }
+}
+
+/// At 620 degree-days, 4 a day, okra's own 432 come in 108 days, and it fits with 20 to spare. A
+/// season of 600 is enough too, as the gate has it
+#[test]
+fn dates_the_same_crop_once_the_season_holds_its_need() {
+    let calendar = calendar_for(&okra(), P20, 0.0, &season_of(620));
+    assert_eq!(
+        calendar.feasibility,
+        CalendarFeasibility::Fits { slack_days: 20.0 }
+    );
+    assert_eq!(
+        windows_of(&calendar),
+        [(PlantingMethod::DirectSow, 152.0, 172.0)]
+    );
+    assert_eq!(
+        (calendar.harvest.start, calendar.harvest.end),
+        (260.0, 280.0)
+    );
+    assert_eq!(
+        calendar.notes,
+        [
+            CALENDAR_PROVENANCE_NOTE,
+            "The heat supply here stretches maturity from the catalog's 60 days to about 108",
+        ]
+    );
+    let enough = calendar_for(&okra(), P20, 0.0, &season_of(600));
+    assert_eq!(kind(&enough.feasibility), "fits");
+}
+
+/// Garlic goes in in October and comes out the next summer, so it's in the ground through months the
+/// frost-free season's heat leaves out. The season gate refuses it on a season of 1,406 degree-days
+/// over 4.4 C, the calendar leaves its own sow window alone, and no note says it's short of heat
+#[test]
+fn keeps_the_dates_of_a_crop_with_its_own_sow_window_on_a_season_short_of_its_heat() {
+    let garlic = need("garlic");
+    let window = garlic
+        .sow_window
+        .as_ref()
+        .expect("garlic carries a sow window");
+    let cool = season_of(579);
+    assert!(!season_gdd_gate(garlic, &cool, P20).passed);
+    let calendar = calendar_for(garlic, P20, 0.0, &cool);
+    assert_eq!(
+        windows_of(&calendar),
+        [(PlantingMethod::DirectSow, window.earliest, window.latest)]
+    );
+    assert_eq!(kind(&calendar.feasibility), "fits");
+    assert_eq!(calendar.notes, [CALENDAR_PROVENANCE_NOTE]);
+}
+
 #[test]
 fn closes_the_window_under_a_bed_that_never_reaches_the_crop_minimum() {
     let crop = need("tomato");
@@ -783,6 +990,43 @@ fn narrows_a_partly_shaded_bed_to_the_months_that_clear_the_minimum() {
     };
     assert_eq!(month, 6);
     assert_eq!(sow_day(&calendar), 152.0);
+}
+
+/// The lit months follow the light at the crop's own height: bright on the ground all year, and on
+/// the plane under its top only June to August
+#[test]
+fn dates_a_crop_on_the_light_at_its_own_height() {
+    let mut crop = need("lettuce-leaf").clone();
+    crop.window = GrowingWindow {
+        start_month: 3,
+        end_month: 10,
+    };
+    crop.footprint.height_m.typical_m = 1.0;
+    let above = |monthly: [f64; 12]| BedLight {
+        raised_height_m: 0.0,
+        monthly_mean_dli_mol_m2_day: [16.0; 12],
+        at_heights: vec![BedLightAtHeight {
+            height_m: 0.5,
+            monthly_mean_dli_mol_m2_day: monthly,
+            monthly_baked_mean_dli_mol_m2_day: monthly,
+        }],
+        ..bed_light_fixture("bed-a", 0.0, open_sky_dli(36.0))
+    };
+    let summer = above([
+        1.0, 1.0, 2.0, 3.0, 4.0, 14.0, 16.0, 15.0, 4.0, 2.0, 1.0, 1.0,
+    ]);
+    let calendar = crop_calendar(&crop, &site_fixture(), &summer, P20);
+    assert_eq!(
+        calendar.plantings[0].basis,
+        CalendarBasis::LightWindow {
+            first_adequate_month: 6
+        }
+    );
+    assert_eq!(sow_day(&calendar), 152.0);
+    // the frost-free calendar reads the same light
+    let pune = frost_free_site_fixture(json!({}));
+    let calendar = crop_calendar(&crop, &pune, &above([1.0; 12]), P20);
+    assert_eq!(kind(&calendar.feasibility), "light-limited");
 }
 
 /// Apple now carries an extension harvest calendar (`perennialHarvest`), so its own harvest is no
@@ -1069,6 +1313,64 @@ fn dates_a_tender_crop_by_soil_temperature_alone_on_the_run_below_its_heat_cutof
                 .thermal
                 .map_or(0.0, |thermal| thermal.days_to_maturity)
     );
+}
+
+/// Soybean needs 1,400 degree-days over 10 C, its figures written out here so a change to the
+/// catalog leaves this be. At an even 14 C the monthly means give it 4 a day, so it's ready in 350
+/// days. The season gate reads the weather year's own heat, and 1,387 is 5% under what the means
+/// add up to: at that rate the 1,400 take 369 days, 4 more than a year. Where the year holds the
+/// need, the dates are the means' own
+#[test]
+fn gives_no_dates_without_frost_to_a_crop_the_season_gate_refuses_on_heat() {
+    let mut soybean = need("soybean").clone();
+    let thermal = soybean
+        .thermal
+        .as_mut()
+        .expect("soybean carries thermal figures");
+    thermal.gdd_base_c = 10.0;
+    thermal.gdd_to_maturity = 1400.0;
+    thermal.days_to_maturity = 140.0;
+    let year_of = |supply: u32| {
+        frost_free_site_fixture(json!({
+            "normals": pune_normals_with(json!({
+                "monthlyMeanTempC": vec![14; 12],
+                "monthlyPrecipMm": vec![60; 12],
+            })),
+            "seasonGdd": { "base4C": 3329, "base10C": supply, "percentile": 20 },
+        }))
+    };
+    let at = |crop: &Crop, site: &Site| crop_calendar(crop, site, &own_light(site, 0.0), P20);
+    let cool = year_of(1387);
+    let refused = at(&soybean, &cool);
+    assert_eq!(
+        refused.feasibility,
+        CalendarFeasibility::SeasonTooShort {
+            shortfall_days: 4.0,
+            reason: SeasonShortfall::Warmth,
+        }
+    );
+    assert!(refused.plantings.is_empty());
+    assert!(refused.successions.is_empty());
+    assert_eq!(
+        refused.notes,
+        [
+            FROST_FREE_NOTE,
+            "The heat supply here stretches maturity from the catalog's 140 days to about 369",
+            "The season supplies about 1387 degree-days (each day's warmth above a base temperature, added up) and this crop needs 1400",
+        ]
+    );
+    for crop in catalog().iter().filter(|crop| crop.sow_window.is_none()) {
+        if !season_gdd_gate(crop, &cool, P20).passed {
+            assert!(at(crop, &cool).plantings.is_empty(), "{}", crop.id);
+        }
+    }
+    let dated = at(&soybean, &year_of(1400));
+    assert_eq!(kind(&dated.feasibility), "fits");
+    assert_eq!(
+        windows_of(&dated),
+        [(PlantingMethod::DirectSow, 1.0, 365.0)]
+    );
+    assert_eq!(dated.harvest.start, 351.0);
 }
 
 #[test]
@@ -1631,10 +1933,10 @@ fn keeps_the_days_to_maturity_of_a_crop_with_no_day_length_figures() {
     assert_eq!(
         calendar.harvest,
         HarvestWindow {
-            start: 225.0,
-            end: 280.0,
+            start: 212.0,
+            end: 272.0,
             basis: CalendarBasis::DaysToMaturity {
-                backed_off_days: 93.0,
+                backed_off_days: 80.0,
             },
         }
     );
@@ -1838,7 +2140,7 @@ fn a_fitting_calendar_writes_its_slack() {
 }
 
 #[test]
-fn an_indoor_start_writes_its_weeks_before_the_last_frost() {
+fn an_indoor_start_writes_its_weeks_before_the_day_it_goes_out() {
     assert_round_trip(
         &CalendarFeasibility::NeedsIndoorStart { weeks_before: 5.0 },
         r#"{"kind":"needs-indoor-start","weeksBefore":5.0}"#,
@@ -1878,10 +2180,10 @@ fn no_thermal_data_writes_its_kind_alone() {
     );
 }
 
-/// The watermelon of `reports season-too-short with a shortfall`: every key of a calendar in the
-/// order the TypeScript builds it, the barren harvest, and the two notes the season adds after the
-/// provenance note, each figure printed as `String` prints it. The bed calendar around it writes
-/// its bed and then its entries
+/// The watermelon of `reports season-too-short with a shortfall` on half that case's heat, so it's
+/// still short of it: every key of a calendar in the order the TypeScript builds it, the barren
+/// harvest, and the two notes the season adds after the provenance note, each figure printed as
+/// `String` prints it. The bed calendar around it writes its bed and then its entries
 #[test]
 fn writes_a_whole_calendar_with_its_keys_in_the_order_the_typescript_builds_them() {
     let short = site_with(vec![json!({
@@ -1890,7 +2192,7 @@ fn writes_a_whole_calendar_with_its_keys_in_the_order_the_typescript_builds_them
             [220, 222, 224, 226, 228],
             [70, 74, 78, 82, 86],
         ),
-        "seasonGdd": { "base4C": 900, "base10C": 600, "percentile": 20 },
+        "seasonGdd": { "base4C": 900, "base10C": 300, "percentile": 20 },
     })]);
     let light = bed_light_fixture("bed-a", 0.0, open_sky_dli(36.0));
     let calendar = crop_calendar(need("watermelon"), &short, &light, P20);
@@ -1903,8 +2205,8 @@ fn writes_a_whole_calendar_with_its_keys_in_the_order_the_typescript_builds_them
                 r#""basis":{{"kind":"days-to-maturity","backedOffDays":{backed_off}}}}},"#,
                 r#""feasibility":{{"kind":"season-too-short","shortfallDays":{shortfall},"#,
                 r#""reason":"frost"}},"frostRiskPercentile":20,"notes":["{provenance}","#,
-                r#""The heat supply here stretches maturity from the catalog's 95 days to about 165","#,
-                r#""The season supplies about 600 degree-days (each day's warmth above a base temperature, added up) and this crop needs 1330"]}}"#,
+                r#""The heat supply here stretches maturity from the catalog's 95 days to about 169","#,
+                r#""The season supplies about 300 degree-days (each day's warmth above a base temperature, added up) and this crop needs 950"]}}"#,
             ),
             freeze = freeze,
             backed_off = backed_off,
@@ -1914,8 +2216,8 @@ fn writes_a_whole_calendar_with_its_keys_in_the_order_the_typescript_builds_them
     };
     assert_round_trip(
         &calendar,
-        &spelled("222.0", "0.0", "70.0"),
-        &spelled("222", "0", "70"),
+        &spelled("222.0", "0.0", "74.0"),
+        &spelled("222", "0", "74"),
     );
     let bed = bed_calendar(
         &short,
@@ -1939,9 +2241,10 @@ fn writes_a_whole_calendar_with_its_keys_in_the_order_the_typescript_builds_them
 
 /// Sweet pepper at the default site, 20 percent level: its 18 C soil minimum arrives on day 142,
 /// later than the frost candidate (day 125 + 7 = 132) and its May catalog start (day 121), so the
-/// soil date sets the floor and adds its note. 1600 degree-days over 155 days stretch 900 to
-/// ceil(87.19) = 88 days from transplant, so the ceiling is day 280 - 88 = 192, the indoor start is
-/// 42 days before each, and the 60 days of picking from day 230 stop at the frost on day 280
+/// soil date sets the floor and adds its note. 1600 degree-days over 155 days hold its 750 in
+/// ceil(72.66) = 73 days from transplant, under its catalog 75, so it takes 75: the ceiling is day
+/// 280 - 75 = 205, the indoor start is 42 days before each, and the 60 days of picking from day 217
+/// end on day 277, before the frost
 #[test]
 fn sets_the_floor_on_the_soil_temperature_day_with_its_note_and_counts_the_indoor_start_back() {
     let calendar = default_calendar(need("pepper-sweet"));
@@ -1961,41 +2264,33 @@ fn sets_the_floor_on_the_soil_temperature_day_with_its_note_and_counts_the_indoo
     assert_eq!(
         calendar.plantings,
         [
-            window(PlantingMethod::StartIndoors, 100.0, 150.0),
-            window(PlantingMethod::TransplantOut, 142.0, 192.0),
+            window(PlantingMethod::StartIndoors, 100.0, 163.0),
+            window(PlantingMethod::TransplantOut, 142.0, 205.0),
         ]
     );
     assert_eq!(
         calendar.harvest,
         HarvestWindow {
-            start: 230.0,
-            end: 280.0,
+            start: 217.0,
+            end: 277.0,
             basis: CalendarBasis::DaysToMaturity {
-                backed_off_days: 88.0,
+                backed_off_days: 75.0,
             },
         }
     );
     assert_eq!(
         calendar.feasibility,
-        CalendarFeasibility::Fits { slack_days: 50.0 }
+        CalendarFeasibility::Fits { slack_days: 63.0 }
     );
-    assert_eq!(
-        calendar.notes,
-        [
-            CALENDAR_PROVENANCE_NOTE,
-            "The heat supply here stretches maturity from the catalog's 75 days to about 88",
-            SOIL_PROXY_NOTE,
-        ]
-    );
+    assert_eq!(calendar.notes, [CALENDAR_PROVENANCE_NOTE, SOIL_PROXY_NOTE]);
 }
 
 /// Brussels sprouts where spring is cold and the season short: the means reach 5 C on day 141, the
 /// floor, and the first fall freeze on day 260 counted back 110 days is the ceiling, day 150. The
 /// autumn sowing, 14 days of picking before that, would be day 136, before the floor, so the
 /// spring dates stand with the note. The 135-day season is shorter than the 145 days from seed, so
-/// the crop needs an indoor start, 35 days before the floor on day 106, 19 days before the last
-/// spring freeze or round(19 / 7) = 3 weeks. The crop is hardy, so its picking runs to day 265,
-/// past the freeze on day 260
+/// the crop needs an indoor start, 35 days or 5 weeks before the floor, on day 106. The crop is
+/// hardy, so its picking runs to day 265, past the freeze on day 260
 #[test]
 fn keeps_a_fall_harvest_crops_spring_dates_with_a_note_where_the_autumn_sowing_would_come_first() {
     let site = site_with(vec![json!({
@@ -2041,7 +2336,7 @@ fn keeps_a_fall_harvest_crops_spring_dates_with_a_note_where_the_autumn_sowing_w
     );
     assert_eq!(
         calendar.feasibility,
-        CalendarFeasibility::NeedsIndoorStart { weeks_before: 3.0 }
+        CalendarFeasibility::NeedsIndoorStart { weeks_before: 5.0 }
     );
     assert_eq!(
         calendar.notes,
@@ -2315,8 +2610,8 @@ fn falls_short_by_warmth_where_the_only_run_below_the_heat_cutoff_is_too_short()
 
 /// Tomato where the last spring freeze is day 114: the frost date, day 114 + 7 = 121, ties with
 /// its May 1 catalog start, and a tie keeps the frost date, which the floor lists first. With 166
-/// frost-free days, 1600 degree-days stretch 960 to 100 days from transplant, so the ceiling is
-/// day 280 - 100 = 180
+/// frost-free days, 1600 degree-days stretch 800 to 83 days from transplant, so the ceiling is
+/// day 280 - 83 = 197
 #[test]
 fn keeps_the_frost_date_where_it_ties_with_the_catalog_start() {
     let site = site_with(vec![json!({
@@ -2343,18 +2638,17 @@ fn keeps_the_frost_date_where_it_ties_with_the_catalog_start() {
     assert_eq!(
         calendar.plantings,
         [
-            window(PlantingMethod::StartIndoors, 79.0, 138.0),
-            window(PlantingMethod::TransplantOut, 121.0, 180.0),
+            window(PlantingMethod::StartIndoors, 79.0, 155.0),
+            window(PlantingMethod::TransplantOut, 121.0, 197.0),
         ]
     );
 }
 
 /// Cress in a 20-day season: 25 days to maturity from sowing, quicker than its 28 days of raising,
 /// so a transplant spends the floor of 1 day in the field. That's the only way it fits, so it needs
-/// an indoor start 42 days before the last spring freeze on day 150, 6 weeks. The floor is the
-/// frost date, day 150 - 14 = 136, and the ceiling day 170 - 1 = 169. The crop is hardy, with room
-/// for an autumn sowing on day 169 - 14 = 155, and its successions run every 10 days from the floor
-/// to the ceiling
+/// an indoor start 28 days before it goes out, 4 weeks. The floor is the frost date, day 150 - 14 =
+/// 136, and the ceiling day 170 - 1 = 169. The crop is hardy, with room for an autumn sowing on day
+/// 169 - 14 = 155, and its successions run every 10 days from the floor to the ceiling
 #[test]
 fn gives_a_transplant_quicker_than_its_raising_period_a_day_in_the_field() {
     let site = site_with(vec![json!({
@@ -2406,6 +2700,6 @@ fn gives_a_transplant_quicker_than_its_raising_period_a_day_in_the_field() {
     assert_eq!(calendar.successions, [136.0, 146.0, 156.0, 166.0]);
     assert_eq!(
         calendar.feasibility,
-        CalendarFeasibility::NeedsIndoorStart { weeks_before: 6.0 }
+        CalendarFeasibility::NeedsIndoorStart { weeks_before: 4.0 }
     );
 }

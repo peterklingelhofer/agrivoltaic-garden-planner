@@ -9,26 +9,33 @@ import {
   slopedAxisOf,
   surfaceOrientation,
 } from '../sim/geometry'
-import { normalizeDegrees } from '../sim/math'
+import { cosDeg, normalizeDegrees, sinDeg } from '../sim/math'
+import type { Polygon2D } from '../types/geo'
 import { isSingleAxisTracker, type PvArray, type SingleAxisTracking } from '../types/pv'
 import { degrees, degreesLatitude, meters, type Degrees } from '../types/units'
+import { polygonOf, rectangleRing, vec2 } from './geom'
 
 const DEG = Math.PI / 180
 
 /**
- * A tracker's rows pass through flat, so its pitch is at least the collector width. Its axis
- * stands at least as high as the lower edge dips at the stop, so no edge goes underground
+ * A row is as long as its panels laid side by side. A tracker's rows pass through flat, so its
+ * pitch is at least the collector width. Its axis stands at least as high as the lower edge dips at
+ * the stop, so no edge goes underground
  */
 const settled = (array: PvArray): PvArray => {
-  if (array.tracker.mode === 'fixed') return array
-  const { clearanceHeightM, collectorWidthM, pitchM } = array.geometry
-  const floorM = minClearanceHeightM(array)
-  if (clearanceHeightM >= floorM && pitchM >= collectorWidthM) return array
+  const { modulesPerRow, rowLengthM: heldM } = array.geometry
+  const { widthM } = array.module
+  // the width field writes every keystroke, and a cleared one writes 0, which leaves the row as
+  // long as it was
+  const rowLengthM = widthM > 0 ? meters(modulesPerRow * widthM) : heldM
+  const laid = { ...array, geometry: { ...array.geometry, rowLengthM } }
+  if (laid.tracker.mode === 'fixed') return laid
+  const { clearanceHeightM, collectorWidthM, pitchM } = laid.geometry
   return {
-    ...array,
+    ...laid,
     geometry: {
-      ...array.geometry,
-      clearanceHeightM: meters(Math.max(clearanceHeightM, floorM)),
+      ...laid.geometry,
+      clearanceHeightM: meters(Math.max(clearanceHeightM, minClearanceHeightM(laid))),
       pitchM: meters(Math.max(pitchM, collectorWidthM)),
     },
   }
@@ -47,9 +54,10 @@ export const withDerived = (array: PvArray): PvArray => {
  * its azimuth at a positive tilt and climbs toward it at a negative one, and the editor has no
  * field for which end is low, so it lands with its low end the way along the new rows that looks
  * to the equator, whichever end was low. Rows that run exactly east to west look to the equator
- * neither way, and a sloped axis on them keeps its sense as a level one does. The number field
- * writes every keystroke (typing 160 passes through 1 and 16), which is why the sense rule reads
- * the previous array and can't be derived from the new one alone
+ * neither way, and a sloped axis on them has its low end the way the number typed points, as it
+ * has when it's first set. The number field writes every keystroke (typing 160 passes through 1
+ * and 16), which is why the sense rule reads the previous array and can't be derived from the new
+ * one alone
  */
 export const withAxisAlongRows = (
   array: PvArray,
@@ -67,12 +75,10 @@ export const withAxisAlongRows = (
   if (rowAzimuthDeg === wasRowAzimuthDeg || !Number.isFinite(rowAzimuthDeg)) return array
   // a caller that turned the axis itself keeps what it wrote
   if (tracker.axisAzimuthDeg !== was.axisAzimuthDeg) return array
-  // a sloped axis lands with its low end toward the equator, except on rows exactly east to west,
-  // which look to it neither way and fall to the sense the axis had. Sloped is as the pose reads
-  // it, so a crop-favoring tracker, posed level whatever tilt it stores, keeps its sense too
-  const facingOffsetDeg = normalizeDegrees(rowAzimuthDeg - equatorFacingAzimuth(latitudeDeg))
+  // a sloped axis lands with its low end toward the equator. Sloped is as the pose reads it, so a
+  // crop-favoring tracker, posed level whatever tilt it stores, keeps its sense
   const sloped = slopedAxisOf(tracker)
-  if (sloped !== null && facingOffsetDeg !== 90 && facingOffsetDeg !== 270) {
+  if (sloped !== null) {
     // a negative tilt climbs toward its azimuth, so its low end is the other way along the rows
     const lowEndDeg = equatorwardAlongRows(rowAzimuthDeg, latitudeDeg)
     const axisAzimuthDeg =
@@ -98,6 +104,53 @@ export const withAxisAlongRows = (
 export const equatorwardAlongRows = (rowAzimuthDeg: Degrees, latitudeDeg: number): Degrees => {
   const offsetDeg = normalizeDegrees(rowAzimuthDeg - equatorFacingAzimuth(latitudeDeg))
   return degrees(normalizeDegrees(rowAzimuthDeg + (offsetDeg > 90 && offsetDeg < 270 ? 180 : 0)))
+}
+
+/**
+ * The way across a row that looks to the equator, which is where a fixed row's panels face when
+ * they're first set. Rows that run north to south look to it neither way, and theirs face a quarter
+ * turn short of it
+ */
+export const equatorwardAcrossRows = (rowAzimuthDeg: Degrees, latitudeDeg: number): Degrees =>
+  degrees(
+    normalizeDegrees(
+      (normalizeDegrees(rowAzimuthDeg) % 180) + equatorFacingAzimuth(latitudeDeg) - 90,
+    ),
+  )
+
+/** The cosine of the angle between a row and its panels' facing under which the two are square */
+const SQUARE_COSINE = 1e-6
+
+/**
+ * A fixed row's panels face straight across it. The light check lays each panel along its row and
+ * up its slope, so any other facing shears the panels, down to no shade overhead where they face
+ * along the row, while the electricity goes on counting all of them. So the two directions turn
+ * together: the rows follow a facing the grower typed, and the facing follows the rows after every
+ * other edit, on the side that looks to the equator. Both read the new number alone, because the
+ * number field writes every keystroke (typing 160 passes through 1 and 16)
+ */
+export const withFacingAcrossRows = (
+  array: PvArray,
+  previous: PvArray | undefined,
+  latitudeDeg: number,
+): PvArray => {
+  const { geometry, tracker } = array
+  if (tracker.mode !== 'fixed') return array
+  const { rowAzimuthDeg } = geometry
+  const { surfaceAzimuthDeg } = tracker
+  const offSquare = Math.abs(Math.cos((surfaceAzimuthDeg - rowAzimuthDeg) * DEG))
+  // a direction that isn't a number is left as it was passed
+  if (!(offSquare > SQUARE_COSINE)) return array
+  const typedFacing =
+    previous?.tracker.mode === 'fixed' &&
+    previous.tracker.surfaceAzimuthDeg !== surfaceAzimuthDeg &&
+    previous.geometry.rowAzimuthDeg === rowAzimuthDeg
+  if (typedFacing) {
+    const along = degrees(normalizeDegrees(surfaceAzimuthDeg + 90) % 180)
+    return { ...array, geometry: { ...geometry, rowAzimuthDeg: along } }
+  }
+  const across = equatorwardAcrossRows(rowAzimuthDeg, latitudeDeg)
+  return { ...array, tracker: { ...tracker, surfaceAzimuthDeg: across } }
 }
 
 export interface PanelOrientation {
@@ -128,6 +181,34 @@ export const panelOrientation = (
     surfaceAzimuthDeg: pose.surfaceAzimuthDeg,
     rotationDeg: pose.rotationDeg,
   }
+}
+
+/**
+ * The ground each row stands over, one strip a row, so an aisle between two rows is in none of
+ * them. A strip runs along the row's center line for the row's length in plan. A fixed row never
+ * moves, so its strip is as wide as the row is in plan, `collectorWidthM` times the cosine of the
+ * tilt, and an upright row's is a line with no width. Every other mode keeps `collectorWidthM`
+ * flat, the widest a turning row gets. A drawn row can reach past the strip's ends on a sloped
+ * axis or a dual-axis mount, which this doesn't follow
+ */
+export const rowStrips = (array: PvArray): readonly Polygon2D[] => {
+  const g = array.geometry
+  // a sloped axis lies shorter in plan by the cosine of its tilt
+  const lengthM = g.rowLengthM * cosDeg(slopedAxisOf(array.tracker)?.axisTiltDeg ?? 0)
+  const widthM =
+    array.tracker.mode === 'fixed'
+      ? g.collectorWidthM * Math.abs(cosDeg(array.tracker.tiltDeg))
+      : g.collectorWidthM
+  return Array.from({ length: g.rowCount }, (_, row) => {
+    // the rows step across their own direction, (cos, -sin) of the row azimuth with y north
+    const offsetM = (row - (g.rowCount - 1) / 2) * g.pitchM
+    const center = vec2(
+      g.originM.xM + offsetM * cosDeg(g.rowAzimuthDeg),
+      g.originM.yM - offsetM * sinDeg(g.rowAzimuthDeg),
+    )
+    // `rectangleRing` turns its local x onto (cos, sin), the same turn taken the other way
+    return polygonOf(rectangleRing(center, widthM, lengthM, -g.rowAzimuthDeg))
+  })
 }
 
 export interface ModulePlacement {
@@ -174,7 +255,7 @@ export interface ArrayLayout {
 const moduleGrid = (array: PvArray) => {
   const g = array.geometry
   const stackCount = Math.max(1, Math.round(g.collectorWidthM / array.module.heightM))
-  const spanM = Math.min(g.rowLengthM, g.modulesPerRow * array.module.widthM)
+  const spanM = g.rowLengthM
   return {
     stackCount,
     slopeStep: g.collectorWidthM / stackCount,
@@ -219,8 +300,8 @@ const slopedArrayLayout = (
   const step = { x: Math.cos(g.rowAzimuthDeg * DEG), z: Math.sin(g.rowAzimuthDeg * DEG) }
   const ox = g.originM.xM
   const oz = -g.originM.yM
-  // the axis is the bake's: it climbs over the row's whole length, which the modules may fall short
-  // of, and its middle stands half that climb above its low end, which is at the clearance height
+  // the axis is the bake's: it climbs over the row's length, and its middle stands half that climb
+  // above its low end, which is at the clearance height
   const middleY = g.clearanceHeightM + axisClimbM(array) / 2
   const modules: ModulePlacement[] = []
   const posts: (readonly [number, number, number])[] = []

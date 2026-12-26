@@ -90,6 +90,9 @@ export const openFieldBedLight = (site: Site, shade: Fraction): BedLight => {
   const annual = under.reduce<number>((sum, value) => sum + value, 0) / 12
   return {
     bedId: SITE_FIT_BED_ID,
+    // no bed and no array stand behind this light, so there's no soil height, and with nothing
+    // overhead the light is the same at every height
+    raisedHeightM: meters(0),
     cellCount: 1,
     monthlyMeanDliMolM2Day: under,
     monthlyBakedMeanDliMolM2Day: under,
@@ -99,6 +102,7 @@ export const openFieldBedLight = (site: Site, shade: Fraction): BedLight => {
     annualMeanDliMolM2Day: annual as MolPerM2Day,
     skyViewFactor: keep as Fraction,
     homogeneity: { coefficientOfVariation: fraction(0), minOverMean: fraction(1) },
+    atHeights: [],
     // no sky model stands behind these figures and the type asks for one, so the counts are zero
     // and the two conversion factors are the ones the normals were made with
     quality: {

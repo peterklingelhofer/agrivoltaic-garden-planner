@@ -16,7 +16,7 @@ export const OUTCOME_LABEL: Readonly<Record<OutcomeKind, string>> = {
   soil: 'not planted, soil limit',
   frosted: 'lost to frost',
   unripe: "didn't mature in time",
-  'too-dark': "below the crop's light minimum",
+  'too-dark': 'not planted, light limit',
   unlit: 'light not simulated yet',
   harvested: 'harvested',
 }

@@ -19,7 +19,7 @@ import { useAppStore } from '../state/store'
  * failed, without retrying on a timer. The light step keeps the press for that.
  *
  * It runs the light check, which the layout search also uses for its candidates. That takes 0.1 to
- * 1 s on a real GPU for one array in rows and about 5 s for a dual axis or for three trackers on
+ * 1 s on a real GPU for one array in rows and 6 to 9 s for a dual axis or for three trackers on
  * schedules of their own, which a debounce spends once per settled edit. It's never spent per
  * nudge. The precise check, which lifts the light check's limits for speed, runs only from its own
  * button.

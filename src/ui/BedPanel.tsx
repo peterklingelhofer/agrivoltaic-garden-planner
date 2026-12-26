@@ -8,17 +8,17 @@ import {
   plantingIdFor,
   type Derivation,
 } from '../recommend/planting'
-import { makeBed, nextBedIndex, soilForSite } from '../state/defaults'
+import { DEFAULT_SOIL, makeBed, nextBedIndex, soilForSite } from '../state/defaults'
 import { extentOf, polygonAreaM2, polygonOf, rectangleOf, rectangleRing, vec2 } from '../state/geom'
 import { rainFieldOf } from '../state/rain'
 import { outOfSeason } from '../state/season'
-import { EMPTY_LIST, MAX_PLANT_YEAR } from '../state/slices'
+import { EMPTY_LIST, MAX_PLANT_YEAR, type LengthUnit } from '../state/slices'
 import { scenePlot, selectedBedOf, useAppStore } from '../state/store'
 import { weatherDayOfYear } from '../state/sun'
 import type { BedCalendar } from '../types/calendar'
 import type { Crop } from '../types/crop'
 import type { Bed, CanopyTier, Planting, PlantingRole } from '../types/garden'
-import { irrigationOf } from '../types/garden'
+import { irrigationOf, isSupportRole } from '../types/garden'
 import { IRRIGATION_OPTIONS } from './irrigation-options'
 import { bedDripLine } from './bed-drip-line'
 import type { Polygon2D } from '../types/geo'
@@ -30,6 +30,7 @@ import { calendarDate, dayLabel, dayOfYearFrom, daysInMonth, methodLabel } from 
 import { BedSizeFields } from './BedSizeFields'
 import { BedStrip } from './BedStrip'
 import { GROUND_COVER_OPTIONS } from '../data/albedo'
+import { cropById, searchNeedles } from '../data/crops'
 import { DEFAULT_GROUND_COVER } from '../types/ground'
 import { frostReading } from '../recommend/frost'
 import type { BedLight } from '../types/light'
@@ -38,9 +39,11 @@ import { TierBadge } from './EvidenceBadge'
 import { Action, NumberField, SelectField, SliderField, TextField, Toggle } from './controls'
 import { CropPicture } from './CropSprite'
 import {
+  areaFigure,
   cropName,
   cropTieNote,
   explainLimitingFactor,
+  formatAreaTo,
   formatDli,
   formatLength,
   formatRsr,
@@ -54,7 +57,14 @@ import {
   weakestScoreTerm,
 } from './format'
 import { SurroundingsStep, WaterStep } from './AnswerPanels'
-import { lengthStep, showLength, toMeters, useLengthUnit } from './length-units'
+import {
+  hundredth,
+  lengthStep,
+  showLength,
+  showLimit,
+  toMeters,
+  useLengthUnit,
+} from './length-units'
 import { ObstructionsSection } from './ObstructionsSection'
 import { formatAreaBothUnits, roundTenth } from './onboarding'
 import { Panel, Readout } from './Panel'
@@ -152,6 +162,10 @@ const lowestScoringPlanting = (
   return lowest?.planting ?? bed.plantings[bed.plantings.length - 1] ?? null
 }
 
+/** Whether a word of `name` starts with `typed`, which may run on into the words after it */
+const startsAWord = (name: string, typed: string): boolean =>
+  [...name.matchAll(/[^ -]+/g)].some((word) => name.startsWith(typed, word.index))
+
 /**
  * What the sow day is a day OF, in the calendar's own words: a tomato in Massachusetts is started
  * indoors on its sow day and a bean is sown where it grows. Saying "Sow" for both while the
@@ -219,8 +233,12 @@ const PlantingRow = ({
       </InfoTip>
     </div>
     <p className="rec-light" data-testid={`readout-bed-planting-${planting.id}`}>
-      {sowLabel} {dayLabel(planting.sowDay)} (day {planting.sowDay}), harvest{' '}
-      {dayLabel(planting.harvestStartDay)} to {dayLabel(planting.harvestEndDay)},{' '}
+      {sowLabel} {dayLabel(planting.sowDay)} (day {planting.sowDay}),{' '}
+      {isSupportRole(planting.role) ? null : (
+        <>
+          harvest {dayLabel(planting.harvestStartDay)} to {dayLabel(planting.harvestEndDay)},{' '}
+        </>
+      )}
       {plural(planting.plantCount, 'plant', 'plants')}
     </p>
     {/*
@@ -485,12 +503,23 @@ const PlantingSection = ({
   // a search reads the whole ranking, whatever the show-all box says: somebody who typed a name
   // has already said how much of the list they want to see
   const query = search.trim()
+  const named = (needle: string): readonly CropRecommendation[] =>
+    ranked.filter(
+      (item) =>
+        cropName(catalog, item.cropId).toLowerCase().includes(needle) ||
+        // the name a gardener knows may be another one, as "bell pepper" is. Those match from
+        // the start of a word, so "pea" doesn't reach "spearmint"
+        cropById(catalog, item.cropId)
+          ?.taxonomy.commonNames.slice(1)
+          .some((name) => startsAWord(name.toLowerCase(), needle)),
+    )
+  // a plural that finds nothing is tried again in the singular
   const matched =
     query === ''
       ? null
-      : ranked.filter((item) =>
-          cropName(catalog, item.cropId).toLowerCase().includes(query.toLowerCase()),
-        )
+      : (searchNeedles(query)
+          .map(named)
+          .find((found) => found.length > 0) ?? [])
   const options = matched ?? (showAllCrops ? ranked : ranked.slice(0, PICKER_LIMIT))
   // every other bed in the plot, so a row carries a keyboard route as well as the drag one.
   // Hoisted once, so it's never re-filtered per row below
@@ -535,6 +564,10 @@ const PlantingSection = ({
         ? swap
         : `${swap} anyway`
   const replaceNote = replacing === null ? '' : `. Replaces ${cropName(catalog, replacing.cropId)}`
+  // a support plant shows its sowing and no harvest
+  const harvestNote = isSupportRole(chosenCrop?.role)
+    ? ''
+    : `, harvest ${derived?.ok ? `${dayLabel(derived.value.harvestStartDay)} to ${dayLabel(derived.value.harvestEndDay)}` : 'undated'}`
   /*
     The same crop sown the same day is the planting already in the bed, and the store adds to it
     (see `addPlanting`). Said before the press, because a reader who adds one cucumber to
@@ -598,8 +631,8 @@ const PlantingSection = ({
       : derived?.ok === false
         ? `Refused: ${derived.reason}${derived.cause === 'room' ? '. Use "Put it in place of" below' : ''}`
         : excludedBy !== null
-          ? `Not suited: ${explainLimitingFactor(excludedBy, experience, catalog, chosenCrop, bed)}. It can still go in, and the simulated seasons judge it by the same rules as the ranking${replaceNote}${joinNote}`
-          : `${cropName(catalog, chosen.cropId)}: ${chosenSow.toLowerCase()} ${dayLabel(chosen.sowDay)}, harvest ${derived?.ok ? `${dayLabel(derived.value.harvestStartDay)} to ${dayLabel(derived.value.harvestEndDay)}` : 'undated'}${replaceNote}${joinNote}`
+          ? `Not suited: ${explainLimitingFactor(excludedBy, experience, catalog, chosenCrop, bed, unit)}. It can still go in, and the simulated seasons judge it by the same rules as the ranking${replaceNote}${joinNote}`
+          : `${cropName(catalog, chosen.cropId)}: ${chosenSow.toLowerCase()} ${dayLabel(chosen.sowDay)}${harvestNote}${replaceNote}${joinNote}`
 
   return (
     <>
@@ -662,7 +695,7 @@ const PlantingSection = ({
               On {dayLabel(dayOfYear)}{' '}
               {undrawn.length === bed.plantings.length
                 ? 'nothing in this bed is drawn'
-                : `${undrawn.length} of these ${bed.plantings.length} plantings aren't drawn`}
+                : `${undrawn.length} of these ${bed.plantings.length} plantings ${undrawn.length === 1 ? "isn't" : "aren't"} drawn`}
               : a planting is in the ground only between its sow and harvest dates. To see one, move
               Day of the year, on the light step, to a day between the dates on its row
             </p>
@@ -872,7 +905,7 @@ const PlantingSection = ({
                         itself, and a beginner can't read it at all */}
                     {limiting === null
                       ? `Nothing rules it out. Weakest part of the match: ${weakestScoreTerm(item.outcome)}`
-                      : `${item.outcome.verdict === 'excluded' ? 'Not suited: ' : 'Limited by: '}${explainLimitingFactor(limiting, experience, catalog, glyph, bed)}`}
+                      : `${item.outcome.verdict === 'excluded' ? 'Not suited: ' : 'Limited by: '}${explainLimitingFactor(limiting, experience, catalog, glyph, bed, unit)}`}
                   </span>
                 </button>
               )
@@ -1103,14 +1136,18 @@ const FrostShelterNote = ({ light }: { readonly light: BedLight }): ReactElement
 }
 
 /** The bed summary row: "3 beds, 8.4 m² each", or the mean when the beds differ in size */
-const bedsSummary = (beds: readonly Bed[]): string => {
+const bedsSummary = (beds: readonly Bed[], unit: LengthUnit): string => {
   const count = `${String(beds.length)} ${beds.length === 1 ? 'bed' : 'beds'}`
   if (beds.length === 0) return count
   const areas = beds.map((bed) => bed.areaM2)
   const mean = areas.reduce((total, area) => total + area, 0) / areas.length
   const alike = areas.every((area) => Math.abs(area - mean) < 0.05)
-  return `${count}, ${mean.toFixed(1)} m² ${alike || beds.length === 1 ? 'each' : 'on average'}`
+  return `${count}, ${formatAreaTo(mean, unit, 1)} ${alike || beds.length === 1 ? 'each' : 'on average'}`
 }
+
+/** The bounds on a typed soil depth. The deepest roots in the catalog reach 1.8 m */
+const MIN_SOIL_DEPTH_M = 0.1
+const MAX_SOIL_DEPTH_M = 3
 
 /**
  * The second step, as one panel: how big the space is, what already shades it, whether it can
@@ -1194,29 +1231,29 @@ export const GroundPanel = (): ReactElement => {
       <WaterStep />
       <h3>The beds</h3>
       <p className="panel-sub readout-line" data-testid="readout-ground-beds">
-        {bedsSummary(plot?.beds ?? [])}
+        {bedsSummary(plot?.beds ?? [], unit)}
       </p>
       <details className="wizard-advanced" data-testid="details-ground-beds">
         <summary data-testid="action-ground-beds">Change the beds</summary>
         {plot === null ? null : <GroundCoverSection />}
         <div className="row">
           {/*
-            A bed without drawing one, in the row the defaults lay out, because drawing one isn't
-            something everybody can do. A corner is placed by a press on the ground and by nothing
-            else: see `Ground.tsx`, where `pushDraftVertex` has exactly one call site, inside
-            `onPointerDown`. So without this press a keyboard, a switch or a voice control could
-            add a bed only through the conversational agent's `add-bed`, which ships switched off.
+            A bed without drawing one, because drawing one isn't something everybody can do. A
+            corner is placed by a press on the ground and by nothing else: see `Ground.tsx`, where
+            `pushDraftVertex` has exactly one call site, inside `onPointerDown`. So without this
+            press a keyboard, a switch or a voice control could add a bed only through the
+            conversational agent's `add-bed`, which ships switched off.
 
-            It makes the same bed by the same call, so there's one answer to where an undrawn
-            bed goes. Shaping it afterward still wants a pointer, which is the part of this that
-            is still open
+            It makes the same bed by the same call, so there's one answer to where an undrawn bed
+            goes: where `newBedFootprint` finds room on this plot. Shaping it afterward still wants
+            a pointer, which is the part of this that is still open
           */}
           <Action
             testId="action-bed-add"
             disabled={plot === null}
             onClick={() => {
               if (plot === null) return
-              const bed = makeBed(nextBedIndex(plot.beds), { soil: soilForSite(site) })
+              const bed = makeBed(nextBedIndex(plot.beds), { soil: soilForSite(site) }, plot)
               upsertBed(bed)
               selectBed(bed.id)
             }}
@@ -1315,6 +1352,42 @@ export const GroundPanel = (): ReactElement => {
               get harder for roots to take up. Growth suffers even when everything else about the
               bed is right.
             </InfoTip>
+            <div className="row">
+              <NumberField
+                // a new field for each bed and unit, so text typed for one never shows for another
+                key={`${bed.id} ${unit}`}
+                testId="control-bed-soil-depth"
+                label="Soil depth under the bed"
+                unit={unit}
+                min={showLimit(MIN_SOIL_DEPTH_M, unit)}
+                max={showLimit(MAX_SOIL_DEPTH_M, unit)}
+                step={lengthStep(unit, 0.05)}
+                // or a depth typed in feet reads back in meters as 0.9144000000000001
+                value={showLength(bed.soil.effectiveDepthM, unit, hundredth)}
+                holdsTyped
+                // the source says where the pH came from, so a typed depth leaves it alone
+                onChange={(value) =>
+                  upsertBed({
+                    ...bed,
+                    soil: {
+                      ...bed.soil,
+                      effectiveDepthM: meters(
+                        Math.min(
+                          MAX_SOIL_DEPTH_M,
+                          Math.max(MIN_SOIL_DEPTH_M, toMeters(value, unit)),
+                        ),
+                      ),
+                    },
+                  })
+                }
+              />
+            </div>
+            {bed.soil.effectiveDepthM === DEFAULT_SOIL.effectiveDepthM ? (
+              <p className="readout-note" data-testid="readout-bed-soil-depth-source">
+                {/* the number as the field above shows it, so the two never read differently */}
+                {`Assumed: ${String(showLength(DEFAULT_SOIL.effectiveDepthM, unit, hundredth))} ${unit} of soil that roots can use. Change it if you know how deep yours is.`}
+              </p>
+            ) : null}
             <SelectField
               testId="control-bed-irrigation"
               label="Irrigation"
@@ -1355,12 +1428,12 @@ export const GroundPanel = (): ReactElement => {
               onChange={setPlantYear}
             />
             <div className="readouts">
-              <Readout id="bed-area" label="Area" value={`${bed.areaM2.toFixed(1)} m²`} />
+              <Readout id="bed-area" label="Area" value={formatAreaTo(bed.areaM2, unit, 1)} />
               <Readout id="bed-plantings" label="Plantings" value={bed.plantings.length} />
               <Readout
                 id="bed-space"
                 label="Space still free"
-                value={`${bedOccupancy(bed, catalog.status === 'ready' ? catalog.value : EMPTY_LIST).freeM2.toFixed(1)} m² of ${bed.areaM2.toFixed(1)}`}
+                value={`${formatAreaTo(bedOccupancy(bed, catalog.status === 'ready' ? catalog.value : EMPTY_LIST).freeM2, unit, 1)} of ${areaFigure(bed.areaM2, unit, 1)}`}
               />
               <Readout
                 id="bed-annual-dli"
@@ -1399,9 +1472,9 @@ export const GroundPanel = (): ReactElement => {
                   <span className="field-label">
                     DLI
                     <InfoTip label="daily light integral, DLI" testId="info-bed-month-dli">
-                      Daily light integral: all the usable light landing on this bed on an average
-                      day that month, in mol/m²/d. The bigger the number, the more light a plant
-                      here has to work with.
+                      Daily light integral: all the usable light landing on this bed's ground on an
+                      average day that month, in mol/m²/d. Each crop is judged on the light at its
+                      own height.
                     </InfoTip>
                   </span>
                   <span className="field-label">

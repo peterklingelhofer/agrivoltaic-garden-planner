@@ -2,7 +2,7 @@ import { useMemo, type ReactElement } from 'react'
 import { derivedArrayMetrics, minClearanceHeightM, panelsAboveAxisM } from '../sim/geometry'
 import { FINAL_OPTIONS } from '../sim/pipeline'
 import { makeArray, nextArrayIndex } from '../state/defaults'
-import { equatorwardAlongRows } from '../state/derive'
+import { equatorwardAcrossRows, equatorwardAlongRows } from '../state/derive'
 import type { LengthUnit } from '../state/slices'
 import { useAppStore } from '../state/store'
 import {
@@ -24,7 +24,7 @@ import { SourceLink } from './SourcesPanel'
 
 const TRACKING: readonly (readonly [TrackingMode, string])[] = [
   ['fixed', 'Fixed tilt'],
-  ['single-axis-horizontal-ns', 'Single axis, horizontal N-S'],
+  ['single-axis-horizontal-ns', 'Single axis, horizontal'],
   ['single-axis-tilted', 'Single axis, tilted'],
   ['dual-axis', 'Dual axis'],
   ['single-axis-crop-favoring', 'Single axis, crop-favoring hours'],
@@ -34,7 +34,11 @@ const withTracking = (array: PvArray, mode: TrackingMode, latitudeDeg: number): 
   if (mode === 'fixed') {
     return {
       ...array,
-      tracker: { mode, tiltDeg: degrees(25), surfaceAzimuthDeg: degrees(180) },
+      tracker: {
+        mode,
+        tiltDeg: degrees(25),
+        surfaceAzimuthDeg: equatorwardAcrossRows(array.geometry.rowAzimuthDeg, latitudeDeg),
+      },
     }
   }
   if (mode === 'dual-axis') {

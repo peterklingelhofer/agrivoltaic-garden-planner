@@ -682,7 +682,7 @@
         "soil moisture +15% under panels at an arid site",
         "daytime air-temperature cooling under panels in a hot arid climate"
       ],
-      "caveat": "The study is dryland-specific. This app gates every 'shade improves yield' pathway behind a water-limitation flag, because these gains don't transfer to temperate gardens. The temperate Heggelbach site (Weselek 2021) found effects in the opposite direction on both temperature and soil moisture. The full text (https://www.osti.gov/servlets/purl/1567040) puts the 3x on chiltepin and the 2x on cherry tomato. Jalapeno showed no yield gain at all: 'total fruit production was nearly equal between treatments... but this was attained with 65% less transpirational H2O loss'. Its cumulative CO2 uptake was 11% lower under the panels. A jalapeno yield gain has no support in this paper."
+      "caveat": "The study is dryland-specific. This app gates every 'shade improves yield' pathway behind a water-limitation flag, because these gains don't transfer to temperate gardens. The temperate Heggelbach site (Weselek 2021) also measured cooler air under the panels, and drier soil where this study measured wetter. The full text (https://www.osti.gov/servlets/purl/1567040) puts the 3x on chiltepin and the 2x on cherry tomato. Jalapeno showed no yield gain at all: 'total fruit production was nearly equal between treatments... but this was attained with 65% less transpirational H2O loss'. Its cumulative CO2 uptake was 11% lower under the panels. A jalapeno yield gain has no support in this paper."
     }
   },
   {
@@ -4218,10 +4218,10 @@
       "accessLevel": "open-access",
       "evidenceTier": "A",
       "backsClaims": [
-        "season-cumulative relative shade ratio (RSR) is the correct yield driver, and instantaneous PPFD is the wrong quantity",
+        "the relative shade ratio over the season (RSR) as the measure of shade the yield curves are fitted on, chosen because the pooled studies reported light in different ways",
         "RSR^2 term significant (p=0.0015): the linear '% shade = % yield loss' rule is statistically wrong",
         "RSR x crop type interaction p<0.0001: crop group is a required model input",
-        "shade type (PV panels vs shade cloth vs nets) NOT significant, which licenses shade-cloth proxy data",
+        "no significant difference between panels, shade cloth and nets, so shade-cloth studies stand in for panels here. Two studies tested different kinds at the same site, and the authors ask whether the result comes from too little data (p. 9)",
         "Table S2 relative-yield predictions and 95% confidence intervals per crop group per RSR level",
         "yield anchors at 40% RSR: berries 114%, fruits 113%, fruity veg 102%, forages 93%, leafy veg 86%, grain legumes 50%, corn 45%",
         "all crop groups decline above ~50% RSR",
@@ -4269,6 +4269,16 @@
           "text": "At around 50% of shading, all crops show susceptibility.",
           "locator": "p. 7",
           "claim": 6
+        },
+        {
+          "text": "the reduction in solar radiation or light intensity, which was expressed differently in the varying studies",
+          "locator": "p. 3",
+          "claim": 0
+        },
+        {
+          "text": "we chose to use the relative RSR compared to the control, as a standardized measure across the different studies",
+          "locator": "p. 4",
+          "claim": 0
         }
       ],
       "caveat": "The per-group curve coefficients this app uses aren't published anywhere: they're absent from the article, from supplement MOESM1 (the Fig. S1 caption, Table S1 listing the 58 publications, and Table S2's predictions), from MOESM2 (the raw dataset) and from the Zenodo record 10.5281/zenodo.5716091 (two xlsx data files). The app recovered them algebraically from the 162 published Table S2 points and the paper's own model specification, and they reproduce those points to within 0.07 percentage points. They're this app's figures, never Laub's published coefficients. The 67.2 to 156.1% range for fruity vegetables at 40% RSR is a 95% confidence interval: Table S2's caption and the main text both say so, and the paper's prediction intervals are drawn as gray lines in Fig. 3 and never tabulated. Group sizes: berries n = 5, fruits n = 7, fruity vegetables n = 3, leafy vegetables n = 4, C3 cereals n = 10, corn n = 10, tubers and root crops n = 2, grain legumes n = 14, forages n = 11, from 428 data points (340 without controls), 58 studies and 38 crop species. The three groups a garden leans on most, root crops, fruity vegetables and leafy vegetables, are the thinnest in the paper. The authors write that 'uncertainties due to random plot scale effects are large, while at country or continental scales the mean response to shading, represented by the confidence intervals, is the more valid estimator', and a single garden is the plot scale they call the more uncertain one."

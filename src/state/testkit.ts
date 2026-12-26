@@ -48,7 +48,7 @@ import {
   ratio,
   squareMeters,
 } from '../types/units'
-import { DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL } from './defaults'
+import { DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL, DEFAULT_MODULE } from './defaults'
 import { polygonOf, rectangleRing, vec2 } from './geom'
 import { answersOf, DEFAULT_WIZARD_ANSWERS } from './onboarding'
 import { ready } from './slices'
@@ -64,7 +64,7 @@ export const designCandidateFixture = (archetype: CandidateArchetype): ArrayCand
   geometry: {
     collectorWidthM: meters(3.5),
     pitchM: meters(archetype === 'energy-first' ? 6 : 9),
-    rowLengthM: meters(9),
+    rowLengthM: meters(8 * DEFAULT_MODULE.widthM),
     rowCount: 2,
     modulesPerRow: 8,
     clearanceHeightM: meters(2.5),

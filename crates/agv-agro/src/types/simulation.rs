@@ -72,7 +72,8 @@ pub enum OutcomeKind {
     Frosted,
     /// The season this year was too short to mature it
     Unripe,
-    /// Under the panels, below the crop's own light minimum in some month it grows
+    /// The bed's light refused it: a month below the crop's minimum, more shade than its limit, or
+    /// more light than it survives
     TooDark,
     /// No light has been computed for this bed yet
     Unlit,

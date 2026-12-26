@@ -265,6 +265,16 @@ describe('the example garden', () => {
  * search box that still works fine. A permission already refused isn't worth offering the press
  * for at all
  */
+describe('the elevation of the place once feet are chosen', () => {
+  // the fixture site stands 20 m up
+  it('reads in feet', async () => {
+    useAppStore.setState({ site: ready(siteFixture()), lengthUnit: 'ft' })
+    const harness = await mount(<SitePanel />)
+    expect(harness.get('readout-site-elevation').textContent).toBe('65.6 ft')
+    await harness.unmount()
+  })
+})
+
 describe('using the browser location', () => {
   afterEach(() => {
     Reflect.deleteProperty(navigator, 'geolocation')

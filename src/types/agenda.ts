@@ -26,6 +26,8 @@ export interface AgendaItem {
   readonly repeats: readonly DayOfYear[]
   readonly intervalDays: Days | null
   readonly basis: CalendarBasis
+  /** True where the grower typed the day, so `basis` isn't why the job falls on it */
+  readonly typed?: boolean
   readonly citations: readonly CitationId[]
   /** Carried so an action can say the crop only finishes under cover, and never dropped */
   readonly feasibility: CalendarFeasibility

@@ -7,7 +7,7 @@ import { useAppStore } from '../state/store'
 import type { CandidateArchetype, DesignScenario } from '../types/onboarding'
 import { Action } from './controls'
 import { lerWords } from '../simulation/score'
-import { formatDli, formatLength } from './format'
+import { formatAreaTo, formatDli, formatLength } from './format'
 import { useLengthUnit } from './length-units'
 import { AsyncNotice, Readout } from './Panel'
 import {
@@ -27,6 +27,15 @@ import {
 } from './onboarding'
 
 const CONTROL: CandidateArchetype = 'no-array-control'
+
+/**
+ * A layout's reason, worded to follow "is marked because". It's written as a sentence, so its
+ * capital goes, and the open sky's opens with its own name and a colon, which "because" can't take
+ */
+const afterBecause = (rationale: string): string => {
+  const reason = rationale.replace(/^No panels: /, "it's ")
+  return `${reason.charAt(0).toLowerCase()}${reason.slice(1)}`
+}
 
 /**
  * The plain count when every placed bed gets enough light for something on the plant list, "U of
@@ -141,7 +150,7 @@ const ScenarioCard = ({
         />
         <Readout
           id={`onboarding-beds-${archetype}`}
-          label="beds get enough light"
+          label="beds get enough light for at least one crop"
           value={bedsReadout(scenario)}
         />
       </div>
@@ -152,7 +161,7 @@ const ScenarioCard = ({
         {/* the one archetype that stands panels on edge, so its shadow moves through the day
             while a tilted row's sits fixed. The sentence says why it costs less light */}
         {archetype === 'vertical-east-west'
-          ? ' Upright panels throw a narrow shadow that sweeps across the ground through the day, so the beds keep more of the midday sun.'
+          ? `${scenario.tradeoff.endsWith('.') ? '' : '.'} Upright panels throw a narrow shadow that sweeps across the ground through the day, so the beds keep more of the midday sun.`
           : ''}
       </p>
       {beaten === null ? null : (
@@ -287,7 +296,7 @@ const ScenarioCard = ({
       */}
       <div className="row scenario-actions">
         {/*
-          Switches to the garden, which is already showing this layout: the 3D follows the tab.
+          Switches to the garden with this layout drawn in it: the 3D follows the tab.
           Only on a phone, where the garden is a surface away. On a laptop it is beside the card
           and the stylesheet keeps this out of the way
         */}
@@ -309,6 +318,16 @@ const ScenarioCard = ({
 
 const TAB_KEY: Readonly<Record<string, number>> = { ArrowRight: 1, ArrowLeft: -1 }
 
+/**
+ * Has the scene draw a layout, and the garden for null. The layout already applied isn't drawn: the
+ * garden on screen IS that layout, edits and light included, and a preview of it would blank the
+ * overlay for a visitor who came back to this step to compare
+ */
+const drawLayout = (archetype: CandidateArchetype | null): void => {
+  const { onboarding, previewScenario } = useAppStore.getState()
+  previewScenario(archetype === onboarding.appliedArchetype ? null : archetype)
+}
+
 export const ScenarioComparison = (): ReactElement | null => {
   const designs = useAppStore((s) => s.onboarding.designs)
   const unit = useLengthUnit()
@@ -316,15 +335,13 @@ export const ScenarioComparison = (): ReactElement | null => {
    * Which layout is showing, by name, or null until the visitor picks one.
    *
    * One card at a time: the names are the tab row, so every layout is on screen at once and one
-   * press away, and the 3D shows whichever one is open. The preview follows the tab, and "See it in
-   * the garden" is the way to look
+   * press away, and the 3D shows whichever one is open until the garden is edited. The preview
+   * follows the tab, and "See it in the garden" is the way to look
    */
   const [shownArchetype, setShownArchetype] = useState<CandidateArchetype | null>(null)
   const tabs = useRef(new Map<CandidateArchetype, HTMLButtonElement>())
   const answers = useAppStore((s) => s.answers)
   const applyDesign = useAppStore((s) => s.applyDesign)
-  const previewScenario = useAppStore((s) => s.previewScenario)
-  const applied = useAppStore((s) => s.onboarding.appliedArchetype)
   const setSurface = useAppStore((s) => s.setSurface)
   const massachusetts = useAppStore(
     (s) => s.site.status === 'ready' && usStateOf(s.site.value.botanicalArea) === 'MA',
@@ -355,16 +372,16 @@ export const ScenarioComparison = (): ReactElement | null => {
    * The scene draws the layout that is open, and stops when the comparison goes away.
    *
    * Keyed on the name of the open card and on the set, so a new search re-previews its own pick
-   * and a tab press swaps the geometry. The store clears the preview itself on apply, and the
-   * cleanup here clears it on unmount, so leaving the step never strands a plot that was never
-   * committed in the scene. The layout already applied isn't previewed: the garden on screen IS
-   * that layout, edits and light included, and a preview of it would blank the overlay for a
-   * visitor who came back to this step to compare
+   * and a tab press swaps the geometry. The store clears the preview itself on apply and on an edit
+   * of the garden, and the cleanup here clears it on unmount, so leaving the step never strands a
+   * plot that was never committed in the scene. Which layout is applied isn't a key: Undo forgets it
+   * along with the edit it takes back, and drawing the open card then would cover the garden the
+   * press has just put back
    */
   useEffect(() => {
-    previewScenario(set === null || shownKey === applied ? null : shownKey)
-    return () => previewScenario(null)
-  }, [set, shownKey, applied, previewScenario])
+    drawLayout(set === null ? null : shownKey)
+    return () => drawLayout(null)
+  }, [set, shownKey])
 
   if (set === null) {
     // idle is nothing, loading is the search press above saying so. What is left is a failure
@@ -382,6 +399,9 @@ export const ScenarioComparison = (): ReactElement | null => {
 
   const show = (archetype: CandidateArchetype): void => {
     setShownArchetype(archetype)
+    // the effect above draws a card as it opens. This one is open already, and an edit of the garden
+    // can have taken its layout off the picture since
+    if (archetype === shownKey) drawLayout(archetype)
     tabs.current.get(archetype)?.focus()
   }
 
@@ -472,7 +492,11 @@ export const ScenarioComparison = (): ReactElement | null => {
             shown.candidate.archetype === set.recommendedArchetype,
           )}
           onApply={(chosen) => void applyDesign(chosen)}
-          onSee={() => setSurface('garden')}
+          onSee={() => {
+            // an edit of the garden can have taken the layout off the picture since its card opened
+            drawLayout(shown.candidate.archetype)
+            setSurface('garden')
+          }}
         />
       )}
       {/* the reading behind the comparison, one press away: why the pick is marked, what the
@@ -480,10 +504,10 @@ export const ScenarioComparison = (): ReactElement | null => {
       <details className="wizard-advanced" data-testid="details-onboarding-explainer">
         <summary>How to read these</summary>
         <p className="panel-sub" data-testid="readout-onboarding-why">
-          You asked for {presetLabel.toLowerCase()} in {set.plotAreaM2.toFixed(1)} m².{' '}
+          You asked for {presetLabel.toLowerCase()} in {formatAreaTo(set.plotAreaM2, unit, 1)}.{' '}
           {recommended === undefined
             ? 'Nothing that came back matched those answers, so nothing is marked as suggested'
-            : `${recommended.candidate.label} is marked because ${recommended.candidate.rationale}`}
+            : `${recommended.candidate.label} is marked because ${afterBecause(recommended.candidate.rationale)}`}
         </p>
         <p className="panel-sub" data-testid="readout-onboarding-baseline-help">
           The row above names every layout the search tried. "No panels at all" is this space with

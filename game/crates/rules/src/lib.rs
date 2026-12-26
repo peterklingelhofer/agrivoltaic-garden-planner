@@ -53,7 +53,7 @@ pub mod worth;
 
 pub use boundary::{PestLoss, SeasonBoundary};
 pub use card::{
-    BY_ANALOGY, Card, Citation, Figure, LIBRARY_CREDIT, PLANNERS_OWN, Quote, Value, Watercolor,
+    Card, Citation, FROM_SUN_LABEL, Figure, LIBRARY_CREDIT, PLANNERS_OWN, Quote, Value, Watercolor,
 };
 pub use citations::{LedgerQuote, Source, Tier};
 pub use day::{DayReport, Event, Need};

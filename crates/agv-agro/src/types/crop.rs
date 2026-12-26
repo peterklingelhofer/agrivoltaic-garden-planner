@@ -314,8 +314,8 @@ pub struct Crop {
     /// What it asks of pollinators and what it offers them, derived in `catalog/wildlife.ts`
     pub wildlife: WildlifeValue,
     pub laub_group: LaubCropGroup,
-    /// Why the group is an analogy for this crop, where it is one. `None` for a crop the
-    /// meta-analysis has a comparable trial for
+    /// Why the group is an analogy for this crop, where it is one, or what field trials under
+    /// panels measured for a crop the group does hold. `None` for a crop with neither
     pub laub_group_note: Option<String>,
     /// The crop's yield in full sun in kg/m² a season, the lowest to the highest of the published
     /// figures in `docs/crop-yields.json`, which `estimate_yield` scales the relative band by.

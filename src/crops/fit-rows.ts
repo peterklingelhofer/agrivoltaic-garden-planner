@@ -1,5 +1,5 @@
 import { type CropLightRow, type CropMaturity, maturityText } from '../data/crop-light-table'
-import { cropLabel } from '../data/crops'
+import { cropLabel, searchNeedles } from '../data/crops'
 import { dayLabel } from '../data/util'
 import type { CropPlan } from '../recommend/auto'
 import { feasibilityWords } from '../recommend/planting'
@@ -167,17 +167,20 @@ export const fitRows = (
   return rows
 }
 
-/** The rows a name and a verdict leave showing. The name matches anywhere, in any case */
+/**
+ * The rows a name and a verdict leave showing. The name matches anywhere, in any case, and a plural
+ * that finds nothing is tried again in the singular
+ */
 export const shownRows = (
   rows: readonly FitRow[],
   query: string,
   verdict: VerdictFilter,
 ): readonly FitRow[] => {
-  const needle = query.trim().toLowerCase()
-  return rows.filter(
-    (row) =>
-      (verdict === 'all' || row.verdict === verdict) &&
-      (needle === '' || row.searchText.includes(needle)),
+  const judged = rows.filter((row) => verdict === 'all' || row.verdict === verdict)
+  return (
+    searchNeedles(query)
+      .map((needle) => judged.filter((row) => row.searchText.includes(needle)))
+      .find((found) => found.length > 0) ?? []
   )
 }
 

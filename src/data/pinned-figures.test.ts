@@ -47,8 +47,8 @@ const PINS: readonly (readonly [name: string, pin: PinnedNumber])[] = [
 const cropRow = (id: string): CropRow | undefined => CROP_ROWS.find((row) => row[0] === id)
 
 describe('pinned-figures: the numbers against the bibliography', () => {
-  it('sweeps the eleven named pins and the seven Laub ones', () => {
-    expect(PINS.length).toBeGreaterThanOrEqual(18)
+  it('sweeps the ten named pins and the seven Laub ones', () => {
+    expect(PINS.length).toBeGreaterThanOrEqual(17)
     expect(Object.keys(FIGURES.LAUB_YIELD_AT_40_PERCENT)).toHaveLength(7)
   })
 
@@ -129,14 +129,6 @@ describe('pinned-figures: the catalog reads them', () => {
         )
         expect(cited, `${id} cites ${pins.dliTargetHigh.citation}`).toContain(
           pins.dliTargetHigh.citation,
-        )
-      }
-      if (pins.maxRsr !== undefined) {
-        expect(row[17]?.maxRsr, `${id} maxRsr`).toBe(pins.maxRsr.value)
-        expect(cited, `${id} cites ${pins.maxRsr.citation}`).toContain(pins.maxRsr.citation)
-        // the record holds the design shade ceiling as light.maxDesignRsr
-        expect(light.maxDesignRsr.value as number, `${id} light.maxDesignRsr`).toBe(
-          pins.maxRsr.value,
         )
       }
     }

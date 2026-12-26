@@ -78,6 +78,7 @@ const accumulationOf = (scale: number, svf: number): AccumulationResult => ({
   monthlyBeamWhPerM2: monthlySeries((month, cell) => scale * beamOf(month, cell)),
   monthlyDiffuseWhPerM2: monthlySeries((month, cell) => scale * diffuseOf(month, cell)),
   skyViewFactor: new Float32Array(CELLS).fill(svf),
+  above: [],
   backend: 'cpu-reference',
   elapsedMs: 1,
 })

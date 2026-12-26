@@ -272,6 +272,7 @@ fn bed_light_fixture(bed_id: &str, rsr: f64, peak: f64) -> BedLight {
     let under = open.map(|value| value * (1.0 - rsr));
     BedLight {
         bed_id: bed_id.to_owned(),
+        raised_height_m: 0.35,
         cell_count: 400,
         monthly_mean_dli_mol_m2_day: under,
         monthly_baked_mean_dli_mol_m2_day: under,
@@ -284,6 +285,7 @@ fn bed_light_fixture(bed_id: &str, rsr: f64, peak: f64) -> BedLight {
             coefficient_of_variation: 0.15,
             min_over_mean: 0.8,
         },
+        at_heights: Vec::new(),
         quality: RasterQuality {
             subdivision: SkySubdivision::ReinhartMf2,
             sun_direction_count: 780,
@@ -1855,7 +1857,7 @@ mod the_pipeline {
                 inferred += 1;
                 assert_eq!(
                     caveats,
-                    ["The DLI threshold for this crop is inferred from its sun-hour class. Trust the ranking order, and treat the number itself as provisional"],
+                    ["The DLI threshold for this crop is inferred from its sun-hour class. Treat the number itself as provisional"],
                     "{}",
                     entry.crop_id
                 );
@@ -1998,8 +2000,9 @@ mod the_pipeline {
     }
 
     /// One crop the stage refuses for each refusing stage, read against the stage's own outcome.
-    /// Soybean fails the climate gate and the light gate both, and the climate's reason is the one
-    /// given, since a crop leaves at the first stage that refuses it
+    /// Avocado fails the climate gate and the light gate both, and the climate's reason is the one
+    /// given, since a crop leaves at the first stage that refuses it. Soybean passes the climate
+    /// gate, so the light's reason is its own
     #[test]
     fn excludes_each_crop_at_the_first_stage_that_refuses_it() {
         let site = site_fixture();
@@ -2012,8 +2015,8 @@ mod the_pipeline {
             RecommendationVerdict::Excluded { limiting } => limiting.clone(),
             other => panic!("{id} reads {}", verdict_of(other)),
         };
-        assert!(!light_gate(need("soybean"), &bed_light, &site, P20).passed);
-        for id in ["avocado", "winged-bean", "adzuki-bean", "soybean"] {
+        assert!(!light_gate(need("avocado"), &bed_light, &site, P20).passed);
+        for id in ["avocado", "winged-bean", "adzuki-bean"] {
             let limiting = refusal(id);
             assert_eq!(limiting.stage, PipelineStage::ClimateGate, "{id}");
             assert_eq!(
@@ -2022,7 +2025,7 @@ mod the_pipeline {
                 "{id}"
             );
         }
-        for id in ["apple", "asparagus"] {
+        for id in ["apple", "asparagus", "soybean"] {
             let limiting = refusal(id);
             assert_eq!(limiting.stage, PipelineStage::LightGate, "{id}");
             assert_eq!(

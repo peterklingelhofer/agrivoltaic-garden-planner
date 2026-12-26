@@ -1,22 +1,21 @@
 {
   "version": 7,
-  "savedAtUtcMillis": 1798065781502,
+  "savedAtUtcMillis": 1798271714255,
   "sceneTimeUtcMillis": 1723491000000,
   "example": {
     "label": "Example agrivoltaic garden, Phoenix, Arizona",
-    "generatedAtUtc": "2026-12-23T22:43:01.502Z",
+    "generatedAtUtc": "2026-12-26T07:55:14.255Z",
     "generator": "scripts/bake-example-garden.mjs",
     "siteLabel": "Phoenix, Arizona",
     "weather": "open-meteo typical meteorological year, 8760 hours",
     "backend": "tregenza-mf1",
     "targetCellSizeM": 0.4,
-    "bakeElapsedMs": 325,
-    "quantizationErrorMolM2Day": 0.006328582763671875,
+    "bakeElapsedMs": 2041,
+    "quantizationErrorMolM2Day": 0.007293701171875,
     "notes": [
       "70 x 90 cells at 0.4 m, baked on the CPU reference backend",
       "1397 binned sun directions, tregenza-mf1 sky, 2 sub-steps per hour",
-      "9 plantings, each ranked against this bake and derived through derivePlanting",
-      "Bed 3: no polyculture the light and soil support"
+      "11 plantings, each ranked against this bake and derived through derivePlanting"
     ]
   },
   "design": {
@@ -107,6 +106,7 @@
               "role": "target-crop",
               "tier": "shrub",
               "sowDay": 152,
+              "sowTyped": false,
               "harvestStartDay": 309,
               "harvestEndDay": 339,
               "plantCount": 10
@@ -119,6 +119,7 @@
               "role": "target-crop",
               "tier": "herb-ground",
               "sowDay": 60,
+              "sowTyped": false,
               "harvestStartDay": 130,
               "harvestEndDay": 144,
               "plantCount": 27
@@ -131,6 +132,7 @@
               "role": "target-crop",
               "tier": "overstory",
               "sowDay": 152,
+              "sowTyped": false,
               "harvestStartDay": 316,
               "harvestEndDay": 353,
               "plantCount": 14
@@ -187,6 +189,7 @@
               "role": "target-crop",
               "tier": "overstory",
               "sowDay": 152,
+              "sowTyped": false,
               "harvestStartDay": 316,
               "harvestEndDay": 353,
               "plantCount": 14
@@ -199,6 +202,7 @@
               "role": "target-crop",
               "tier": "herb-ground",
               "sowDay": 60,
+              "sowTyped": false,
               "harvestStartDay": 130,
               "harvestEndDay": 144,
               "plantCount": 27
@@ -211,6 +215,7 @@
               "role": "target-crop",
               "tier": "shrub",
               "sowDay": 79,
+              "sowTyped": false,
               "harvestStartDay": 201,
               "harvestEndDay": 261,
               "plantCount": 10
@@ -224,24 +229,24 @@
             "exterior": [
               {
                 "xM": -3.5,
-                "yM": 0.050000000000000044
+                "yM": 1.65
               },
               {
                 "xM": 3.5,
-                "yM": 0.050000000000000044
+                "yM": 1.65
               },
               {
                 "xM": 3.5,
-                "yM": 1.55
+                "yM": 3.15
               },
               {
                 "xM": -3.5,
-                "yM": 1.55
+                "yM": 3.15
               }
             ],
             "holes": []
           },
-          "areaM2": 10.5,
+          "areaM2": 10.500000000000002,
           "soil": {
             "phUnits": 6.5,
             "textureClass": "loam",
@@ -258,7 +263,34 @@
           "raisedHeightM": 0.35,
           "modifiers": [],
           "waterHarvesting": [],
-          "plantings": []
+          "plantings": [
+            {
+              "id": "bed-3:culantro:110",
+              "bedId": "bed-3",
+              "cropId": "culantro",
+              "cultivarId": null,
+              "role": "target-crop",
+              "tier": "herb-ground",
+              "sowDay": 110,
+              "sowTyped": false,
+              "harvestStartDay": 274,
+              "harvestEndDay": 353,
+              "plantCount": 267
+            },
+            {
+              "id": "bed-3:sorghum-sudangrass:152",
+              "bedId": "bed-3",
+              "cropId": "sorghum-sudangrass",
+              "cultivarId": null,
+              "role": "cover",
+              "tier": "mid-canopy",
+              "sowDay": 152,
+              "sowTyped": false,
+              "harvestStartDay": 239,
+              "harvestEndDay": 253,
+              "plantCount": 233
+            }
+          ]
         },
         {
           "id": "bed-4",
@@ -310,6 +342,7 @@
               "role": "target-crop",
               "tier": "overstory",
               "sowDay": 152,
+              "sowTyped": false,
               "harvestStartDay": 316,
               "harvestEndDay": 353,
               "plantCount": 14
@@ -322,6 +355,7 @@
               "role": "target-crop",
               "tier": "herb-ground",
               "sowDay": 60,
+              "sowTyped": false,
               "harvestStartDay": 130,
               "harvestEndDay": 144,
               "plantCount": 27
@@ -334,6 +368,7 @@
               "role": "target-crop",
               "tier": "shrub",
               "sowDay": 79,
+              "sowTyped": false,
               "harvestStartDay": 201,
               "harvestEndDay": 261,
               "plantCount": 10
@@ -348,7 +383,7 @@
           "geometry": {
             "collectorWidthM": 3.524,
             "pitchM": 9,
-            "rowLengthM": 16,
+            "rowLengthM": 15.875999999999998,
             "rowCount": 3,
             "modulesPerRow": 14,
             "clearanceHeightM": 2.6,

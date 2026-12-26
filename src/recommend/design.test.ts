@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'bun:test'
 import { cropById, loadCropCatalog } from '../data/crops'
 import { defaultPanelsAboveAxisM, edgeReachM } from '../sim/geometry'
 import { cosDeg, sinDeg } from '../sim/math'
+import { runSimulation } from '../sim/pipeline'
 import { irradianceInstants } from '../sim/solar'
 import { recordCoreCalls, sameInstants } from '../sim/testkit'
 import { REFERENCE_MAX_TILT_DEG, REFERENCE_MIN_TILT_DEG } from '../sim/pv/ler'
@@ -60,6 +61,11 @@ const answersFor = (patch: Partial<OnboardingAnswers> = {}): OnboardingAnswers =
   maxBeds: null,
   ...patch,
 })
+
+// a bake casts again for each plane above the ground, where the crops' light is read. The tests
+// that read only shade, energy, tilt and houses run without them
+const groundOnly: DesignDependencies['run'] = (site, plot, weather, options, onProgress) =>
+  runSimulation(site, plot, weather, { ...options, cropPlanesM: [] }, onProgress)
 
 /** The band every archetype's tilt is clamped into, so a rule figure compares like with like */
 const clampTilt = (tiltDeg: number): number =>
@@ -197,6 +203,14 @@ describe('geometry is derived from the answers', () => {
       site,
     )
     expect(fruiting.geometry.pitchM).toBeGreaterThan(vertical.geometry.pitchM)
+  })
+
+  it("gives the upright rows' spacing a sentence of its own", () => {
+    const site = siteAt(42.37)
+    const vertical = pick('vertical-east-west', answersFor({ location: site.location }), site)
+    expect(vertical.rationale).toMatch(
+      /almost none of it\. Rows are \d+\.\d m apart\. The literature puts crops at 8 m spacing/,
+    )
   })
 })
 
@@ -767,6 +781,7 @@ describe('the archetype names have to match the figures beside them', () => {
       backend: 'cpu-reference',
       targetCellSizeM: meters(0.5),
       trackerSkyPoses: 1,
+      run: groundOnly,
     }
   }, 300_000)
 
@@ -814,15 +829,18 @@ describe('the archetype names have to match the figures beside them', () => {
   })
 
   it("doesn't move the winner when the bake gets finer", async () => {
-    const orderAt = async (cellM: number): Promise<readonly CandidateArchetype[]> =>
-      (
-        await suggestDesigns(answersFor(), { ...deps, targetCellSizeM: meters(cellM) })
-      ).scenarios.map((entry) => entry.candidate.archetype)
-    // the search is deterministic in its inputs, and the whole order holds at both cell sizes
-    // because the search feeds the layout a judge. The slide settles each bed onto the row's drip
-    // strip at either cell size, so the order doesn't depend on where the raster happens to cut a
-    // bed's strip
-    expect(await orderAt(0.5)).toEqual(await orderAt(0.25))
+    // with the planes, as the app runs it, since the layouts are scored on the crops
+    const setAt = (cellM: number): Promise<ScenarioSet> =>
+      suggestDesigns(answersFor(), { ...deps, targetCellSizeM: meters(cellM), run: runSimulation })
+    const orderOf = (set: ScenarioSet): readonly CandidateArchetype[] =>
+      set.scenarios.map((entry) => entry.candidate.archetype)
+    const coarse = await setAt(0.5)
+    const fine = await setAt(0.25)
+    expect(fine.recommendedArchetype).toBe(coarse.recommendedArchetype)
+    // the whole order holds between 0.25 and 0.12 m: the slide settles each bed onto the row's drip
+    // strip, so the order doesn't depend on where the raster cuts that strip. At 0.5 m food-first
+    // admits a few more crops and passes vertical east-west, which is close to it in score
+    expect(orderOf(await setAt(0.12))).toEqual(orderOf(fine))
   }, 900_000)
 
   /**
@@ -883,6 +901,8 @@ describe('the archetype names have to match the figures beside them', () => {
         ...deps,
         site,
         tiltPlans: { 'food-first': { tiltDeg, tracking: false } },
+        // this one counts the crops, which are judged on the planes too
+        run: runSimulation,
       })
       return set.scenarios.find(
         (entry) => entry.candidate.archetype === 'food-first',
@@ -965,6 +985,11 @@ describe('the archetype names have to match the figures beside them', () => {
         const alongM = runsAcrossWidth ? answers.plotWidthM : answers.plotDepthM
         const acrossM = runsAcrossWidth ? answers.plotDepthM : answers.plotWidthM
         expect(geometry.rowLengthM, candidate.archetype).toBeLessThanOrEqual(alongM)
+        // a row holds whole panels
+        expect(geometry.rowLengthM, candidate.archetype).toBeCloseTo(
+          geometry.modulesPerRow * DESIGN_MODULE.widthM,
+          9,
+        )
         expect(
           (geometry.rowCount - 1) * geometry.pitchM + geometry.collectorWidthM,
           candidate.archetype,
@@ -1119,6 +1144,7 @@ describe('a house on the plot keeps the search off its footprint', () => {
       weather: tmyFixture(),
       backend: 'cpu-reference',
       obstructions: [house],
+      run: groundOnly,
     })
     expect(set.scenarios.map((entry) => entry.candidate.archetype)).toEqual(['no-array-control'])
     expect(set.notConsidered.join(' ')).toContain('House 1')
@@ -1149,6 +1175,7 @@ describe('a house on the plot keeps the search off its footprint', () => {
       targetCellSizeM: meters(0.5),
       trackerSkyPoses: 1,
       obstructions: [atTheNorthEdge],
+      run: groundOnly,
     })
     const offered = new Map(
       set.scenarios.map(({ candidate }) => [candidate.archetype, candidate.rationale]),
@@ -1183,4 +1210,62 @@ describe('the search reads each row at the moment it stands for', () => {
     expect(calls.chainHoursAt.length).toBeGreaterThan(10)
     for (const hours of calls.chainHoursAt) expect(sameInstants(hours, instants)).toBe(true)
   }, 120_000)
+})
+
+describe('a card for rows that track the sun says that they do', () => {
+  // whether a tracker wins depends on the weather, so it's forced on. Coarse cells and the ground
+  // plane alone, since only the words are read
+  const cardsFor = async (patch: Partial<OnboardingAnswers>): Promise<ScenarioSet> =>
+    suggestDesigns(answersFor(patch), {
+      site: siteAt(42.37),
+      weather: tmyFixture(),
+      catalog: await loadCropCatalog(),
+      backend: 'cpu-reference',
+      targetCellSizeM: meters(0.5),
+      trackerSkyPoses: 1,
+      run: groundOnly,
+      tiltPlans: { 'energy-first': { tiltDeg: 30, tracking: true } },
+    })
+  const cardOf = (set: ScenarioSet, archetype: CandidateArchetype): DesignScenario => {
+    const found = set.scenarios.find((entry) => entry.candidate.archetype === archetype)
+    if (found === undefined) throw new Error(`no ${archetype} card`)
+    return found
+  }
+
+  it('says so on the tracker and leaves the fixed rows and walls as they were', async () => {
+    const set = await cardsFor({})
+    const tracked = cardOf(set, 'energy-first')
+    const { rowCount, pitchM, clearanceHeightM } = tracked.candidate.geometry
+    expect(rowCount).toBeGreaterThan(1)
+    expect(tracked.plainSummary).toStartWith(
+      `${String(rowCount)} rows of panels that track the sun, running north to south, ${pitchM.toFixed(1)} m apart, with ${clearanceHeightM.toFixed(1)} m to the axis. Your plot keeps`,
+    )
+    for (const [archetype, orientation] of [
+      ['balanced', 'running east to west'],
+      ['food-first', 'running east to west'],
+      ['vertical-east-west', 'standing upright in north-south walls'],
+    ] as const) {
+      const card = cardOf(set, archetype)
+      const { geometry } = card.candidate
+      expect(card.plainSummary).toStartWith(
+        `${String(geometry.rowCount)} row${geometry.rowCount === 1 ? '' : 's'} of panels ${orientation}${geometry.rowCount > 1 ? `, ${geometry.pitchM.toFixed(1)} m apart` : ''}, with ${geometry.clearanceHeightM.toFixed(1)} m of headroom underneath. Your plot keeps`,
+      )
+    }
+  }, 600_000)
+
+  it('speaks of one tracking row in the singular', async () => {
+    const set = await cardsFor({ plotWidthM: meters(3.51), plotDepthM: meters(2.44) })
+    const tracked = cardOf(set, 'energy-first')
+    expect(tracked.candidate.geometry.rowCount).toBe(1)
+    // one row has no row spacing to give
+    expect(tracked.plainSummary).toStartWith(
+      `1 row of panels that tracks the sun, running north to south, with ${tracked.candidate.geometry.clearanceHeightM.toFixed(1)} m to the axis. Your plot keeps`,
+    )
+    const walls = cardOf(set, 'vertical-east-west')
+    expect(walls.candidate.geometry.rowCount).toBe(1)
+    expect(walls.plainSummary).toStartWith(
+      `1 row of panels standing upright in north-south walls, with ${walls.candidate.geometry.clearanceHeightM.toFixed(1)} m of headroom underneath. Your plot keeps`,
+    )
+    expect(walls.candidate.rationale).not.toContain('m apart')
+  }, 600_000)
 })

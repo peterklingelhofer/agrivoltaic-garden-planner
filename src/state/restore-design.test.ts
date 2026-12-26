@@ -54,6 +54,7 @@ const tinyRaster = (): DliRaster => {
     monthlyUnderArrayMolM2Day: byMonth(() => field(10)),
     monthlyOpenSkyMolM2Day: byMonth(() => field(20)),
     windows: [],
+    planes: [],
     quality: {
       subdivision: 'tregenza-mf1',
       sunDirectionCount: 145,
@@ -76,7 +77,7 @@ const bake = (): DliRaster => {
   if (plot === null) throw new Error('no plot')
   useAppStore.setState({
     raster: ready(raster),
-    bedLight: plot.beds.map((bed) => bedLightOf(raster, bed.id, bed.footprint)),
+    bedLight: plot.beds.map((bed) => bedLightOf(raster, bed)),
     bedLightSubdivision: raster.quality.subdivision,
     lightGeometry: lightGeometryKey(plot),
     compliance: CHECKS,

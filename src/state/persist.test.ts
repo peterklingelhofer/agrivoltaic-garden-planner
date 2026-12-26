@@ -23,6 +23,7 @@ import {
   MIGRATIONS,
   PERSISTED_KEYS,
   removeDesign,
+  repairedMessage,
   sameDesign,
   snapshotDesign,
   STORAGE_KEY,
@@ -158,6 +159,17 @@ describe('what is persisted', () => {
     expect(back.plot).toEqual(design.plot)
   })
 
+  it('restores a soil depth the gardener typed', () => {
+    const design = realisticDesign()
+    const plot = design.plot as GardenPlot
+    const beds = plot.beds.map((bed) => ({
+      ...bed,
+      soil: { ...bed.soil, effectiveDepthM: meters(1.4) },
+    }))
+    const back = roundTrip({ ...design, plot: { ...plot, beds } })
+    expect(back.plot?.beds.map((bed) => bed.soil.effectiveDepthM)).toEqual([1.4, 1.4, 1.4, 1.4])
+  })
+
   it('restores a house drawn on the ground unchanged', () => {
     const design = realisticDesign()
     const plot = design.plot as GardenPlot
@@ -242,6 +254,29 @@ describe('what is persisted', () => {
       expect(loaded.status.outcome, String(figure)).toBe('repaired')
       expect(loaded.design?.answers, String(figure)).toEqual(DEFAULT_WIZARD_ANSWERS)
     }
+  })
+
+  it('opens a row as long as its panels, whatever length was stored', () => {
+    const design = realisticDesign()
+    const plot = design.plot as GardenPlot
+    const storage = memoryStorage()
+    // a garden saved when the length was a number of its own: 20 panels beside 13.6 m of row
+    writeDesign(
+      storage,
+      {
+        ...design,
+        plot: {
+          ...plot,
+          arrays: plot.arrays.map((array) => ({
+            ...array,
+            geometry: { ...array.geometry, modulesPerRow: 20, rowLengthM: meters(13.6) },
+          })),
+        },
+      },
+      AT,
+    )
+    const back = (loadDesign(storage).design as PersistedDesign).plot?.arrays[0]
+    expect(back?.geometry.rowLengthM).toBeCloseTo(20 * (back?.module.widthM ?? 0), 9)
   })
 
   it('recomputes bed area and array metrics, whatever the stored ones say', () => {
@@ -406,6 +441,18 @@ describe('bands never enter the payload', () => {
     expect(assertBanded(crossed).interval.upper).toBeCloseTo(0.4, 12)
     // and the thing it refuses is exactly what a point estimate looks like after JSON
     expect(() => assertBanded(0.25 as never)).toThrow(POINT_ESTIMATE_REFUSED)
+  })
+})
+
+describe('the notice for stored fields that could not be read', () => {
+  it('counts one in the singular and more in the plural', () => {
+    const [first, second] = PERSISTED_KEYS
+    expect(repairedMessage([first])).toBe(
+      `Restored the design saved in this browser, but 1 stored field couldn't be read and was reset to its default: ${first}`,
+    )
+    expect(repairedMessage([first, second])).toBe(
+      `Restored the design saved in this browser, but 2 stored fields couldn't be read and were reset to their defaults: ${first}, ${second}`,
+    )
   })
 })
 

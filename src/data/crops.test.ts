@@ -3,6 +3,7 @@ import laubTable from '../../docs/laub-2022-table-s2.json'
 import type { LaubCropGroup } from '../types/crop'
 import { dliClassLimits, laubCurve, loadCropCatalog, mirrorGrowingWindow } from './crops'
 import { LAUB_GROUPS, LAUB_PROVENANCE, LAUB_RSR_LEVELS_PERCENT } from './catalog/laub.generated'
+import { TEMPERATE_DAY_OVER_HOT_BASE } from './catalog/rows'
 
 const JSON_KEY: Readonly<Record<LaubCropGroup, string>> = {
   berries: 'berries',
@@ -62,7 +63,7 @@ describe('crop catalog', () => {
       expect(record.provenance, String(crop.id)).toBe('inferred')
       if (record.provenance === 'inferred') {
         expect(record.basis, String(crop.id)).toContain(
-          'set by analogy with the crops in its class that have a published DLI',
+          'worked out from the crop’s garden sun label',
         )
       }
     }
@@ -112,6 +113,17 @@ describe('crop catalog', () => {
     }
   })
 
+  it('asks of the hot garden crops their days at 20 C, and of sweet corn its trial figure', async () => {
+    const catalog = await loadCropCatalog()
+    const thermal = (id: string) => catalog.find((crop) => crop.id === id)?.thermal
+    for (const id of ['eggplant', 'okra', 'melon', 'watermelon', 'sweet-potato']) {
+      expect(Number(thermal(id)?.gddToMaturity), id).toBe(
+        Number(thermal(id)?.daysToMaturity) * TEMPERATE_DAY_OVER_HOT_BASE,
+      )
+    }
+    expect(Number(thermal('sweet-corn')?.gddToMaturity)).toBe(1030)
+  })
+
   it('mirrors growing windows for the southern hemisphere', () => {
     expect(mirrorGrowingWindow({ startMonth: 3, endMonth: 6 })).toEqual({
       startMonth: 9,
@@ -131,6 +143,19 @@ describe('DLI class limits', () => {
     // Widmer's own range is 10 to 30 percent, collapsed to its conservative end
     expect(dliClassLimits('strawberry').maxDesignRsr).toBeCloseTo(0.1)
     expect(dliClassLimits('strawberry').minMolM2Day).toBe(25)
+  })
+
+  // the yield curve at each old limit left half the crop or less (potato 50 percent, the grains 45)
+  it("holds potato to its class's shade limit and five grains to corn's curve and limit", async () => {
+    const catalog = await loadCropCatalog()
+    const cropOf = (id: string) => catalog.find((crop) => crop.id === id)
+    const limitOf = (id: string) => cropOf(id)?.light.maxDesignRsr
+    expect(limitOf('potato')?.value).toBe(dliClassLimits('root-tuber').maxDesignRsr)
+    for (const id of ['sorghum-grain', 'pearl-millet', 'finger-millet', 'foxtail-millet', 'teff']) {
+      expect(cropOf(id)?.laubGroup, id).toBe('corn-c4')
+      expect(limitOf(id)?.value, id).toBe(dliClassLimits('corn-c4').maxDesignRsr)
+      expect(limitOf(id)?.provenance, id).toBe('inferred')
+    }
   })
 
   it('reports null where no threshold is established', () => {

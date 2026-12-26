@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'bun:test'
 import type { GridSpec, Polygon2D } from '../types/geo'
-import type { GardenPlot } from '../types/garden'
+import type { Bed, GardenPlot } from '../types/garden'
 import { arrayId, bedId, plotId, siteId } from '../types/ids'
 import { DEFAULT_GROUND_COVER } from '../types/ground'
-import type { DliRaster, RasterQuality } from '../types/light'
+import type { DliRaster, LightPlane, RasterQuality } from '../types/light'
 import type { PvArray } from '../types/pv'
 import type {
+  ByMonth,
   Degrees,
   Fraction,
   Meters,
@@ -20,6 +21,7 @@ import { at } from './math'
 import {
   applyInterreflection,
   dliRasterFromAccumulation,
+  lightPlaneFromAccumulation,
   monthlyRsrRaster,
   rasterTransferables,
 } from './raster'
@@ -57,6 +59,7 @@ const accumulation = (beam: number, diffuse: number, svf: number): AccumulationR
     new Float32Array(CELLS).fill(diffuse / 12),
   ),
   skyViewFactor: new Float32Array(CELLS).fill(svf),
+  above: [],
   backend: 'cpu-reference',
   elapsedMs: 1,
 })
@@ -79,6 +82,12 @@ const square = (minX: number, minY: number, size: number): Polygon2D => ({
     { xM: minX as Meters, yM: (minY + size) as Meters },
   ],
   holes: [],
+})
+
+const bedOn = (footprint: Polygon2D): Pick<Bed, 'id' | 'footprint' | 'raisedHeightM'> => ({
+  id: bedId('bed-1'),
+  footprint,
+  raisedHeightM: 0.35 as Meters,
 })
 
 describe('DLI raster assembly', () => {
@@ -132,6 +141,19 @@ describe('DLI raster assembly', () => {
     const buffers = rasterTransferables(raster())
     expect(buffers).toHaveLength(3 + 24)
     expect(new Set(buffers).size).toBe(buffers.length)
+
+    const plane = (heightM: number): LightPlane =>
+      lightPlaneFromAccumulation(
+        heightM as Meters,
+        grid,
+        underArray,
+        0.45,
+        0.2 as Fraction,
+        0.05 as Fraction,
+      )
+    const stacked = rasterTransferables({ ...raster(), planes: [plane(0.5), plane(1)] })
+    expect(stacked).toHaveLength(3 + 24 + 24)
+    expect(new Set(stacked).size).toBe(stacked.length)
   })
 })
 
@@ -313,7 +335,7 @@ describe('per-bed aggregation', () => {
           [1 + dx, 4 + dy],
         ])
         expect(
-          bedLight(built, bedId('bed-1'), bed).annualMeanDliMolM2Day,
+          bedLight(built, bedOn(bed)).annualMeanDliMolM2Day,
           `slid ${dx} by ${dy}`,
         ).toBeCloseTo(at2(2.5 + dx, 3 + dy), 6)
       }
@@ -329,7 +351,7 @@ describe('per-bed aggregation', () => {
       [3.1, 4],
       [2.8, 4],
     ])
-    const light = bedLight(built, bedId('bed-1'), narrow)
+    const light = bedLight(built, bedOn(narrow))
     expect(light.annualMeanDliMolM2Day).toBeCloseTo((0.2 * 10 + 0.1 * 4) / 0.3, 5)
     expect(light.monthlyMinDliMolM2Day[5]).toBe(10)
     expect(light.cellCount).toBe(2)
@@ -338,7 +360,7 @@ describe('per-bed aggregation', () => {
 
   it('summarizes a bed and its season', () => {
     const built = raster()
-    const light = bedLight(built, bedId('bed-1'), square(1, 1, 4))
+    const light = bedLight(built, bedOn(square(1, 1, 4)))
     expect(light.cellCount).toBe(16)
     expect(light.annualMeanDliMolM2Day).toBeGreaterThan(0)
     expect(light.homogeneity.minOverMean).toBeCloseTo(1, 6)
@@ -377,7 +399,37 @@ describe('per-bed aggregation', () => {
       openSky,
       quality,
     )
-    expect(bedLight(built, bedId('bed-1'), square(1, 1, 4)).skyViewFactor).toBeCloseTo(0.62, 6)
+    expect(bedLight(built, bedOn(square(1, 1, 4))).skyViewFactor).toBeCloseTo(0.62, 6)
+  })
+
+  it("reads the bed's mean on each plane above the ground, over that plane's own cells", () => {
+    // a plane over part of the grid, two cells in from each side, at twice the column in every month
+    const over: GridSpec = {
+      extent: { minXM: 2 as Meters, minYM: 2 as Meters, maxXM: 6 as Meters, maxYM: 6 as Meters },
+      cellSizeM: 1 as Meters,
+      cols: 4,
+      rows: 4,
+    }
+    const values = Float32Array.from({ length: 16 }, (_, i) => 2 * (i % 4))
+    const built: DliRaster = {
+      ...raster(),
+      planes: [
+        { heightM: 0.5 as Meters, grid: over, monthlyUnderArrayMolM2Day: byMonth(() => values) },
+      ],
+    }
+    // cells 1 and 2 of the plane across, so 2 and 4, the same share of each
+    const light = bedLight(built, bedOn(square(3, 3, 2)))
+    expect(light.raisedHeightM).toBe(0.35 as Meters)
+    expect(light.atHeights.map((at) => at.heightM)).toEqual([0.5 as Meters])
+    expect(light.atHeights[0]?.monthlyMeanDliMolM2Day).toEqual(byMonth(() => 3 as MolPerM2Day))
+    expect(light.atHeights[0]?.monthlyBakedMeanDliMolM2Day).toEqual(
+      light.atHeights[0]?.monthlyMeanDliMolM2Day as ByMonth<MolPerM2Day>,
+    )
+    // the ground's figures are the ground's
+    expect(light.monthlyMeanDliMolM2Day).toEqual(
+      bedLight(raster(), bedOn(square(3, 3, 2))).monthlyMeanDliMolM2Day,
+    )
+    expect(bedLight(raster(), bedOn(square(3, 3, 2))).atHeights).toEqual([])
   })
 
   it('reports homogeneity from the spread of cell values', () => {

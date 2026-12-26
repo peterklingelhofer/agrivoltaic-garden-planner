@@ -51,7 +51,10 @@ export type OutcomeKind =
   | 'frosted'
   /** the season this year was too short to mature it */
   | 'unripe'
-  /** under the panels, below the crop's own light minimum in some month it grows */
+  /**
+   * the bed's light refused it: a month below the crop's minimum, more shade than its limit, or
+   * more light than it survives
+   */
   | 'too-dark'
   /** no light has been computed for this bed yet */
   | 'unlit'

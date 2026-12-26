@@ -193,6 +193,20 @@ describe('deriving a planting', () => {
     expect(derived.reason).toContain('no planting calendar')
   })
 
+  it('names no harvest where a support plant has no calendar', () => {
+    const derived = derivePlanting({
+      id: 'x' as PlantingId,
+      bed: beds[0] as Bed,
+      crop: cropOf('wild-ginger'),
+      arrays: [],
+      calendar: undefined,
+    })
+    expect(derived.ok).toBe(false)
+    if (derived.ok) return
+    expect(derived.reason).toContain('no planting calendar')
+    expect(derived.reason).not.toContain('harvest')
+  })
+
   it('refuses a crop the calendar gives no planting window, naming the feasibility', () => {
     const calendars = calendarsFor()
     const bed = beds[0] as Bed

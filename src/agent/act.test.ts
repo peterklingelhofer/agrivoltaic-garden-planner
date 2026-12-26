@@ -7,7 +7,14 @@ import {
   siteFixture,
   tmyFixture,
 } from '../recommend/testkit'
-import { extentOf, polygonAreaM2, polygonOf, rectangleRing, vec2 } from '../state/geom'
+import {
+  extentOf,
+  polygonAreaM2,
+  polygonOf,
+  polygonsOverlap,
+  rectangleRing,
+  vec2,
+} from '../state/geom'
 import { plotSizeOf } from '../state/onboarding'
 import { idle, loading, ready, type AppState } from '../state/slices'
 import { getAppState, resetAppStore, useAppStore } from '../state/store'
@@ -465,6 +472,24 @@ describe('changing a garden that already exists', () => {
     expect(new Set(after.map((bed) => bed.id)).size).toBe(3)
     // and the bed that was already there is still the one it was
     expect(after.some((bed) => bed.id === last?.id)).toBe(true)
+  })
+
+  it('lays the bed it adds inside a 25 by 40 ft plot, clear of the three there', async () => {
+    const boundary = polygonOf(rectangleRing(vec2(0, 0), 7.62, 12.192))
+    useAppStore.setState((s) => ({ plot: s.plot === null ? null : { ...s.plot, boundary } }))
+
+    await act(said('add-bed'), context)
+
+    const beds = getAppState().plot?.beds ?? []
+    const added = beds[3]
+    if (added === undefined) throw new Error('no bed was added')
+    const { minXM, minYM, maxXM, maxYM } = extentOf([added.footprint.exterior])
+    expect(Math.max(-minXM, maxXM)).toBeLessThanOrEqual(7.62 / 2 + 1e-6)
+    expect(Math.max(-minYM, maxYM)).toBeLessThanOrEqual(12.192 / 2 + 1e-6)
+    // taken in by a millimeter, so touching a neighbor isn't covering it
+    const middle = vec2((minXM + maxXM) / 2, (minYM + maxYM) / 2)
+    const inner = polygonOf(rectangleRing(middle, maxXM - minXM - 0.002, maxYM - minYM - 0.002))
+    expect(beds.slice(0, 3).filter((bed) => polygonsOverlap(inner, bed.footprint))).toEqual([])
   })
 
   it('starts over by forgetting the design, through the store own action', async () => {

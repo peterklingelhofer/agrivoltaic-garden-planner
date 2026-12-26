@@ -8,6 +8,7 @@ import {
   pointInPolygon,
   rectangleOf,
   rectangleRing,
+  ringAreaM2,
   toSceneXZ,
   vec2,
 } from './geom'
@@ -342,8 +343,8 @@ describe('arrayLayout on a sloped axis', () => {
   const { clearanceHeightM, rowLengthM, pitchM } = tilted.geometry
   const sin20 = Math.sin((20 * Math.PI) / 180)
   const cos20 = Math.cos((20 * Math.PI) / 180)
-  // the default modules are 1.134 m wide, twelve of them across 13.6 m of row
-  const spanM = Math.min(rowLengthM, 12 * tilted.module.widthM)
+  // the row is its twelve default modules long, 1.134 m each
+  const spanM = rowLengthM
   const middleM = clearanceHeightM + (spanM / 2) * sin20
 
   it('stands the tube at the middle of the axis and each post up to the axis where it stands', () => {
@@ -397,11 +398,10 @@ describe('arrayLayout on a sloped axis', () => {
   })
 
   /**
-   * The picture and the bake pose one axis. The picture once climbed its axis over the span its
-   * modules cover, which falls short of the row whenever the panels per row leave part of it empty,
-   * so a row stood lower than the axis it stands for
+   * The picture and the bake pose one axis, which climbs over the row's whole length, and the row is
+   * as long as its panels
    */
-  it('stands on the axis the bake poses, whether the modules fill the row, overfill it or leave it half empty', () => {
+  it('stands on the axis the bake poses, however many panels the row holds', () => {
     type Vec3 = readonly [number, number, number]
     const mean = (points: readonly Vec3[]): Vec3 => [
       points.reduce((sum, p) => sum + p[0], 0) / points.length,
@@ -410,8 +410,6 @@ describe('arrayLayout on a sloped axis', () => {
     ]
     // the scene's east, up and south are the bake's east, up and north reversed
     const inBake = (p: Vec3): Vec3 => [p[0], -p[2], p[1]]
-    // 13.6 m of row and modules 1.134 m wide: 12 of them fill it, 20 overfill it and 6 leave half
-    // of it empty
     for (const modulesPerRow of [6, 12, 20]) {
       for (const axisTiltDeg of [20, -15]) {
         const label = `${modulesPerRow} modules, axis tilt ${axisTiltDeg}`
@@ -476,7 +474,7 @@ describe('arrayLayout on a sloped axis', () => {
           onBakedAxis([post[0], layout.postHeightsM[index] ?? Number.NaN, post[2]], 'post')
         })
         // the row's low end stands at the clearance, as the bake's does
-        const climbM = rowLengthM * Math.abs(Math.sin((axisTiltDeg * Math.PI) / 180))
+        const climbM = array.geometry.rowLengthM * Math.abs(Math.sin((axisTiltDeg * Math.PI) / 180))
         expect(tube[1] - climbM / 2, label).toBeCloseTo(clearanceHeightM, 9)
       }
     }
@@ -841,6 +839,22 @@ describe('store', () => {
     expect(stored?.derived.groundCoverRatio).toBeCloseTo(array.geometry.collectorWidthM / 4, 6)
   })
 
+  it('makes a row as long as its panels when the panels per row change', () => {
+    const array = makeArray(1)
+    useAppStore.getState().upsertArray({
+      ...array,
+      geometry: { ...array.geometry, modulesPerRow: 20 },
+    })
+    const stored = useAppStore.getState().plot?.arrays.find((a) => a.id === array.id)
+    expect(stored?.geometry.rowLengthM).toBeCloseTo(20 * array.module.widthM, 9)
+  })
+
+  it('leaves a row as long as it was while the panel width field is cleared', () => {
+    const array = makeArray(1)
+    useAppStore.getState().upsertArray({ ...array, module: { ...array.module, widthM: meters(0) } })
+    const stored = useAppStore.getState().plot?.arrays.find((a) => a.id === array.id)
+    expect(stored?.geometry.rowLengthM).toBe(array.geometry.rowLengthM)
+  })
   it('commits a drawn polygon into a new bed and returns to select mode', () => {
     const store = useAppStore.getState()
     const before = store.plot?.beds.length ?? 0
@@ -1025,10 +1039,15 @@ describe('a single-axis tracker follows its rows', () => {
       expect(landed(-34, was, 350, -15)).toBe(170)
       expect(landed(-34, was, 20, -15)).toBe(200)
     }
-    // rows exactly east to west look to it neither way, so the axis keeps the end it had
+    // rows exactly east to west look to it neither way, so the low end is the way the number
+    // points, whichever end was low and whatever was typed on the way to it
     for (const latitudeDeg of [42, -34]) {
-      expect(landed(latitudeDeg, 0, 90)).toBe(90)
-      expect(landed(latitudeDeg, 180, 90)).toBe(270)
+      for (const was of [0, 180]) {
+        expect(landed(latitudeDeg, was, 90)).toBe(90)
+        expect(landed(latitudeDeg, was, 270)).toBe(270)
+      }
+      landed(latitudeDeg, 180, 9)
+      expect(axisOf(turnRows(90))).toBe(90)
     }
     // the tilt and the rest of the tracker stay as they were
     landed(42, 0, 350)
@@ -1073,23 +1092,16 @@ describe('a single-axis tracker follows its rows', () => {
     expect(axisAfter(0, singleAxis(269), 20)).toBe(200)
   })
 
-  it('leaves a fixed-tilt or dual-axis tracker as it was passed', () => {
-    const fixed: TrackerConfig = {
-      mode: 'fixed',
-      tiltDeg: degrees(25),
-      surfaceAzimuthDeg: degrees(180),
-    }
+  it('leaves a dual-axis tracker as it was passed', () => {
     const dual: TrackerConfig = {
       mode: 'dual-axis',
       maxRotationDeg: degrees(60),
       minElevationDeg: degrees(5),
     }
-    for (const passed of [fixed, dual]) {
-      seed(90, passed)
-      const array = turnRows(160)
-      expect(array.geometry.rowAzimuthDeg).toBe(160)
-      expect(array.tracker).toEqual(passed)
-    }
+    seed(90, dual)
+    const array = turnRows(160)
+    expect(array.geometry.rowAzimuthDeg).toBe(160)
+    expect(array.tracker).toEqual(dual)
   })
 
   it('keeps an axis the caller wrote together with new rows', () => {
@@ -1102,5 +1114,84 @@ describe('a single-axis tracker follows its rows', () => {
     })
     expect(stored().geometry.rowAzimuthDeg).toBe(160)
     expect(axisOf(stored())).toBe(200)
+  })
+})
+
+describe('a fixed row and the way its panels face', () => {
+  const stored = (): PvArray => {
+    const array = useAppStore.getState().plot?.arrays[0]
+    if (array === undefined) throw new Error('the plot has no array')
+    return array
+  }
+  const facingOf = ({ tracker }: PvArray): number => {
+    if (tracker.mode !== 'fixed') throw new Error(`${tracker.mode} has no facing of its own`)
+    return tracker.surfaceAzimuthDeg
+  }
+  const typeRows = (deg: number): void => {
+    const array = stored()
+    useAppStore.getState().upsertArray({
+      ...array,
+      geometry: { ...array.geometry, rowAzimuthDeg: degrees(deg) },
+    })
+  }
+  const typeFacing = (deg: number): void => {
+    useAppStore.getState().upsertArray({
+      ...stored(),
+      tracker: { mode: 'fixed', tiltDeg: degrees(25), surfaceAzimuthDeg: degrees(deg) },
+    })
+  }
+  const settleAt = (latitudeDeg: number): void => {
+    const { location, setLocation } = useAppStore.getState()
+    setLocation({ ...location, latitudeDeg: degreesLatitude(latitudeDeg) }, 'a place')
+  }
+
+  it.each([
+    [42, [8, 80], 170],
+    [42, [1, 16, 160], 250],
+    [42, [2, 27, 270], 180],
+    [42, [0], 90],
+    [-34, [8, 80], 350],
+    [-34, [1, 16, 160], 70],
+  ])('at latitude %d, rows typed as %p face their panels %d', (latitudeDeg, keystrokes, facing) => {
+    settleAt(latitudeDeg)
+    for (const typed of keystrokes) typeRows(typed)
+    expect(facingOf(stored())).toBe(facing)
+  })
+
+  it('turns the rows under a facing that was typed', () => {
+    for (const [keystrokes, rows] of [
+      [[1, 13, 135], 45],
+      [[9, 90], 0],
+      [[2, 27, 270], 0],
+      [[0], 90],
+    ] as const) {
+      for (const typed of keystrokes) typeFacing(typed)
+      expect(stored().geometry.rowAzimuthDeg).toBe(rows)
+      expect(facingOf(stored())).toBe(keystrokes.at(-1) ?? Number.NaN)
+    }
+    // a facing away from the equator is square to its rows, so an edit elsewhere leaves it
+    const array = stored()
+    useAppStore.getState().upsertArray({
+      ...array,
+      geometry: { ...array.geometry, pitchM: meters(10) },
+    })
+    expect(facingOf(stored())).toBe(0)
+  })
+
+  /** Sheared panels lose area in the light check, which the 3D view and the electricity don't show */
+  it('keeps every panel whole in the light check', () => {
+    const overheadM2 = (): number =>
+      panelSnapshot([stored()], 0 as EpochMillis, degrees(60), degrees(180), NO_SITE_LATITUDE_DEG)
+        .panels.map(({ corners }) => ringAreaM2(corners.vertices))
+        .reduce((sum, area) => sum + area, 0)
+    const { collectorWidthM, rowLengthM, rowCount } = stored().geometry
+    const whole = collectorWidthM * rowLengthM * rowCount * Math.cos((25 * Math.PI) / 180)
+    expect(overheadM2()).toBeCloseTo(whole, 6)
+    for (const rows of [80, 45, 0]) {
+      typeRows(rows)
+      expect(overheadM2()).toBeCloseTo(whole, 6)
+    }
+    typeFacing(135)
+    expect(overheadM2()).toBeCloseTo(whole, 6)
   })
 })

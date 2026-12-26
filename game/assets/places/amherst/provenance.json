@@ -10,7 +10,7 @@
   "weather": {
     "source": "open-meteo",
     "typical": {
-      "datasetLabel": "Open-Meteo ERA5 typical meteorological year",
+      "datasetLabel": "Open-Meteo typical meteorological year",
       "yearsCovered": [
         2016,
         2022,
@@ -29,70 +29,70 @@
     "years": [
       {
         "year": 2015,
-        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2015",
+        "datasetLabel": "Open-Meteo historical weather, the calendar year 2015",
         "yearsCovered": [
           2015
         ]
       },
       {
         "year": 2016,
-        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2016",
+        "datasetLabel": "Open-Meteo historical weather, the calendar year 2016",
         "yearsCovered": [
           2016
         ]
       },
       {
         "year": 2017,
-        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2017",
+        "datasetLabel": "Open-Meteo historical weather, the calendar year 2017",
         "yearsCovered": [
           2017
         ]
       },
       {
         "year": 2018,
-        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2018",
+        "datasetLabel": "Open-Meteo historical weather, the calendar year 2018",
         "yearsCovered": [
           2018
         ]
       },
       {
         "year": 2019,
-        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2019",
+        "datasetLabel": "Open-Meteo historical weather, the calendar year 2019",
         "yearsCovered": [
           2019
         ]
       },
       {
         "year": 2020,
-        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2020",
+        "datasetLabel": "Open-Meteo historical weather, the calendar year 2020",
         "yearsCovered": [
           2020
         ]
       },
       {
         "year": 2021,
-        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2021",
+        "datasetLabel": "Open-Meteo historical weather, the calendar year 2021",
         "yearsCovered": [
           2021
         ]
       },
       {
         "year": 2022,
-        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2022",
+        "datasetLabel": "Open-Meteo historical weather, the calendar year 2022",
         "yearsCovered": [
           2022
         ]
       },
       {
         "year": 2023,
-        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2023",
+        "datasetLabel": "Open-Meteo historical weather, the calendar year 2023",
         "yearsCovered": [
           2023
         ]
       },
       {
         "year": 2024,
-        "datasetLabel": "Open-Meteo ERA5 reanalysis, the calendar year 2024",
+        "datasetLabel": "Open-Meteo historical weather, the calendar year 2024",
         "yearsCovered": [
           2024
         ]
@@ -104,13 +104,13 @@
       "part": "weather",
       "sourceId": "open-meteo",
       "license": "CC BY 4.0",
-      "attribution": "Open-Meteo ERA5 reanalysis, CC BY 4.0"
+      "attribution": "Open-Meteo historical weather (ECMWF IFS and ERA5), CC BY 4.0"
     },
     {
       "part": "frost-normals",
       "sourceId": "open-meteo",
       "license": "CC BY 4.0",
-      "attribution": "Open-Meteo ERA5 reanalysis, CC BY 4.0"
+      "attribution": "Open-Meteo historical weather (ECMWF IFS and ERA5), CC BY 4.0"
     },
     {
       "part": "hardiness",

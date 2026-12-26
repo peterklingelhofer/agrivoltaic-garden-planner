@@ -11,13 +11,13 @@ import { cropLabel } from './crops'
  * it. `scripts/render-docs.mjs` turns this into the page and its CSV at build time, through
  * `expandRow`, so the page can't say anything the app doesn't.
  *
- * Grouped by class in the decision record's order, because a Tier C row's figures are set by
- * analogy with its class, and a reader should meet the class before the crop
+ * Grouped by class in the decision record's order, because most rows' shade ceiling is their
+ * class's, and a reader should meet the class before the crop
  */
 
 /**
  * One word after the tier that says where a light figure is from. `class` is this app's own
- * figure, set by analogy with the crops in its class, with no cited work behind it. `printed` is
+ * figure, worked out from the crop's garden sun label, with no cited work behind it. `printed` is
  * a number a cited work prints for the crop or its group without a trial of its own. `trial` is
  * measured on this crop. `study` is a shade or field study of the crop
  */
@@ -110,19 +110,19 @@ export const CROP_LIGHT_HEADERS: readonly (readonly [string, string])[] = [
   ['Crop', ''],
   ['Botanical name', 'Genus and species'],
   ['Family', 'The plant family'],
-  ['Light floor (mol/m²/d)', 'The minimum amount of light for this crop to produce'],
+  ['Light floor (mol/m²/d)', "The light below which this app won't plant the crop"],
   ['Target light band (mol/m²/d)', 'The optimal amount of light for this crop'],
   [
     'Research tier',
-    "How solid the light floor and band are. A is measured on this crop, B a shade or field study of it, and C is the catalog's own figure, set by analogy with the crops in its class that have a published number. The word after it says where the number came from: the class, a cited table, a trial or a study.",
+    "How solid the light floor and band are. A is measured on this crop, B a shade or field study of it, and C is the catalog's own figure, worked out from the crop's garden sun label. The word after it says where the number came from: the class, a cited table, a trial or a study.",
   ],
   [
     'Shade ceiling (%)',
-    'The share of full sun the crop can lose to shade across its season before yield suffers, set at the cautious end of a range',
+    'The most shade over its season that this app still plants the crop in, set at the cautious end of a range. Its yield can already be lower there',
   ],
   [
     'Research tier',
-    "How solid the shade ceiling is. B rests on a shade study in this same unit: a pooled regression across crops found no significant yield loss below 20 percent shading, and a Swiss strawberry study put its limit at 10 to 30 percent. C is the catalog's own bound, kept inside what a meta-analysis of shade trials found tolerable, with no shade trial on the crop itself. The word after it says whose figure it is: the class's, or the catalog's for this crop alone.",
+    "How solid the shade ceiling is. B rests on a shade study in this same unit: a pooled regression across crops found no significant yield loss below 20 percent shading, and a Swiss strawberry study put its limit at 10 to 30 percent. C is the catalog's own bound, which no shade trial of the crop itself sets. The word after it says whose figure it is: the class's, or the catalog's for this crop alone.",
   ],
   ['Shade benefit', "Says in heat when the crop tends to like some shade where it's hot and dry."],
   [

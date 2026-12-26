@@ -180,7 +180,7 @@ const growingSeasonHours = (
   }
 }
 
-const clearanceResults = (plot: GardenPlot): CriterionResult[] =>
+export const clearanceResults = (plot: GardenPlot): CriterionResult[] =>
   plot.arrays.map((array) => {
     const tracking = array.tracker.mode !== 'fixed'
     const threshold = tracking ? MA_TRACKING_CLEARANCE_M : MA_FIXED_CLEARANCE_M
@@ -323,7 +323,7 @@ const ESTIMATE_SPECS: Readonly<Record<Exclude<ComplianceRegimeId, 'us-ma-smart'>
   },
   'it-dm-436-2023': {
     key: 'agricultural-area',
-    label: 'Agricultural area retained',
+    label: 'Light left on the plot, shown beside the rule on farmed area',
     thresholdText: 'at least 70% of the area agricultural, 2.1 m for crops',
     threshold: 0.7,
     unit: 'fraction',

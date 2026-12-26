@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'bun:test'
-import type { AccumulationRequest, SkyPoseGroup } from '../backend'
+import type { AccumulationRequest, CastPlane, PlaneAccumulation, SkyPoseGroup } from '../backend'
 import { createCpuReferenceBackend } from '../cpu'
+import { gridForExtent } from '../geometry'
 import { houseQuads, treeQuads } from '../obstruction'
 import { patchWeightsOfSkies } from '../skydome'
 import { sunUnitVector } from '../solar'
 import {
+  buildCellTextureData,
   buildDirections,
   buildPanelTextureData,
   createWebgl2Backend,
@@ -313,7 +315,10 @@ const recordingCanvas = (maxTextureSize: number, losing?: 'fence' | 'readback') 
       if (polls > 100) throw new Error('a fence of a lost context was still being polled')
       return null
     },
-    readPixels: () => {
+    // each value read back says which one of the cast's it is
+    readPixels: (...args: unknown[]) => {
+      const into = args.at(-1) as Float32Array
+      for (let i = 0; i < into.length; i += 1) into[i] = i
       reads += 1
       // seven attachments are read, so this drops the context at the last of them
       if (losing === 'readback' && reads === 7) lost = true
@@ -395,6 +400,129 @@ describe('the draws of a webgl2 bake', () => {
       )
     },
   )
+
+  const planes: readonly CastPlane[] = [
+    { heightM: meters(0.5), grid: { ...GRID, cols: 3, rows: 2 } },
+    { heightM: meters(1.5), grid: { ...GRID, cols: 2, rows: 2 } },
+  ]
+
+  it('draws each direction once for a ground and its planes, and again for planes that do not fit', async () => {
+    const drawn = async (asked: AccumulationRequest) =>
+      (await batchesOf(asked)).flat().reduce((sum, [directions]) => sum + directions, 0)
+    // the largest ground grid there is, which fills a cast by itself
+    const largest = gridForExtent(
+      { minXM: meters(0), minYM: meters(0), maxXM: meters(2000), maxYM: meters(2000) },
+      meters(1),
+    )
+    // five beam bins and three groups of five patches
+    expect(await drawn({ ...request, above: planes })).toBe(20)
+    expect(await drawn({ ...request, grid: largest })).toBe(20)
+    expect(await drawn({ ...request, grid: largest, above: planes })).toBe(40)
+  })
+
+  it('reads each plane out of the cells of its cast, the time window at the ground alone', async () => {
+    const { canvas } = recordingCanvas(3)
+    const result = await createWebgl2Backend(canvas).accumulate(
+      { ...request, windowSkies: [buildSky(1)], above: planes },
+      () => {},
+    )
+    expect(result.windowWhPerM2).toHaveLength(1)
+    expect(result.above.map((plane) => plane.windowWhPerM2)).toEqual([[], []])
+    expect(result.above.map((plane) => plane.beamWhPerM2.length)).toEqual([6, 4])
+    // four values a cell, and a plane's cells start where the ones before them end
+    const [low, high] = result.above
+    expect(low?.beamWhPerM2[0]).toBe(1024 * 4)
+    expect(low?.monthlyDiffuseWhPerM2[1]?.[5]).toBe((1024 + 5) * 4 + 3)
+    expect(high?.skyViewFactor[3]).toBe((1024 + 6 + 3) * 4 + 2)
+    expect(high?.monthlyBeamWhPerM2[11]?.[0]).toBe((1024 + 6) * 4 + 2)
+  })
+})
+
+describe('buildCellTextureData', () => {
+  // cells a meter wide, so every center is exact
+  const gridAt = (minXM: number, minYM: number, cols: number, rows: number): GridSpec => ({
+    extent: {
+      minXM: meters(minXM),
+      minYM: meters(minYM),
+      maxXM: meters(minXM + cols),
+      maxYM: meters(minYM + rows),
+    },
+    cellSizeM: meters(1),
+    cols,
+    rows,
+  })
+  const texels = ({ data }: { data: Float32Array }): number[][] =>
+    Array.from({ length: data.length / 4 }, (_unused, i) =>
+      Array.from(data.subarray(4 * i, 4 * i + 4)),
+    )
+
+  it('lays one grid out in its own shape, taller than wide or not, a cell center a texel', () => {
+    const built = buildCellTextureData([{ heightM: meters(0), grid: gridAt(-1, 2, 2, 3) }])
+    expect([built.width, built.height]).toEqual([2, 3])
+    expect(texels(built)).toEqual([
+      [-0.5, 2.5, 0, 0],
+      [0.5, 2.5, 0, 0],
+      [-0.5, 3.5, 0, 0],
+      [0.5, 3.5, 0, 0],
+      [-0.5, 4.5, 0, 0],
+      [0.5, 4.5, 0, 0],
+    ])
+  })
+
+  it('lays a ground and two planes one after another, and leaves the cells left over empty', () => {
+    const built = buildCellTextureData([
+      { heightM: meters(0), grid: gridAt(0, 0, 4, 2) },
+      { heightM: meters(0.5), grid: gridAt(10, 20, 3, 1) },
+      { heightM: meters(1.5), grid: gridAt(30, 40, 1, 3) },
+    ])
+    expect([built.width, built.height]).toEqual([4, 4])
+    expect(texels(built)).toEqual([
+      [0.5, 0.5, 0, 0],
+      [1.5, 0.5, 0, 0],
+      [2.5, 0.5, 0, 0],
+      [3.5, 0.5, 0, 0],
+      [0.5, 1.5, 0, 0],
+      [1.5, 1.5, 0, 0],
+      [2.5, 1.5, 0, 0],
+      [3.5, 1.5, 0, 0],
+      [10.5, 20.5, 0.5, 0],
+      [11.5, 20.5, 0.5, 0],
+      [12.5, 20.5, 0.5, 0],
+      [30.5, 40.5, 1.5, 0],
+      [30.5, 41.5, 1.5, 0],
+      [30.5, 42.5, 1.5, 0],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+    ])
+  })
+
+  it('places a center by summing the corner and the cell size in 32 bits, rounded once', () => {
+    const grid: GridSpec = {
+      extent: {
+        minXM: meters(-12.3),
+        minYM: meters(-13.7),
+        maxXM: meters(-12.1),
+        maxYM: meters(-13.3),
+      },
+      cellSizeM: meters(0.1),
+      cols: 2,
+      rows: 4,
+    }
+    const built = texels(buildCellTextureData([{ heightM: meters(0), grid }]))
+    // rounding the 64-bit sum gives the float next to each of these
+    expect(built[1]?.[0]).toBe(-12.15000057220459)
+    expect(built[6]?.[1]).toBe(-13.34999942779541)
+  })
+
+  it('widens a narrow cast that would need more than 2048 rows', () => {
+    const built = buildCellTextureData([
+      { heightM: meters(0), grid: gridAt(0, 0, 1, 1024) },
+      { heightM: meters(0.5), grid: gridAt(0, 0, 1, 1024) },
+      { heightM: meters(1.5), grid: gridAt(0, 0, 1, 1024) },
+    ])
+    expect([built.width, built.height]).toEqual([2, 1536])
+    expect(texels(built)[2048]).toEqual([0.5, 0.5, 1.5, 0])
+  })
 })
 
 describe('buildPanelTextureData', () => {
@@ -510,6 +638,8 @@ describe.skipIf(!isWebgl2Available())('webgl2 vs cpu-reference DLI closure', () 
         leafOnMonths,
         panels: CLOSURE_PANELS,
         poseGroups: [{ ...GROUP, panels: CLOSURE_PANELS }],
+        // one plane through the lower edges of the upright panels, one near their tops
+        above: [0.5, 1.5].map((heightM) => ({ heightM: meters(heightM), grid: GRID })),
       }
       const cpu = createCpuReferenceBackend()
       const cpuResult = await cpu.accumulate(request, () => {})
@@ -542,19 +672,27 @@ describe.skipIf(!isWebgl2Available())('webgl2 vs cpu-reference DLI closure', () 
         }
       }
 
-      compare(cpuResult.beamWhPerM2, gpuResult.beamWhPerM2, 'beamWhPerM2')
-      compare(cpuResult.diffuseWhPerM2, gpuResult.diffuseWhPerM2, 'diffuseWhPerM2')
-      compare(cpuResult.skyViewFactor, gpuResult.skyViewFactor, 'skyViewFactor')
-      for (let m = 0; m < 12; m += 1) {
-        const cpuBeam = cpuResult.monthlyBeamWhPerM2[m]
-        const gpuBeam = gpuResult.monthlyBeamWhPerM2[m]
-        const cpuDiffuse = cpuResult.monthlyDiffuseWhPerM2[m]
-        const gpuDiffuse = gpuResult.monthlyDiffuseWhPerM2[m]
-        if (cpuBeam !== undefined && gpuBeam !== undefined)
-          compare(cpuBeam, gpuBeam, `monthlyBeam[${m}]`)
-        if (cpuDiffuse !== undefined && gpuDiffuse !== undefined) {
-          compare(cpuDiffuse, gpuDiffuse, `monthlyDiffuse[${m}]`)
+      const comparePlane = (a: PlaneAccumulation, b: PlaneAccumulation, plane: string): void => {
+        compare(a.beamWhPerM2, b.beamWhPerM2, `${plane} beamWhPerM2`)
+        compare(a.diffuseWhPerM2, b.diffuseWhPerM2, `${plane} diffuseWhPerM2`)
+        compare(a.skyViewFactor, b.skyViewFactor, `${plane} skyViewFactor`)
+        for (let m = 0; m < 12; m += 1) {
+          const cpuBeam = a.monthlyBeamWhPerM2[m]
+          const gpuBeam = b.monthlyBeamWhPerM2[m]
+          const cpuDiffuse = a.monthlyDiffuseWhPerM2[m]
+          const gpuDiffuse = b.monthlyDiffuseWhPerM2[m]
+          if (cpuBeam !== undefined && gpuBeam !== undefined)
+            compare(cpuBeam, gpuBeam, `${plane} monthlyBeam[${m}]`)
+          if (cpuDiffuse !== undefined && gpuDiffuse !== undefined) {
+            compare(cpuDiffuse, gpuDiffuse, `${plane} monthlyDiffuse[${m}]`)
+          }
         }
+      }
+
+      comparePlane(cpuResult, gpuResult, 'ground')
+      expect(gpuResult.above).toHaveLength(cpuResult.above.length)
+      for (const [i, plane] of cpuResult.above.entries()) {
+        comparePlane(plane, gpuResult.above[i]!, `plane ${i}`)
       }
     },
   )

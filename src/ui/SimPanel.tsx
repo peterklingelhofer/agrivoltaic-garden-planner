@@ -8,8 +8,7 @@ import { Action, SelectField } from './controls'
 import { Panel, Readout } from './Panel'
 
 const BACKENDS: readonly (readonly [BackendKind, string])[] = [
-  ['webgl2-shadowmap', 'WebGL2 shadow maps (baseline)'],
-  ['webgpu-raycast', 'WebGPU compute ray cast'],
+  ['webgl2-shadowmap', 'WebGL2 (graphics card)'],
   ['cpu-reference', 'CPU reference'],
 ]
 
@@ -22,7 +21,7 @@ const BACKENDS: readonly (readonly [BackendKind, string])[] = [
  * precise check runs only from its own button
  */
 const qualitySentence = (cellSizeM: number): string =>
-  `The light is read in squares of about ${cellSizeM.toFixed(2)} m across the ground, following the sun's path through each day of the year. The panels' glass mirrors a little of the light onto the beds, and the check counts it. The light check runs by itself once the place is looked up, and again whenever the garden changes.`
+  `The light is read in squares of about ${cellSizeM.toFixed(2)} m, following the sun's path through each day of a typical year. It's read on the ground and at several heights up to 2 m, where the crops' leaves are. The panels' glass mirrors a little of the light onto the beds, and the check counts it. The light check runs by itself once the place is looked up, and again whenever the garden changes.`
 
 const SUN_DIRECTION_HELP =
   'A sun direction is one position the sun holds in your sky. The run traces the shadows from each position in turn, then adds the year up from the results. The count says how finely the year was sampled.'

@@ -1,7 +1,7 @@
 import type { GridSpec } from '../types/geo'
-import type { DliRaster, RasterQuality, TimeWindowSampling } from '../types/light'
-import type { Fraction, MolPerM2Day } from '../types/units'
-import type { AccumulationResult } from './backend'
+import type { DliRaster, LightPlane, RasterQuality, TimeWindowSampling } from '../types/light'
+import type { ByMonth, Fraction, Meters, MolPerM2Day } from '../types/units'
+import type { AccumulationResult, PlaneAccumulation } from './backend'
 import { at } from './math'
 import { interreflectionGain } from './viewfactor'
 import { byMonth, molPerM2FromWhPerM2, monthValue, relativeShadeRatio } from './units'
@@ -51,6 +51,20 @@ const windowedDli = (
     }
   })
 
+const monthlyDli = (
+  accumulation: PlaneAccumulation,
+  parFraction: number,
+  cells: number,
+): ByMonth<Float32Array> =>
+  byMonth((month) =>
+    dailyDli(
+      accumulation.monthlyBeamWhPerM2[month] ?? new Float32Array(cells),
+      accumulation.monthlyDiffuseWhPerM2[month] ?? new Float32Array(cells),
+      parFraction,
+      DAYS_PER_MONTH[month] ?? 30,
+    ),
+  )
+
 export const dliRasterFromAccumulation = (
   grid: GridSpec,
   underArray: AccumulationResult,
@@ -72,23 +86,11 @@ export const dliRasterFromAccumulation = (
     quality.parFraction,
     DAYS_PER_YEAR,
   ),
-  monthlyUnderArrayMolM2Day: byMonth((month) =>
-    dailyDli(
-      underArray.monthlyBeamWhPerM2[month] ?? new Float32Array(grid.cols * grid.rows),
-      underArray.monthlyDiffuseWhPerM2[month] ?? new Float32Array(grid.cols * grid.rows),
-      quality.parFraction,
-      DAYS_PER_MONTH[month] ?? 30,
-    ),
-  ),
-  monthlyOpenSkyMolM2Day: byMonth((month) =>
-    dailyDli(
-      openSky.monthlyBeamWhPerM2[month] ?? new Float32Array(grid.cols * grid.rows),
-      openSky.monthlyDiffuseWhPerM2[month] ?? new Float32Array(grid.cols * grid.rows),
-      quality.parFraction,
-      DAYS_PER_MONTH[month] ?? 30,
-    ),
-  ),
+  monthlyUnderArrayMolM2Day: monthlyDli(underArray, quality.parFraction, grid.cols * grid.rows),
+  monthlyOpenSkyMolM2Day: monthlyDli(openSky, quality.parFraction, grid.cols * grid.rows),
   windows: windowedDli(underArray, openSky, quality, windows, grid.cols * grid.rows),
+  // the planes above the ground are cast and added by the bake
+  planes: [],
   quality,
 })
 
@@ -138,6 +140,31 @@ export const applyInterreflection = (
   }
 }
 
+// the ground's months, read again on a plane above it from what the plane's cells collected. The
+// inter-reflection is the ground's, scaled by the sky the plane sees
+export const lightPlaneFromAccumulation = (
+  heightM: Meters,
+  grid: GridSpec,
+  underArray: PlaneAccumulation,
+  parFraction: number,
+  groundAlbedo: Fraction,
+  moduleUndersideReflectance: Fraction,
+): LightPlane => {
+  const months = monthlyDli(underArray, parFraction, grid.cols * grid.rows)
+  return {
+    heightM,
+    grid,
+    monthlyUnderArrayMolM2Day: byMonth((month) =>
+      scaledByGain(
+        monthValue(months, month),
+        underArray.skyViewFactor,
+        groundAlbedo,
+        moduleUndersideReflectance,
+      ),
+    ),
+  }
+}
+
 export const rasterTransferables = (raster: DliRaster): readonly ArrayBufferLike[] => [
   raster.skyViewFactor.buffer,
   raster.annualUnderArrayMolM2Day.buffer,
@@ -148,4 +175,7 @@ export const rasterTransferables = (raster: DliRaster): readonly ArrayBufferLike
     window.underArrayMolM2Day.buffer,
     window.openSkyMolM2Day.buffer,
   ]),
+  ...raster.planes.flatMap((plane) =>
+    plane.monthlyUnderArrayMolM2Day.map((values) => values.buffer),
+  ),
 ]

@@ -1,17 +1,20 @@
 import { type RootState, useFrame, useThree } from '@react-three/fiber'
 import ReactThreeTestRenderer from '@react-three/test-renderer'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import type { ReactElement } from 'react'
 import { vi } from '../../test/vi'
 import { makeArray, makeBed, makePlot } from '../state/defaults'
 import { withDerived } from '../state/derive'
 import { polygonOf, rectangleRing, vec2 } from '../state/geom'
 import { useCameraSubject } from '../state/camera-subject'
+import { COMPASS_ELEMENT_ID, headingDeg } from '../state/compass'
 import { resetAppStore, useAppStore } from '../state/store'
 import type { GardenPlot } from '../types/garden'
 import type { PvArray } from '../types/pv'
 import { degrees, meters } from '../types/units'
 import { type Camera, type PerspectiveCamera, Vector3 } from 'three'
 import { arrayLayout } from '../state/derive'
+import { CompassBridge } from './Compass'
 import { type OrbitPose, poseOf, positionOf, shortArc } from './flight'
 import { viewBlocked } from './sight'
 import {
@@ -40,7 +43,6 @@ const arrayFixture = (): PvArray =>
       rowAzimuthDeg: degrees(180),
       rowCount: 3,
       pitchM: meters(9),
-      rowLengthM: meters(16),
     },
   })
 
@@ -119,6 +121,72 @@ describe('useGuidedTour', () => {
     await renderer.advanceFrames(1, 0.1)
 
     expect(lastPosition).toEqual(framingFor(reframed)?.position)
+    await renderer.unmount()
+  })
+
+  /**
+   * The compass reads the camera in a frame callback of its own. `GardenScene` mounts it below the
+   * tour, as here, so it subscribes first. A jump to a new framing asks for no frame after itself,
+   * so the needle has to be read after the camera has moved, in that same frame
+   */
+  it('turns the compass in the frame that jumps the camera', async () => {
+    // the scene tests run with no page, and the needle is all the compass asks of one
+    const needle = { style: { transform: '' }, dataset: { heading: '' } }
+    vi.stubGlobal('document', {
+      getElementById: (id: string) => (id === COMPASS_ELEMENT_ID ? needle : null),
+    })
+    useAppStore.setState({ plot: plotWith(arrayFixture()) })
+    const seen: { camera: Camera | null } = { camera: null }
+    const Harness = (): ReactElement => {
+      useGuidedTour()
+      seen.camera = useThree((s) => s.camera)
+      return <CompassBridge />
+    }
+    const renderer = await ReactThreeTestRenderer.create(<Harness />)
+    const camera = seen.camera as unknown as Camera
+    // looking from the east, so the jump has somewhere to turn the needle from
+    camera.position.set(30, 10, 0)
+    camera.lookAt(0, 0, 0)
+    await renderer.advanceFrames(1, 0.1)
+
+    const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion)
+    const heading = Math.round(headingDeg(up.x, up.z))
+    expect(heading).not.toBe(270)
+    expect(needle.dataset.heading).toBe(String(heading))
+    await renderer.unmount()
+  })
+
+  /**
+   * `lookAt` rebuilds the camera's matrices before it turns it, and the bed labels project through
+   * them in the frame of a jump
+   */
+  it('hands the frame that jumps the camera matrices turned with it', async () => {
+    useAppStore.setState({ plot: plotWith(arrayFixture()) })
+    const point = new Vector3(5, 0, 5)
+    const seen: { camera: Camera | null; projected: Vector3 | null } = {
+      camera: null,
+      projected: null,
+    }
+    const Harness = (): null => {
+      useGuidedTour()
+      seen.camera = useThree((s) => s.camera)
+      useFrame(({ camera }) => {
+        seen.projected = point.clone().project(camera)
+      })
+      return null
+    }
+    const renderer = await ReactThreeTestRenderer.create(<Harness />)
+    const camera = seen.camera as unknown as Camera
+    // looking from the east, so the jump turns the camera as well as moving it
+    camera.position.set(30, 10, 0)
+    camera.lookAt(0, 0, 0)
+    await renderer.advanceFrames(1, 0.1)
+    const inFrame = seen.projected as unknown as Vector3
+
+    camera.updateMatrixWorld()
+    const turned = point.clone().project(camera)
+    expect(inFrame.x).toBeCloseTo(turned.x, 6)
+    expect(inFrame.y).toBeCloseTo(turned.y, 6)
     await renderer.unmount()
   })
 

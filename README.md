@@ -1,8 +1,8 @@
 # Agrivoltaic garden planner
 
-A site-specific model of the light a solar array leaves on the ground, and of which crops that light
-still supports. Every quantitative claim carries its source, and a figure that rests on an inference
-is labeled as inferred.
+A site-specific model of the light a solar array leaves for the garden under it, and of which crops
+that light still supports. Every quantitative claim carries its source, and a figure that rests on
+an inference is labeled as inferred.
 
 The app is free to use, with no account and no API key. Its code is open source under
 Apache-2.0, and its own documents and data are under CC BY 4.0.
@@ -12,9 +12,9 @@ Apache-2.0, and its own documents and data are under CC BY 4.0.
 [![Twelve seasons of a garden under fixed panel rows and single-axis trackers in Amherst, Massachusetts: the fruit bushes along the front grow from first-year plants to full size while the beds behind change crops every season](docs/readme-seasons.webp)](https://garden.peterklingelhofer.com)
 
 You give it a place and a rough rectangle. It looks up that site's sun, weather and soil, simulates
-how much light reaches the ground once panels are over it, and computes which crops still suit each
-bed and what to plant when. The tool shows a trade-off: every panel that generates electricity takes
-light off the ground, and the app measures what that costs.
+how much light reaches the ground and the crops' leaves once panels are over them, and computes
+which crops still suit each bed and what to plant when. The tool shows a trade-off: every panel that
+generates electricity takes light off the ground, and the app measures what that costs.
 
 ![A garden under fixed panel rows and single-axis trackers in Amherst, Massachusetts, with the app's daily light integral map on the ground for each month: the shade behind each row stretches in winter and shrinks in summer, and the beds are full by July and bare again by December](docs/readme-light-map.gif)
 

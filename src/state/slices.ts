@@ -653,7 +653,8 @@ export interface OnboardingSlice {
   /**
    * A scenario drawn in the scene without being committed. Deliberately NOT part of the
    * persisted design: previewing writes nothing, undoes nothing and is never ranked, so
-   * hovering five cards leaves no trace once the cursor moves off
+   * hovering five cards leaves no trace once the cursor moves off. An edit of `plot` clears it,
+   * or the edit would be made out of sight
    */
   readonly previewPlot: GardenPlot | null
   /** Which scenario the preview is showing, so the card that asked for it can say so */

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'bun:test'
 import { loadCropCatalog } from '../data/crops'
 import { bedCalendar, forwardDays } from '../recommend/calendar'
-import { calendarFor, derivePlanting, plantingIdFor } from '../recommend/planting'
+import { calendarFor, calendarSowDay, derivePlanting, plantingIdFor } from '../recommend/planting'
 import { bedLightFixture, siteFixture } from '../recommend/testkit'
 import type { Crop } from '../types/crop'
 import type { Bed, Planting } from '../types/garden'
@@ -115,6 +115,23 @@ describe('planting actions', () => {
     expect(forwardDays(99 as DayOfYear, stored.harvestEndDay)).toBe(
       forwardDays(planting.sowDay, planting.harvestEndDay),
     )
+  })
+
+  it("marks a day off the calendar's as typed, and clears the mark when it goes back", () => {
+    const bed = firstBed()
+    const calendars = calendarsFor(catalog)
+    useAppStore.setState({ catalog: ready(catalog), calendars: ready(calendars) })
+    const planting = seed(catalog, bed)
+    useAppStore.getState().addPlanting(planting)
+    const entry = calendarFor(calendars, bed.id, CROP)
+    const own = (entry === undefined ? null : calendarSowDay(entry)) as DayOfYear
+    useAppStore.getState().updatePlanting(bed.id, planting.id, { sowDay: own })
+    expect(plantingsOf(bed)[0]?.sowTyped).toBe(false)
+    useAppStore.getState().updatePlanting(bed.id, planting.id, { sowDay: 99 as DayOfYear })
+    expect(plantingsOf(bed)[0]?.sowTyped).toBe(true)
+    // the count is no date, so it leaves the mark alone
+    useAppStore.getState().updatePlanting(bed.id, planting.id, { plantCount: 3 })
+    expect(plantingsOf(bed)[0]?.sowTyped).toBe(true)
   })
 
   it('keeps a harvest the patch brings, and the stored one where no calendar can date the sowing', () => {

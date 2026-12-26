@@ -24,11 +24,22 @@ pub struct LightHomogeneity {
     pub min_over_mean: f64,
 }
 
+/// A bed's mean light on one plane above the ground, with and without the surroundings' share
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BedLightAtHeight {
+    pub height_m: f64,
+    pub monthly_mean_dli_mol_m2_day: [f64; 12],
+    pub monthly_baked_mean_dli_mol_m2_day: [f64; 12],
+}
+
 /// Each monthly array runs January to December
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BedLight {
     pub bed_id: String,
+    /// How high the bed's soil stands above the ground, which a crop's own height adds to
+    pub raised_height_m: f64,
     pub cell_count: u32,
     pub monthly_mean_dli_mol_m2_day: [f64; 12],
     /// The bake's own under-array mean, the panels and anything drawn. The surroundings' shade
@@ -44,6 +55,10 @@ pub struct BedLight {
     /// (`src/recommend/frost.ts`)
     pub sky_view_factor: f64,
     pub homogeneity: LightHomogeneity,
+    /// The mean light on planes above the ground, the lowest first. Every other figure here is read
+    /// at the ground. A crop is judged on the light at its own height, which `light_for_crop` reads
+    /// between these
+    pub at_heights: Vec<BedLightAtHeight>,
     pub quality: RasterQuality,
 }
 

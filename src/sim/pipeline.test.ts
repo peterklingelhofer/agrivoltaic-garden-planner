@@ -4,7 +4,7 @@ import type { GardenPlot, Obstruction, Tree } from '../types/garden'
 import type { Polygon2D } from '../types/geo'
 import { arrayId, bedId, obstructionId, plotId, siteId } from '../types/ids'
 import { DEFAULT_GROUND_COVER } from '../types/ground'
-import type { DliRaster } from '../types/light'
+import type { BedLight, DliRaster, LightPlane } from '../types/light'
 import type { PvArray } from '../types/pv'
 import type { Site } from '../types/site'
 import type {
@@ -29,7 +29,7 @@ import { checkMassachusettsSmart } from './compliance'
 import { resolveWeather } from './decomposition'
 import { at } from './math'
 import { leafOnMonthsFor } from './obstruction'
-import { FINAL_OPTIONS, preciseOptionsFor, runSimulation } from './pipeline'
+import { FINAL_OPTIONS, gridOverBeds, preciseOptionsFor, runSimulation } from './pipeline'
 import { monthlyRsrRaster } from './raster'
 import { groupSkyHours } from './sky-poses'
 import { skyHoursOf } from './skydome'
@@ -728,6 +728,8 @@ describe('the sky of a tracking array, cast in a pose for each group of hours', 
         backend: 'cpu-reference',
         trackerSkyPoses: poses,
         maxSkyPoseCount,
+        // these tests are about the sky's poses, which the ground's figures show
+        cropPlanesM: [],
       },
       () => {},
     )
@@ -1134,4 +1136,380 @@ describe('the sky of a tracking array, cast in a pose for each group of hours', 
     // a beam bin's panels aren't kept either
     expect(request.beamPanels?.(0)).not.toBe(request.beamPanels?.(0))
   }, 120_000)
+})
+
+describe('the light on planes above the ground', () => {
+  // east-west rows tilted 25 degrees to the south, 12 m long and 1.81 m wide in plan, at y = -6, 0
+  // and 6, their low edge `clearanceM` up
+  const rows = (clearanceM: number): PvArray => ({
+    ...pvArray,
+    geometry: {
+      ...pvArray.geometry,
+      rowAzimuthDeg: 90 as Degrees,
+      clearanceHeightM: clearanceM as Meters,
+    },
+  })
+  const bedOn = (id: string, minXM: number, minYM: number, maxXM: number, maxYM: number) => ({
+    ...(plot.beds[0] as GardenPlot['beds'][number]),
+    id: bedId(id),
+    footprint: {
+      exterior: [
+        { xM: minXM as Meters, yM: minYM as Meters },
+        { xM: maxXM as Meters, yM: minYM as Meters },
+        { xM: maxXM as Meters, yM: maxYM as Meters },
+        { xM: minXM as Meters, yM: maxYM as Meters },
+      ],
+      holes: [],
+    },
+  })
+  // a bed under the middle row, and one in the open between it and the next
+  const beds = [bedOn('under', -2, -0.75, 2, 0.75), bedOn('between', -2, 2, 2, 4)]
+  // a house and a crown west and east of the beds, `byM` lower than they stand
+  const drawn = (byM: number): readonly (Obstruction | Tree)[] => [
+    {
+      id: obstructionId('house-1'),
+      kind: 'house',
+      label: 'House 1',
+      footprint: bedOn('house', -8, -3, -4, -1.5).footprint,
+      heightM: (4 - byM) as Meters,
+    },
+    {
+      id: obstructionId('tree-1'),
+      kind: 'tree',
+      label: 'Tree 1',
+      footprint: bedOn('tree', 3, 1, 5, 3).footprint,
+      crownBaseM: (2 - byM) as Meters,
+      heightM: (5 - byM) as Meters,
+      evergreen: true,
+      transmittance: 0.3 as Fraction,
+      leaflessTransmittance: 0.3 as Fraction,
+    },
+  ]
+  const baked = (
+    garden: Partial<GardenPlot>,
+    cropPlanesM: readonly Meters[] = FINAL_OPTIONS.cropPlanesM,
+    onProgress: Parameters<typeof runSimulation>[4] = () => {},
+    cellSizeM = 0.5,
+  ) =>
+    runSimulation(
+      site,
+      { ...plot, beds, ...garden },
+      weather(),
+      {
+        ...FINAL_OPTIONS,
+        subdivision: 'tregenza-mf1',
+        substepsPerHour: 1,
+        targetCellSizeM: cellSizeM as Meters,
+        backend: 'cpu-reference',
+        cropPlanesM,
+      },
+      onProgress,
+    )
+
+  // the ground cell under a plane's cell
+  const cellUnder = (raster: DliRaster, plane: LightPlane, cell: number): number => {
+    const { extent, cellSizeM, cols } = raster.grid
+    const col = Math.round((plane.grid.extent.minXM - extent.minXM) / cellSizeM)
+    const row = Math.round((plane.grid.extent.minYM - extent.minYM) / cellSizeM)
+    return (row + Math.floor(cell / plane.grid.cols)) * cols + col + (cell % plane.grid.cols)
+  }
+  // whether any part of a plane's cell lies under one of the rows
+  const underARow = (plane: LightPlane, cell: number): boolean => {
+    const { extent, cellSizeM, cols } = plane.grid
+    const westM = extent.minXM + (cell % cols) * cellSizeM
+    const southM = extent.minYM + Math.floor(cell / cols) * cellSizeM
+    const halfM = Math.cos((25 * Math.PI) / 180)
+    // a cell that ends at a row's edge stays clear of it through the rounding
+    const reaches = (fromM: number, lowM: number, highM: number): boolean =>
+      fromM + cellSizeM > lowM + 1e-9 && fromM < highM - 1e-9
+    return (
+      reaches(westM, -6, 6) &&
+      [-6, 0, 6].some((middle) => reaches(southM, middle - halfM, middle + halfM))
+    )
+  }
+  // whether a row's low edge, on its south side, crosses a plane's cell
+  const onALowEdge = (plane: LightPlane, cell: number): boolean => {
+    const { extent, cellSizeM, cols } = plane.grid
+    const westM = extent.minXM + (cell % cols) * cellSizeM
+    const southM = extent.minYM + Math.floor(cell / cols) * cellSizeM
+    const halfM = Math.cos((25 * Math.PI) / 180)
+    return (
+      westM + cellSizeM > -6 + 1e-9 &&
+      westM < 6 - 1e-9 &&
+      [-6, 0, 6].some(
+        (middle) => southM + 1e-9 < middle - halfM && middle - halfM < southM + cellSizeM - 1e-9,
+      )
+    )
+  }
+  // each cell of a plane against the ground of another bake, leaving out the cells `skip` names
+  const readsAsGround = (
+    plane: LightPlane,
+    lowered: DliRaster,
+    skip: (plane: LightPlane, cell: number) => boolean = () => false,
+  ): void => {
+    for (let month = 0; month < 12; month += 1) {
+      const values = monthValue(plane.monthlyUnderArrayMolM2Day, month)
+      const ground = monthValue(lowered.monthlyUnderArrayMolM2Day, month)
+      for (let cell = 0; cell < values.length; cell += 1) {
+        if (skip(plane, cell)) continue
+        expect(at(values, cell)).toBeCloseTo(at(ground, cellUnder(lowered, plane, cell)), 4)
+      }
+    }
+  }
+  const means = (light: BedLight | undefined) =>
+    light?.atHeights.map((plane) => plane.monthlyMeanDliMolM2Day) ?? []
+
+  it('reads a plane as the ground under the rows, house and crown set that much lower', async () => {
+    const high = await baked({ arrays: [rows(2.6)], obstructions: drawn(0) })
+    expect(high.raster.planes.map((plane) => plane.heightM)).toEqual([...FINAL_OPTIONS.cropPlanesM])
+    for (const plane of high.raster.planes) {
+      // smaller than the plot, over both beds
+      expect(plane.grid.cols * plane.grid.rows).toBeLessThan(100)
+      const lowered = await baked(
+        { arrays: [rows(2.6 - plane.heightM)], obstructions: drawn(plane.heightM) },
+        [],
+      )
+      readsAsGround(plane, lowered.raster)
+    }
+  }, 60_000)
+
+  it("casts a tracker's poses lower too", async () => {
+    const tracker = (clearanceM: number): PvArray => ({
+      ...pvArray,
+      geometry: { ...pvArray.geometry, clearanceHeightM: clearanceM as Meters },
+      tracker: {
+        mode: 'single-axis-horizontal-ns',
+        axisTiltDeg: 0 as Degrees,
+        axisAzimuthDeg: 180 as Degrees,
+        maxRotationDeg: 60 as Degrees,
+        backtracking: true,
+      },
+    })
+    const high = await baked({ arrays: [tracker(3.5)] }, [1 as Meters])
+    const lowered = await baked({ arrays: [tracker(2.5)] }, [])
+    expect(high.raster.planes).toHaveLength(1)
+    readsAsGround(high.raster.planes[0] as LightPlane, lowered.raster)
+  }, 60_000)
+
+  it("reads a cell under a row no higher than the row's low edge, on a plane of its own", async () => {
+    // the cells run from the middle row's low edge, so a bed that ends at 0.55 m holds only cells the
+    // row covers whole
+    const inside = [bedOn('under', -2, -0.75, 2, 0.55), bedOn('between', -2, 2, 2, 4)]
+    const low = await baked({ arrays: [rows(0.8)], beds: inside })
+    expect(low.raster.planes.map((plane) => plane.heightM as number)).toEqual([0.5, 0.8, 1, 1.5, 2])
+    const [under, between] = low.bedLight
+    const [half, edge, ...above] = means(under)
+    expect(edge).not.toEqual(half)
+    expect(above).toEqual([edge, edge, edge])
+    // so does every cell of the plane level with that edge, but for those the edge itself crosses.
+    // The light jumps nowhere else on it
+    readsAsGround(
+      low.raster.planes[1] as LightPlane,
+      (await baked({ arrays: [rows(0)] }, [])).raster,
+      onALowEdge,
+    )
+    // the bed clear of the rows goes on changing with height
+    expect(means(between)[4]).not.toEqual(means(between)[1])
+    // and every cell clear of the rows still reads as the ground under rows set lower, which puts
+    // the low edge under the ground here
+    const lowered = await baked({ arrays: [rows(0.8 - 1.5)] }, [])
+    readsAsGround(low.raster.planes[3] as LightPlane, lowered.raster, underARow)
+
+    // a row standing on the ground leaves the ground's figures as the ones held
+    const flat = await baked({ arrays: [rows(0)], beds: inside })
+    const bed = flat.bedLight[0]
+    expect(means(bed)).toEqual(Array.from({ length: 4 }, () => bed?.monthlyMeanDliMolM2Day))
+  }, 60_000)
+
+  // one row 4 m long, so a bake in small cells stays quick
+  const short = (clearanceM: number, xM = 0, yM = 0): PvArray => ({
+    ...rows(clearanceM),
+    id: arrayId(`rows-${clearanceM}-at-${yM}`),
+    geometry: {
+      ...rows(clearanceM).geometry,
+      rowCount: 1,
+      rowLengthM: 4 as Meters,
+      originM: { xM: xM as Meters, yM: yM as Meters },
+    },
+  })
+  // the low edge of a short row at the origin
+  const edgeM = -Math.cos((25 * Math.PI) / 180)
+  // the light of a bed 1.5 m deep across a line at `atM`, in cells of `cellSizeM`. The cells start at
+  // the outline's south side, which puts the line `intoM` into a cell of 0.5 m
+  const bedAcross = async (
+    arrays: readonly PvArray[],
+    atM: number,
+    intoM: number,
+    cellSizeM: number,
+  ): Promise<BedLight> => {
+    const garden = {
+      arrays,
+      beds: [bedOn('across', -1, atM - 0.75, 1, atM + 0.75)],
+      boundary: bedOn('outline', -7, atM - 6 - intoM, 7, 6).footprint,
+    }
+    const [light] = (await baked(garden, FINAL_OPTIONS.cropPlanesM, () => {}, cellSizeM)).bedLight
+    return light as BedLight
+  }
+  // the most that two bakes of a bed differ on the planes at `fromM` and over, as a share of the open
+  // sky
+  const apart = (read: BedLight, exact: BedLight, fromM: number): number =>
+    Math.max(
+      ...exact.atHeights.flatMap((plane, index) =>
+        Array.from({ length: 12 }, (_unused, month) => {
+          if (plane.heightM < fromM) return 0
+          const got = read.atHeights[index]!.monthlyMeanDliMolM2Day
+          const gap = monthValue(got, month) - monthValue(plane.monthlyMeanDliMolM2Day, month)
+          return Math.abs(gap) / monthValue(exact.monthlyOpenSkyDliMolM2Day, month)
+        }),
+      ),
+    )
+  // a bed across a low edge in cells of 0.5 m against cells of 0.0625 m, where the edge runs between
+  // two, each wholly under the row or clear of it
+  const readsAsFine = async (
+    arrays: readonly PvArray[],
+    atM: number,
+    intoM: number,
+    fromM: number,
+  ): Promise<void> => {
+    const exact = await bedAcross(arrays, atM, intoM, 0.0625)
+    expect(apart(await bedAcross(arrays, atM, intoM, 0.5), exact, fromM)).toBeLessThan(0.015)
+  }
+  const level = (array: PvArray): PvArray => ({
+    ...array,
+    tracker: { mode: 'fixed', tiltDeg: 0 as Degrees, surfaceAzimuthDeg: 180 as Degrees },
+  })
+
+  it("reads a bed across a row's low edge by the part of each cell the row covers", async () => {
+    // a quarter of the way into a cell from either side, so its center lies under the row or clear
+    for (const intoM of [0.125, 0.375]) await readsAsFine([short(0.8)], edgeM, intoM, 0.9)
+  }, 120_000)
+
+  it("reads a bed across a row's low edge on the plane level with it, over a lower row", async () => {
+    // the lower row comes in under the east side of the other, past both ends of the bed, so the plane
+    // at 0.8 m is level with one row's low edge and above the other's. It starts on a line between
+    // cells: a cell that two crossing edges run through reads as more covered than it is
+    const arrays = [short(0.8), short(0.3, 2, -1)]
+    for (const intoM of [0.125, 0.375]) await readsAsFine(arrays, edgeM, intoM, 0.8)
+  }, 120_000)
+
+  it("reads a bed across a row's low edge on a plane just under it", async () => {
+    // a height typed in feet lands just over a plane, as 6.6 ft does at 2.012 m
+    for (const intoM of [0.125, 0.375]) await readsAsFine([short(1.012)], edgeM, intoM, 1)
+  }, 120_000)
+
+  it("reads a bed across a low edge that runs through the cells' centers", async () => {
+    // flat panels 2 m deep, whose south side is a low edge too
+    await readsAsFine([level(short(1))], -1, 0.25, 1)
+  }, 120_000)
+
+  it('reads two arrays laid edge to edge as the one roof they make', async () => {
+    // flat panels 2 m deep, as one array or as two of 1 m that meet over the bed
+    const roof = (deepM: number, yM: number): PvArray => {
+      const array = level(short(0.8, 0, yM))
+      return { ...array, geometry: { ...array.geometry, collectorWidthM: deepM as Meters } }
+    }
+    // the seam at a quarter of a cell, and through its center
+    for (const intoM of [0.125, 0.25]) {
+      const whole = await bedAcross([roof(2, 0)], 0, intoM, 0.5)
+      const halves = await bedAcross([roof(1, -0.5), roof(1, 0.5)], 0, intoM, 0.5)
+      expect(apart(halves, whole, 0.8)).toBeLessThan(0.005)
+    }
+  }, 120_000)
+
+  it('widens the cells of the planes until all of them fit under the cap', () => {
+    // the largest ground grid there is, in cells a meter wide
+    const ground = {
+      extent: {
+        minXM: 0 as Meters,
+        minYM: 0 as Meters,
+        maxXM: 1024 as Meters,
+        maxYM: 1024 as Meters,
+      },
+      cellSizeM: 1 as Meters,
+      cols: 1024,
+      rows: 1024,
+    }
+    // a bed over nearly all of it, out to the far edges, where a wider cell reaches past the grid
+    const { grid, groundCells } = gridOverBeds(ground, [bedOn('wide', 3, 3, 1024, 1024)], 5)
+    // 457 cells a side is the most that five planes of a square have room for
+    expect([grid.cols, grid.rows]).toEqual([457, 457])
+    expect(grid.cellSizeM).toBeCloseTo(1021 / 457, 12)
+    expect(5 * grid.cols * grid.rows).toBeLessThanOrEqual(1024 ** 2)
+    const { minXM, minYM, maxXM, maxYM } = grid.extent
+    expect([minXM, minYM].every((edge) => edge <= 3)).toBe(true)
+    expect([maxXM, maxYM].every((edge) => edge >= 1024 - 1e-9)).toBe(true)
+    expect(groundCells).toHaveLength(grid.cols * grid.rows)
+    // each names a cell of the ground that holds its center, or the last one where the center is past
+    const misplaced = [...groundCells].filter((under, cell) => {
+      const xM = Math.min(1024, minXM + ((cell % grid.cols) + 0.5) * grid.cellSizeM)
+      const yM = Math.min(1024, minYM + (Math.floor(cell / grid.cols) + 0.5) * grid.cellSizeM)
+      const col = under % ground.cols
+      const row = Math.floor(under / ground.cols)
+      return !(row < ground.rows && col <= xM && xM <= col + 1 && row <= yM && yM <= row + 1)
+    })
+    expect(misplaced).toEqual([])
+
+    // a small garden keeps the ground's cells, and names the ones under its own
+    const small = gridOverBeds(ground, [bedOn('small', 10.5, 20.5, 14, 22)], 5)
+    expect(small.grid.cellSizeM).toBe(ground.cellSizeM)
+    expect([...small.groundCells]).toEqual(
+      [20, 21].flatMap((row) => [10, 11, 12, 13].map((col) => row * 1024 + col)),
+    )
+  })
+
+  it('never reads the planes more coarsely in the precise check than in the light check', () => {
+    // both sides of where each check's planes stop fitting in the ground's own cells
+    for (const sideM of [40, 53, 90, 108]) {
+      const square = bedOn('square', 0, 0, sideM, sideM)
+      const extent = actualGeometry.sceneExtent([], [square.footprint], 5 as Meters)
+      const [light, precise] = [FINAL_OPTIONS, preciseOptionsFor([])].map(
+        ({ targetCellSizeM }) =>
+          gridOverBeds(actualGeometry.gridForExtent(extent, targetCellSizeM), [square], 5).grid,
+      )
+      expect(precise?.cellSizeM).toBeLessThanOrEqual(light?.cellSizeM ?? 0)
+      for (const grid of [light, precise]) {
+        expect(5 * (grid?.cols ?? 0) * (grid?.rows ?? 0)).toBeLessThanOrEqual(1024 ** 2)
+      }
+    }
+  })
+
+  it('has no plane with nothing over the plot, or no bed to read', async () => {
+    const open = await baked({ arrays: [] })
+    expect(open.raster.planes).toEqual([])
+    expect(open.bedLight.map((light) => light.atHeights)).toEqual([[], []])
+    expect((await baked({ arrays: [rows(2.6)], beds: [] })).raster.planes).toEqual([])
+    // a house alone casts on the planes
+    expect((await baked({ arrays: [], obstructions: drawn(0) })).raster.planes).toHaveLength(4)
+  }, 60_000)
+
+  it('leaves the ground as it was, and counts every accumulation in one run of progress', async () => {
+    const reports: { passesDone: number; passesTotal: number }[] = []
+    const garden = { arrays: [rows(0.8)] }
+    const read = await baked(garden, FINAL_OPTIONS.cropPlanesM, (report) => reports.push(report))
+    const ground = await baked(garden, [])
+    expect(ground.raster.planes).toEqual([])
+    expect({ ...read.raster, planes: [] }).toEqual(ground.raster)
+    expect(read.bedLight.map((light) => ({ ...light, atHeights: [] }))).toEqual([
+      ...ground.bedLight,
+    ])
+
+    const done = reports.map((report) => report.passesDone)
+    expect(done).toEqual([...done].sort((a, b) => a - b))
+    expect(new Set(reports.map((report) => report.passesTotal)).size).toBe(1)
+    expect(done.at(-1)).toBe(reports[0]?.passesTotal)
+  }, 60_000)
+
+  it('frees the backend when a bake is stopped on a plane', async () => {
+    disposed = 0
+    const stopped = baked(
+      { arrays: [rows(2.6)] },
+      FINAL_OPTIONS.cropPlanesM,
+      ({ passesDone, passesTotal }) => {
+        // past the ground's fifth of the passes
+        if (passesDone > passesTotal / 2) throw new Error('stopped')
+      },
+    )
+    await expect(stopped).rejects.toThrow('stopped')
+    expect(disposed).toBe(1)
+  }, 60_000)
 })

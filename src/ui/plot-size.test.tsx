@@ -1,11 +1,17 @@
 import { act } from 'react'
 import { beforeEach, describe, expect, it } from 'bun:test'
 import { polygonOf, rectangleOf, vec2 } from '../state/geom'
+import { undo } from '../state/history'
 import { getAppState, resetAppStore } from '../state/store'
+import type { Crop } from '../types/crop'
+import type { Bed } from '../types/garden'
 import type { Ring2D } from '../types/geo'
+import { meters } from '../types/units'
 import { GroundPanel } from './BedPanel'
+import { rootDepthRemedy } from './format'
 import { metersToFeet, roundTenth } from './onboarding'
 import { mount } from './testkit'
+import { autoRunKey } from './useAutoRecommend'
 
 /**
  * The ground step asks how big the space is as two numbers, in meters or in feet. The same pair of
@@ -101,6 +107,17 @@ describe('the size of the plot, typed, with the drawing left alone', () => {
     await harness.unmount()
   })
 
+  /** Three default beds of 8 by 1.4 m, with nothing planted in them */
+  it('gives every bed area in square feet once feet are chosen', async () => {
+    const harness = await mount(<GroundPanel />)
+    await harness.click('control-plot-units-ft')
+    expect(harness.get('readout-ground-beds').textContent).toBe('3 beds, 121 sq ft each')
+    expect(harness.get('item-bed-card-bed-1').textContent).toContain('121 sq ft, ')
+    expect(harness.get('readout-bed-area').textContent).toBe('121 sq ft')
+    expect(harness.get('readout-bed-space').textContent).toBe('121 sq ft of 121')
+    await harness.unmount()
+  })
+
   /**
    * The rest of the step: what shades the space and whether it can be watered on the face, the
    * beds as a summary row, and everything that edits a bed behind one fold with its ids intact
@@ -122,6 +139,7 @@ describe('the size of the plot, typed, with the drawing left alone', () => {
       'action-bed-close-polygon',
       'control-bed-select',
       'control-bed-raised-height',
+      'control-bed-soil-depth',
       'action-bed-remove',
     ]) {
       expect(harness.get(testId).closest('details'), testId).toBe(fold)
@@ -181,6 +199,119 @@ describe('the size of the plot, typed, with the drawing left alone', () => {
     const harness = await mount(<GroundPanel />)
     expect(harness.find('status-plot-shape')).toBeNull()
     expect(harness.find('action-plot-rectangle')).toBeNull()
+    await harness.unmount()
+  })
+})
+
+describe('the depth of soil under a bed, typed', () => {
+  // the panel edits the first bed while none is selected
+  const bed = (): Bed => {
+    const first = getAppState().plot?.beds[0]
+    if (first === undefined) throw new Error('no bed')
+    return first
+  }
+  const depth = (): number => bed().soil.effectiveDepthM
+
+  it('writes the depth alone, moves the ranking key, and undo takes it back', async () => {
+    const harness = await mount(<GroundPanel />)
+    const before = bed().soil
+    const key = autoRunKey(getAppState())
+    await harness.type('control-bed-soil-depth', '1.2')
+    // the source says where the pH came from, so a typed depth leaves it as it was
+    expect(bed().soil).toEqual({ ...before, effectiveDepthM: meters(1.2) })
+    // the crop list is ranked again off this key, with no reload
+    expect(autoRunKey(getAppState())).not.toBe(key)
+    await act(async () => {
+      undo()
+    })
+    expect(bed().soil).toEqual(before)
+    await harness.unmount()
+  })
+
+  it('says the depth is assumed until another one is typed', async () => {
+    const harness = await mount(<GroundPanel />)
+    expect(harness.get('readout-bed-soil-depth-source').textContent).toBe(
+      'Assumed: 0.6 m of soil that roots can use. Change it if you know how deep yours is.',
+    )
+    await harness.click('control-plot-units-ft')
+    // the field shows feet to a tenth, and the note says the same number
+    expect((harness.get('control-bed-soil-depth') as HTMLInputElement).value).toBe('2')
+    expect(harness.get('readout-bed-soil-depth-source').textContent).toContain(
+      'Assumed: 2 ft of soil',
+    )
+    await harness.type('control-bed-soil-depth', '3')
+    expect(depth()).toBeCloseTo(0.9144, 6)
+    expect(harness.find('readout-bed-soil-depth-source')).toBeNull()
+    await harness.unmount()
+  })
+
+  it('gives roots of 1.1 m their room in a bed with 0.15 m sides once 1.2 m is typed', async () => {
+    const harness = await mount(<GroundPanel />)
+    const crop = { roots: { maxEffectiveDepthM: 1.1 } } as unknown as Crop
+    await harness.type('control-bed-raised-height', '0.15')
+    expect(rootDepthRemedy(crop, bed()).shortfallM).toBeCloseTo(0.35, 6)
+    await harness.type('control-bed-soil-depth', '1.2')
+    expect(rootDepthRemedy(crop, bed()).shortfallM).toBeLessThan(0)
+    await harness.unmount()
+  })
+
+  it('keeps the depth between 0.1 m and 3 m', async () => {
+    const harness = await mount(<GroundPanel />)
+    await harness.type('control-bed-soil-depth', '0.02')
+    expect(depth()).toBe(0.1)
+    await harness.type('control-bed-soil-depth', '8')
+    expect(depth()).toBe(3)
+    await harness.unmount()
+  })
+
+  // the 0 that starts "0.8" is under the floor, and writing the floor over it would spoil the rest
+  it('leaves what is being typed on screen, and shows the kept depth once the field is left', async () => {
+    const harness = await mount(<GroundPanel />)
+    const field = harness.get('control-bed-soil-depth') as HTMLInputElement
+    await act(async () => field.focus())
+    await harness.type('control-bed-soil-depth', '0')
+    expect(field.value).toBe('0')
+    await harness.type('control-bed-soil-depth', '0.8')
+    expect(field.value).toBe('0.8')
+    expect(depth()).toBe(0.8)
+    await harness.type('control-bed-soil-depth', '0')
+    await act(async () => field.blur())
+    expect(field.value).toBe('0.1')
+    expect(depth()).toBe(0.1)
+    await harness.unmount()
+  })
+
+  // 49 crops are held back for root depth at the 0.1 m floor, against 23 at the 0.6 m assumed
+  it('writes nothing for an emptied field, and shows the kept depth once it is left', async () => {
+    const harness = await mount(<GroundPanel />)
+    const field = harness.get('control-bed-soil-depth') as HTMLInputElement
+    await act(async () => field.focus())
+    await harness.type('control-bed-soil-depth', '')
+    expect(field.value).toBe('')
+    expect(depth()).toBe(0.6)
+    await act(async () => field.blur())
+    expect(field.value).toBe('0.6')
+    expect(depth()).toBe(0.6)
+    await harness.unmount()
+  })
+
+  // a bed picked in the 3D view can leave the field focused, with text typed for the other bed
+  it('shows each bed its own depth, whatever was being typed for the last one', async () => {
+    const harness = await mount(<GroundPanel />)
+    const other = getAppState().plot?.beds[1]
+    if (other === undefined) throw new Error('no second bed')
+    await harness.type('control-bed-soil-depth', '0')
+    await act(async () => getAppState().selectBed(other.id))
+    expect((harness.get('control-bed-soil-depth') as HTMLInputElement).value).toBe('0.6')
+    await harness.unmount()
+  })
+
+  it('shows a depth typed in feet to a hundredth of a meter', async () => {
+    const harness = await mount(<GroundPanel />)
+    await harness.click('control-plot-units-ft')
+    await harness.type('control-bed-soil-depth', '3')
+    await harness.click('control-plot-units-m')
+    expect((harness.get('control-bed-soil-depth') as HTMLInputElement).value).toBe('0.91')
     await harness.unmount()
   })
 })

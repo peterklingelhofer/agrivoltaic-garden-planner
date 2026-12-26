@@ -1,12 +1,15 @@
-import type { Extent2D } from '../../types/geo'
 import type { Occluder } from '../../types/pv'
+import type { Meters } from '../../types/units'
 import type { CumulativeSky, SunDirectionBin } from '../../types/weather'
 import type {
   AccumulationProgress,
   AccumulationRequest,
   AccumulationResult,
+  CastPlane,
+  PlaneAccumulation,
   SkyMatrixBackend,
 } from '../backend'
+import { GRID_CELL_CAP } from '../geometry'
 import { N_COAT, N_GLASS } from '../glass'
 import { at, sinDeg } from '../math'
 import { MIRROR_CLEARANCE_M, sameNormal } from '../shading'
@@ -42,16 +45,19 @@ void main() {
 // passed. A tree's two figures land there instead (Decision Record 26). A 6th row holds what
 // mirrors: (normal x, normal y, normal z, run), where run counts the quads from this one on that are
 // panels with this normal, one after the other, and is 0 on a quad that mirrors nothing
+//
+// the cell texture holds a texel for each pixel drawn, (x, y, height, 0) at the center of the cell the
+// pixel accumulates, on the ground or on a plane above it
 const FRAGMENT_SRC = `#version 300 es
 precision highp float;
+// a sampler2D is lowp unless it's told, and a phone's card may then hand back 16-bit positions
+precision highp sampler2D;
 
 uniform sampler2D uPanels;
 uniform int uPanelCount;
 uniform sampler2D uDirs;
 uniform int uDirCount;
-uniform float uMinX;
-uniform float uMinY;
-uniform float uCellSize;
+uniform sampler2D uCells;
 // 0 = every panel and house face is opaque, the path proven before trees existed; 1 = a quad may
 // carry its own transmittance, chosen in-leaf or leafless by uLeafOnMask
 uniform int uSeasonal;
@@ -201,9 +207,7 @@ vec4 seasonalMonthPair(vec2 vis, float isBeam, float weightA, bool onA, float we
 }
 
 void main() {
-  int col = int(floor(gl_FragCoord.x));
-  int row = int(floor(gl_FragCoord.y));
-  vec3 p = vec3(uMinX + (float(col) + 0.5) * uCellSize, uMinY + (float(row) + 0.5) * uCellSize, 0.0);
+  vec3 p = texelFetch(uCells, ivec2(gl_FragCoord.xy), 0).xyz;
 
   vec4 annual = vec4(0.0);
   vec4 month01 = vec4(0.0);
@@ -369,15 +373,14 @@ interface Session {
   readonly program: WebGLProgram
   readonly panelTexture: WebGLTexture
   readonly dirTexture: WebGLTexture
+  readonly cellTexture: WebGLTexture
   readonly accumTextures: readonly WebGLTexture[]
   readonly framebuffer: WebGLFramebuffer
   readonly uPanels: WebGLUniformLocation
   readonly uPanelCount: WebGLUniformLocation
   readonly uDirs: WebGLUniformLocation
   readonly uDirCount: WebGLUniformLocation
-  readonly uMinX: WebGLUniformLocation
-  readonly uMinY: WebGLUniformLocation
-  readonly uCellSize: WebGLUniformLocation
+  readonly uCells: WebGLUniformLocation
   readonly uSeasonal: WebGLUniformLocation
   readonly uLeafOnMask: WebGLUniformLocation
 }
@@ -396,6 +399,7 @@ const setupSession = (canvas: OffscreenCanvas, cols: number, rows: number): Sess
   const program = linkProgram(gl)
   const panelTexture = createFloatTexture(gl, 1, 6)
   const dirTexture = createFloatTexture(gl, 1, 5)
+  const cellTexture = createFloatTexture(gl, 1, 1)
   const accumTextures = ATTACHMENTS.map(() => createFloatTexture(gl, cols, rows))
 
   const framebuffer = gl.createFramebuffer()
@@ -415,15 +419,14 @@ const setupSession = (canvas: OffscreenCanvas, cols: number, rows: number): Sess
     program,
     panelTexture,
     dirTexture,
+    cellTexture,
     accumTextures,
     framebuffer,
     uPanels: uniformLocation(gl, program, 'uPanels'),
     uPanelCount: uniformLocation(gl, program, 'uPanelCount'),
     uDirs: uniformLocation(gl, program, 'uDirs'),
     uDirCount: uniformLocation(gl, program, 'uDirCount'),
-    uMinX: uniformLocation(gl, program, 'uMinX'),
-    uMinY: uniformLocation(gl, program, 'uMinY'),
-    uCellSize: uniformLocation(gl, program, 'uCellSize'),
+    uCells: uniformLocation(gl, program, 'uCells'),
     uSeasonal: uniformLocation(gl, program, 'uSeasonal'),
     uLeafOnMask: uniformLocation(gl, program, 'uLeafOnMask'),
   }
@@ -461,6 +464,60 @@ export const buildPanelTextureData = (
     data.set([normal.x, normal.y, normal.z, run], (5 * width + col) * 4)
   }
   return { width, data }
+}
+
+const cellsOf = (planes: readonly CastPlane[]): number =>
+  planes.reduce((sum, { grid }) => sum + grid.cols * grid.rows, 0)
+
+/**
+ * The cells of one cast: each plane's after the one before, row by row, (x, y, height, 0) at the
+ * cell's center. The texture is as wide as the first plane, so the ground's rows don't wrap: where
+ * they do, pixels that touch are cells far apart, and the card casts them up to a fifth slower. It's
+ * wider only where the cells would need more than 2048 rows, the most every WebGL2 card takes.
+ * Cells left over at the end read 0, and nothing reads them back
+ */
+export const buildCellTextureData = (
+  planes: readonly CastPlane[],
+): { width: number; height: number; data: Float32Array } => {
+  const cells = cellsOf(planes)
+  const width = Math.max(planes[0]?.grid.cols ?? 1, Math.ceil(cells / 2048))
+  const height = Math.ceil(cells / width)
+  const data = new Float32Array(width * height * 4)
+  let texel = 0
+  for (const { heightM, grid } of planes) {
+    // the corner and the cell size go to 32 bits before the sum, which is rounded once as it's
+    // stored: the number a card's fused multiply-add makes of them. That last bit decides whether
+    // a cell on the edge of a shadow is lit
+    const minXM = Math.fround(grid.extent.minXM)
+    const minYM = Math.fround(grid.extent.minYM)
+    const cellSizeM = Math.fround(grid.cellSizeM)
+    for (let row = 0; row < grid.rows; row += 1) {
+      const yM = minYM + (row + 0.5) * cellSizeM
+      for (let col = 0; col < grid.cols; col += 1) {
+        data[texel] = minXM + (col + 0.5) * cellSizeM
+        data[texel + 1] = yM
+        data[texel + 2] = heightM
+        texel += 4
+      }
+    }
+  }
+  return { width, height, data }
+}
+
+// the most cells one cast holds, since each takes seven float targets: as many as the largest ground
+// grid has
+const MAX_CELLS_PER_CAST = GRID_CELL_CAP ** 2
+
+// the planes in casts, in order. One that doesn't fit beside those before it starts the next cast
+const castsOf = (planes: readonly CastPlane[]): readonly (readonly CastPlane[])[] => {
+  const casts: CastPlane[][] = []
+  for (const plane of planes) {
+    const last = casts.at(-1)
+    if (last !== undefined && cellsOf(last) + cellsOf([plane]) <= MAX_CELLS_PER_CAST) {
+      last.push(plane)
+    } else casts.push([plane])
+  }
+  return casts
 }
 
 const leafOnMask = (leafOnMonths: readonly boolean[] | null): number => {
@@ -638,6 +695,34 @@ const readAttachment = (
   return buffer
 }
 
+// one plane's figures, at zero, for the readback to fill
+const emptyPlane = (cells: number, windows: number): PlaneAccumulation => ({
+  beamWhPerM2: new Float32Array(cells),
+  diffuseWhPerM2: new Float32Array(cells),
+  monthlyBeamWhPerM2: Array.from({ length: 12 }, () => new Float32Array(cells)),
+  monthlyDiffuseWhPerM2: Array.from({ length: 12 }, () => new Float32Array(cells)),
+  windowWhPerM2: Array.from({ length: windows }, () => new Float32Array(cells)),
+  skyViewFactor: new Float32Array(cells),
+})
+
+// a plane's arrays as each attachment's four channels fill them, in the order of `ATTACHMENTS`. The
+// first one's last channel is the time window, which a plane above the ground has no array for
+const channelsOf = (
+  plane: PlaneAccumulation,
+): readonly (readonly (Float32Array | undefined)[])[] => [
+  [plane.beamWhPerM2, plane.diffuseWhPerM2, plane.skyViewFactor, plane.windowWhPerM2[0]],
+  ...Array.from({ length: 6 }, (_unused, k) => [
+    plane.monthlyBeamWhPerM2[2 * k],
+    plane.monthlyDiffuseWhPerM2[2 * k],
+    plane.monthlyBeamWhPerM2[2 * k + 1],
+    plane.monthlyDiffuseWhPerM2[2 * k + 1],
+  ]),
+]
+
+// the passes one cast counts in its progress
+const passesPerCast = ({ sky, poseGroups }: AccumulationRequest): number =>
+  sky.sunDirections.length + poseGroups.length * sky.patches.length
+
 const unavailableBackend = (reason: string): SkyMatrixBackend => ({
   kind: 'webgl2-shadowmap',
   available: false,
@@ -671,6 +756,156 @@ export const createWebgl2Backend = (canvas: OffscreenCanvas): SkyMatrixBackend =
     activeRows = rows
   }
 
+  // draws every direction once over the cells of the cast's planes together, and reads each plane's
+  // figures back, with `windows` time windows on the first. `report` hears how many directions the
+  // fences have seen done
+  const castTogether = async (
+    request: AccumulationRequest,
+    planes: readonly CastPlane[],
+    windows: number,
+    report: (directionsDone: number) => void,
+  ): Promise<readonly PlaneAccumulation[]> => {
+    const { gl } = session
+    const { panels } = request
+    const { width, height, data } = buildCellTextureData(planes)
+
+    ensureSized(width, height)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, session.framebuffer)
+    gl.viewport(0, 0, width, height)
+    gl.clearColor(0, 0, 0, 0)
+    gl.clear(gl.COLOR_BUFFER_BIT)
+    gl.enable(gl.BLEND)
+    gl.blendFunc(gl.ONE, gl.ONE)
+    uploadTexture(gl, 2, session.cellTexture, width, height, data)
+    gl.uniform1i(session.uCells, 2)
+
+    let boundPanels: readonly Occluder[] | null = null
+    const bindPanels = (posed: readonly Occluder[]): void => {
+      if (posed === boundPanels) return
+      boundPanels = posed
+      const panelData = buildPanelTextureData(posed)
+      uploadTexture(gl, 0, session.panelTexture, panelData.width, 6, panelData.data)
+      gl.uniform1i(session.uPanels, 0)
+      gl.uniform1i(session.uPanelCount, posed.length)
+    }
+    gl.uniform1i(session.uSeasonal, request.leafOnMonths === null ? 0 : 1)
+    gl.uniform1i(session.uLeafOnMask, leafOnMask(request.leafOnMonths))
+
+    const passesTotal = passesPerCast(request)
+    const testsPerPanel = panels.some((panel) => panel.normal !== undefined) ? 3 : 1
+    const maxDraw = Math.max(
+      1,
+      Math.min(
+        // a draw's directions are the columns of one texture, which the GPU caps in width
+        gl.getParameter(gl.MAX_TEXTURE_SIZE) as number,
+        Math.floor(
+          MAX_RAY_TESTS_PER_DRAW / (width * height * Math.max(1, panels.length) * testsPerPanel),
+        ),
+      ),
+    )
+    // directions in the first batch, before a fence has measured anything
+    const startingDirs = Math.max(
+      1,
+      Math.min(passesTotal, Math.floor(request.passesPerFrame) || 40),
+    )
+    // GPU milliseconds per direction, an EMA of what the fences measure, 0 until the first
+    let msPerDir = 0
+    let completed = 0
+    let lastSignaledAt = 0
+    interface Batch {
+      readonly sync: WebGLSync | null
+      readonly submittedAt: number
+      readonly count: number
+    }
+    // submitted and not yet settled, oldest first
+    const queue: Batch[] = []
+    const signaled = (batch: Batch): boolean => {
+      throwIfContextLost(gl)
+      return batch.sync === null || gl.getSyncParameter(batch.sync, gl.SYNC_STATUS) === gl.SIGNALED
+    }
+
+    // waits for the oldest batch by yielding a task at a time: a blocking wait would hold the
+    // GPU process the way a readback of unfinished work does. Every batch found finished at that
+    // moment settles with it, and the time since the last observation is theirs together, which
+    // is what makes the cost per direction readable when two fences land in one look
+    const settleOldest = async (): Promise<void> => {
+      const oldest = queue[0]
+      if (oldest === undefined) return
+      while (!signaled(oldest)) await yieldTask()
+      const group: Batch[] = []
+      while (queue[0] !== undefined && signaled(queue[0])) {
+        const batch = queue.shift()!
+        if (batch.sync !== null) gl.deleteSync(batch.sync)
+        group.push(batch)
+      }
+      const now = performance.now()
+      const first = group[0]!
+      // the group couldn't start before its first batch was submitted, nor before the batch
+      // ahead of it was seen finished
+      const spanMs = now - Math.max(first.submittedAt, lastSignaledAt)
+      const count = group.reduce((sum, batch) => sum + batch.count, 0)
+      lastSignaledAt = now
+      completed += count
+      const sample = Math.max(spanMs, 0.01) / count
+      msPerDir = msPerDir === 0 ? sample : msPerDir * 0.7 + sample * 0.3
+      report(completed)
+    }
+
+    // the batch being drawn: when its first draw went out, and the directions it holds
+    let submittedAt = 0
+    let count = 0
+    const submit = async (): Promise<void> => {
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+      gl.flush()
+      queue.push({ sync, submittedAt, count })
+      count = 0
+      if (queue.length >= IN_FLIGHT) await settleOldest()
+    }
+
+    // a draw takes as much of a run as `maxDraw` allows. A batch is whole draws: at least one,
+    // then each next one while half of it fits under the directions the batch aims at
+    for (const run of buildDirections(request)) {
+      for (let from = 0; from < run.directions.length; from += maxDraw) {
+        const drawDirs = run.directions.slice(from, from + maxDraw)
+        const aim = msPerDir === 0 ? startingDirs : request.frameBudgetMs / msPerDir
+        if (count > 0 && count + drawDirs.length / 2 > aim) await submit()
+        if (count === 0) submittedAt = performance.now()
+        bindPanels(run.panels ?? panels)
+        const dirData = buildDirTextureData(drawDirs)
+        uploadTexture(gl, 1, session.dirTexture, dirData.width, 5, dirData.data)
+        gl.uniform1i(session.uDirs, 1)
+        gl.uniform1i(session.uDirCount, drawDirs.length)
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
+        count += drawDirs.length
+      }
+    }
+    if (count > 0) await submit()
+    while (queue.length > 0) await settleOldest()
+    // every fence has now signaled, so the readback below only copies finished work
+    const figures = planes.map(({ grid }, i) =>
+      emptyPlane(grid.cols * grid.rows, i === 0 ? windows : 0),
+    )
+    const channels = figures.map(channelsOf)
+    // one target is held at a time, since all seven at once take 117 MB at the largest cast
+    for (const [target, attachment] of ATTACHMENTS.entries()) {
+      const texels = readAttachment(gl, session.framebuffer, attachment, width, height)
+      let first = 0
+      for (const [i, { grid }] of planes.entries()) {
+        const cells = grid.cols * grid.rows
+        for (const [channel, into] of channels[i]![target]!.entries()) {
+          if (into === undefined) continue
+          for (let cell = 0; cell < cells; cell += 1) {
+            into[cell] = texels[4 * (first + cell) + channel] ?? 0
+          }
+        }
+        first += cells
+      }
+    }
+    // a context lost since the last fence leaves the figures above at zero
+    throwIfContextLost(gl)
+    return figures
+  }
+
   return {
     kind: 'webgl2-shadowmap',
     available: true,
@@ -679,170 +914,32 @@ export const createWebgl2Backend = (canvas: OffscreenCanvas): SkyMatrixBackend =
       onProgress: (progress: AccumulationProgress) => void,
     ): Promise<AccumulationResult> {
       const started = performance.now()
-      const { gl } = session
-      const { grid, panels } = request
-      const { cols, rows } = grid
-      const extent: Extent2D = grid.extent
-      const cells = cols * rows
-
-      ensureSized(cols, rows)
-      gl.bindFramebuffer(gl.FRAMEBUFFER, session.framebuffer)
-      gl.viewport(0, 0, cols, rows)
-      gl.clearColor(0, 0, 0, 0)
-      gl.clear(gl.COLOR_BUFFER_BIT)
-      gl.enable(gl.BLEND)
-      gl.blendFunc(gl.ONE, gl.ONE)
-
       if (request.windowSkies.length > MAX_GPU_WINDOWS) {
         throw new Error(`webgl2 backend accumulates at most ${MAX_GPU_WINDOWS} time window`)
       }
-      let boundPanels: readonly Occluder[] | null = null
-      const bindPanels = (posed: readonly Occluder[]): void => {
-        if (posed === boundPanels) return
-        boundPanels = posed
-        const panelData = buildPanelTextureData(posed)
-        uploadTexture(gl, 0, session.panelTexture, panelData.width, 6, panelData.data)
-        gl.uniform1i(session.uPanels, 0)
-        gl.uniform1i(session.uPanelCount, posed.length)
-      }
-      gl.uniform1f(session.uMinX, extent.minXM)
-      gl.uniform1f(session.uMinY, extent.minYM)
-      gl.uniform1f(session.uCellSize, grid.cellSizeM)
-      gl.uniform1i(session.uSeasonal, request.leafOnMonths === null ? 0 : 1)
-      gl.uniform1i(session.uLeafOnMask, leafOnMask(request.leafOnMonths))
+      const ground: CastPlane = { heightM: 0 as Meters, grid: request.grid }
+      const casts = castsOf([ground, ...(request.above ?? [])])
+      // one run of progress over all the casts, which only moves on
+      const perCast = passesPerCast(request)
+      const passesTotal = casts.length * perCast
+      const report = (passesDone: number): void =>
+        onProgress({ passesDone, passesTotal, elapsedMs: performance.now() - started })
 
-      const passesTotal =
-        request.sky.sunDirections.length + request.poseGroups.length * request.sky.patches.length
-      const testsPerPanel = panels.some((panel) => panel.normal !== undefined) ? 3 : 1
-      const maxDraw = Math.max(
-        1,
-        Math.min(
-          // a draw's directions are the columns of one texture, which the GPU caps in width
-          gl.getParameter(gl.MAX_TEXTURE_SIZE) as number,
-          Math.floor(MAX_RAY_TESTS_PER_DRAW / (cells * Math.max(1, panels.length) * testsPerPanel)),
-        ),
-      )
-      // directions in the first batch, before a fence has measured anything
-      const startingDirs = Math.max(
-        1,
-        Math.min(passesTotal, Math.floor(request.passesPerFrame) || 40),
-      )
-      // GPU milliseconds per direction, an EMA of what the fences measure, 0 until the first
-      let msPerDir = 0
-      let completed = 0
-      let lastSignaledAt = 0
-      interface Batch {
-        readonly sync: WebGLSync | null
-        readonly submittedAt: number
-        readonly count: number
-      }
-      // submitted and not yet settled, oldest first
-      const queue: Batch[] = []
-      const signaled = (batch: Batch): boolean => {
-        throwIfContextLost(gl)
-        return (
-          batch.sync === null || gl.getSyncParameter(batch.sync, gl.SYNC_STATUS) === gl.SIGNALED
+      const figures: PlaneAccumulation[] = []
+      for (const [index, cast] of casts.entries()) {
+        // a time window is read at the ground alone, the first plane of the first cast
+        const windows = index === 0 ? request.windowSkies.length : 0
+        const read = await castTogether(request, cast, windows, (done) =>
+          report(index * perCast + done),
         )
+        figures.push(...read)
       }
 
-      // waits for the oldest batch by yielding a task at a time: a blocking wait would hold the
-      // GPU process the way a readback of unfinished work does. Every batch found finished at that
-      // moment settles with it, and the time since the last observation is theirs together, which
-      // is what makes the cost per direction readable when two fences land in one look
-      const settleOldest = async (): Promise<void> => {
-        const oldest = queue[0]
-        if (oldest === undefined) return
-        while (!signaled(oldest)) await yieldTask()
-        const group: Batch[] = []
-        while (queue[0] !== undefined && signaled(queue[0])) {
-          const batch = queue.shift()!
-          if (batch.sync !== null) gl.deleteSync(batch.sync)
-          group.push(batch)
-        }
-        const now = performance.now()
-        const first = group[0]!
-        // the group couldn't start before its first batch was submitted, nor before the batch
-        // ahead of it was seen finished
-        const spanMs = now - Math.max(first.submittedAt, lastSignaledAt)
-        const count = group.reduce((sum, batch) => sum + batch.count, 0)
-        lastSignaledAt = now
-        completed += count
-        const sample = Math.max(spanMs, 0.01) / count
-        msPerDir = msPerDir === 0 ? sample : msPerDir * 0.7 + sample * 0.3
-        onProgress({ passesDone: completed, passesTotal, elapsedMs: now - started })
-      }
-
-      // the batch being drawn: when its first draw went out, and the directions it holds
-      let submittedAt = 0
-      let count = 0
-      const submit = async (): Promise<void> => {
-        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
-        gl.flush()
-        queue.push({ sync, submittedAt, count })
-        count = 0
-        if (queue.length >= IN_FLIGHT) await settleOldest()
-      }
-
-      // a draw takes as much of a run as `maxDraw` allows. A batch is whole draws: at least one,
-      // then each next one while half of it fits under the directions the batch aims at
-      for (const run of buildDirections(request)) {
-        for (let from = 0; from < run.directions.length; from += maxDraw) {
-          const drawDirs = run.directions.slice(from, from + maxDraw)
-          const aim = msPerDir === 0 ? startingDirs : request.frameBudgetMs / msPerDir
-          if (count > 0 && count + drawDirs.length / 2 > aim) await submit()
-          if (count === 0) submittedAt = performance.now()
-          bindPanels(run.panels ?? panels)
-          const dirData = buildDirTextureData(drawDirs)
-          uploadTexture(gl, 1, session.dirTexture, dirData.width, 5, dirData.data)
-          gl.uniform1i(session.uDirs, 1)
-          gl.uniform1i(session.uDirCount, drawDirs.length)
-          gl.drawArrays(gl.TRIANGLES, 0, 3)
-          count += drawDirs.length
-        }
-      }
-      if (count > 0) await submit()
-      while (queue.length > 0) await settleOldest()
-      // every fence has now signaled, so the readback below only copies finished work
-
-      const beamWhPerM2 = new Float32Array(cells)
-      const diffuseWhPerM2 = new Float32Array(cells)
-      const skyViewFactor = new Float32Array(cells)
-      const monthlyBeamWhPerM2 = Array.from({ length: 12 }, () => new Float32Array(cells))
-      const monthlyDiffuseWhPerM2 = Array.from({ length: 12 }, () => new Float32Array(cells))
-
-      const windowWhPerM2 = request.windowSkies.map(() => new Float32Array(cells))
-      const annualBuf = readAttachment(gl, session.framebuffer, ATTACHMENTS[0] ?? 0, cols, rows)
-      for (let idx = 0; idx < cells; idx += 1) {
-        beamWhPerM2[idx] = annualBuf[idx * 4] ?? 0
-        diffuseWhPerM2[idx] = annualBuf[idx * 4 + 1] ?? 0
-        skyViewFactor[idx] = annualBuf[idx * 4 + 2] ?? 0
-        const window = windowWhPerM2[0]
-        if (window !== undefined) window[idx] = annualBuf[idx * 4 + 3] ?? 0
-      }
-      for (let k = 0; k < 6; k += 1) {
-        const buf = readAttachment(gl, session.framebuffer, ATTACHMENTS[1 + k] ?? 0, cols, rows)
-        const beamA = monthlyBeamWhPerM2[2 * k]
-        const diffuseA = monthlyDiffuseWhPerM2[2 * k]
-        const beamB = monthlyBeamWhPerM2[2 * k + 1]
-        const diffuseB = monthlyDiffuseWhPerM2[2 * k + 1]
-        for (let idx = 0; idx < cells; idx += 1) {
-          if (beamA !== undefined) beamA[idx] = buf[idx * 4] ?? 0
-          if (diffuseA !== undefined) diffuseA[idx] = buf[idx * 4 + 1] ?? 0
-          if (beamB !== undefined) beamB[idx] = buf[idx * 4 + 2] ?? 0
-          if (diffuseB !== undefined) diffuseB[idx] = buf[idx * 4 + 3] ?? 0
-        }
-      }
-      // a context lost since the last fence leaves the buffers above at zero
-      throwIfContextLost(gl)
-
-      onProgress({ passesDone: passesTotal, passesTotal, elapsedMs: performance.now() - started })
+      report(passesTotal)
+      const [onGround, ...above] = figures
       return {
-        beamWhPerM2,
-        diffuseWhPerM2,
-        monthlyBeamWhPerM2,
-        monthlyDiffuseWhPerM2,
-        windowWhPerM2,
-        skyViewFactor,
+        ...onGround!,
+        above,
         backend: 'webgl2-shadowmap',
         elapsedMs: performance.now() - started,
       }
@@ -854,6 +951,7 @@ export const createWebgl2Backend = (canvas: OffscreenCanvas): SkyMatrixBackend =
       gl.deleteProgram(session.program)
       gl.deleteTexture(session.panelTexture)
       gl.deleteTexture(session.dirTexture)
+      gl.deleteTexture(session.cellTexture)
       for (const texture of session.accumTextures) gl.deleteTexture(texture)
       gl.deleteFramebuffer(session.framebuffer)
     },

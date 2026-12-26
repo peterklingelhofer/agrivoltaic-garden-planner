@@ -4,6 +4,7 @@ import type { TmySeries } from '../../types/weather'
 import type { AccumulationProgress } from '../backend'
 import { panelsAboveAxisM } from '../geometry'
 import { handleSimRequest } from './entry'
+import { createResultMemo } from './memo'
 import type { SimulationOptions, SimulationResult } from '../pipeline'
 import type { SimRequest, SimRequestId, SimResponse } from './protocol'
 
@@ -112,7 +113,7 @@ export const createSimClient = (): SimClient => {
       onProgress: (progress: AccumulationProgress) => void
     }
   >()
-  const memo = new Map<string, SimulationResult>()
+  const memo = createResultMemo<SimulationResult>()
   let nextId = 1
 
   if (worker !== null) {

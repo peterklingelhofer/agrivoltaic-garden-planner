@@ -92,6 +92,10 @@ pub struct Planting {
     pub harvest_start_day: f64,
     pub harvest_end_day: f64,
     pub plant_count: u32,
+    /// True where the grower chose the sowing day, absent in a garden saved before the page kept
+    /// it. Nothing here reads it: it's carried so a plot writes back as it was read
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sow_typed: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

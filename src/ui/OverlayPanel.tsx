@@ -23,12 +23,12 @@ const CHANNELS: readonly (readonly [OverlayChannel, string])[] = [
  * The option labels are already words, with no acronym in sight, and the words alone aren't
  * enough: nothing on screen says what mol/m²/d counts, what RSR is short for, or what "sky view" is
  * a view of. Said here, beside the control that picks the channel, because that is where the choice
- * is made and only one channel is on screen at a time. The comparisons are ordinal on purpose: this
- * tool's own disclosure holds that the ranking of crops by light demand is sound while the per-crop
- * numbers are provisional
+ * is made and only one channel is on screen at a time. The two crops compared are a shade taker and
+ * a sun lover on purpose: this tool's own disclosure holds that the figures separate those, and say
+ * little about two crops with the same sun label
  */
 const CHANNEL_HELP: Readonly<Record<OverlayChannel, string>> = {
-  dli: 'Daily light integral (DLI), counted in mol/m²/d: all the usable light that lands on a patch of ground over one day, added up. The bigger the number, the more a plant there has to work with. Salad leaves get by on far less of it than a tomato does.',
+  dli: 'Daily light integral (DLI), counted in mol/m²/d: all the usable light that lands on a patch of ground over one day, added up. Salad leaves get by on far less of it than a tomato does. The map shows the light at the ground, and each crop is judged on the light at its own height.',
   rsr: 'Relative shade ratio (RSR): the share of the light under an open sky that the panels take away, over the growing season. At 30%, about seven tenths of that light still reaches the soil.',
   'sky-view-factor':
     "Sky view factor: how much of the whole sky a patch of ground can still see. 1 is nothing overhead, 0 is completely covered. It depends only on what stands over the ground, so weather doesn't change it.",

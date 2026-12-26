@@ -273,4 +273,29 @@ describe('the harvest cue in a leap year', () => {
     expect(common).toEqual(['', 'bed-a: tomato harvested'])
     expect(await cues(2024)).toEqual(common)
   })
+
+  it('names no harvest of a support plant, and still names a food crop closing with it', async () => {
+    const closing = (cropId: string, role: Planting['role']): Planting => ({
+      ...planting('bed-a', cropId),
+      role,
+      harvestEndDay: 61 as DayOfYear,
+    })
+    useAppStore.setState({
+      plot: plotFixture([
+        bedFixture('bed-a', {
+          // the support plant first, which is the one a shared last day would name
+          plantings: [closing('wild-ginger', 'cover'), closing('tomato', 'target-crop')],
+        }),
+      ]),
+      catalog: ready(catalog),
+      sweeping: true,
+      timeUtcMillis: Date.UTC(2023, 2, 1, 15) as EpochMillis,
+    })
+    const harness = await mount(<Cue />)
+    act(() => {
+      useAppStore.getState().setTime(Date.UTC(2023, 2, 2, 15) as EpochMillis)
+    })
+    expect(harness.get('cue').textContent).toBe('bed-a: tomato harvested')
+    await harness.unmount()
+  })
 })

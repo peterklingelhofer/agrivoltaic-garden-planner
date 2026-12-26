@@ -22,7 +22,7 @@ pub const fn outcome_label(kind: OutcomeKind) -> &'static str {
         OutcomeKind::Soil => "not planted, soil limit",
         OutcomeKind::Frosted => "lost to frost",
         OutcomeKind::Unripe => "didn't mature in time",
-        OutcomeKind::TooDark => "below the crop's light minimum",
+        OutcomeKind::TooDark => "not planted, light limit",
         OutcomeKind::Unlit => "light not simulated yet",
         OutcomeKind::Harvested => "harvested",
     }
@@ -248,12 +248,18 @@ pub fn advise(
 
     let dark = of(OutcomeKind::TooDark);
     if let Some(first) = dark.first() {
+        let left_out = if dark.len() == 1 {
+            "1 planting was left out because its bed is past the crop's light limit".to_owned()
+        } else {
+            format!(
+                "{} plantings were left out because their beds are past the crops' light limits",
+                dark.len(),
+            )
+        };
         return Advice {
             id: "too-dark".to_owned(),
             text: format!(
-                "{} planting{} under the panels fell below the crop's light minimum. Choose a more shade-tolerant crop, or space the panel rows wider.",
-                dark.len(),
-                plural(dark.len()),
+                "{left_out}. Choose a more shade-tolerant crop, or space the panel rows wider."
             ),
             bed_id: Some(first.bed_id.clone()),
         };

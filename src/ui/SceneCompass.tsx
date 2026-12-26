@@ -17,10 +17,11 @@ export const SceneCompass = (): ReactElement => (
   <div className="scene-compass" aria-hidden="true">
     <div className="scene-compass-needle" id={COMPASS_ELEMENT_ID} data-testid="readout-compass">
       <svg viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-        <polygon points="20,7 25,24 20,20.5 15,24" fill="var(--accent)" />
+        <polygon points="20,15 25,32 20,28.5 15,32" fill="var(--accent)" />
+        {/* the letter stands past the tip, where the arrow points */}
         <text
           x="20"
-          y="33"
+          y="11"
           textAnchor="middle"
           fontSize="11"
           fontWeight="600"

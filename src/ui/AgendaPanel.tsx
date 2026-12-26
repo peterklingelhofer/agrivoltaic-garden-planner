@@ -1,11 +1,12 @@
 import { useMemo, type ReactElement } from 'react'
+import { cropById } from '../data/crops'
 import { buildAgenda } from '../recommend/agenda'
 import { EMPTY_LIST } from '../state/slices'
 import { useAppStore } from '../state/store'
 import { dayOfYearAt } from '../state/sun'
 import type { AgendaBlock, AgendaGroup, AgendaItem, SupplyGroup } from '../types/agenda'
 import type { Crop } from '../types/crop'
-import type { Bed } from '../types/garden'
+import { isSupportRole, type Bed } from '../types/garden'
 import {
   ACTION_SWATCH,
   actionLabel,
@@ -22,7 +23,8 @@ import {
 } from './agenda'
 import { basisKindLabel, basisLabel, dayLabel, feasibilitySummary, NOTICE_CLASS } from './calendar'
 import { CropPictureFor } from './CropSprite'
-import { approxPlural, bedName, cropName, plural } from './format'
+import { approxPlural, bedName, cropName, formatAreaTo, plural } from './format'
+import { useLengthUnit } from './length-units'
 import { AsyncNotice, Panel } from './Panel'
 
 const Item = ({
@@ -34,7 +36,10 @@ const Item = ({
   readonly catalog: readonly Crop[]
   readonly beds: readonly Bed[]
 }): ReactElement => {
-  const feasibility = agendaFeasibility(item.feasibility)
+  const feasibility = agendaFeasibility(
+    item.feasibility,
+    isSupportRole(cropById(catalog, item.cropId)?.role),
+  )
   const recurrence = recurrenceLabel(item)
   // a window that covers the whole year reads as a date range otherwise, which misreads a
   // frost-free "any day works" as a deadline
@@ -77,7 +82,7 @@ const Item = ({
       )}
       {/* an indoor start is the only thing that makes this crop finish here, so it's an
           instruction, said right on the row */}
-      {item.feasibility.kind === 'fits' ? null : (
+      {item.feasibility.kind === 'fits' || feasibility.detail === '' ? null : (
         <p
           className={NOTICE_CLASS[feasibility.tone]}
           data-testid={`status-agenda-feasibility-${item.id}`}
@@ -90,28 +95,31 @@ const Item = ({
         The rule behind the date, folded: every job carries four lines of method ("Basis: days to
         maturity, 126 days backed off...", the source, two notes on heat supply and soil
         temperature), and on the face a week of jobs would read as a page of the same paragraph. The
-        job is the face. The fold keeps the rule one press away, and the tests still read it
+        job is the face. The fold keeps the rule one press away, and the tests still read it.
+        A day the grower typed has no rule behind it, so it has no fold
       */}
-      <details className="wizard-advanced" data-testid={`details-agenda-why-${item.id}`}>
-        <summary>Why this date</summary>
-        <span
-          className="cal-basis"
-          data-testid={`readout-agenda-basis-${item.id}`}
-          data-basis={item.basis.kind}
-        >
-          Basis: {basisKindLabel(item.basis)}, {basisLabel(item.basis)}
-        </span>
-        {item.citations.length > 0 ? (
-          <span className="cal-cites" data-testid={`readout-agenda-citations-${item.id}`}>
-            {item.citations.join(', ')}
+      {item.typed === true ? null : (
+        <details className="wizard-advanced" data-testid={`details-agenda-why-${item.id}`}>
+          <summary>Why this date</summary>
+          <span
+            className="cal-basis"
+            data-testid={`readout-agenda-basis-${item.id}`}
+            data-basis={item.basis.kind}
+          >
+            Basis: {basisKindLabel(item.basis)}, {basisLabel(item.basis)}
           </span>
-        ) : null}
-        {item.notes.map((note) => (
-          <p key={note} className="cal-note">
-            {note}
-          </p>
-        ))}
-      </details>
+          {item.citations.length > 0 ? (
+            <span className="cal-cites" data-testid={`readout-agenda-citations-${item.id}`}>
+              {item.citations.join(', ')}
+            </span>
+          ) : null}
+          {item.notes.map((note) => (
+            <p key={note} className="cal-note">
+              {note}
+            </p>
+          ))}
+        </details>
+      )}
     </li>
   )
 }
@@ -177,39 +185,42 @@ const Supply = ({
   readonly group: SupplyGroup
   readonly catalog: readonly Crop[]
   readonly beds: readonly Bed[]
-}): ReactElement => (
-  <section data-testid={`item-agenda-supply-group-${group.kind}`} data-kind={group.kind}>
-    <h4 className="agenda-supply-head">{SUPPLY_LABEL[group.kind]}</h4>
-    <ul className="list">
-      {group.lines.map((line) => (
-        <li
-          key={line.cropId}
-          className="agenda-item"
-          data-testid={`item-agenda-supply-${line.cropId}`}
-          data-crop={line.cropId}
-          data-kind={line.kind}
-          data-quantity={line.quantity}
-        >
-          <p className="agenda-line">
-            <strong data-testid={`readout-agenda-quantity-${line.cropId}`}>
-              {line.quantity} {supplyUnit(line.kind)}
-            </strong>{' '}
-            of <CropPictureFor catalog={catalog} cropId={line.cropId} />
-            <strong>{cropName(catalog, line.cropId)}</strong> for{' '}
-            {line.beds.map((id) => bedName(beds, id)).join(', ')}
-          </p>
-          <p className="agenda-count">
-            {approxPlural(line.plantsPerSowing, 'plant', 'plants')} per sowing,{' '}
-            {plural(line.sowings, 'sowing', 'sowings')} ({line.lifeCycle}, {line.method})
-            {line.spacing === null
-              ? null
-              : `, ${line.spacing.areaPerPlantM2.toFixed(2)} m² each at ${line.spacing.basis} spacing`}
-          </p>
-        </li>
-      ))}
-    </ul>
-  </section>
-)
+}): ReactElement => {
+  const unit = useLengthUnit()
+  return (
+    <section data-testid={`item-agenda-supply-group-${group.kind}`} data-kind={group.kind}>
+      <h4 className="agenda-supply-head">{SUPPLY_LABEL[group.kind]}</h4>
+      <ul className="list">
+        {group.lines.map((line) => (
+          <li
+            key={line.cropId}
+            className="agenda-item"
+            data-testid={`item-agenda-supply-${line.cropId}`}
+            data-crop={line.cropId}
+            data-kind={line.kind}
+            data-quantity={line.quantity}
+          >
+            <p className="agenda-line">
+              <strong data-testid={`readout-agenda-quantity-${line.cropId}`}>
+                {line.quantity} {supplyUnit(line.kind, line.quantity)}
+              </strong>{' '}
+              of <CropPictureFor catalog={catalog} cropId={line.cropId} />
+              <strong>{cropName(catalog, line.cropId)}</strong> for{' '}
+              {line.beds.map((id) => bedName(beds, id)).join(', ')}
+            </p>
+            <p className="agenda-count">
+              {approxPlural(line.plantsPerSowing, 'plant', 'plants')} per sowing,{' '}
+              {plural(line.sowings, 'sowing', 'sowings')} ({line.lifeCycle}, {line.method})
+              {line.spacing === null
+                ? null
+                : `, ${formatAreaTo(line.spacing.areaPerPlantM2, unit, 2)} each at ${line.spacing.basis} spacing`}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
 
 /**
  * Placed at the head of the calendar step. The steps before it answer where things go and what

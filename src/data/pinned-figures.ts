@@ -75,20 +75,6 @@ export const PV_SHADE_CEILING: PinnedNumber = {
 }
 
 /**
- * The potato row's own shade ceiling, as a fraction of the light: the level at which Laub et al.
- * 2022 say all crops show susceptibility, the last of the three phases (benefit, tolerance,
- * susceptibility) they sort shade responses into. Weselek et al. 2021 grew potato under an array
- * at about 30 percent shade and print no threshold, so the sentence that prints the 50 is Laub's
- */
-export const POTATO_SHADE_CEILING: PinnedNumber = {
-  value: 0.5,
-  spelled: '50%',
-  citation: 'laub2022-shade-meta',
-  locator: 'p. 7',
-  quote: 'At around 50% of shading, all crops show susceptibility.',
-}
-
-/**
  * The basil minimum, mol/m2/d: the level Dou et al. 2018 suggest for commercial production, the
  * lowest of their five at which yield and quality were both high
  */
@@ -212,9 +198,9 @@ export const LAUB_YIELD_AT_40_PERCENT: Readonly<Record<LaubProseGroup, PinnedNum
 }
 
 /**
- * The crop rows that read a pin, and for which column: a row's minimum, either end of its target
- * band, or its own shade ceiling. `rows.ts` takes each value from here, and
- * `pinned-figures.test.ts` holds each row's tuple and its expanded record to it
+ * The crop rows that read a pin, and for which column: a row's minimum or either end of its target
+ * band. `rows.ts` takes each value from here, and `pinned-figures.test.ts` holds each row's tuple
+ * and its expanded record to it
  */
 export const PINNED_ROWS: Readonly<
   Record<
@@ -223,7 +209,6 @@ export const PINNED_ROWS: Readonly<
       dliMin?: PinnedNumber
       dliTargetLow?: PinnedNumber
       dliTargetHigh?: PinnedNumber
-      maxRsr?: PinnedNumber
     }
   >
 > = {
@@ -237,12 +222,11 @@ export const PINNED_ROWS: Readonly<
   'lettuce-leaf': { dliTargetHigh: LETTUCE_DLI_TARGET_HIGH },
   'lettuce-head': { dliTargetHigh: LETTUCE_DLI_TARGET_HIGH },
   spinach: { dliTargetLow: SPINACH_DLI_TARGET_LOW, dliTargetHigh: SPINACH_DLI_TARGET_HIGH },
-  potato: { maxRsr: POTATO_SHADE_CEILING },
 }
 
 /**
- * How many rows that cite a source for their light figures carry no pin. No such row goes
- * unpinned today, and the count stays so a newly cited row either gets a pin or is counted here on
- * purpose. The test refuses a rise above it
+ * How many rows that cite a source for their light figures carry no pin. Potato is the one, since
+ * neither shade study it cites prints a daily light integral. The count stays so a newly cited row
+ * either gets a pin or is counted here on purpose. The test refuses a rise above it
  */
-export const UNPINNED_CITED_ROWS = 0
+export const UNPINNED_CITED_ROWS = 1

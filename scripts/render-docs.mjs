@@ -541,10 +541,9 @@ const main = async () => {
       "The modeling documents behind the Agrivoltaic Garden Planner: what it computes, what each figure rests on, and which claims it can't yet source.",
     body: `<h1>How this works, and where the numbers come from</h1>
       <p class="note">${esc(STANDING_NOTE)}</p>
-      <p>The Agrivoltaic Garden Planner computes the light a solar array leaves on the ground of a
-      garden at a real address, and ranks crops against what it measures there. These are the
-      documents behind it. Claims the project can't source are listed as gaps in the citation
-      corpus.</p>
+      <p>The Agrivoltaic Garden Planner computes the light a solar array leaves for a garden at a
+      real address, and ranks crops against the light at their own height. These are the documents
+      behind it. Claims the project can't source are listed as gaps in the citation corpus.</p>
       <ul class="index">
         ${list}
       </ul>

@@ -1,5 +1,5 @@
+import type { Bed } from '../types/garden'
 import type { Polygon2D, Ring2D } from '../types/geo'
-import type { BedId } from '../types/ids'
 import type {
   BedLight,
   DliRaster,
@@ -70,7 +70,10 @@ const areaInSquare = (ring: Ring2D, minXM: number, minYM: number, sideM: number)
  * bounding box touches can hold a part of it, so only those rows and columns are tried, clamped to
  * the grid for a footprint that hangs off its edge or stands wholly outside it
  */
-export const cellSharesInPolygon = (raster: DliRaster, footprint: Polygon2D): CellShares => {
+export const cellSharesInPolygon = (
+  raster: Pick<DliRaster, 'grid'>,
+  footprint: Polygon2D,
+): CellShares => {
   const { extent, cellSizeM, cols, rows } = raster.grid
   let minX = Infinity
   let maxX = -Infinity
@@ -160,8 +163,11 @@ export const homogeneity = (values: Float32Array, shares: Float64Array): LightHo
   }
 }
 
-export const bedLight = (raster: DliRaster, bedId: BedId, footprint: Polygon2D): BedLight => {
-  const { indices, shares } = cellSharesInPolygon(raster, footprint)
+export const bedLight = (
+  raster: DliRaster,
+  bed: Pick<Bed, 'id' | 'footprint' | 'raisedHeightM'>,
+): BedLight => {
+  const { indices, shares } = cellSharesInPolygon(raster, bed.footprint)
   const monthlyUnder = byMonth((month) =>
     gather(monthValue(raster.monthlyUnderArrayMolM2Day, month), indices),
   )
@@ -177,7 +183,8 @@ export const bedLight = (raster: DliRaster, bedId: BedId, footprint: Polygon2D):
   )
   const least = countedShare(shares)
   return {
-    bedId,
+    bedId: bed.id,
+    raisedHeightM: bed.raisedHeightM,
     cellCount: shares.filter((share) => share >= least).length,
     monthlyMeanDliMolM2Day: monthlyMean,
     // the same figures until `shadedBySurroundings` dims the first and leaves this one as baked
@@ -192,6 +199,21 @@ export const bedLight = (raster: DliRaster, bedId: BedId, footprint: Polygon2D):
     annualMeanDliMolM2Day: areaMean(annualUnder, shares) as MolPerM2Day,
     skyViewFactor: clamp(areaMean(gather(raster.skyViewFactor, indices), shares), 0, 1) as Fraction,
     homogeneity: homogeneity(annualUnder, shares),
+    atHeights: raster.planes.map((plane) => {
+      const cells = cellSharesInPolygon(plane, bed.footprint)
+      const mean = byMonth(
+        (month) =>
+          areaMean(
+            gather(monthValue(plane.monthlyUnderArrayMolM2Day, month), cells.indices),
+            cells.shares,
+          ) as MolPerM2Day,
+      )
+      return {
+        heightM: plane.heightM,
+        monthlyMeanDliMolM2Day: mean,
+        monthlyBakedMeanDliMolM2Day: mean,
+      }
+    }),
     quality: raster.quality,
   }
 }

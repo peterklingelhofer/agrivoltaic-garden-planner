@@ -25,7 +25,6 @@ const plotFacing = (rowAzimuthDeg: number): GardenPlot => ({
         rowAzimuthDeg: degrees(rowAzimuthDeg),
         rowCount: 3,
         pitchM: meters(9),
-        rowLengthM: meters(16),
       },
     }),
   ],

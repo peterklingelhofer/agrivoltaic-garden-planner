@@ -9,7 +9,7 @@ import type { Bed } from '../types/garden'
 import type { RecommendationSet } from '../types/recommend'
 import type { ExceedancePercentile } from '../types/site'
 import type { MonthIndex } from '../types/units'
-import { formatCelsius, monthLabel } from './format'
+import { formatCelsius, monthLabel, plural } from './format'
 
 export const DAYS_IN_YEAR = 365
 const MIN_BAR_PERCENT = 0.8
@@ -168,7 +168,7 @@ export const feasibilitySummary = (feasibility: CalendarFeasibility): Feasibilit
       kind: 'needs-indoor-start',
       tone: 'warn',
       badge: 'Indoor start required',
-      detail: `Only finishes if sown under cover ${feasibility.weeksBefore} weeks before the outdoor date`,
+      detail: `Only finishes if sown under cover ${plural(feasibility.weeksBefore, 'week', 'weeks')} before the outdoor date`,
       plantable: true,
     }
   if (feasibility.kind === 'season-too-short')
@@ -178,8 +178,8 @@ export const feasibilitySummary = (feasibility: CalendarFeasibility): Feasibilit
       badge: "Can't finish here",
       detail:
         feasibility.reason === 'day-length'
-          ? `The days here shorten too late for this crop: its harvest would come ${feasibility.shortfallDays} days after the first fall frost, so it can't be planted at this site`
-          : `The season is ${feasibility.shortfallDays} days too short for this crop, so it can't be planted at this site`,
+          ? `The days here shorten too late for this crop: its harvest would come ${plural(feasibility.shortfallDays, 'day', 'days')} after the first fall frost, so it can't be planted at this site`
+          : `The season is ${plural(feasibility.shortfallDays, 'day', 'days')} too short for this crop, so it can't be planted at this site`,
       plantable: false,
     }
   if (feasibility.kind === 'light-limited')

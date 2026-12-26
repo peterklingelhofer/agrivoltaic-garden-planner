@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode, RefObject } from 'react'
+import { useState, type ReactElement, type ReactNode, type RefObject } from 'react'
 
 export interface NumberFieldProps {
   readonly testId: string
@@ -22,25 +22,44 @@ export const NumberField = ({
   step = 1,
   unit,
   disabled,
+  holdsTyped,
   onChange,
-}: NumberFieldProps): ReactElement => (
-  <label className="field">
-    <span className="field-label">
-      {label}
-      {unit ? <em> ({unit})</em> : null}
-    </span>
-    <input
-      type="number"
-      data-testid={testId}
-      value={Number.isFinite(value) ? value : 0}
-      min={min}
-      max={max}
-      step={step}
-      disabled={disabled}
-      onChange={(event) => onChange(Number(event.target.value))}
-    />
-  </label>
-)
+}: NumberFieldProps & {
+  /**
+   * Leaves the typed characters on screen until the field is left, for a field whose floor is above
+   * 0. The floor written back over a leading 0 would stop "0.8" from being typed, and written for
+   * an emptied field it would change the garden before a number is typed
+   */
+  readonly holdsTyped?: boolean
+}): ReactElement => {
+  const [typed, setTyped] = useState<string | null>(null)
+  return (
+    <label className="field">
+      <span className="field-label">
+        {label}
+        {unit ? <em> ({unit})</em> : null}
+      </span>
+      <input
+        type="number"
+        data-testid={testId}
+        value={typed ?? (Number.isFinite(value) ? value : 0)}
+        min={min}
+        max={max}
+        step={step}
+        disabled={disabled}
+        onChange={(event) => {
+          if (holdsTyped) {
+            setTyped(event.target.value)
+            // an emptied field has no number in it yet, so the kept one stands
+            if (event.target.value === '') return
+          }
+          onChange(Number(event.target.value))
+        }}
+        onBlur={() => setTyped(null)}
+      />
+    </label>
+  )
+}
 
 export interface SliderFieldProps extends NumberFieldProps {
   readonly display?: string
@@ -65,6 +84,8 @@ export const SliderField = ({
     <input
       type="range"
       data-testid={testId}
+      // or a screen reader says the bare number beside a label that gives it with its unit
+      aria-valuetext={display}
       value={value}
       min={min}
       max={max}

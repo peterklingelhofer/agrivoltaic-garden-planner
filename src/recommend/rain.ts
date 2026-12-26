@@ -612,7 +612,7 @@ const bedRainOf = (
     const dx = mean(group.xs) - bedCenter.xM
     const dy = mean(group.ys) - bedCenter.yM
     const side: DripCrossing['side'] =
-      Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : dy > 0 ? 'north' : 'south'
+      Math.abs(nx) > Math.abs(ny) ? (dx > 0 ? 'east' : 'west') : dy > 0 ? 'north' : 'south'
     // the row runs along (sin a, cos a) in the plot frame, and the edge stands more than 45
     // degrees off it where its turned copy, `normal`, lies within 45 degrees of it
     const rowAzimuthDeg = array?.geometry.rowAzimuthDeg

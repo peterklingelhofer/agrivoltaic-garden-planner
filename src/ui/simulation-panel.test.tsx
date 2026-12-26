@@ -170,7 +170,7 @@ describe('simulation panel', () => {
     })
     const soaked = await mount(<SimulationPanel />)
     expect(soaked.get('control-seasons-year').textContent).toMatch(
-      /Even this year wasn't dry enough for shade to raise yield\. Rain left about \d+% of the season's water demand unmet\. Shade raises yield only past 35%/,
+      /Even this year wasn't dry enough for shade to raise yield\. Rain left about \d+% of the season's water demand unmet, and this app counts a gain from shade only past 35%\./,
     )
     await soaked.click('control-seasons-run')
     expect(soaked.get('readout-seasons-year').textContent).toMatch(
@@ -286,6 +286,9 @@ describe('simulation panel', () => {
     await harness.click('control-seasons-run')
     const named = useAppStore.getState().simulation.reports[0]?.advice.bedId ?? null
     expect(named).not.toBeNull()
+    // a crop left out for its bed's light was never planted, so it isn't counted as lost
+    expect(harness.get('readout-seasons-refused').textContent).toBe('3')
+    expect(harness.get('readout-seasons-lost').textContent).toBe('0')
     await harness.click('control-seasons-show-bed')
     expect(useAppStore.getState().selectedBedId).toBe(named)
     // and lands on the step that owns the fix: shade is the panels' to open
@@ -301,6 +304,9 @@ describe('simulation panel', () => {
     await harness.click('control-seasons-run')
     expect(harness.get('readout-seasons-advice').textContent?.length ?? 0).toBeGreaterThan(10)
     expect(harness.get('readout-seasons-year').textContent).toMatch(/Frost-free from/)
+    // a paragraph, so its row runs the readouts' full width
+    expect(harness.get('readout-seasons-year').parentElement?.className).toContain('readout-band')
+    expect(harness.get('readout-seasons-harvest').parentElement?.className).toBe('readout')
     expect(harness.get('readout-seasons-harvest').textContent).toMatch(/%/)
     expect(harness.get('readout-seasons-energy').textContent).toBe('no panels')
     expect(harness.get('list-seasons-outcomes').childElementCount).toBe(3)
@@ -330,7 +336,7 @@ describe('simulation panel', () => {
     expect(harness.get('readout-seasons-ler').textContent).toBe(figure)
     const note = harness.get('readout-seasons-ler').parentElement?.parentElement?.nextElementSibling
     expect(note?.textContent).toBe(
-      `A separate solar farm beside a separate garden would need ${figure} times this land to give what the beds and panels give together. Above 1, the two share the ground well (Dupraz et al. 2011). The range is the 95% confidence interval, and most of its uncertainty comes from crop response (Laub et al. 2022).`,
+      `A separate solar farm beside a separate garden would need ${figure} times this land to give what the beds and panels give together. Above 1, sharing this land gives more than splitting it between the two (Dupraz et al. 2011). The range is the 95% confidence interval, and most of its uncertainty comes from crop response (Laub et al. 2022).`,
     )
     expect(harness.get('panel-seasons').textContent).not.toMatch(/ratio \d\.\d\d/)
     await harness.unmount()
@@ -677,6 +683,96 @@ describe('what the season costs', () => {
     const harness = await mount(<SimulationPanel />)
     expect(harness.get('item-seasons-outcome-harvested').textContent).toMatch(
       /harvested, about 60% of full yield, cut short by frost on Oct 24\./,
+    )
+    await harness.unmount()
+  })
+
+  it('says what a support plant grew, with no harvest on its row', async () => {
+    seedGarden([bedFixture('bed-a', { plantings: [planting('bed-a', 'clover-crimson')] })])
+    const state = useAppStore.getState()
+    const report = {
+      season: 1,
+      year: typicalYear(siteFixture(), tmyFixture()).summary,
+      outcomes: [
+        {
+          bedId: 'bed-a' as BedId,
+          plantingId: 'bed-a-clover-crimson' as PlantingId,
+          cropId: 'clover-crimson' as CropId,
+          kind: 'harvested' as const,
+          band: null,
+          realized: 0.62 as Fraction,
+          pestPressure: 0 as Fraction,
+          droughtPenalty: 0 as Fraction,
+          companions: [],
+          tried: [],
+          explanation: 'about 60% of full yield',
+        },
+      ],
+      harvestIndex: 0.62 as Fraction,
+      energyKwh: null,
+      energyShare: null,
+      advice: { id: 'status', text: '', bedId: null },
+    }
+    useAppStore.setState({ simulation: { ...state.simulation, season: 1, reports: [report] } })
+    const harness = await mount(<SimulationPanel />)
+    const row = harness.get('item-seasons-outcome-harvested')
+    expect(row.textContent).toContain('crimson clover, bed-a: about 60% of full yield.')
+    expect(row.textContent).not.toMatch(/harvest/i)
+    await harness.unmount()
+  })
+
+  it('leaves "harvested" out of the no-panels line of a support plant that a frost killed under them', async () => {
+    seedGarden([
+      bedFixture('bed-a', {
+        plantings: [planting('bed-a', 'clover-crimson'), planting('bed-a', 'tomato')],
+      }),
+    ])
+    const state = useAppStore.getState()
+    const lost = (cropId: string) => ({
+      bedId: 'bed-a' as BedId,
+      plantingId: `bed-a-${cropId}` as PlantingId,
+      cropId: cropId as CropId,
+      kind: 'frosted' as const,
+      band: null,
+      realized: 0 as Fraction,
+      pestPressure: 0 as Fraction,
+      droughtPenalty: 0 as Fraction,
+      companions: [],
+      tried: [],
+      explanation: '',
+    })
+    const report = {
+      season: 1,
+      year: typicalYear(siteFixture(), tmyFixture()).summary,
+      outcomes: [lost('clover-crimson'), lost('tomato')],
+      harvestIndex: 0 as Fraction,
+      energyKwh: null,
+      energyShare: null,
+      advice: { id: 'status', text: '', bedId: null },
+    }
+    const grew = (cropId: string) => ({
+      plantingId: `bed-a-${cropId}` as PlantingId,
+      cropId: cropId as CropId,
+      kind: 'harvested' as const,
+      realized: 0.62 as Fraction,
+    })
+    useAppStore.setState({
+      simulation: { ...state.simulation, season: 1, reports: [report] },
+      noPanels: {
+        status: 'ready',
+        value: {
+          season: 1,
+          harvestIndex: 0.62 as Fraction,
+          outcomes: [grew('clover-crimson'), grew('tomato')],
+        },
+      } as never,
+    })
+    const harness = await mount(<SimulationPanel />)
+    expect(harness.get('readout-seasons-without-panels-bed-a-clover-crimson').textContent).toBe(
+      ' Without panels this year: about 60% of full yield.',
+    )
+    expect(harness.get('readout-seasons-without-panels-bed-a-tomato').textContent).toBe(
+      ' Without panels this year: harvested, about 60% of full yield.',
     )
     await harness.unmount()
   })

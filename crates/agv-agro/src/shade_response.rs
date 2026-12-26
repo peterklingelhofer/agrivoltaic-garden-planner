@@ -346,7 +346,7 @@ pub fn estimate_yield(
     }
     all.push(YieldCaveat {
         code: YieldCaveatCode::ProxyShadeCloth,
-        message: "Shade type wasn't significant in the meta-analysis, so shade-cloth trials are pooled with panel trials".to_owned(),
+        message: "The meta-analysis found no significant difference between kinds of shade, though only two of its studies tested more than one at the same site. Shade-cloth trials are pooled with panel trials".to_owned(),
     });
     if let Some(note) = &curve.group_note {
         all.push(YieldCaveat {

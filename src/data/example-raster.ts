@@ -4,10 +4,10 @@ import type { ByMonth, Meters } from '../types/units'
 import { at } from './util'
 
 /**
- * `AGDR v1`, the wire form of one baked `DliRaster`.
+ * `AGDR v2`, the wire form of one baked `DliRaster`.
  *
- * A raster is 27 Float32Arrays plus two more per time window, and at the app's final cell size
- * that is tens of megabytes: far past what a first-paint asset can cost. Three things make it
+ * A raster is 27 Float32Arrays plus two more per time window and twelve per plane above the
+ * ground, and at the app's final cell size that is tens of megabytes: far past what a first-paint asset can cost. Three things make it
  * small, and each one is a stated loss, above a silent one.
  *
  * 1. **Per-slice quantization to `CODE_MAX + 1` levels.** Every slice carries its own minimum and
@@ -23,23 +23,28 @@ import { at } from './util'
  *    twenty-seven slices are open-sky fields with no panel above them, uniform across the whole
  *    grid, and they collapse from a byte per cell to a handful of bytes each.
  *
+ * A plane above the ground covers the beds alone. It's written over the whole grid with 0 around the
+ * beds, which the zero runs all but remove, so every slice has the one size.
+ *
  * No decompression stream is needed in the browser and the file still gzips on the way out,
  * which is the same trade `scripts/fetch-static-layers.mjs` made for the climate grids
  */
 const MAGIC = 'AGDR'
-const VERSION = 1
+const VERSION = 2
 const CODEC_DELTA_VARINT = 1
 const HEADER_BYTES = 64
 const CODE_MAX = 4095
 const VARINT_MAX_SHIFT = 28
 const MONTHS = 12
 
-/** The slices, in the order they are written. Fixed except for the window pair count */
-export const sliceCountFor = (windowCount: number): number => 3 + MONTHS * 2 + windowCount * 2
+/** The slices, in the order they are written. Fixed except for the windows and the planes */
+export const sliceCountFor = (windowCount: number, planeCount: number): number =>
+  3 + MONTHS * 2 + windowCount * 2 + planeCount * MONTHS
 
 export interface EncodedRasterMeta {
   readonly quality: RasterQuality
   readonly windows: readonly TimeWindowSampling[]
+  readonly planeHeightsM: readonly Meters[]
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -93,6 +98,18 @@ const predictorAt = (codes: Uint16Array, index: number, cols: number): number =>
   return index % cols === 0 ? at(codes, index - cols) : at(codes, index - 1)
 }
 
+/** A plane's values on the ground's own cells, and 0 on the cells the plane leaves out */
+const onGround = (ground: GridSpec, plane: GridSpec, values: Float32Array): Float32Array => {
+  const col = Math.round((plane.extent.minXM - ground.extent.minXM) / ground.cellSizeM)
+  const row = Math.round((plane.extent.minYM - ground.extent.minYM) / ground.cellSizeM)
+  const out = new Float32Array(ground.cols * ground.rows)
+  for (let r = 0; r < plane.rows; r += 1) {
+    const from = r * plane.cols
+    out.set(values.subarray(from, from + plane.cols), (row + r) * ground.cols + col)
+  }
+  return out
+}
+
 /** Every Float32Array in one raster, in the order the format writes them */
 export const rasterSlices = (raster: DliRaster): readonly Float32Array[] => [
   raster.skyViewFactor,
@@ -101,6 +118,9 @@ export const rasterSlices = (raster: DliRaster): readonly Float32Array[] => [
   ...raster.monthlyUnderArrayMolM2Day,
   ...raster.monthlyOpenSkyMolM2Day,
   ...raster.windows.flatMap((window) => [window.underArrayMolM2Day, window.openSkyMolM2Day]),
+  ...raster.planes.flatMap((plane) =>
+    plane.monthlyUnderArrayMolM2Day.map((values) => onGround(raster.grid, plane.grid, values)),
+  ),
 ]
 
 /**
@@ -126,11 +146,15 @@ export const quantizationErrorOf = (raster: DliRaster): number => {
 }
 
 export const encodeExampleRaster = (raster: DliRaster): Uint8Array => {
+  // the format writes a plane's values on the ground's cells, so it has no way to hold other cells
+  if (raster.planes.some((plane) => plane.grid.cellSizeM !== raster.grid.cellSizeM)) {
+    throw new Error("a plane whose cells differ from the ground's can't be written")
+  }
   const { cols, rows } = raster.grid
   const cells = cols * rows
   const slices = rasterSlices(raster)
-  if (slices.length !== sliceCountFor(raster.windows.length)) {
-    throw new Error("raster slice count doesn't match its window count")
+  if (slices.length !== sliceCountFor(raster.windows.length, raster.planes.length)) {
+    throw new Error("raster slice count doesn't match its windows and planes")
   }
   for (const slice of slices) {
     if (slice.length !== cells) throw new Error("raster slice doesn't match its grid")
@@ -165,6 +189,7 @@ export const encodeExampleRaster = (raster: DliRaster): Uint8Array => {
     JSON.stringify({
       quality: raster.quality,
       windows: raster.windows.map((window) => ({ spec: window.spec, dayCount: window.dayCount })),
+      planeHeightsM: raster.planes.map((plane) => plane.heightM),
     } satisfies EncodedRasterMeta),
   )
   const scaleBytes = new Uint8Array(scales.buffer, scales.byteOffset, scales.byteLength)
@@ -217,8 +242,6 @@ export const decodeExampleRaster = (buffer: ArrayBuffer): DliRaster | null => {
   const metaBytes = view.getUint32(56, true)
   const payloadBytes = view.getUint32(60, true)
   if (cols === 0 || rows === 0 || !(cellSizeM > 0)) return null
-  const windowCount = (sliceCount - (3 + MONTHS * 2)) / 2
-  if (!Number.isInteger(windowCount) || windowCount < 0) return null
   const scaleBytes = sliceCount * 8
   if (HEADER_BYTES + metaBytes + scaleBytes + payloadBytes !== buffer.byteLength) return null
 
@@ -230,8 +253,10 @@ export const decodeExampleRaster = (buffer: ArrayBuffer): DliRaster | null => {
   } catch {
     return null
   }
-  if (!isRecord(meta) || !isRecord(meta.quality) || !Array.isArray(meta.windows)) return null
-  if (meta.windows.length !== windowCount) return null
+  if (!isRecord(meta) || !isRecord(meta.quality)) return null
+  if (!Array.isArray(meta.windows) || !Array.isArray(meta.planeHeightsM)) return null
+  const windowCount = meta.windows.length
+  if (sliceCount !== sliceCountFor(windowCount, meta.planeHeightsM.length)) return null
 
   const scaleAt = HEADER_BYTES + metaBytes
   const cells = cols * rows
@@ -303,6 +328,11 @@ export const decodeExampleRaster = (buffer: ArrayBuffer): DliRaster | null => {
       dayCount: window.dayCount,
       underArrayMolM2Day: slices[3 + MONTHS * 2 + w * 2] ?? empty,
       openSkyMolM2Day: slices[3 + MONTHS * 2 + w * 2 + 1] ?? empty,
+    })),
+    planes: (meta.planeHeightsM as readonly Meters[]).map((heightM, p) => ({
+      heightM,
+      grid,
+      monthlyUnderArrayMolM2Day: byMonthOf(slices, sliceCountFor(windowCount, p)),
     })),
     quality: meta.quality as unknown as RasterQuality,
   }

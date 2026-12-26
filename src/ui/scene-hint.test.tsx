@@ -84,6 +84,18 @@ describe('what Move mode says it can do', () => {
   })
 })
 
+describe('what Move mode says once feet are chosen', () => {
+  it('gives its two step sizes in feet', async () => {
+    useAppStore.getState().setLengthUnit('ft')
+    await act(async () => useAppStore.getState().setMode('move'))
+    const harness = await mount(<SceneHint />)
+    expect(harness.get('status-scene-hint').textContent).toContain(
+      'move the selected one 0.33 ft, or 3.28 ft with Shift.',
+    )
+    await harness.unmount()
+  })
+})
+
 describe('the keys the hint promises', () => {
   it('closes the shape on Enter, which is what the sidebar button does', async () => {
     const harness = await mount(<SceneHint />)

@@ -4,7 +4,8 @@ name: Sources
 # deploy. The run fails, and GitHub emails the failure, only on what is new since the snapshot in
 # `docs/CITATIONS.registry.json`: a DOI or URL that stopped answering 200, a title or year that
 # stopped agreeing with its registry, or a ledger entry that changed. A problem the snapshot
-# already had is listed and does not fail the run. The job reads the repository and changes
+# already had is listed and does not fail the run, and neither does a timeout on a host the script
+# lists as dropping runners (`DROPS_RUNNERS`). The job reads the repository and changes
 # nothing in it: the snapshot is refreshed by hand with `bun run sources:check --write`. See
 # scripts/check-sources.mjs
 on:

@@ -48,7 +48,9 @@ pub use garden::{
     WaterHarvestingScale,
 };
 pub use geo::{LatLon, Polygon2D, Polygon3D, Vec2M, Vec3M};
-pub use light::{BedLight, GrowingWindow, LightHomogeneity, RasterQuality, SeasonLight};
+pub use light::{
+    BedLight, BedLightAtHeight, GrowingWindow, LightHomogeneity, RasterQuality, SeasonLight,
+};
 pub use pv::{
     Backsheet, DerivedArrayMetrics, ModuleSpec, Occluder, PvArray, RowGeometry, TrackerConfig,
 };

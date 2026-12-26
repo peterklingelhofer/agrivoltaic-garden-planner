@@ -15,8 +15,9 @@ import type { PolycultureSuggestion, PreferenceKind } from '../types/polyculture
 import { isMapSoil, type Site } from '../types/site'
 import { SelectedBedPlanting } from './BedPanel'
 import { Action, Toggle } from './controls'
-import { approxCount, bedName, cropName } from './format'
+import { approxCount, bedName, cropName, formatAreaTo } from './format'
 import { GardenPlanPanel } from './GardenPlanPanel'
+import { useLengthUnit } from './length-units'
 import { Panel } from './Panel'
 import { CHOICES_EFFECT_TOP_N, choicesEffectSentence } from './plants-effect'
 import { CONFIDENCE_LABEL, joinWords, PREFERENCE_KINDS } from './polyculture'
@@ -332,6 +333,7 @@ const BedCard = ({
   onEdit(): void
 }): ReactElement => {
   const applySuggestion = useAppStore((s) => s.applySuggestion)
+  const unit = useLengthUnit()
   const [mix, setMix] = useState<string | null>(null)
   const cropIds = cropIdsOf(bed)
   const names = cropIds.map((id) => cropName(catalog, id))
@@ -382,7 +384,7 @@ const BedCard = ({
         aria-pressed={selected}
         onClick={onSelect}
       >
-        {[bed.label, zone, `${bed.areaM2.toFixed(1)} m²`]
+        {[bed.label, zone, formatAreaTo(bed.areaM2, unit, 1)]
           .filter((part) => part !== null)
           .join(' · ')}
       </button>

@@ -3,39 +3,43 @@ import { usStateOf } from '../data/retail-price'
 import { overlapNotices } from '../recommend/overlap'
 import { useAppStore } from '../state/store'
 import type { ComplianceCheck } from '../types/compliance'
-import { OUTCOME_LABEL, criterionSummary } from './format'
+import { OUTCOME_LABEL, criterionSummary, remedyText } from './format'
 import { InfoTip } from './InfoTip'
+import { useLengthUnit } from './length-units'
 import { MissingRaster, MISSING_RASTER } from './MissingRaster'
 import { AsyncNotice, Panel } from './Panel'
 
-const CheckBlock = ({ check }: { readonly check: ComplianceCheck }): ReactElement => (
-  <div className="compliance-check" data-testid={`item-compliance-${check.regime.id}`}>
-    <h3>{check.regime.label}</h3>
-    <p data-testid={`readout-compliance-overall-${check.regime.id}`}>
-      {OUTCOME_LABEL[check.overall]}
-    </p>
-    <p className="disclaimer" data-testid={`readout-compliance-barrier-${check.regime.id}`}>
-      {check.regime.determinationBarrier}
-    </p>
-    <ul className="list">
-      {check.results.map((result) => (
-        <li key={result.criterion.key} data-testid={`item-criterion-${result.criterion.key}`}>
-          <strong>{result.criterion.label}</strong>: {criterionSummary(result)}
-          <em> ({result.criterion.thresholdText})</em>
-          {result.outcome === 'misses' || (result.outcome === 'approximate' && result.remedy) ? (
-            <span className="remedy"> {result.remedy}</span>
-          ) : null}
-          {result.outcome === 'approximate' ? (
-            <span className="disclaimer"> {result.windowDisclaimer}</span>
-          ) : null}
-          {result.outcome === 'estimate' && result.disclaimer !== '' ? (
-            <span className="disclaimer"> {result.disclaimer}</span>
-          ) : null}
-        </li>
-      ))}
-    </ul>
-  </div>
-)
+const CheckBlock = ({ check }: { readonly check: ComplianceCheck }): ReactElement => {
+  const unit = useLengthUnit()
+  return (
+    <div className="compliance-check" data-testid={`item-compliance-${check.regime.id}`}>
+      <h3>{check.regime.label}</h3>
+      <p data-testid={`readout-compliance-overall-${check.regime.id}`}>
+        {OUTCOME_LABEL[check.overall]}
+      </p>
+      <p className="disclaimer" data-testid={`readout-compliance-barrier-${check.regime.id}`}>
+        {check.regime.determinationBarrier}
+      </p>
+      <ul className="list">
+        {check.results.map((result) => (
+          <li key={result.criterion.key} data-testid={`item-criterion-${result.criterion.key}`}>
+            <strong>{result.criterion.label}</strong>: {criterionSummary(result, unit)}
+            <em> ({result.criterion.thresholdText})</em>
+            {result.outcome === 'misses' || (result.outcome === 'approximate' && result.remedy) ? (
+              <span className="remedy"> {remedyText(result, unit)}</span>
+            ) : null}
+            {result.outcome === 'approximate' ? (
+              <span className="disclaimer"> {result.windowDisclaimer}</span>
+            ) : null}
+            {result.outcome === 'estimate' && result.disclaimer !== '' ? (
+              <span className="disclaimer"> {result.disclaimer}</span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
 
 export const CompliancePanel = (): ReactElement => {
   const compliance = useAppStore((s) => s.compliance)

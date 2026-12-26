@@ -9,8 +9,8 @@
  * `--band=low|temperate|high` picks which of the three. All three ship.
  *
  * Nothing here authors a light number. The design below is authored: a plot, an array and four
- * beds, chosen so that one bed sits under a row, two sit in the inter-row strips and one sits in
- * open sky. Everything else is produced by the same code the browser runs, loaded straight out
+ * beds, chosen so that one bed sits in a row's shade band, two sit in the inter-row strips and one
+ * sits in open sky. Everything else is produced by the same code the browser runs, loaded straight out
  * of `src/` through Vite so there's no second implementation to drift:
  *
  *   `resolveSite`    real Open-Meteo weather (its body carries the elevation), soil and the bundled climate grids
@@ -94,12 +94,14 @@ const BED_DEPTH_M = 1.5
  * stand at northings +9, 0 and -9 and face south, so their shadows sweep north across the year:
  * the deepest annual shade is a little north of a row and the brightest ground under the array
  * is a little south of the next one. One bed is put outside the array entirely, so the ranking
- * has a full-sun bed to disagree with the shaded ones about
+ * has a full-sun bed to disagree with the shaded ones about. The shaded bed lies along the row's
+ * north edge and clear of the panels: a crop under them is read no higher than their low edge, and
+ * a bed right under a row comes out too dark for anything in the catalog
  */
 const BEDS = [
   { northingM: -13.5, note: 'open sky, clear of the southernmost row' },
   { northingM: -4.5, note: 'the strip between the southern and middle rows' },
-  { northingM: 0.8, note: 'the shade band of the middle row' },
+  { northingM: 2.4, note: 'the shade band along the north edge of the middle row' },
   { northingM: 4.5, note: 'the strip between the middle and northern rows' },
 ]
 
@@ -226,7 +228,6 @@ const array = derive.withDerived({
     rowAzimuthDeg: degrees(90),
     rowCount: 3,
     pitchM: meters(9),
-    rowLengthM: meters(16),
     modulesPerRow: 14,
     clearanceHeightM: meters(2.6),
   },
@@ -333,6 +334,7 @@ const plantedBeds = beds.map((bed) => {
     frostPercentile: FROST_PERCENTILE,
     catalog,
     recommendations,
+    calendars,
     preferences: suggest.emptyPreferences(),
     companionRules: rules,
     rotationConstraints,

@@ -75,6 +75,9 @@ export const bedLightFixture = (
   const mean = monthly(under.map((value) => value as MolPerM2Day))
   return {
     bedId: bedId as BedId,
+    // the Rust tests hold this same light, which `scripts/write-agro-fixtures.mjs` writes from it.
+    // Nothing reads the height while there are no planes
+    raisedHeightM: 0.35 as Meters,
     cellCount: 400,
     monthlyMeanDliMolM2Day: mean,
     // the fixture's `rsr` is all bake. A test that wants the surroundings' share on top of it runs
@@ -88,6 +91,7 @@ export const bedLightFixture = (
     // function of the shade ratio, though the two move together for the obvious reason
     skyViewFactor: (1 - rsr) as Fraction,
     homogeneity: { coefficientOfVariation: 0.15 as Fraction, minOverMean: 0.8 as Fraction },
+    atHeights: [],
     quality: {
       subdivision: 'reinhart-mf2',
       sunDirectionCount: 780,

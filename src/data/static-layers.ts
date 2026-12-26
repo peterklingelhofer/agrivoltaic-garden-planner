@@ -610,9 +610,9 @@ export const meanAnnualExtremeMinC = (yearlyDailyMin: readonly Float32Array[]): 
   mean(yearlyDailyMin.map((year) => Math.min(...Array.from(year))))
 
 /**
- * Mean annual extreme minimum from thirty years of ERA5 daily minima. This is the same physical
- * quantity the PRISM grid maps, here measured from reanalysis, which is why it can stand in for the
- * grid outside its coverage. It's never a conversion of some other scheme's zone
+ * Mean annual extreme minimum from thirty years of the weather archive's daily minima. This is the
+ * same physical quantity the PRISM grid maps, here read from modeled weather, which is why it can
+ * stand in for the grid outside its coverage. It's never a conversion of some other scheme's zone
  */
 const derivedHardiness = async (location: LatLon): Promise<TemperatureHardinessRating> => {
   const normals = await dailyNormalsAt(location)
@@ -663,8 +663,8 @@ export const nrcanZoneAt = async (location: LatLon): Promise<CompositeHardinessR
 
 /**
  * A Canadian site carries both, and neither is computed from the other: the temperature
- * rating is measured from ERA5 and is what the climate gate reads, the NRCan zone is the
- * published composite-index classification and informs only. No crosswalk connects them
+ * rating is measured from the weather archive and is what the climate gate reads, the NRCan zone
+ * is the published composite-index classification and informs only. No crosswalk connects them
  */
 export const hardinessAt = async (location: LatLon): Promise<readonly HardinessRating[]> => {
   const [temperature, nrcan] = await Promise.all([

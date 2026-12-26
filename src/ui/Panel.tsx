@@ -74,12 +74,15 @@ export const Readout = ({
   id,
   label,
   value,
+  wide = false,
 }: {
   readonly id: string
   readonly label: string
   readonly value: ReactNode
+  /** For a value that's a sentence: the row takes the grid's full width, the value its own line */
+  readonly wide?: boolean
 }): ReactElement => (
-  <div className="readout">
+  <div className={wide ? 'readout readout-band' : 'readout'}>
     <span className="readout-label">{label}</span>
     <span className="readout-value" data-testid={`readout-${id}`}>
       {value}

@@ -1,5 +1,6 @@
 // Bakes the default plot on the WebGL2 backend and on the CPU reference in a real Chromium, and
-// prints the per-bed "% of open sky" each one lands, before and after the panels are lowered.
+// prints the per-bed "% of open sky" each one lands, before and after the panels are lowered, at the
+// ground and on each plane above it.
 //
 //   bun run build && bunx vite preview --port 4173 &
 //   node scripts/probe-bake-backends.mjs [--weather <dir>]
@@ -37,12 +38,30 @@ if (weatherDir !== null) {
     route.fulfill({ status: 200, contentType: 'application/json', body: served('elevation.json') }),
   )
 }
-// every request the page posts to a worker, so the geometry each bake was handed is on record
+// every request the page posts to a worker, so the geometry each bake was handed is on record, and
+// the light above the ground each answer holds, which the page shows only through its crops
 await context.addInitScript(() => {
   const original = Worker.prototype.postMessage
+  const heard = new WeakSet()
+  const total = (months) => months.reduce((sum, value) => sum + value, 0)
+  const printPlanes = ({ data }) => {
+    if (data?.type !== 'done') return
+    for (const { bedId, atHeights, monthlyOpenSkyDliMolM2Day } of data.result.bedLight) {
+      const open = total(monthlyOpenSkyDliMolM2Day)
+      const planes = atHeights.map(
+        ({ heightM, monthlyMeanDliMolM2Day }) =>
+          `${heightM} m ${((100 * total(monthlyMeanDliMolM2Day)) / open).toFixed(1)}%`,
+      )
+      console.log(`PROBE ${bedId} above the ground: ${planes.join(', ')}`)
+    }
+  }
   Worker.prototype.postMessage = function (message, ...rest) {
     const geometry = message?.plot?.arrays?.[0]?.geometry
     if (message?.type === 'run') {
+      if (!heard.has(this)) {
+        heard.add(this)
+        this.addEventListener('message', printPlanes)
+      }
       console.log(
         `PROBE run arrays=${message.plot?.arrays?.length} clearance=${geometry?.clearanceHeightM} pitch=${geometry?.pitchM} backend=${message.options?.backend} obstructions=${JSON.stringify(message.plot?.obstructions)}`,
       )

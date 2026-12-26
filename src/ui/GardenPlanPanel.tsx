@@ -63,11 +63,14 @@ const shadeCostNote = (
   catalog: readonly Crop[],
   lost: readonly CropId[],
   zone: GeneratedBed['zone'],
+  underPanels: boolean,
 ): string => {
   if (lost.length === 0) {
-    return zone === 'even-light'
-      ? 'Nothing stands over this plot, so this bed gets the same light as every other one'
-      : 'This is the brightest bed here, so no plant drops out of it'
+    if (zone !== 'even-light') return 'This is the brightest bed here, so no plant drops out of it'
+    // a layout spreads its beds evenly under some panels too, and those beds have no open sky
+    return underPanels
+      ? 'Compared with the brightest bed here, no plant drops out of this one'
+      : 'Nothing stands over this plot, so this bed gets the same light as every other one'
   }
   const named = lost.slice(0, NAMED).map((id) => cropName(catalog, id))
   const rest = lost.length - named.length
@@ -188,6 +191,8 @@ export const GardenPlanPanel = (): ReactElement | null => {
   const rasterReady = useAppStore((s) => s.raster.status === 'ready')
 
   if (generated === null) return null
+  // a plot planted as it stands has no archetype, and its beds read "even light" only with no panels
+  const underPanels = generated.archetype !== null && generated.archetype !== 'no-array-control'
   const crops = catalog.status === 'ready' ? catalog.value : []
   const figures = showsFigures(experience)
   const cropsIn = (bedId: BedId, fallback: readonly CropId[]): readonly CropId[] =>
@@ -268,7 +273,7 @@ export const GardenPlanPanel = (): ReactElement | null => {
               data-testid={`readout-plan-shade-cost-${bed.bedId}`}
               data-lost={bed.lostToShade.length}
             >
-              {shadeCostNote(crops, bed.lostToShade, bed.zone)}
+              {shadeCostNote(crops, bed.lostToShade, bed.zone, underPanels)}
             </p>
             {figures ? (
               <>

@@ -1,14 +1,17 @@
 import { act } from 'react'
 import { beforeEach, describe, expect, it } from 'bun:test'
 import { calendarFor } from '../recommend/planting'
-import { getAppState, resetAppStore } from '../state/store'
+import { bedFixture, plotFixture } from '../recommend/testkit'
+import { getAppState, resetAppStore, useAppStore } from '../state/store'
 import { seedRankedStore } from '../state/testkit'
 import type { BedCalendar } from '../types/calendar'
 import type { Crop } from '../types/crop'
-import type { BedId, CropId } from '../types/ids'
+import type { Planting } from '../types/garden'
+import type { BedId, CropId, PlantingId } from '../types/ids'
 import type { CropRecommendation } from '../types/recommend'
+import { epochMillis, type DayOfYear } from '../types/units'
 import { methodLabel } from './calendar'
-import { PICKER_LIMIT } from './BedPanel'
+import { PICKER_LIMIT, SelectedBedPlanting } from './BedPanel'
 import { cropName } from './format'
 import { PlantsPanel } from './PlantsPanel'
 import { mount, type Harness } from './testkit'
@@ -117,6 +120,66 @@ describe('finding a plant by name', () => {
     await harness.unmount()
   })
 
+  it('finds a crop by any of its common names, and shows it by the first', async () => {
+    const harness = await mount(<PlantsPanel />)
+    for (const typed of ['Bell pepper', 'bell', 'sweet pep']) {
+      await harness.type('control-bed-crop-search', typed)
+      expect(offered(harness)).toEqual(['pepper-sweet' as CropId])
+    }
+    expect(harness.get('list-bed-crops').textContent).toContain('sweet pepper')
+    await harness.unmount()
+  })
+
+  it('reads the other names from the start of a word, and the shown one anywhere', async () => {
+    const harness = await mount(<PlantsPanel />)
+    const ids = rankedForBed().map((item) => item.cropId as string)
+    expect(ids).toEqual(expect.arrayContaining(['plum', 'mint', 'bitter-melon', 'cowpea']))
+
+    await harness.type('control-bed-crop-search', 'pea')
+
+    const shown = offered(harness) as readonly string[]
+    // inside the shown name, and at the start of a word of another one, "balsam pear"
+    expect(shown).toContain('cowpea')
+    expect(shown).toContain('bitter-melon')
+    // inside a word of another one, "european plum" and "spearmint"
+    expect(shown).not.toContain('plum')
+    expect(shown).not.toContain('mint')
+
+    // a hyphen parts two words as well, and what was typed may hold one
+    for (const typed of ['eyed', 'black-eyed']) {
+      await harness.type('control-bed-crop-search', typed)
+      expect(offered(harness)).toEqual(['cowpea' as CropId])
+    }
+    await harness.unmount()
+  })
+
+  it('tries a plural that finds nothing in the singular', async () => {
+    const harness = await mount(<PlantsPanel />)
+    const find = async (typed: string): Promise<readonly string[]> => {
+      await harness.type('control-bed-crop-search', typed)
+      return offered(harness)
+    }
+    expect(await find('tomatoes')).toEqual(['tomato'])
+    expect(await find('carrots')).toEqual(['carrot'])
+    expect(await find('peppers')).toEqual(expect.arrayContaining(['pepper-sweet', 'pepper-hot']))
+    expect(await find('onions')).toEqual(expect.arrayContaining(['onion-bulb', 'scallion']))
+    expect(await find('peas')).toEqual(await find('pea'))
+    const beans = await find('bean')
+    expect(await find('beans')).toEqual(beans)
+    // no crop is named "green bean", so the plural word on its own is what finds them
+    expect(await find('green beans')).toEqual(beans)
+    // the whole name in the singular is tried first, so it stays as narrow as what was typed
+    expect(await find('sweet peppers')).toEqual(['pepper-sweet'])
+    await harness.unmount()
+  })
+
+  it('reads the apostrophe a phone keyboard curls as a straight one', async () => {
+    const harness = await mount(<PlantsPanel />)
+    await harness.type('control-bed-crop-search', 'Miner\u2019s lettuce')
+    expect(offered(harness)).toEqual(['claytonia' as CropId])
+    await harness.unmount()
+  })
+
   it("says the name isn't in this ranking rather than showing an empty box", async () => {
     const harness = await mount(<PlantsPanel />)
     await harness.type('control-bed-crop-search', 'moon tree')
@@ -132,6 +195,40 @@ describe('finding a plant by name', () => {
     expect(harness.find('status-bed-crop-search')).toBeNull()
     expect(offered(harness)).toHaveLength(PICKER_LIMIT)
     await harness.unmount()
+  })
+})
+
+describe("the line about plantings the day doesn't draw", () => {
+  const planting = (index: number, sowDay: number): Planting => ({
+    id: `bed-a-${String(index)}` as PlantingId,
+    bedId: 'bed-a' as BedId,
+    cropId: 'tomato' as CropId,
+    cultivarId: null,
+    role: 'target-crop',
+    tier: 'herb-ground',
+    sowDay: sowDay as DayOfYear,
+    harvestStartDay: (sowDay + 40) as DayOfYear,
+    harvestEndDay: (sowDay + 60) as DayOfYear,
+    plantCount: 1,
+  })
+
+  /** On July 1, a tomato sown on day 150 is in the ground and one sown on day 10 is gone */
+  const lineFor = async (sowDays: readonly number[]): Promise<string> => {
+    useAppStore.setState({
+      plot: plotFixture([
+        bedFixture('bed-a', { plantings: sowDays.map((d, i) => planting(i, d)) }),
+      ]),
+      timeUtcMillis: epochMillis(Date.UTC(2023, 6, 1, 16)),
+    })
+    const harness = await mount(<SelectedBedPlanting />)
+    const line = harness.get('status-bed-season').textContent ?? ''
+    await harness.unmount()
+    return line
+  }
+
+  it("says one of them isn't drawn, and two of them aren't", async () => {
+    expect(await lineFor([150, 150, 150, 10])).toContain("1 of these 4 plantings isn't drawn:")
+    expect(await lineFor([150, 150, 10, 10])).toContain("2 of these 4 plantings aren't drawn:")
   })
 })
 
@@ -307,7 +404,9 @@ describe('the sow day', () => {
    */
   it('says what the calendar says the day is for, on the row and in the draft', async () => {
     const harness = await mount(<PlantsPanel />)
-    const crop = await stage(harness)
+    // a food crop, whose row carries its harvest after the day
+    const support = catalog().flatMap((entry) => (entry.role === null ? [] : [entry.id]))
+    const crop = await stage(harness, support)
     const method = calendarFor(calendars(), 'bed-a' as BedId, crop)?.plantings[0]?.method
     if (method === undefined) throw new Error('the staged crop has no calendar window')
     const verb = methodLabel(method)
@@ -319,6 +418,25 @@ describe('the sow day', () => {
     if (added === undefined) throw new Error("the crop wasn't planted")
     expect(harness.get(`readout-bed-planting-${added.id}`).textContent).toMatch(
       new RegExp(`^${verb} [A-Z][a-z]{2} \\d{1,2} \\(day \\d{1,3}\\), harvest`),
+    )
+    await harness.unmount()
+  })
+})
+
+describe('a support plant', () => {
+  it('shows its sowing and no harvest, in the draft and on the row', async () => {
+    const harness = await mount(<PlantsPanel />)
+    await harness.type('control-bed-crop-search', 'western wild ginger')
+    await harness.click('item-bed-crop-wild-ginger')
+    const draft = harness.get('status-bed-planting').textContent
+    expect(draft).toContain('western wild ginger: transplant out ')
+    expect(draft).not.toMatch(/harvest/i)
+
+    await harness.click('action-bed-add-planting')
+    const [added] = plantings()
+    if (added === undefined) throw new Error("the crop wasn't planted")
+    expect(harness.get(`readout-bed-planting-${added.id}`).textContent).toMatch(
+      /^Transplant out [A-Z][a-z]{2} \d{1,2} \(day \d{1,3}\), \d+ plants?$/,
     )
     await harness.unmount()
   })

@@ -1377,6 +1377,16 @@
           "text": "At around 50% of shading, all crops show susceptibility.",
           "locator": "p. 7",
           "claim": 6
+        },
+        {
+          "text": "the reduction in solar radiation or light intensity, which was expressed differently in the varying studies",
+          "locator": "p. 3",
+          "claim": 0
+        },
+        {
+          "text": "we chose to use the relative RSR compared to the control, as a standardized measure across the different studies",
+          "locator": "p. 4",
+          "claim": 0
         }
       ]
     },

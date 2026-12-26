@@ -82,6 +82,14 @@ const TOUR_ORBIT_MAX_SECONDS = 25
 const MAX_STEP_SECONDS = 0.1
 
 /**
+ * After OrbitControls' own update at -1, so the two never fight over one frame, and before the
+ * callbacks at 0 that read the camera: the compass, the bed labels and the shadow cascades. A jump
+ * to a new framing asks for no frame after itself, so a reader that ran first would keep the pose
+ * the camera left until something else drew one
+ */
+const CAMERA_PRIORITY = -0.5
+
+/**
  * How long the camera takes to reach a bed the game's page points it at, and to come back out to
  * the whole plot: quick enough to read as the answer to the key that chose the bed, slow enough
  * that the garden stays in the eye on the way. Under `prefers-reduced-motion` the camera is
@@ -201,6 +209,8 @@ const applyPose = (
   camera.position.set(...position)
   controls?.target.set(...target)
   camera.lookAt(...target)
+  // `lookAt` rebuilds the matrices before it turns the camera, and the readers project through them
+  camera.updateMatrixWorld()
 }
 
 /**
@@ -299,10 +309,9 @@ export const useGuidedTour = (): GuidedTour => {
   }, [])
 
   /**
-   * The pose is written in a frame callback: r3f owns the camera, and this
-   * runs after OrbitControls' own update at priority -1, so the two never fight over one frame.
-   * The camera comes off the frame state. `useThree` returns a value the React Compiler's
-   * immutability rule refuses to let anything write into, and it's right
+   * The pose is written in a frame callback: r3f owns the camera, and `CAMERA_PRIORITY` says where
+   * in the frame this one runs. The camera comes off the frame state. `useThree` returns a value
+   * the React Compiler's immutability rule refuses to let anything write into, and it's right
    * to: the render body isn't where a camera is moved
    */
   useFrame((state, delta) => {
@@ -446,7 +455,7 @@ export const useGuidedTour = (): GuidedTour => {
       limitsOf(controls),
     )
     applyPose(camera, controls, positionOf(orbited), orbited.target)
-  })
+  }, CAMERA_PRIORITY)
 
   return { onControlsStart }
 }

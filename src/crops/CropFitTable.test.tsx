@@ -9,7 +9,7 @@ import { cropsForConditions, type SiteFit } from '../state/site-fit'
 import { fraction } from '../types/units'
 import { type Harness, mount } from '../ui/testkit'
 import { CropFitTable } from './CropFitTable'
-import { fitRows, type VerdictFilter } from './fit-rows'
+import { type FitRow, fitRows, shownRows, type VerdictFilter } from './fit-rows'
 
 /**
  * The first eight rows of the catalog are the fruiting crops, every one with a 20 percent shade
@@ -113,5 +113,34 @@ describe('the crop finder table', () => {
     expect(names()).toEqual([...ascending].reverse())
     expect(header().getAttribute('aria-sort')).toBe('descending')
     expect(ids(harness)[0]).not.toBe(planFirst)
+  })
+})
+
+describe('the crop finder search', () => {
+  it('reads the apostrophe a phone keyboard curls as a straight one', () => {
+    const row = { searchText: "claytonia\nminer's lettuce" } as FitRow
+    expect(shownRows([row], 'Miner\u2019s lettuce', 'all')).toEqual([row])
+  })
+
+  it('tries a plural that finds nothing in the singular, among the rows the verdict leaves', () => {
+    const row = (searchText: string, verdict: FitRow['verdict']): FitRow =>
+      ({ searchText, verdict }) as FitRow
+    const tomato = row('tomato\nsolanum lycopersicum', 'recommended')
+    const bush = row('bush bean\nphaseolus vulgaris', 'recommended')
+    const pole = row('pole bean\nphaseolus vulgaris', 'excluded')
+    const broad = row('broad beans\nvicia faba', 'excluded')
+    const rows = [tomato, bush, pole, broad]
+    expect(shownRows(rows, 'Tomatoes', 'all')).toEqual([tomato])
+    // no crop is named "green bean", so the plural word on its own is what finds them
+    expect(shownRows(rows, 'green beans', 'all')).toEqual([bush, pole, broad])
+    // the whole phrase in the singular comes before its last word alone
+    expect(shownRows(rows, 'pole beans', 'all')).toEqual([pole])
+    // the verdict narrows the rows first: "beans" as typed is only on a row it has left out
+    expect(shownRows(rows, 'beans', 'recommended')).toEqual([bush])
+    // what was typed is tried first, so a name that matches as typed stays as narrow as it was
+    expect(shownRows(rows, 'beans', 'all')).toEqual([broad])
+    expect(shownRows(rows, 'bush bean', 'all')).toEqual([bush])
+    expect(shownRows(rows, 'kales', 'all')).toEqual([])
+    expect(shownRows(rows, '', 'all')).toEqual(rows)
   })
 })

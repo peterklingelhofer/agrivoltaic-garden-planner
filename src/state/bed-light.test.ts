@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { bedId } from '../types/ids'
 import type { BedLight, RasterQuality } from '../types/light'
-import type { ByMonth, Fraction, MolPerM2Day } from '../types/units'
+import type { ByMonth, Fraction, Meters, MolPerM2Day } from '../types/units'
 import { bedLightSummary } from './bed-light'
 import { SIM_GROWING_WINDOW } from './defaults'
 
@@ -23,6 +23,7 @@ const underPanels = twelve([30, 30, 30, 15, 15, 15, 15, 15, 15, 30, 30, 30])
 /** Open sky 30 all year. Under the panels 15 from April to September and 30 outside it */
 const shaded: BedLight = {
   bedId: bedId('bed-1'),
+  raisedHeightM: 0 as Meters,
   cellCount: 40,
   monthlyMeanDliMolM2Day: underPanels,
   monthlyBakedMeanDliMolM2Day: underPanels,
@@ -34,6 +35,7 @@ const shaded: BedLight = {
   annualMeanDliMolM2Day: 22.5 as MolPerM2Day,
   skyViewFactor: 0.6 as Fraction,
   homogeneity: { coefficientOfVariation: 0.2 as Fraction, minOverMean: 0.6 as Fraction },
+  atHeights: [],
   quality,
 }
 

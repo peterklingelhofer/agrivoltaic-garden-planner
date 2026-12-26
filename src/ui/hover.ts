@@ -1,9 +1,9 @@
 import { approxPercent, OUTCOME_LABEL } from '../simulation/coach'
 import type { HoverTarget, LengthUnit } from '../state/slices'
 import type { Crop } from '../types/crop'
-import type { Bed, GardenPlot } from '../types/garden'
+import { isSupportRole, type Bed, type GardenPlot } from '../types/garden'
 import type { SeasonReport } from '../types/simulation'
-import { approxPlural, cropName, formatLength, plural } from './format'
+import { approxPlural, cropName, formatAreaTo, formatLength, rowsOfPanels } from './format'
 
 export interface HoverLabel {
   readonly title: string
@@ -24,7 +24,7 @@ export const describeHover = (
   plot: GardenPlot | null,
   catalog: readonly Crop[],
   target: HoverTarget,
-  /** The unit every length on the plot now follows, saved with the design */
+  /** The unit every length and area on the plot now follows, saved with the design */
   unit: LengthUnit,
   /** The last season run, so a plant can say what happened to it. The report is only read */
   lastReport: SeasonReport | null = null,
@@ -32,7 +32,8 @@ export const describeHover = (
   if (target.kind === 'array') {
     const array = plot?.arrays.find((entry) => entry.id === target.arrayId)
     if (array === undefined) return null
-    const { rowCount, modulesPerRow, pitchM } = array.geometry
+    const { rowCount, pitchM } = array.geometry
+    const { rows, stack } = rowsOfPanels(array)
     return {
       title: array.label,
       /*
@@ -40,9 +41,11 @@ export const describeHover = (
        * on the shipped example would be the first thing anybody hovering the scene sees, and
        * "module" is the trade word for a panel, which no label in the PV panel uses. The tooltip is
        * the one surface a beginner meets without having opened a panel at all, so it's the last
-       * place to keep either
+       * place to keep either. A single row has no spacing to give
        */
-      detail: `${plural(rowCount, 'row', 'rows')} of ${plural(modulesPerRow, 'panel', 'panels')}, ${formatLength(pitchM, unit)} apart`,
+      detail: [rows, stack, rowCount > 1 ? `${formatLength(pitchM, unit)} apart` : null]
+        .filter((part) => part !== null)
+        .join(', '),
     }
   }
   const bed = bedOf(plot, target)
@@ -56,8 +59,8 @@ export const describeHover = (
       title: bed.label,
       detail:
         names.length === 0
-          ? `${bed.areaM2.toFixed(1)} m², nothing planted yet`
-          : `${bed.areaM2.toFixed(1)} m²: ${shown}${names.length > 4 ? ` and ${String(names.length - 4)} more` : ''}`,
+          ? `${formatAreaTo(bed.areaM2, unit, 1)}, nothing planted yet`
+          : `${formatAreaTo(bed.areaM2, unit, 1)}: ${shown}${names.length > 4 ? ` and ${String(names.length - 4)} more` : ''}`,
     }
   }
   const planting = bed.plantings.find((entry) => entry.id === target.plantingId)
@@ -66,8 +69,10 @@ export const describeHover = (
   const season =
     outcome === undefined || lastReport === null
       ? ''
-      : `. Season ${String(lastReport.season)}: ${OUTCOME_LABEL[outcome.kind]}${
-          outcome.kind === 'harvested' ? ` at ${approxPercent(outcome.realized)} of full yield` : ''
+      : `. Season ${String(lastReport.season)}: ${
+          outcome.kind !== 'harvested'
+            ? OUTCOME_LABEL[outcome.kind]
+            : `${isSupportRole(planting.role) ? '' : `${OUTCOME_LABEL.harvested} at `}${approxPercent(outcome.realized)} of full yield`
         }`
   return {
     title: cropName(catalog, planting.cropId),

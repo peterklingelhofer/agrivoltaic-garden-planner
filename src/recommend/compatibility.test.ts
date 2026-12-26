@@ -18,8 +18,10 @@ import {
   phOverlap,
   phTerm,
   rootStratificationTerm,
+  waterRegimeTerm,
 } from './compatibility'
 import type { PairContext } from './compatibility'
+import { droughtPenaltyFor } from './stages/soil-water'
 import { bedFixture, bedLightFixture, siteFixture } from './testkit'
 
 let catalog: readonly Crop[]
@@ -278,6 +280,41 @@ describe('evidence grading is enforced by the engine itself', () => {
     )
     expect(pair.applied).toEqual([])
     expect(pair.terms.every((term) => term.grade !== 'D' || !term.scores)).toBe(true)
+  })
+})
+
+describe('two crops that match on water, in a bed nobody waters', () => {
+  it('names the ones the dry site costs, with a verb that agrees', () => {
+    const fixture = bedFixture('bed-a')
+    const bed = { ...fixture, irrigation: { ...fixture.irrigation, available: false } }
+    const context = { ...contextWith(), bed }
+    const tomato = crop('tomato')
+    const said = (other: Crop): string =>
+      waterRegimeTerm(tomato, other, context, DEFAULT_COMPATIBILITY_WEIGHTS).explanation
+    expect(said(crop('eggplant'))).toContain(
+      'but tomato and eggplant are drought-sensitive on an unirrigated bed',
+    )
+    // a crop the dry site costs nothing, close enough to tomato on water to match it
+    const hardy = catalog.find(
+      (entry) =>
+        droughtPenaltyFor(entry, bed, context.site) === 0 &&
+        Math.abs(entry.roots.depletionFraction - tomato.roots.depletionFraction) < 0.15,
+    )
+    if (hardy === undefined) throw new Error('no crop here is both hardy and close to tomato')
+    expect(said(hardy)).toContain('but tomato is drought-sensitive on an unirrigated bed')
+  })
+})
+
+describe('two crops whose soil ranges only just meet', () => {
+  it('names the ones held to a narrow range, with a verb that agrees', () => {
+    const said = (a: string, b: string): string =>
+      phTerm(crop(a), crop(b), DEFAULT_COMPATIBILITY_WEIGHTS).explanation
+    expect(said('blueberry', 'watermelon')).toContain(
+      'blueberry and watermelon need their narrow ranges for physiological reasons',
+    )
+    expect(said('eggplant', 'tea')).toContain(
+      '. tea needs its narrow range for physiological reasons',
+    )
   })
 })
 

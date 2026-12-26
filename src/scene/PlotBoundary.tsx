@@ -23,9 +23,14 @@ interface HandlesProps {
   readonly ring: readonly Vec2M[]
   readonly color: string
   onMove(index: number, point: Vec2M): void
+  /**
+   * Selects the thing whose corners these are, so the arrows and Delete act on the one pressed.
+   * The plot's own outline has nothing to select
+   */
+  onPressed?(): void
 }
 
-export const VertexHandles = ({ ring, color, onMove }: HandlesProps): ReactElement => {
+export const VertexHandles = ({ ring, color, onMove, onPressed }: HandlesProps): ReactElement => {
   const setDragging = useAppStore((s) => s.setDragging)
   const dragging = useRef<number | null>(null)
 
@@ -33,9 +38,10 @@ export const VertexHandles = ({ ring, color, onMove }: HandlesProps): ReactEleme
     (index: number) => (event: ThreeEvent<PointerEvent>) => {
       event.stopPropagation()
       dragging.current = index
+      onPressed?.()
       setDragging(true)
     },
-    [setDragging],
+    [setDragging, onPressed],
   )
 
   const onPointerMove = useCallback(
@@ -82,6 +88,7 @@ export const VertexHandles = ({ ring, color, onMove }: HandlesProps): ReactEleme
 
 export const PlotBoundary = (): ReactElement | null => {
   const plot = useAppStore(scenePlot)
+  const own = useAppStore((s) => s.plot)
   const draft = useAppStore((s) => s.draft)
   const mode = useAppStore((s) => s.mode)
   const moveBoundaryVertex = useAppStore((s) => s.moveBoundaryVertex)
@@ -102,9 +109,11 @@ export const PlotBoundary = (): ReactElement | null => {
         <Line points={boundaryPoints} color="#f2c14e" lineWidth={2} />
       ) : null}
       {/* corners only in Move mode: a hand reaching for the camera grabbed one and reshaped the
-          plot, and dropped a finished layout search with it */}
-      {mode === 'move' ? (
-        <VertexHandles ring={plot.boundary.exterior} color="#f2c14e" onMove={moveBoundaryVertex} />
+          plot, and dropped a finished layout search with it. They stand on the garden's own
+          outline: the one drawn can be a suggested layout's, which numbers and places its corners
+          its own way */}
+      {mode === 'move' && own !== null ? (
+        <VertexHandles ring={own.boundary.exterior} color="#f2c14e" onMove={moveBoundaryVertex} />
       ) : null}
       {/*
         Solid and thick enough to read as a shape being drawn, over a ground whose light overlay is

@@ -302,17 +302,18 @@ annuals. DLI gates everything, and it's the discriminating variable this app com
 ### 2.7 Under-panel air and soil temperature: not modeled
 
 No under-panel air or canopy temperature is derived, and no crop gate reads one. The measured effects
-are about a degree and differ in shape by site.
+run from about one degree to three and differ in shape by site.
 
 | Site | Air temperature under the array |
 |---|---|
 | Arizona, semi-arid | about 1 C cooler by day, 0.5 C warmer at night (Barron-Gafford et al. 2019) |
 | Germany, temperate | daily mean about 1.1 C lower both years, most in summer, higher on 7 days in 2017 and 18 in 2018 (Weselek et al. 2021) |
 | Oregon, temperate | significant at 1.2 m and 2.0 m, while "magnitudes smaller" than the 3 to 5 C some simulations predicted (Hassanpour Adeh et al. 2018) |
+| Israel, semi-arid | 2.5 to 3.0 C lower under the panels than in the middle of the aisle (Ben Naim et al. 2025) |
 
 Soil cooling in summer is the one consistent result. The effect on soil water changes sign by site,
-which Weselek attributes to the Arizona and Oregon sites being irrigated. An effect of about a
-degree whose shape changes by site can't stand behind a planting date.
+which Weselek attributes to the Arizona and Oregon sites being irrigated. An effect of one to three
+degrees whose shape changes by site can't stand behind a planting date.
 
 Two consequences run against intuition. An array cuts daytime warming along with night-time cooling,
 reducing degree-days and DLI together. So fewer frosts don't buy a longer, warmer season or let any
@@ -396,15 +397,15 @@ visibility from space-invariant weather.
   Brunswick's typical year.
 - At 0.12 m cells the starting plot (267 by 260 cells, 3 rows of panels) makes 4,549 passes, those
   directions plus 2,305 patches. On WebGL2 on an M3 Max its bake takes 0.5 s the first time at a
-  place, most of it working out the place's suns and skies on the CPU, and 0.13 s from then on.
+  place, most of it working out the place's suns and skies on the CPU, and 0.15 s from then on.
 - A tracking array adds 2,305 passes for each sky pose (Record 5b), up to 19 with the level pose, so
-  three of RAREC's rows following the sun take 0.7 to 1 s. Arrays that point different ways or use
+  three of RAREC's rows following the sun take 1.1 s. Arrays that point different ways or use
   different settings multiply the poses, so a bake casts at most 64, the level one included (Record
-  5b): three trackers on three schedules take about 5 s, and so does a dual-axis array.
+  5b): three trackers on three schedules take 7.8 s, and a dual-axis array takes 6.0 s.
 - A row is cast as one quad. Its panels lie edge to edge in one plane, so one quad shades as they
   do. A dual-axis array's columns turn apart, so each of its panels stays a quad of its own.
 - A bed's light is the mean over the cells it covers, each weighted by the share of it inside the
-  bed.
+  bed, at the ground and on the planes a crop's own height is read from (Record 33).
 - The precise light check is a button in the editor and never runs by itself. It lifts the limits
   the light check takes for speed: suns every 5 minutes in 1 degree bins, no cap on sky poses, and
   2,305 patches under a dual axis. Where at most one array turns, the cells are 0.06 m, or as fine
@@ -412,10 +413,10 @@ visibility from space-invariant weather.
   poses multiply, so they keep 0.12 m cells and 18 steps. The light check's light stays on screen
   until it lands, and a change to the garden ends it. On twelve gardens on New Brunswick's typical
   year, the two checks' beds differ by at most 0.24 percent over April to September. On WebGL2 on an
-  M3 Max the precise one takes 1 to 7 s with fixed rows or one tracker, 9 to 40 s with two or three
-  trackers and about a minute with a dual axis.
+  M3 Max the precise one takes 1 to 8 s with fixed rows or one tracker, 12 to 75 s with two or three
+  trackers and one to two minutes with a dual axis.
 - 512^2 RGBA32F accumulation, where twelve monthly targets are nearly free.
-- WebGPU compute ray casting where available, about 30 ms, with WebGL2 shadow maps as the baseline.
+- The bake runs on WebGL2, and on the CPU in a browser that has none.
 
 ## 5b. Pipeline formulas and disclosed approximations
 
@@ -479,12 +480,18 @@ visibility from space-invariant weather.
 
 Yield follows season-cumulative relative shade ratio (RSR), through the nine crop-group non-linear
 curves of Laub et al. 2022 (Agron. Sustain. Dev. 42:51, 58 studies, 428 points). Instantaneous PPFD
-never enters the yield term.
+never enters the yield term. So the same share of light lost reads the same at a bright site and a
+dim one. Laub et al. looked for an effect of the light level with a stand-in, each site's average
+annual radiation from a solar atlas, because many of the studies hadn't measured their own, and the
+"absolute level of radiation did not significantly affect the response curves" (p. 6). A stand-in
+that shows no effect leaves room for one the data couldn't resolve, so treating a bright site and a
+dim one alike is a limit of this model.
 
 - RSR^2 is significant (p = 0.0015), so a linear "% shade = % yield loss" is statistically wrong.
 - RSR x crop type is significant (p < 0.0001), so crop group is a required input.
-- Shade type (panels, cloth, nets) isn't significant, which licenses proxy data from shade-cloth
-  studies.
+- Shade type (panels, cloth, nets) isn't significant, so shade-cloth studies stand in for panels
+  here. Two of the studies tested more than one kind at the same site, and the authors ask whether
+  the result comes from too little data.
 - Yield at 40% RSR, from Table S2: berries 114.1%, fruits 113.3%, fruity vegetables 102.5%, forages
   93.2%, leafy vegetables 85.8%, C3 cereals 61.9%, tubers and roots 60.8%, grain legumes 50.4%, corn
   45.3%.
@@ -511,7 +518,8 @@ The data carries this distinction and the UI shows it.
 of the highest tabulated prediction, and `benefitPhaseEndRsrPercent`, the last level the table
 classes as benefiting. Generating both from the table keeps the paper's prose figure for fruits out
 of either field. The paper's own Table S2 contradicts that figure by five RSR points. C3 cereals
-never benefit and tolerate shade to 50% RSR.
+never benefit. They're tolerant to 50% RSR in the paper's sense, which is losing less yield than
+light: the table leaves 50.4% of the yield at 50% shade.
 
 | Group | Peak %RSR | Benefit phase ends at %RSR |
 |---|---|---|
@@ -523,18 +531,19 @@ never benefit and tolerate shade to 50% RSR.
 
 Any "shade improves yield" pathway is gated on two flags.
 
-- **Water limitation**, because every published gain in this corpus comes from a hot, dry or
-  irrigated-arid site: Barron-Gafford's Sonoran plot, Amaducci's rainfed drought simulations,
-  Weselek's 2018 drought year. Zhang et al. 2025 find the same clustering across 20 countries, where
-  the climates reporting an increase "share some main features: hot summers, limited precipitation
-  and (semi-) arid conditions". No published work stratifies a shade-response curve by water status,
-  and none can be built from this literature, since Laub et al. 2022 excluded every trial that gave
-  the shaded plot a second treatment the control didn't get, reduced irrigation included. The pooled
-  curves are blind to the interaction, so the 100% yield ceiling on a site without water limitation
-  is the cautious choice this evidence supports: it predicts no gain where the mechanism the
-  literature names is absent, and claims no size for the gain where it's present. The ceiling can do
-  nothing for corn or grain legumes at any shade level, because neither curve reaches 100%, a
-  property `docs/VALIDATION.md` section 3 measures.
+- **Water limitation**, because the published gains in this corpus cluster at hot, dry or
+  irrigated-arid sites: Barron-Gafford's Sonoran plot, Amaducci's rainfed drought simulations,
+  Weselek's 2018 drought year. One small plot in Chiba, Japan, reports 5.6 percent more corn under
+  the sparser of two layouts (Sekiyama & Nagashima 2019). Zhang et al. 2025 find the same clustering
+  across 20 countries, where the climates reporting an increase "share some main features: hot
+  summers, limited precipitation and (semi-) arid conditions". No published work stratifies a
+  shade-response curve by water status, and none can be built from this literature, since Laub et
+  al. 2022 excluded every trial that gave the shaded plot a second treatment the control didn't get,
+  reduced irrigation included. The pooled curves are blind to the interaction, so the 100% yield
+  ceiling on a site without water limitation is the cautious choice this evidence supports: it
+  predicts no gain where the mechanism the literature names is absent, and claims no size for the
+  gain where it's present. The ceiling can do nothing for corn or grain legumes at any shade level,
+  because neither curve reaches 100%, a property `docs/VALIDATION.md` section 3 measures.
 - **The shade the bed has.** `shadeBenefitBonus` scales with `cumulativeRsr`, the axis the Laub
   curves and `maxDesignRsr` are both written on, so the bonus grows with the same measure of shade
   as the yield response it stands for. Scaling on site heat and the water-limitation index alone
@@ -544,10 +553,15 @@ Any "shade improves yield" pathway is gated on two flags.
 
 Bell pepper under nets, sweet pepper under cloth, both subtropical, and squash. No tomato is in it
 and none of the three is under panels, so the +8% it predicts at 20% RSR for a tomato is an analogy.
-The field trials in the corpus measured the other direction: Mata et al. 2026 at Bridgeton found
+Two field trials in the corpus measured the other direction: Mata et al. 2026 at Bridgeton found
 yield lower in every row nearest the array, and Ben Naim et al. 2025 found a significant tomato
-yield loss at 16.5% and 19.3% season shading with none at 8.6% and 11.9%. The catalog's tomato,
-pepper and cucumber rows carry that as their caveat.
+yield loss at 16.5% and 19.3% season shading with none at 8.6% and 11.9%. Those are each row
+against the brightest row. The paper also prints each row against the open field beside the array,
+24.9% and 20.8% for the two rows that lost yield, and the two series can't both be right: one row
+reads 11.9% against the brightest row and 10.9% against the brighter field. The losses fall under
+the 20% ceiling the catalog gives tomato on the first series and over it on the second. The
+catalog's tomato, pepper and cucumber rows carry the two trials as a caveat on their light floor,
+and its tomato, pepper and eggplant rows carry them as a caveat on the yield figure itself.
 
 ### DLI thresholds (mol/m2/d, min -> target, max design RSR)
 
@@ -558,12 +572,12 @@ says what it holds.
 |---|---|---|---|
 | Shade herbs and woodland greens | 2-4 | 4-10 | 60-75% |
 | Leafy greens, herbs and flowers | 6 | 12-17 | 40-50% (tipburn >17 for a month) |
-| Cover crops, forages, millets and meadow flowers | - | - | 45-50% |
+| Cover crops, forages, millets and meadow flowers | - | - | 45-50% (the catalog applies 10% to grain sorghum, the millets and teff) |
 | Berries, orchard fruit, nuts and vines | 15 | - | 30-35% |
 | Strawberry | 25 | - | 10-30% (Widmer's own range, collapsed to 10%) |
 | Brassicas | - | 12-17 (inferred) | 30-40% |
 | Roots and tubers | none established | - | 15-25% |
-| Tomatoes, peppers and eggplant | 10-12 | 20-30 | 20-25% temperate, to 40% arid |
+| Tomatoes, peppers and eggplant | 10-12 (the catalog applies 14-15) | 20-30 | 20-25% temperate, to 40% arid (the catalog applies 20% everywhere) |
 | Cucurbits and other fruiting plants | - | 20-30 | 20-30% |
 | Alliums | none established | - | <=15% (bulb thickening light-limited) |
 | Beans, peas and other legumes | - | - | <=10% |
@@ -578,8 +592,8 @@ A crop row's DLI figures, shade ceiling and survival ceiling each carry an evide
 DLI trials (leaf lettuce, head lettuce and basil), and Tier B on a shade, field or agrivoltaic study
 of the crop or of crops pooled: strawberry on Widmer et al. 2026, potato on Weselek et al. 2021 and
 Laub et al. 2022, the 20% ceiling below on Zhang et al. 2025 and wild ginger's survival ceiling on
-Nelson et al. 2007. Tier C is this app's own figure, such as one set by analogy with the crop's
-class, or one read from an extension or greenhouse table that cites no trial for it, and the app
+Nelson et al. 2007. Tier C is this app's own figure, such as one worked out from the crop's garden
+sun label, or one read from an extension or greenhouse table that cites no trial for it, and the app
 labels it provisional and never shows it as a measurement (Record 23).
 
 The 20% ceiling on Solanaceae and cucurbits rests at Tier B on Zhang et al. 2025, whose segmented
@@ -604,8 +618,8 @@ log space.
 - Every yield number renders with its band.
 - The UI attributes the band to the crop term explicitly.
 - Seasonal cumulative PAR carries +/-10%.
-- Most per-crop DLI values are Tier C inferences. Ordinal ranking is reliable, and the absolutes are
-  provisional and labeled as such.
+- Most per-crop DLI values are Tier C inferences from a garden sun label. They separate a crop that
+  needs full sun from one that takes shade, and the absolutes are provisional and labeled as such.
 
 ### What the DLI gate rests on
 
@@ -711,6 +725,9 @@ guarantee). It caches weather by latitude and longitude rounded to 0.01 deg, and
 0.001 deg because the soil map's pixels are 250 m across. NASA POWER and Overpass stay
 browser-direct, CORS verified.
 
+Open-Meteo's archive answers from ERA5 up to 2016, with the air temperature from ERA5-Land, and from
+ECMWF's 9 km IFS model from 2017, so a typical year drawn from 2015 to 2024 can hold months of both.
+
 Bundled static, detailed in `docs/STATIC-LAYERS.md`: the official 2023 USDA PRISM hardiness grid, the
 published 5 arcmin Köppen aggregate (Beck et al. 2018), NRCan's 4th edition Canadian zones under the
 Open Government Licence Canada, FAO ECOCROP at about 2568 species, and frost normals. No official USDA
@@ -735,11 +752,11 @@ carries `extremeMinTempC` and `CompositeHardinessRating` declares `extremeMinTem
 the zone plus the index terms the source supplies, so assigning a temperature to an NRCan rating is a
 compile error, pinned by a `@ts-expect-error` in the type tests.
 
-Deriving a winter minimum from ERA5 for a Canadian point is no crosswalk, because it measures the
-quantity USDA measures, and it's what the code does wherever the PRISM grid has no coverage. So a
-Canadian site carries two independent ratings. The ERA5-derived temperature rating gates, because
-`siteExtremeMinC` reads only temperature schemes. The NRCan zone is shown for information as its own
-readout, with copy saying the two aren't comparable.
+Deriving a winter minimum from the weather archive for a Canadian point is no crosswalk, because it
+measures the quantity USDA measures, and it's what the code does wherever the PRISM grid has no
+coverage. So a Canadian site carries two independent ratings. The derived temperature rating gates,
+because `siteExtremeMinC` reads only temperature schemes. The NRCan zone is shown for information as
+its own readout, with copy saying the two aren't comparable.
 
 ### 9b. Elevation read from the weather record
 
@@ -817,8 +834,8 @@ pitch, clearance, row count and tracking are settings a novice has no way to han
 Five archetypes in a fixed order: `food-first`, `balanced`, `energy-first`, `vertical-east-west`,
 `no-array-control`. `mounting` filters the offered set and names every archetype it drops, and
 `no-array-control` is always offered. Nothing is swept around the five, because each candidate costs
-a full annual bake: a five-scenario run measures 0.7 s on a 10 x 7 m plot and 1.9 s on 30 x 20 m on
-an M-series GPU, about 2 s a candidate on the CPU rasterizer. `ScenarioSet.notConsidered` says so in
+a full annual bake: a five-scenario run measures 0.8 s on a 10 x 7 m plot and 3.0 s on 30 x 20 m on
+an M-series GPU, about 3 s a candidate on the CPU rasterizer. `ScenarioSet.notConsidered` says so in
 its first line.
 
 #### Derived geometry
@@ -1198,13 +1215,28 @@ sowing would land before the earliest spring planting date, the spring dates sta
 so. Peppers and eggplant carry their own soil floor of 18 °C (`minSoilTempC`), which overrides the
 warm archetype's 13 °C. The fruiting annuals carry their weeks of picking as `harvestDays`: tomato,
 the peppers, eggplant, tomatillo and okra 60, summer squash 50, cucumber and pole bean 45, cowpea
-30, bush bean 21. A tender crop's harvest is cut at the first fall freeze, so a tomato's closes at
-the frost. The winter squashes, melons and pumpkins keep the catalog's default two weeks: they're
-cut once.
+30, bush bean 21. A tender crop's harvest is cut at the first fall freeze. The winter squashes,
+melons and pumpkins keep the catalog's default two weeks: they're cut once.
+
+**Heat and days to maturity.** A crop's days to maturity are the catalog's, and a site cooler than
+the trials those days come from stretches them. The crop's need is its catalog days times the heat
+one such day holds, and the site divides that need by the heat of its own average frost-free day. A
+warm crop's catalog day is a day at 20 °C: in the trials behind Oregon State's degree-day models
+(`andrews2021-osu-em9305-gdd`, Tables 2 to 6) tomato, sweet pepper, cucumber, snap bean and sweet
+corn gathered 9.2 to 15.5 degree-days a day over bases of 11.1 to 4.4 °C, each a day at 20.0 to 20.3
+°C. Eggplant, okra, melon, watermelon and sweet potato are read the same way over their own base of
+12.8 °C. The other hot crops keep 14 degree-days a day, a day at 26.8 °C, and the cool crops 9 over
+4.4 °C: no trial here measured either. Sweet corn carries its trial figure, 1,030 degree-days over
+6.7 °C.
+
+**Limits.** The heat is averaged over the whole frost-free season, so a crop that grows in its warm
+middle still reads a little late in a cool-summer place: Amherst's tomato takes 88 days for the
+catalog's 80. A harvest can't come before the catalog's days. The season gate holds a hot crop's
+need against heat counted over 10 °C, with the gap between the two bases added for each of the
+crop's days.
 
 Known limits: every cool-season crop shares the archetype's spring offset, so an April in a cold
-climate has a dozen jobs on one day. The succession schedule sows peas into June. Where the heat
-supply stretches days to maturity, a melon's harvest can land in late October.
+climate has a dozen jobs on one day. The succession schedule sows peas into June.
 
 A perennial's harvest can also come from an extension harvest calendar, and 64 perennials carry a
 figure from one. Of these, 47 carry an offset in days from the source region's median last spring
@@ -1235,8 +1267,14 @@ A single-axis tracker's torque tube lies along its rows, so its axis follows the
 direction is edited, a level axis lands on the new direction in the sense it already ran along the
 rows (`withAxisAlongRows` in `src/state/derive.ts`), and a sloped axis lands with its low end the
 way along the rows that looks to the equator, since the editor has no field for which end is low.
-Rows that run east to west look to the equator neither way, and a sloped axis on them keeps the end
-it has. A design saved with its axis off its rows keeps that axis until its rows are next edited.
+Rows that run east to west look to the equator neither way, and a sloped axis on them has its low
+end the way the number typed points. A design saved with its axis off its rows keeps that axis until
+its rows are next edited.
+
+A fixed row's panels face straight across it. The light check lays each panel along its row and up
+its slope, so the two directions turn together: a facing the grower types turns the rows under it,
+and after any other edit the facing follows the rows, on the side that looks to the equator. A
+design saved with its panels off square keeps them so until its array is next edited.
 
 Measured on the CPU reference backend at 42.4 N with ground rows, season RSR falls as tilt rises at
 a fixed row count: 0.255, 0.240 and 0.211 on 16 by 12 m at 10, 20 and 35 degrees. On 30 by 60 m, the
@@ -1285,11 +1323,10 @@ itself and are set out under the tiers below.
    and Runkle: the 15 at the foot of all four is Runkle's figure for vine crops as a group, and the
    peppers' 20 to 30 is the range VCE prints for tomato. Every row but hot pepper carries a comment
    naming the row or the band.
-2. **Printed nowhere**, 243 rows. They cite nothing for light and carry one sentence: "This app's
-   own figure, set by analogy with the crops in its class for which a published DLI exists. No cited
-   work measured it for this crop, and the sources step lists it as a gap. Trust the ordering it
-   gives, and treat the number itself as provisional." The sources step lists every one, as the
-   sentence says.
+2. **Printed nowhere**, 243 rows. They cite nothing for light and carry one sentence: "It's worked
+   out from the crop's garden sun label, and the sources step lists it as a gap. It tells a crop
+   that needs full sun from one that takes shade. Treat the number itself as provisional." The
+   sources step lists every one, as the sentence says.
 3. **Contradicting the cited document**, ten rows: cilantro at 10 to 16 where VCE prints 15 to 20,
    summer squash at 18 to 25 where VCE prints "Zucchini 20-30", parsley at 10 to 16 where VCE prints
    10 to 15, and seven rows set above the Purdue chart's grades for a greenhouse pot: thyme and
@@ -1460,8 +1497,8 @@ figures the app already has: how much of the catalog passes the climate gate, gr
 half or few, with the count and what the rest would need, and rain against what a garden would use,
 from the FAO-56 balance. Light isn't in it, because light is a fact about a bed. The starting array
 faces south, so when a place resolves south of the equator, an array still facing due south or due
-north, the two starting directions, is turned to face the equator. An array somebody pointed by hand
-keeps its direction.
+north, the two starting directions, is turned to face the equator, and an array added there starts
+out facing it. An array somebody pointed by hand keeps its direction.
 
 **Eight more staples.** Pearl millet, grain sorghum, mung bean, teff, olive, avocado, arabica coffee
 and dessert banana, transcribed from their FAO ECOCROP sheets at Tier C like the other tropical
@@ -1810,7 +1847,7 @@ solar hours the panels track between (11 and 15, 10 and 24, or 12 and 12), and t
 solar time is at or past the first and before the second.
 
 **The pose.** θ is the rotation about the axis that faces the sun squarely, as "Single axis,
-horizontal N-S" computes it.
+horizontal" computes it.
 
 - In tracking hours the pose is that mode's own: θ, turned back by backtracking where it's on, then
   held at the stop. Both modes run the same code (`trackerRotationDeg` in `src/sim/geometry.ts`,
@@ -1838,9 +1875,9 @@ hour, at the sun of the moment that hour's irradiance stands for.
 
 **The trade at RAREC 2024.** `bun scripts/rarec-2024.mjs --law=st,ct --limit=60` bakes the Rutgers
 trial's plot (three north-south rows 10.36 m apart on an axis 2.44 m up, a 60 degree stop,
-backtracking on, Open-Meteo's ERA5 reanalysis for 2024) under plain tracking and under the default
-hours, on its 2.09 m rows and its 4.19 m rows. A bed's light is its season's, June 10 to October
-18, as a percent of the open field's 5,347 mol/m2, with the west and east beds averaged. The
+backtracking on, Open-Meteo's historical weather for 2024) under plain tracking and under the
+default hours, on its 2.09 m rows and its 4.19 m rows. A bed's light is its season's, June 10 to
+October 18, as a percent of the open field's 5,347 mol/m2, with the west and east beds averaged. The
 electricity is the PV chain's over the whole year, as a percent of what the same rows make under
 plain tracking.
 
@@ -1897,3 +1934,71 @@ percent.
 **Saved designs.** The schema is 7. A design saved on "Agro optimized" loads on the new setting
 with the default hours, its old stop and its axis along its rows. Backtracking stays off, as the
 old setting ran. Every other design loads as it was saved.
+
+## 33. A crop is judged on the light at its own height
+
+The light under an array changes with height. Right under a row it falls on the way up, because the
+panels fill more of the sky a leaf can see. Between the rows it rises, because the panels stand
+lower in the sky of a leaf that's higher up. The ground's figure is the light a seedling gets, and a
+tomato's leaves stand a meter above it.
+
+**What the bake reads.** The light check reads the ground and four level planes, at 0.5, 1, 1.5 and
+2 m, in the same pass over the sun and the sky. The planes cover the rectangle around the beds, in
+the ground's own squares. Where a row's low edge stands under 2 m, a plane at that edge joins the
+four. Each month's light at a crop's height lies on the straight line between the planes above and
+below it, and a crop taller than 2 m reads the 2 m plane.
+
+On a large plot the planes together hold no more squares than the largest ground map, so where the
+rectangle around the beds is over about 3,000 m2 their squares are wider than the ground's. At twice
+the width a bed's season light moves by 0.1 points of the open sky on average beside fixed rows and
+by 0.3 under a tracker, and by 2.6 and 4 at most.
+
+**A crop's height** is its typical height in the catalog, on top of the bed's soil. Trees and shrubs
+keep their height from year to year, so they're read at all of it. Everything else grows up from the
+soil each season and is read at three quarters of its height. A top that climbs evenly from June to
+the start of August and stands through September gets the light of that height, over the season, to
+within a point of the open sky's. Where the climb runs through August it can be 3 points off.
+
+**Under a row.** The app takes a plant under the panels to be no taller than their low edge. From
+that edge up, the part of each square that lies under a row keeps the light at the edge, and the
+rest keeps its own. A bed 1.2 m wide that lies across a row's edge reads within 0.3 points of a run
+on squares a quarter as wide beside fixed rows, and within 0.5 under a tracker.
+
+**What stays at the ground:** the map, "Light in each bed" with its word for each bed and a bed's
+table of months, the layout search's shade budget, light figures and bed places, a bed's water
+balance and the Massachusetts test, which is written for the land under and around the panels. The
+search's count of beds with enough light for at least one crop judges each crop at its own height.
+
+**What it changes.** On three north-south tracker rows 10.36 m apart, at the Rutgers trial's
+geometry (Decision Record 32), the ten beds' season light in percent of the open field's:
+
+| Bed, ft from the central row | 2.09 m rows, ground | 2.09 m rows, 1 m up | 4.19 m rows, ground | 4.19 m rows, 1 m up |
+|---|---|---|---|---|
+| 6.75 | 72.6 | 75.2 | 48.6 | 49.4 |
+| 12.25 | 82.4 | 88.6 | 67.1 | 75.4 |
+| 17.25 | 85.0 | 91.1 | 71.7 | 80.2 |
+| 22.25 | 82.2 | 88.1 | 66.7 | 74.4 |
+| 27.25 | 73.2 | 75.6 | 50.0 | 50.0 |
+| All ten beds | 79.1 | 83.7 | 60.8 | 65.9 |
+
+`bun scripts/rarec-2024.mjs --law=st --limit=60 --height=1` prints the columns at 1 m. The beds in
+the middle of the aisle gain the most. The ones 2 m from a row stand partly under the wide panels
+while those lie flat, so they gain little or nothing.
+
+**Checks.** Light that passes between the rows crosses every level plane below them, so in the
+middle of a field of long rows its mean across one row spacing can't depend on the height. On 21
+fixed rows 120 m long, 2 m wide and 6 m apart, tilted 25 degrees with their low edge 3 m up, in the
+Rutgers site's typical year, that mean reads 61.3 to 61.8 percent of the open sky on every plane
+from the ground to 2 m, and under trackers of that size with a 55 degree stop and their axis 3.5 m
+up 56.1 to 56.5. Three fixed rows 12 m long let light in past their ends, and there it falls from 68
+to 63 percent between the ground and 2 m. The graphics card and the CPU give the same light on every
+plane to 0.1 percent.
+`docs/VALIDATION.md` compares the reading at 0.8 m with sensors under a tomato trial's panels.
+
+**Limits.** One height stands for a crop's whole season. The leaves below its top get less light
+than the top does, and the crop's own shade isn't counted. A bed's figure is the mean over its
+cells, so a plant at the edge nearest a row gets less than the bed's mean. The light kept under a
+row is mixed square by square, so a bed that ends right at a row's edge can read up to about 3
+points off. Under a tracker the light is kept at the height of the panels' low edge at their
+steepest, and the turning panels leave more room near the axis, so a tall crop there can read 3
+points bright.

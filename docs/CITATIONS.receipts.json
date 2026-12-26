@@ -3455,6 +3455,28 @@
           "via": "manual",
           "date": "2026-10-17"
         }
+      },
+      {
+        "quote": "9b817551a5a86ae21a38e6e54d1a8366d88e2a0482dd02a6db5593df5af141e6",
+        "preview": "the reduction in solar radiation or light intensity, which w",
+        "found": {
+          "kind": "pdf",
+          "bytes": 800203,
+          "textSha256": "3fded802470d3e2bc6bb2de83650174fd79498806e478c58e478f715ab638d6c",
+          "via": "manual",
+          "date": "2026-12-26"
+        }
+      },
+      {
+        "quote": "3e064621dc5e7deb6be8d61f11a2847fc48ebcc015fabdadaadc8a75127471c9",
+        "preview": "we chose to use the relative RSR compared to the control, as",
+        "found": {
+          "kind": "pdf",
+          "bytes": 800203,
+          "textSha256": "3fded802470d3e2bc6bb2de83650174fd79498806e478c58e478f715ab638d6c",
+          "via": "manual",
+          "date": "2026-12-26"
+        }
       }
     ],
     "lerner2020-purdue-planting-calendar": [

@@ -1,6 +1,6 @@
 import type { GridSpec } from './geo'
 import type { BedId } from './ids'
-import type { ByMonth, Fraction, MolPerM2Day } from './units'
+import type { ByMonth, Fraction, Meters, MolPerM2Day } from './units'
 import type { SkySubdivision } from './weather'
 
 export interface RasterQuality {
@@ -48,6 +48,18 @@ export interface WindowedDli extends TimeWindowSampling {
   readonly openSkyMolM2Day: Float32Array
 }
 
+/**
+ * The light on a flat plane above the ground, over the part of the raster's grid that holds the
+ * beds, in that grid's cells or, on a large plot, in cells two or more of them a side. A crop's
+ * leaves stand above the soil: a panel overhead covers more of their sky than of the ground's, and a
+ * panel to the side covers less of it
+ */
+export interface LightPlane {
+  readonly heightM: Meters
+  readonly grid: GridSpec
+  readonly monthlyUnderArrayMolM2Day: ByMonth<Float32Array>
+}
+
 export interface DliRaster {
   readonly grid: GridSpec
   readonly skyViewFactor: Float32Array
@@ -56,6 +68,11 @@ export interface DliRaster {
   readonly monthlyUnderArrayMolM2Day: ByMonth<Float32Array>
   readonly monthlyOpenSkyMolM2Day: ByMonth<Float32Array>
   readonly windows: readonly WindowedDli[]
+  /**
+   * The light above the ground, the lowest plane first. Everything else here is read at the ground.
+   * Empty where nothing stands over the plot, since the open sky is the same at every height
+   */
+  readonly planes: readonly LightPlane[]
   readonly quality: RasterQuality
 }
 
@@ -64,8 +81,17 @@ export interface LightHomogeneity {
   readonly minOverMean: Fraction
 }
 
+/** A bed's mean light on one plane above the ground, with and without the surroundings' share */
+export interface BedLightAtHeight {
+  readonly heightM: Meters
+  readonly monthlyMeanDliMolM2Day: ByMonth<MolPerM2Day>
+  readonly monthlyBakedMeanDliMolM2Day: ByMonth<MolPerM2Day>
+}
+
 export interface BedLight {
   readonly bedId: BedId
+  /** How high the bed's soil stands above the ground, which a crop's own height adds to */
+  readonly raisedHeightM: Meters
   readonly cellCount: number
   readonly monthlyMeanDliMolM2Day: ByMonth<MolPerM2Day>
   /**
@@ -89,6 +115,12 @@ export interface BedLight {
    */
   readonly skyViewFactor: Fraction
   readonly homogeneity: LightHomogeneity
+  /**
+   * The mean light on planes above the ground, the lowest first. Every other figure here is read at
+   * the ground. A crop is judged on the light at its own height, which `light_for_crop` of the
+   * crop-science core reads between these
+   */
+  readonly atHeights: readonly BedLightAtHeight[]
   readonly quality: RasterQuality
 }
 

@@ -853,6 +853,9 @@ export const rustSeasonLightFor = (
 ): SeasonLight =>
   agroCall('season_light_for', { crop: cropRef(crop), light, site, frostPercentile })
 
+export const rustLightForCrop = (light: BedLight, crop: Crop): BedLight =>
+  agroCall('light_for_crop', { crop: cropRef(crop), light })
+
 export const rustSoilWaterStage = (crop: Crop, bed: Bed, site: Site): SoilWaterOutcome =>
   agroCall('soil_water_stage', { crop: cropRef(crop), bed, site })
 

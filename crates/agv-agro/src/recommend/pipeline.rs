@@ -107,7 +107,7 @@ fn tier_c_caveats(crop: &Crop) -> Vec<YieldCaveat> {
     if crop.light.dli_min_mol_m2_day.tier() == Some(DataTier::C) {
         vec![YieldCaveat {
             code: YieldCaveatCode::TierCInference,
-            message: "The DLI threshold for this crop is inferred from its sun-hour class. Trust the ranking order, and treat the number itself as provisional".to_owned(),
+            message: "The DLI threshold for this crop is inferred from its sun-hour class. Treat the number itself as provisional".to_owned(),
         }]
     } else {
         Vec::new()

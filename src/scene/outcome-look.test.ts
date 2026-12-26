@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'bun:test'
-import { makeArray, makeBed } from '../state/defaults'
+import { DEFAULT_ROW_GEOMETRY, makeArray, makeBed } from '../state/defaults'
+import { arrayLayout } from '../state/derive'
 import { polygonOf, rectangleRing, vec2 } from '../state/geom'
 import type { Crop } from '../types/crop'
 import type { Planting } from '../types/garden'
 import { bedId, cropId, plantingId } from '../types/ids'
 import type { BedId, CropId, PlantingId } from '../types/ids'
 import type { OutcomeKind, PlantingOutcome } from '../types/simulation'
-import { dayOfYear, degrees, type Fraction } from '../types/units'
+import { dayOfYear, degrees, type Fraction, meters } from '../types/units'
 import {
   applyLook,
   bedThirst,
@@ -50,15 +51,15 @@ describe('what a season does to the look of a planting', () => {
     expect(applyLook(item, UNTOUCHED_LOOK)).toBe(item)
   })
 
-  it('lays a frosted planting flat and bleaches it, and stunts a starved one', () => {
+  it('lays a frosted planting flat and bleaches it, and stunts an unripe one', () => {
     const frosted = applyLook(item, outcomeLook(outcome('frosted')))
     expect(frosted.heightM).toBeLessThan(item.heightM * 0.25)
     // flat: the width stays most of what it was
     expect(frosted.widthM).toBeGreaterThan(item.widthM * 0.7)
     expect(frosted.color).not.toBe(item.color)
-    const dark = applyLook(item, outcomeLook(outcome('too-dark')))
-    expect(dark.heightM).toBeLessThan(item.heightM)
-    expect(dark.heightM).toBeGreaterThan(frosted.heightM)
+    const unripe = applyLook(item, outcomeLook(outcome('unripe')))
+    expect(unripe.heightM).toBeLessThan(item.heightM)
+    expect(unripe.heightM).toBeGreaterThan(frosted.heightM)
   })
 
   it('reads the worst thirst in a bed off the report, and none off no report', () => {
@@ -80,7 +81,7 @@ describe('what a season does to the look of a planting', () => {
   })
 
   it('draws what never went in the ground as nothing at all', () => {
-    for (const kind of ['refused', 'climate', 'soil'] as const) {
+    for (const kind of ['refused', 'climate', 'soil', 'too-dark'] as const) {
       const bare = applyLook(item, outcomeLook(outcome(kind)))
       expect(bare.heightM).toBe(0)
       expect(bare.widthM).toBe(0)
@@ -161,6 +162,80 @@ describe('a plant standing under an array', () => {
 
     // and with nothing standing over it, the bed under the array is free too
     for (const item of drawn(under, [])) expect(item.heightM).toBeCloseTo(3, 10)
+  })
+
+  /**
+   * Open sky stands between two rows. The ceiling is each row's own ground, never the block from the
+   * first row to the last. Two rows nine meters apart and five wide at 25 degrees stand 2.2 to
+   * 6.8 m either side of the middle
+   */
+  it('stands its full height in the aisle between two wide rows', () => {
+    const array = makeArray(1, {
+      geometry: { ...DEFAULT_ROW_GEOMETRY, rowCount: 2, collectorWidthM: meters(5) },
+    })
+    for (const item of drawn(bedAt(0, 0), [array])) expect(item.heightM).toBeCloseTo(3, 10)
+    for (const y of [-4.5, 4.5]) {
+      for (const item of drawn(bedAt(0, y), [array])) expect(item.heightM).toBeLessThan(3)
+    }
+  })
+
+  it('caps under each row where the picture draws it, with the rows at an angle', () => {
+    const array = makeArray(1, {
+      geometry: { ...DEFAULT_ROW_GEOMETRY, rowAzimuthDeg: degrees(30), originM: vec2(3, 2) },
+    })
+    // the scene's z runs south and the plot's y north
+    const tubes = arrayLayout(array, 45, 180, 40).torqueTubes.map(([x, , z]) => vec2(x, -z))
+    const spot = (xM: number, yM: number) =>
+      makeBed(1, { footprint: polygonOf(rectangleRing(vec2(xM, yM), 0.4, 0.4)) })
+    expect(tubes).toHaveLength(3)
+    for (const [index, tube] of tubes.entries()) {
+      for (const item of drawn(spot(tube.xM, tube.yM), [array]))
+        expect(item.heightM).toBeLessThan(3)
+      const next = tubes[index + 1]
+      if (next === undefined) continue
+      const aisle = spot((tube.xM + next.xM) / 2, (tube.yM + next.yM) / 2)
+      for (const item of drawn(aisle, [array])) expect(item.heightM).toBeCloseTo(3, 10)
+    }
+  })
+
+  it('draws no plant short beside an upright row', () => {
+    const array = makeArray(1, {
+      geometry: {
+        ...DEFAULT_ROW_GEOMETRY,
+        collectorWidthM: meters(2.268),
+        clearanceHeightM: meters(1),
+        rowAzimuthDeg: degrees(0),
+      },
+      tracker: { mode: 'fixed', tiltDeg: degrees(90), surfaceAzimuthDeg: degrees(90) },
+    })
+    const items = drawn(bedAt(0, 0), [array])
+    expect(items.length).toBeGreaterThan(0)
+    for (const item of items) expect(item.heightM).toBeCloseTo(3, 10)
+  })
+
+  /** The default rows are 3.524 m wide at 25 degrees: 1.60 m either side in plan, 1.76 m flat */
+  it('caps under a tilted fixed row only as far as the row reaches in plan', () => {
+    const thinBed = (yM: number) =>
+      makeBed(1, { footprint: polygonOf(rectangleRing(vec2(0, yM), 4, 0.1)) })
+    const under = thinBed(1.5)
+    const past = thinBed(1.68)
+    const fixed = makeArray(1)
+    const tracker = makeArray(1, {
+      tracker: {
+        mode: 'single-axis-horizontal-ns',
+        axisTiltDeg: degrees(0),
+        axisAzimuthDeg: degrees(90),
+        maxRotationDeg: degrees(55),
+        backtracking: true,
+      },
+    })
+    expect(drawn(under, [fixed])).toHaveLength(12)
+    expect(drawn(past, [fixed])).toHaveLength(12)
+    for (const item of drawn(under, [fixed])) expect(item.heightM).toBeLessThan(3)
+    for (const item of drawn(past, [fixed])) expect(item.heightM).toBeCloseTo(3, 10)
+    for (const bed of [under, past]) {
+      for (const item of drawn(bed, [tracker])) expect(item.heightM).toBeLessThan(3)
+    }
   })
 
   /**

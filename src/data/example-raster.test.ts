@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import type { GridSpec } from '../types/geo'
 import type { DliRaster, RasterQuality } from '../types/light'
-import type { ByMonth, Fraction, Meters } from '../types/units'
+import { meters, type ByMonth, type Fraction, type Meters } from '../types/units'
 import {
   decodeExampleRaster,
   encodeExampleRaster,
@@ -54,6 +54,7 @@ const raster = (): DliRaster => ({
   monthlyUnderArrayMolM2Day: byMonth((month) => band(12 + month * 3, month)),
   monthlyOpenSkyMolM2Day: byMonth((month) => new Float32Array(CELLS).fill(14 + month * 3)),
   windows: [],
+  planes: [],
   quality,
 })
 
@@ -67,7 +68,7 @@ describe('the example raster codec', () => {
     expect(decoded).not.toBeNull()
     expect(decoded?.grid).toEqual(grid)
     expect(decoded?.quality).toEqual(quality)
-    expect(rasterSlices(decoded as DliRaster)).toHaveLength(sliceCountFor(0))
+    expect(rasterSlices(decoded as DliRaster)).toHaveLength(sliceCountFor(0, 0))
 
     const worst = quantizationErrorOf(source)
     for (const [index, slice] of rasterSlices(source).entries()) {
@@ -104,7 +105,57 @@ describe('the example raster codec', () => {
     expect(decoded?.windows).toHaveLength(1)
     expect(decoded?.windows[0]?.spec.key).toBe('ma-gsh')
     expect(decoded?.windows[0]?.dayCount).toBe(214)
-    expect(rasterSlices(decoded as DliRaster)).toHaveLength(sliceCountFor(1))
+    expect(rasterSlices(decoded as DliRaster)).toHaveLength(sliceCountFor(1, 0))
+  })
+
+  it('carries the planes above the ground on the cells of the ground under them', () => {
+    // three cells by two, one column in and two rows up
+    const box = {
+      extent: {
+        minXM: meters(grid.extent.minXM + grid.cellSizeM),
+        minYM: meters(grid.extent.minYM + 2 * grid.cellSizeM),
+        maxXM: meters(grid.extent.minXM + 4 * grid.cellSizeM),
+        maxYM: meters(grid.extent.minYM + 4 * grid.cellSizeM),
+      },
+      cellSizeM: grid.cellSizeM,
+      cols: 3,
+      rows: 2,
+    }
+    const planeAt = (heightM: number, first: number): DliRaster['planes'][number] => ({
+      heightM: meters(heightM),
+      grid: box,
+      monthlyUnderArrayMolM2Day: byMonth((month) =>
+        Float32Array.from({ length: 6 }, (_, cell) => first + month + cell),
+      ),
+    })
+    const decoded = decodeExampleRaster(
+      bufferOf(encodeExampleRaster({ ...raster(), planes: [planeAt(0.5, 10), planeAt(1, 20)] })),
+    )
+    expect(decoded?.planes.map((plane) => plane.heightM)).toEqual([meters(0.5), meters(1)])
+    const july = decoded?.planes[1]?.monthlyUnderArrayMolM2Day[6] as Float32Array
+    expect(july).toHaveLength(CELLS)
+    const cellAt = (col: number, row: number): number => at(july, row * COLS + col)
+    expect(cellAt(1, 2)).toBeCloseTo(26, 1)
+    expect(cellAt(3, 2)).toBeCloseTo(28, 1)
+    expect(cellAt(1, 3)).toBeCloseTo(29, 1)
+    expect(cellAt(3, 3)).toBeCloseTo(31, 1)
+    // and nothing around them
+    expect(cellAt(0, 2)).toBe(0)
+    expect(cellAt(4, 2)).toBe(0)
+    expect(cellAt(1, 1)).toBe(0)
+    expect(cellAt(1, 4)).toBe(0)
+  })
+
+  it("refuses a plane whose cells are wider than the ground's", () => {
+    const wide = { ...grid, cellSizeM: meters(1), cols: COLS / 2, rows: ROWS / 2 }
+    const plane = {
+      heightM: meters(1),
+      grid: wide,
+      monthlyUnderArrayMolM2Day: byMonth(() => new Float32Array(CELLS / 4)),
+    }
+    expect(() => encodeExampleRaster({ ...raster(), planes: [plane] })).toThrow(
+      "cells differ from the ground's",
+    )
   })
 
   it('collapses a slice with no variation to almost nothing', () => {

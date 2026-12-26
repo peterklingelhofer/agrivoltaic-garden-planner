@@ -51,7 +51,7 @@ test('saying the space is in shade most of the day dims every bed and the rankin
   // a sunny bed that loses three fifths of its light before the panels is a shady one
   await expect(page.getByTestId('item-bed-light-bed-1')).toHaveAttribute('data-zone', 'shady')
 
-  // and the crops are ranked against that light: tomato reads as shaded out in bed 1 once the
+  // and the crops are ranked against that light: strawberry reads as shaded out in bed 1 once the
   // surroundings take their share
   await step(page, 'plants')
   await openFold(page, 'details-plants-ranking')
@@ -61,7 +61,7 @@ test('saying the space is in shade most of the day dims every bed and the rankin
   // the ranking shows its head. A crop that dropped out sits past it, behind the switch
   await page.getByTestId('control-recommendation-all').check()
   await expect(
-    page.getByTestId('item-recommendation-set-bed-1').getByTestId('badge-verdict-tomato'),
+    page.getByTestId('item-recommendation-set-bed-1').getByTestId('badge-verdict-strawberry'),
   ).toHaveText('Not suited', { timeout: AUTORUN_TIMEOUT_MS })
   expect(app.errors).toEqual([])
 })

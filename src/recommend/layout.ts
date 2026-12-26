@@ -10,6 +10,7 @@ import {
 } from '../sim/aggregate'
 import { cosDeg, sinDeg } from '../sim/math'
 import { monthValue, relativeShadeRatio } from '../sim/units'
+import { RAISED_BED_HEIGHT_M } from '../state/defaults'
 import { polygonOf, rectangleRing, vec2 } from '../state/geom'
 import type { House } from '../types/garden'
 import type { Polygon2D } from '../types/geo'
@@ -474,11 +475,16 @@ const slideBeds = (
 const percent = (value: number): string => `${String(Math.round(value * 100))}%`
 
 /**
- * Why a bed in this zone suits what it suits. The store reuses it for a bed planted as it stands
+ * Why a bed in this zone suits what it suits. The store reuses it for a bed planted as it stands.
+ * Beds are spread evenly on a plot with no panels, and also under panels whose light has no two
+ * strips to tell apart or leaves no strip wide enough: `withPanels` says which, since only the
+ * first is under an open sky
  */
-export const zoneReason = (kind: LightZoneKind, shadeRatio: number): string =>
+export const zoneReason = (kind: LightZoneKind, shadeRatio: number, withPanels = false): string =>
   kind === 'even-light'
-    ? 'Nothing stands over this bed, so it gets whatever the open sky gives the whole plot. Anything the climate allows can go in it'
+    ? withPanels
+      ? `The panels take about ${percent(shadeRatio)} of this bed's daylight right through the growing season`
+      : 'Nothing stands over this bed, so it gets whatever the open sky gives the whole plot. Anything the climate allows can go in it'
     : kind === 'shaded-band'
       ? `This bed sits under a panel row, which takes about ${percent(shadeRatio)} of its daylight right through the growing season. It suits the leaves, roots and herbs that do well out of full sun`
       : `This bed sits in the gap between two panel rows and keeps about ${percent(1 - shadeRatio)} of the daylight the open sky gives this plot. It's the place for anything that has to set fruit`
@@ -534,6 +540,7 @@ const placementsFor = (
   raster: DliRaster,
   field: SeasonField,
   surroundings: Fraction,
+  withPanels: boolean,
 ): readonly BedPlacement[] =>
   slots.map((slot, index) => {
     const bedId = asBedId(`bed-${String(index + 1)}`)
@@ -551,8 +558,11 @@ const placementsFor = (
       },
       // the panels' shade places the bed and names its zone. The crops it is then ranked for
       // are judged on that light with the surroundings' share taken off as well
-      light: shadedBySurroundings(bedLightOf(raster, bedId, footprint), surroundings),
-      reason: zoneReason(slot.kind, measured.shadeRatio),
+      light: shadedBySurroundings(
+        bedLightOf(raster, { id: bedId, footprint, raisedHeightM: RAISED_BED_HEIGHT_M }),
+        surroundings,
+      ),
+      reason: zoneReason(slot.kind, measured.shadeRatio, withPanels),
     }
   })
 
@@ -612,7 +622,15 @@ export const placeBeds = (request: LayoutRequest): Derivation<BedLayout> => {
   const even = (reason: string): Derivation<BedLayout> => {
     const slid = settle(interleave(cutSlots('even-light', [-halfM, halfM]), limit))
     const beds = clearOfHouses(
-      placementsFor(slid.slots, axis, lengthM, request.raster, field, surroundings),
+      placementsFor(
+        slid.slots,
+        axis,
+        lengthM,
+        request.raster,
+        field,
+        surroundings,
+        request.arrays.length > 0,
+      ),
       request.houses ?? [],
       refusals,
     )
@@ -656,7 +674,15 @@ export const placeBeds = (request: LayoutRequest): Derivation<BedLayout> => {
   // below isn't guarded for a band that empties out entirely, which no plot has shown yet
   const slid = settle(interleave(slots, limit))
   const beds = clearOfHouses(
-    placementsFor(slid.slots, axis, lengthM, request.raster, field, surroundings),
+    placementsFor(
+      slid.slots,
+      axis,
+      lengthM,
+      request.raster,
+      field,
+      surroundings,
+      request.arrays.length > 0,
+    ),
     request.houses ?? [],
     refusals,
   )

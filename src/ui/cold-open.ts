@@ -8,9 +8,9 @@ import { formatDli } from './format'
  * Crop TYPES: each label names a whole class, and no cultivar or single crop stands in for it.
  *
  * `src/ui/dli.ts` is the project's position on this and it's what makes the sentence below
- * sayable at all: the ORDERING of crops by light demand comes from one consistent class table
- * and is the output worth trusting, while the mol/m²/d number attached to any one crop is mostly
- * a Tier C class-level inference. So the narration is allowed to say that one of these groups
+ * sayable at all: the figures come from one consistent class table and separate a class that
+ * needs full sun from one that takes shade, while the mol/m²/d number attached to any one crop is
+ * mostly a Tier C class-level inference. So the narration is allowed to say that one of these groups
  * wants more light than another, and isn't allowed to promise that either will do well in a
  * particular bed. Naming the group is the same honesty in the words: the
  * class is where the evidence actually lives
@@ -130,8 +130,8 @@ export const COLD_OPEN_TITLE = 'Where a bed is placed in this range impacts what
  * or a rounded-up guess, because the surface exists to argue that this app measures shade and
  * never assumes it, and a made-up number on it would refute that argument by itself.
  *
- * "The darkest ground," not a named color: `state/colormap.ts` says viridis is used
- * because its lightness ramp is monotonic, so the dimmest cells are the darkest ones whatever
+ * "The darkest bed," not a named color: `state/colormap.ts` says viridis is used
+ * because its lightness ramp is monotonic, so the dimmest bed is the darkest one whatever
  * the range the legend is scaled to, and that stays true if the ramp's hues are ever changed
  */
 export const coldOpenReading = (
@@ -162,6 +162,6 @@ export const coldOpenReading = (
     title: COLD_OPEN_TITLE,
     // Short on purpose: it sits over the foot of the scene it describes, and every clause in it is
     // load-bearing
-    body: `${dim.label}, on the darkest ground here, averages ${dim.dli} over the year. ${bright.label}, out in the open, averages ${bright.dli}. Both figures come out of the light simulation. ${clause}`,
+    body: `${dim.label}, the darkest bed here, averages ${dim.dli} over the year. ${bright.label}, out in the open, averages ${bright.dli}. Both figures come out of the light simulation. ${clause}`,
   }
 }

@@ -1,21 +1,21 @@
 {
   "version": 7,
-  "savedAtUtcMillis": 1798065780567,
+  "savedAtUtcMillis": 1798271714120,
   "sceneTimeUtcMillis": 1723491000000,
   "example": {
     "label": "Example agrivoltaic garden, Bergen, Norway",
-    "generatedAtUtc": "2026-12-23T22:43:00.568Z",
+    "generatedAtUtc": "2026-12-26T07:55:14.120Z",
     "generator": "scripts/bake-example-garden.mjs",
     "siteLabel": "Bergen, Norway",
     "weather": "open-meteo typical meteorological year, 8760 hours",
     "backend": "tregenza-mf1",
     "targetCellSizeM": 0.4,
-    "bakeElapsedMs": 300,
-    "quantizationErrorMolM2Day": 0.003856658935546875,
+    "bakeElapsedMs": 2423,
+    "quantizationErrorMolM2Day": 0.00510406494140625,
     "notes": [
       "70 x 90 cells at 0.4 m, baked on the CPU reference backend",
       "1161 binned sun directions, tregenza-mf1 sky, 2 sub-steps per hour",
-      "9 plantings, each ranked against this bake and derived through derivePlanting"
+      "11 plantings, each ranked against this bake and derived through derivePlanting"
     ]
   },
   "design": {
@@ -106,6 +106,7 @@
               "role": "target-crop",
               "tier": "herb-ground",
               "sowDay": 91,
+              "sowTyped": false,
               "harvestStartDay": 112,
               "harvestEndDay": 307,
               "plantCount": 24
@@ -118,6 +119,7 @@
               "role": "target-crop",
               "tier": "mid-canopy",
               "sowDay": 91,
+              "sowTyped": false,
               "harvestStartDay": 248,
               "harvestEndDay": 269,
               "plantCount": 1
@@ -130,6 +132,7 @@
               "role": "target-crop",
               "tier": "shrub",
               "sowDay": 91,
+              "sowTyped": false,
               "harvestStartDay": 112,
               "harvestEndDay": 307,
               "plantCount": 3
@@ -179,6 +182,32 @@
           "waterHarvesting": [],
           "plantings": [
             {
+              "id": "bed-2:aronia:91",
+              "bedId": "bed-2",
+              "cropId": "aronia",
+              "cultivarId": null,
+              "role": "target-crop",
+              "tier": "mid-canopy",
+              "sowDay": 91,
+              "sowTyped": false,
+              "harvestStartDay": 248,
+              "harvestEndDay": 269,
+              "plantCount": 1
+            },
+            {
+              "id": "bed-2:good-king-henry:91",
+              "bedId": "bed-2",
+              "cropId": "good-king-henry",
+              "cultivarId": null,
+              "role": "target-crop",
+              "tier": "herb-ground",
+              "sowDay": 91,
+              "sowTyped": false,
+              "harvestStartDay": 244,
+              "harvestEndDay": 274,
+              "plantCount": 14
+            },
+            {
               "id": "bed-2:comfrey:91",
               "bedId": "bed-2",
               "cropId": "comfrey",
@@ -186,21 +215,10 @@
               "role": "target-crop",
               "tier": "shrub",
               "sowDay": 91,
+              "sowTyped": false,
               "harvestStartDay": 112,
               "harvestEndDay": 307,
-              "plantCount": 6
-            },
-            {
-              "id": "bed-2:canada-anemone:100",
-              "bedId": "bed-2",
-              "cropId": "canada-anemone",
-              "cultivarId": null,
-              "role": "insectary",
-              "tier": "herb-ground",
-              "sowDay": 100,
-              "harvestStartDay": 274,
-              "harvestEndDay": 304,
-              "plantCount": 30
+              "plantCount": 3
             }
           ]
         },
@@ -211,24 +229,24 @@
             "exterior": [
               {
                 "xM": -3.5,
-                "yM": 0.050000000000000044
+                "yM": 1.65
               },
               {
                 "xM": 3.5,
-                "yM": 0.050000000000000044
+                "yM": 1.65
               },
               {
                 "xM": 3.5,
-                "yM": 1.55
+                "yM": 3.15
               },
               {
                 "xM": -3.5,
-                "yM": 1.55
+                "yM": 3.15
               }
             ],
             "holes": []
           },
-          "areaM2": 10.5,
+          "areaM2": 10.500000000000002,
           "soil": {
             "phUnits": 6.5,
             "textureClass": "loam",
@@ -247,28 +265,30 @@
           "waterHarvesting": [],
           "plantings": [
             {
-              "id": "bed-3:good-king-henry:91",
+              "id": "bed-3:teaberry:91",
               "bedId": "bed-3",
-              "cropId": "good-king-henry",
+              "cropId": "teaberry",
               "cultivarId": null,
               "role": "target-crop",
               "tier": "herb-ground",
               "sowDay": 91,
+              "sowTyped": false,
               "harvestStartDay": 244,
               "harvestEndDay": 274,
-              "plantCount": 32
+              "plantCount": 58
             },
             {
-              "id": "bed-3:lovage:91",
+              "id": "bed-3:wild-ginger:91",
               "bedId": "bed-3",
-              "cropId": "lovage",
+              "cropId": "wild-ginger",
               "cultivarId": null,
-              "role": "target-crop",
-              "tier": "shrub",
+              "role": "cover",
+              "tier": "herb-ground",
               "sowDay": 91,
-              "harvestStartDay": 112,
-              "harvestEndDay": 307,
-              "plantCount": 14
+              "sowTyped": false,
+              "harvestStartDay": 244,
+              "harvestEndDay": 274,
+              "plantCount": 58
             }
           ]
         },
@@ -315,28 +335,43 @@
           "waterHarvesting": [],
           "plantings": [
             {
-              "id": "bed-4:currant-red:91",
+              "id": "bed-4:aronia:91",
               "bedId": "bed-4",
-              "cropId": "currant-red",
+              "cropId": "aronia",
               "cultivarId": null,
               "role": "target-crop",
-              "tier": "shrub",
+              "tier": "mid-canopy",
               "sowDay": 91,
-              "harvestStartDay": 188,
-              "harvestEndDay": 249,
-              "plantCount": 4
+              "sowTyped": false,
+              "harvestStartDay": 248,
+              "harvestEndDay": 269,
+              "plantCount": 1
             },
             {
-              "id": "bed-4:sorrel:91",
+              "id": "bed-4:good-king-henry:91",
               "bedId": "bed-4",
-              "cropId": "sorrel",
+              "cropId": "good-king-henry",
               "cultivarId": null,
               "role": "target-crop",
               "tier": "herb-ground",
               "sowDay": 91,
+              "sowTyped": false,
+              "harvestStartDay": 244,
+              "harvestEndDay": 274,
+              "plantCount": 14
+            },
+            {
+              "id": "bed-4:comfrey:91",
+              "bedId": "bed-4",
+              "cropId": "comfrey",
+              "cultivarId": null,
+              "role": "target-crop",
+              "tier": "shrub",
+              "sowDay": 91,
+              "sowTyped": false,
               "harvestStartDay": 112,
               "harvestEndDay": 307,
-              "plantCount": 50
+              "plantCount": 3
             }
           ]
         }
@@ -348,7 +383,7 @@
           "geometry": {
             "collectorWidthM": 3.524,
             "pitchM": 9,
-            "rowLengthM": 16,
+            "rowLengthM": 15.875999999999998,
             "rowCount": 3,
             "modulesPerRow": 14,
             "clearanceHeightM": 2.6,

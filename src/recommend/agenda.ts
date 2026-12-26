@@ -1,4 +1,4 @@
-import { at, MONTH_LENGTH_DAYS, MONTH_START_DAY, monthOfDay } from '../data/util'
+import { at, DAYS_PER_YEAR, MONTH_LENGTH_DAYS, MONTH_START_DAY, monthOfDay } from '../data/util'
 import type {
   Agenda,
   AgendaBlock,
@@ -14,12 +14,12 @@ import type {
 } from '../types/agenda'
 import type { BedCalendar, CropCalendar, PlantingWindow } from '../types/calendar'
 import type { Crop } from '../types/crop'
-import type { Bed, Planting } from '../types/garden'
+import { isSupportRole, type Bed, type Planting } from '../types/garden'
 import type { BedId, CropId } from '../types/ids'
 import type { ExceedancePercentile } from '../types/site'
 import type { DayOfYear, MonthIndex } from '../types/units'
-import { citationsFor, forwardDays } from './calendar'
-import { calendarFor, plantingDensity } from './planting'
+import { citationsFor, forwardDays, successionDays, wrapDayOfYear } from './calendar'
+import { calendarFor, calendarSowDay, plantingDensity } from './planting'
 
 /**
  * The whole plot read down the year. Nothing here computes a date: every day comes from a
@@ -111,12 +111,60 @@ export interface AgendaInput {
   readonly today: DayOfYear
 }
 
+/**
+ * The calendar moved to the day the grower typed for this planting, so every job says the day the
+ * bed's own row says. A second sowing, such as a fall one, stays where the calendar put it. A
+ * planting nobody typed a day for keeps the calendar as it is, so the frost dial still moves it.
+ *
+ * Repeats keep the typed day's rhythm and stay inside the calendar's window. A day typed inside the
+ * window repeats from there to its end. One typed before it is a sowing of its own, and its repeats
+ * begin once the window opens, so none comes ahead of the frost-safe days. One typed after it has
+ * nothing left to repeat
+ */
+const asPlanted = (planting: Planting, crop: Crop, calendar: CropCalendar): CropCalendar => {
+  const sow = calendarSowDay(calendar)
+  const field = fieldWindow(calendar)
+  if (planting.sowTyped !== true || sow === null || field === undefined) return calendar
+  // counted forward round the year, so a day typed before the calendar's own is most of a year on
+  const shift = forwardDays(sow, planting.sowDay)
+  const room = forwardDays(field.recommended, field.latest)
+  const inside = shift <= room
+  // outside the window, the nearer of its two ends says which side the day is on
+  const daysBefore = DAYS_PER_YEAR - shift
+  const before = !inside && daysBefore < shift - room
+  const planted = wrapDayOfYear(field.recommended + shift)
+  const successions =
+    inside || before
+      ? successionDays(crop, planted, field.latest).filter(
+          (day, index) => index === 0 || inside || forwardDays(planted, day) >= daysBefore,
+        )
+      : []
+  const last = calendar.plantings.indexOf(field)
+  return {
+    ...calendar,
+    plantings: calendar.plantings.map((window, index) => {
+      if (index > last) return window
+      const day = wrapDayOfYear(window.recommended + shift)
+      // a day typed outside the window is a single date
+      return { ...window, recommended: day, latest: inside ? window.latest : day }
+    }),
+    harvest: {
+      ...calendar.harvest,
+      start: planting.harvestStartDay,
+      end: planting.harvestEndDay,
+    },
+    successions,
+  }
+}
+
 const entriesOf = (input: AgendaInput): readonly Entry[] =>
   input.beds.flatMap((bed) =>
     bed.plantings.flatMap((planting) => {
       const crop = input.catalog.find((candidate) => candidate.id === planting.cropId)
       const calendar = calendarFor(input.calendars, bed.id, planting.cropId)
-      return crop === undefined || calendar === undefined ? [] : [{ bed, planting, crop, calendar }]
+      return crop === undefined || calendar === undefined
+        ? []
+        : [{ bed, planting, crop, calendar: asPlanted(planting, crop, calendar) }]
     }),
   )
 
@@ -140,20 +188,25 @@ const itemsFor = (entry: Entry, shared: ReadonlySet<string>): readonly AgendaIte
     repeats: [] as readonly DayOfYear[],
     intervalDays: null,
   }
+  // two sowings of one crop in one bed are two rows, told apart by the day typed
+  const day = planting.sowTyped === true ? `-${String(planting.sowDay)}` : ''
   const id = (action: string, index: number): string =>
-    `${bed.id as string}-${crop.id as string}-${action}-${String(index)}`
+    `${bed.id as string}-${crop.id as string}-${action}-${String(index)}${day}`
 
+  const field = fieldWindow(calendar)
+  const typed = (index: number): boolean =>
+    planting.sowTyped === true && field !== undefined && index <= calendar.plantings.indexOf(field)
   const windows = calendar.plantings.map((window, index) => ({
     ...base,
     id: id(window.method, index),
     action: window.method,
     day: window.recommended,
-    through: window.latest,
+    through: window.latest === window.recommended ? null : window.latest,
     basis: window.basis,
+    typed: typed(index),
     citations: window.citations,
   }))
 
-  const field = fieldWindow(calendar)
   // the first succession IS the first sowing, which the window above already stands for
   const repeats = calendar.successions.slice(1)
   const recurring: readonly AgendaItem[] =
@@ -169,6 +222,7 @@ const itemsFor = (entry: Entry, shared: ReadonlySet<string>): readonly AgendaIte
             repeats,
             intervalDays: crop.successionIntervalDays,
             basis: field.basis,
+            typed: planting.sowTyped === true,
             citations: field.citations,
           },
         ]
@@ -322,14 +376,22 @@ const HARVEST_ACTIONS: ReadonlySet<AgendaItem['action']> = new Set([
   'harvest-ends',
 ])
 
-/** A crop's own harvest items, dropped where they come from a sowing not yet due again */
+/**
+ * A crop's own harvest items, dropped where they come from a sowing not yet due again, and always
+ * for a support plant
+ */
 const itemsAfterSowing = (
   entry: Entry,
   shared: ReadonlySet<string>,
   today: DayOfYear,
 ): readonly AgendaItem[] => {
   const items = itemsFor(entry, shared)
-  return harvestIsPremature(entry.calendar, today)
+  // a day the grower typed is a sowing made, so from that day to the end of its harvest the crop is
+  // in the ground and its harvest is real, whatever the calendar's own window says
+  const { planting, calendar } = entry
+  const standing =
+    planting.sowTyped === true && withinForward(planting.sowDay, calendar.harvest.end, today)
+  return isSupportRole(planting.role) || (!standing && harvestIsPremature(calendar, today))
     ? items.filter((item) => !HARVEST_ACTIONS.has(item.action))
     : items
 }

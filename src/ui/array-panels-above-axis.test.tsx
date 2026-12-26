@@ -2,6 +2,7 @@ import { act } from 'react'
 import { beforeEach, describe, expect, it } from 'bun:test'
 import { getAppState, resetAppStore } from '../state/store'
 import type { PvArray } from '../types/pv'
+import { degrees, degreesLatitude } from '../types/units'
 import { ArrayPanel } from './ArrayPanel'
 import { feetToMeters } from './onboarding'
 import { mount, type Harness } from './testkit'
@@ -47,6 +48,33 @@ const stored = (): number | null => {
 }
 
 const input = (harness: Harness): HTMLInputElement => harness.get(TESTID) as HTMLInputElement
+
+describe('"Fixed tilt" picked over a tracker', () => {
+  it.each([
+    ['east to west north of the equator', 90, 42, 180],
+    ['east to west south of it', 90, -34, 0],
+    ['north to south', 0, 42, 90],
+  ])('faces the panels across rows that run %s', async (_, rows, latitudeDeg, facing) => {
+    const { location, setLocation } = getAppState()
+    setLocation({ ...location, latitudeDeg: degreesLatitude(latitudeDeg) }, 'a place')
+    const harness = await mount(<ArrayPanel />)
+    await choose(harness, 'single-axis-horizontal-ns')
+    await act(async () => {
+      const { geometry } = array()
+      getAppState().upsertArray({
+        ...array(),
+        geometry: { ...geometry, rowAzimuthDeg: degrees(rows) },
+      })
+    })
+    await choose(harness, 'fixed')
+    expect(array().tracker).toEqual({
+      mode: 'fixed',
+      tiltDeg: degrees(25),
+      surfaceAzimuthDeg: degrees(facing),
+    })
+    await harness.unmount()
+  })
+})
 
 describe('the panels above the axis control', () => {
   it('shows after the axis height, for the three single-axis modes only', async () => {

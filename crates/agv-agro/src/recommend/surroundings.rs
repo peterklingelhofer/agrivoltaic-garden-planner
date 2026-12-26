@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::cited::{unsourced_claim, Cited};
 use crate::clock::math_round;
 use crate::text::{js_number, percent};
-use crate::types::{BedLight, Obstruction};
+use crate::types::{BedLight, BedLightAtHeight, Obstruction};
 
 /// The three answers to "What is already around the space?", from `src/types/onboarding.ts`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -110,12 +110,13 @@ pub fn surroundings_in_force(obstructions: &[Obstruction], answers: &Surrounding
 
 /// A bed's light with the surroundings' share taken off it.
 ///
-/// The under-array figures are dimmed and the open-sky reference is left alone, so the dimmed
-/// figures carry the compounded shade: a bed the panels shade by a fifth in a space that already
-/// loses three tenths reads as shaded by 1 - 0.8 x 0.7, which is the shade the plant stands in.
-/// `monthly_baked_mean_dli_mol_m2_day` stays as the bake left it, the panels and anything drawn, so
-/// the design ceiling reads that share on its own. A share of 0 gives back a copy equal to the
-/// light it was handed, where the TypeScript hands back the same object
+/// The under-array figures, each plane's mean among them, are dimmed and the open-sky reference is
+/// left alone, so the dimmed figures carry the compounded shade: a bed the panels shade by a fifth
+/// in a space that already loses three tenths reads as shaded by 1 - 0.8 x 0.7, which is the shade
+/// the plant stands in. `monthly_baked_mean_dli_mol_m2_day` stays as the bake left it, the panels
+/// and anything drawn, on the ground and on every plane, so the design ceiling reads that share on
+/// its own. A share of 0 gives back a copy equal to the light it was handed, where the TypeScript
+/// hands back the same object
 pub fn shaded_by_surroundings(light: &BedLight, share: f64) -> BedLight {
     if share == 0.0 {
         return light.clone();
@@ -126,6 +127,16 @@ pub fn shaded_by_surroundings(light: &BedLight, share: f64) -> BedLight {
         monthly_min_dli_mol_m2_day: light.monthly_min_dli_mol_m2_day.map(|value| value * keep),
         monthly_rsr: light.monthly_rsr.map(|rsr| 1.0 - (1.0 - rsr) * keep),
         annual_mean_dli_mol_m2_day: light.annual_mean_dli_mol_m2_day * keep,
+        at_heights: light
+            .at_heights
+            .iter()
+            .map(|plane| BedLightAtHeight {
+                monthly_mean_dli_mol_m2_day: plane
+                    .monthly_mean_dli_mol_m2_day
+                    .map(|value| value * keep),
+                ..plane.clone()
+            })
+            .collect(),
         ..light.clone()
     }
 }

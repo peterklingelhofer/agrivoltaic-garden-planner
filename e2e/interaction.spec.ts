@@ -214,6 +214,57 @@ test('soil, irrigation and bed geometry edits reach the model and can be undone 
   expect(app.errors).toEqual([])
 })
 
+/**
+ * Move mode in a browser's own order of events, which the scene's unit tests can't put on. A hand
+ * holds a press long enough for the scene to draw it, and the click that ends the move arrives
+ * before the scene has drawn the release. A press that selected nothing left the arrows and Delete
+ * with whatever was selected before, and the click went on to whatever stood behind the bed
+ */
+test('in Move mode the bed pressed is the bed the keys act on', async ({ page }) => {
+  test.setTimeout(180_000)
+  const app = await openApp(page)
+  // a wait on the page's own clock, since a busy page takes a queue of presses in one go
+  const breath = (): Promise<void> =>
+    page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 250)))
+  await drawPolygon(page, 'bed', BED_RING)
+  const beds = page.getByTestId('control-bed-select')
+  // a bed just drawn is the selected one
+  const drawn = await beds.inputValue()
+  const count = await beds.locator('option').count()
+
+  // another bed takes the selection, from its card
+  await page.locator('[data-testid^="item-bed-card-"]').first().click()
+  await expect(beds).not.toHaveValue(drawn)
+
+  await page.getByTestId('action-toolbar-mode-move').click()
+  // the scene takes the new mode one task after the toolbar does, sooner than a hand gets from the
+  // button to a bed. A press sent with no task between them starts no move, and this would test
+  // nothing
+  await breath()
+  const box = await canvas(page).boundingBox()
+  expect(box).not.toBeNull()
+  // the middle of the ring the bed was drawn on
+  const x = box!.x + box!.width * 0.7
+  const y = box!.y + box!.height * 0.605
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  // and a hand holds a press for longer than the scene takes to draw it
+  await breath()
+  await page.mouse.move(x + 24, y, { steps: 6 })
+  await page.mouse.up()
+  await expect(beds).toHaveValue(drawn)
+
+  // and the keys act on it: Delete takes the bed that was pressed and leaves every row of panels
+  await page.keyboard.press('Delete')
+  await expect(beds.locator('option')).toHaveCount(count - 1)
+  await expect(beds.locator(`option[value="${drawn}"]`)).toHaveCount(0)
+  await step(page, 'panels')
+  await openFold(page, 'details-panels-by-hand')
+  await expect(page.getByTestId('status-array')).toHaveCount(0)
+  await expect(page.getByTestId('control-array-select').locator('option')).not.toHaveCount(0)
+  expect(app.errors).toEqual([])
+})
+
 /* -------------------------------- plantings --------------------------------- */
 
 /**

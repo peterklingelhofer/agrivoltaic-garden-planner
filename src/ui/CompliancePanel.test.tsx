@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'bun:test'
+import { act } from 'react'
 import { siteFixture } from '../recommend/testkit'
+import { clearanceResults } from '../sim/compliance'
 import { makePlot } from '../state/defaults'
 import { polygonOf, rectangleOf, rectangleRing } from '../state/geom'
 import { ready } from '../state/slices'
@@ -104,6 +106,54 @@ describe('what a rule card shows', () => {
     expect(harness.container.querySelector('[data-testid^="badge-compliance-"]')).toBeNull()
     // an estimate with no disclaimer of its own draws no line for one
     expect(harness.get('item-criterion-reference-yield').querySelector('.disclaimer')).toBeNull()
+    await harness.unmount()
+  })
+
+  it('gives a measured height in feet once feet are chosen', async () => {
+    const clearance: ComplianceCheck = {
+      regime: regime('us-ma-smart'),
+      results: [
+        {
+          criterion: { key: 'clearance:array-1', label: 'Clearance', thresholdText: '8 ft' },
+          outcome: 'misses',
+          measured: 2.1,
+          threshold: 2.44,
+          unit: 'm',
+          remedy: 'Raise it',
+          worstCellFraction: null,
+        },
+      ],
+      overall: 'requires-exception-request',
+      isDetermination: false,
+    }
+    useAppStore.setState({ compliance: [clearance], lengthUnit: 'ft' })
+    const harness = await mount(<CompliancePanel />)
+    expect(harness.get('item-criterion-clearance:array-1').textContent).toContain(
+      'would need an exception: 6.89 ft',
+    )
+    await harness.unmount()
+  })
+
+  // the check writes its remedy in meters. Fed the check's own result, so a reworded remedy fails here
+  it('gives the clearance to raise to in the unit chosen', async () => {
+    const plot = makePlot()
+    const [array] = plot.arrays
+    if (array === undefined) throw new Error('the starting plot has no rows')
+    const low = { ...array, geometry: { ...array.geometry, clearanceHeightM: meters(2) } }
+    const clearance: ComplianceCheck = {
+      regime: regime('us-ma-smart'),
+      results: clearanceResults({ ...plot, arrays: [low] }),
+      overall: 'requires-exception-request',
+      isDetermination: false,
+    }
+    useAppStore.setState({ compliance: [clearance], lengthUnit: 'ft' })
+    const harness = await mount(<CompliancePanel />)
+    const line = (): string => harness.get(`item-criterion-clearance:${low.id}`).textContent ?? ''
+    expect(line()).toContain('would need an exception: 6.56 ft')
+    expect(line()).toContain('Raise the clearance height to at least 8.00 ft')
+    expect(line()).not.toContain('2.44 m')
+    await act(async () => useAppStore.setState({ lengthUnit: 'm' }))
+    expect(line()).toContain('Raise the clearance height to at least 2.44 m')
     await harness.unmount()
   })
 

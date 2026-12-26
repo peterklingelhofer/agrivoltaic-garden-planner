@@ -31,7 +31,7 @@ export interface DesignInputs {
   readonly obstructions?: readonly Obstruction[]
   /**
    * The runner the search bakes each candidate with. A search of five annual bakes is measured
-   * at 0.7 to 1.9 s on an M-series GPU and at about 10 s on the CPU, which is far too long to hold
+   * at 0.8 to 3.0 s on an M-series GPU and at about 15 s on the CPU, which is far too long to hold
    * the thread at the one moment the visitor is watching hardest. Passing the worker client's
    * `run` moves the bakes off that thread and through the client's memo. Leaving it out falls back
    * to the engine's own direct import, which is what still works where no worker could be created

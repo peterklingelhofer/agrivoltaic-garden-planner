@@ -27,6 +27,7 @@ import {
   verdictLabel,
   weakestScoreTerm,
 } from './format'
+import { useLengthUnit } from './length-units'
 import type { Experience } from './onboarding'
 import { AsyncNotice } from './Panel'
 import { joinWords } from './polyculture'
@@ -37,8 +38,8 @@ import { YieldBand } from './YieldBand'
  *
  * Rendering every crop the run scored would put tens of thousands of pixels of ranking between the
  * top of this step and the panel underneath it that actually plants anything, and every step below
- * it in the sidebar would sit below that. The order is the product here and the order is dependable
- * at the top, so the top is what a bed shows. The rest is one press away and never further.
+ * it in the sidebar would sit below that. The order is the product here, so the top is what a bed
+ * shows. The rest is one press away and never further.
  *
  * The same number as the bed picker's `PICKER_LIMIT`, and deliberately so: these are two views of
  * one ranking and a grower who counts twelve in one and twelve in the other is reading the same
@@ -119,6 +120,7 @@ const Row = ({
   readonly bed: Bed | undefined
   onPlace(): void
 }): ReactElement => {
+  const unit = useLengthUnit()
   const limiting = limitingFactorOf(item.outcome)
   const crop = catalog.find((entry) => entry.id === item.cropId)
   const threshold = limiting === null ? null : dliThresholdKind(limiting.cause)
@@ -148,7 +150,7 @@ const Row = ({
           reads as one sentence twenty times, so it's said once above the list */}
       {limiting === null ? null : (
         <p className="rec-limiting" data-testid={`readout-limiting-${item.cropId}`}>
-          Why: {explainLimitingFactor(limiting, experience, catalog, crop, bed)}
+          Why: {explainLimitingFactor(limiting, experience, catalog, crop, bed, unit)}
         </p>
       )}
       {/*
@@ -176,9 +178,10 @@ const Row = ({
           />
         )}
         <p className="rec-light" data-testid={`readout-season-light-${item.cropId}`}>
-          Season mean daily light integral (DLI) {formatDli(item.light.meanDliMolM2Day)}. Relative
-          shade ratio (RSR) {Math.round(item.light.cumulativeRsr * 100)}%: the share of full-sun
-          light the panels block over the season
+          At this crop's height, the season's mean daily light integral (DLI) is{' '}
+          {formatDli(item.light.meanDliMolM2Day)}. The relative shade ratio (RSR) there is{' '}
+          {Math.round(item.light.cumulativeRsr * 100)}%: the share of full-sun light the panels
+          block over the season
         </p>
         <WildlifeNotes item={item} crop={crop} wildlife={wildlife} botanicalArea={botanicalArea} />
         {item.outcome.verdict !== 'excluded' ? (
@@ -293,8 +296,8 @@ export const RankingSection = (): ReactElement => {
   return (
     <>
       <p className="panel-sub">
-        The order these crops are in is dependable. The light numbers beside them are rough
-        estimates, so treat them as a guide
+        A crop near the top suits this bed better than one far down the list. Neighbors can score
+        too close to tell apart, and the light numbers beside them are rough estimates
       </p>
       <Toggle
         testId="control-recommendation-autorun"

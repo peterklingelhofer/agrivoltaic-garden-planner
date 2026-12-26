@@ -29,6 +29,9 @@ export const showLength = (
   metricRound: (value: number) => number,
 ): number => (unit === 'm' ? metricRound(valueM) : roundTenth(metersToFeet(valueM)))
 
+/** A bed's own display precision, finer than the tenth the plot and the other fields settled on */
+export const hundredth = (value: number): number => Math.round(value * 100) / 100
+
 /** What was typed, read back into meters */
 export const toMeters = (value: number, unit: LengthUnit): number =>
   unit === 'm' ? value : feetToMeters(value)

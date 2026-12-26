@@ -94,8 +94,8 @@ fn share_of(outcomes: &[&PlantingOutcome], kinds: &[OutcomeKind]) -> f64 {
 /// How much of the planned harvest each cause cost, pooled over every report handed in.
 ///
 /// Five causes are read off what never grew: a rotation refusal, a climate or soil gate, frost, a
-/// season too short to mature the crop, and shade under the crop's own light minimum, each a share
-/// of every planting planned. The other three are read off what a harvested planting brought in:
+/// season too short to mature the crop, and a bed past the crop's light limits, each a share of
+/// every planting planned. The other three are read off what a harvested planting brought in:
 /// the published band for its shade already prices some loss in, so pests and drought come off
 /// first, and what's left is that band's own cost, the shade the panels cast
 pub fn shortfall_of(reports: &[SeasonReport]) -> Shortfall {

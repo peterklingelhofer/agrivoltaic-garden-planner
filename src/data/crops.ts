@@ -73,6 +73,43 @@ export const cropName = (catalog: readonly Crop[], id: CropId): string => {
   return crop === undefined ? (id as string) : cropLabel(crop)
 }
 
+/**
+ * What was typed into a search box, ready to look for in the crop names. A phone's keyboard curls
+ * the apostrophe and the names hold a straight one, as in "miner's lettuce"
+ */
+export const searchNeedle = (typed: string): string =>
+  typed
+    .trim()
+    .toLowerCase()
+    .replace(/[\u2018\u2019]/g, "'")
+
+/**
+ * The singular of one word, by the three rules that cover English well enough for a crop list.
+ *
+ * People type plurals. "Onions", "beans", "tomatoes", "berries". Most names in the catalog are
+ * singular, so without this those words would miss
+ */
+export const singular = (word: string): string => {
+  if (word.length > 4 && word.endsWith('ies')) return `${word.slice(0, -3)}y`
+  if (word.length > 3 && word.endsWith('es') && /(?:[sxzo]|ch|sh)$/.test(word.slice(0, -2))) {
+    return word.slice(0, -2)
+  }
+  if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss')) return word.slice(0, -1)
+  return word
+}
+
+/**
+ * What a search looks for, in the order to try it: what was typed, then the same with its last word
+ * in the singular, then that word alone, since no crop is called "green bean" and "green beans"
+ * still means the beans. A search stops at the first of these that finds a crop
+ */
+export const searchNeedles = (typed: string): readonly string[] => {
+  const needle = searchNeedle(typed)
+  const last = needle.slice(needle.lastIndexOf(' ') + 1)
+  const one = singular(last)
+  return one === last ? [needle] : [needle, `${needle.slice(0, -last.length)}${one}`, one]
+}
+
 export const dliClassLimits = (dliClass: DliClass): DliClassLimits => {
   const spec = DLI_CLASSES[dliClass]
   return {

@@ -5,7 +5,7 @@ import { siteFixture } from '../recommend/testkit'
 import { ready } from '../state/slices'
 import type { CropId } from '../types/ids'
 import { getAppState, resetAppStore, useAppStore } from '../state/store'
-import { designScenarioFixture } from '../state/testkit'
+import { bedLayoutFixture, designScenarioFixture } from '../state/testkit'
 import { GardenPlanPanel } from './GardenPlanPanel'
 import { mount } from './testkit'
 
@@ -79,6 +79,41 @@ describe('what the guided setup planted', () => {
       expect(note.textContent).toContain(name as string)
     }
     await harness.unmount()
+  })
+
+  /**
+   * A layout spreads its beds evenly on a plot with no panels, and under panels whose light gives
+   * it no two strips to tell apart. Only the first of those is under an open sky
+   */
+  const evenLines = async (
+    scenario: ReturnType<typeof designScenarioFixture>,
+  ): Promise<readonly string[]> => {
+    await getAppState().applyDesign(scenario)
+    const harness = await mount(<GardenPlanPanel />)
+    const beds = getAppState().generated?.beds ?? []
+    expect(beds.map((bed) => [bed.zone, bed.lostToShade.length])).toEqual([
+      ['even-light', 0],
+      ['even-light', 0],
+    ])
+    const lines = beds.map(
+      (bed) => harness.get(`readout-plan-shade-cost-${bed.bedId as string}`).textContent ?? '',
+    )
+    await harness.unmount()
+    return lines
+  }
+
+  it('says nothing stands over a plot with no panels', async () => {
+    const open = 'Nothing stands over this plot, so this bed gets the same light as every other one'
+    expect(await evenLines(designScenarioFixture('no-array-control'))).toEqual([open, open])
+  })
+
+  it("doesn't say so of beds a layout spread evenly under panels", async () => {
+    const under = 'Compared with the brightest bed here, no plant drops out of this one'
+    const spread = {
+      ...designScenarioFixture('balanced'),
+      layout: bedLayoutFixture('no-array-control'),
+    }
+    expect(await evenLines(spread)).toEqual([under, under])
   })
 
   it('says nothing about a plot cost when the design carries no panels', async () => {

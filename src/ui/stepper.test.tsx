@@ -1,4 +1,5 @@
 import { act } from 'react'
+import { flushSync } from 'react-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { vi } from '../../test/vi'
 import { lightGeometryKey } from '../state/light-freshness'
@@ -9,6 +10,7 @@ import type { Site } from '../types/site'
 import { ready } from '../state/slices'
 import { bedId, siteId } from '../types/ids'
 import { meters } from '../types/units'
+import { SceneHint } from './SceneHint'
 import { Sidebar } from './Sidebar'
 import { mount, type Harness } from './testkit'
 import { AUTO_RUN_DELAY_MS, autoRunKey, autoRunReady, useAutoRecommend } from './useAutoRecommend'
@@ -510,6 +512,69 @@ describe('a step the app opens', () => {
     // and a press still lands exactly once
     await harness.click('action-step-ground')
     expect(scrolled).toEqual(['action-step-plants', 'action-step-ground'])
+    await harness.unmount()
+  })
+
+  /**
+   * The sidebar beside the 3D view, with the button that floats over the view on a phone.
+   *
+   * A browser lets React finish a click's work before the click bubbles on to the window. A click
+   * sent by a script holds that work back until the event is over, so it's flushed here
+   */
+  const mountPage = async (): Promise<Harness> => {
+    const harness = await mount(
+      <>
+        <Sidebar />
+        <div className="canvas-host">
+          <canvas data-testid="view" />
+          <SceneHint />
+        </div>
+      </>,
+    )
+    harness.container.addEventListener('click', () => flushSync(() => undefined))
+    return harness
+  }
+
+  /** The test id of what holds the focus, null when nothing does */
+  const focused = (): string | null => document.activeElement?.getAttribute('data-testid') ?? null
+
+  /**
+   * After a click on a house, a tree or a plant the keys stay with the view, where Move mode's
+   * arrows carry what was clicked
+   */
+  it('leaves the focus alone after a click on the 3D view, and still lands', async () => {
+    const harness = await mountPage()
+    const view = harness.get('view')
+    // what the scene does with a click on a house
+    view.addEventListener('click', () => useAppStore.getState().setSidebarStep('ground'))
+    // Shift held for the longer step can repeat between the press and its click
+    view.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Shift', repeat: true, bubbles: true }),
+    )
+    await harness.click('view')
+    expect(focused()).toBeNull()
+    expect(scrolled).toEqual(['action-step-ground'])
+    await harness.unmount()
+  })
+
+  /**
+   * Any other way in, the header takes it. The control that was pressed can go away with its step,
+   * which would leave a keyboard visitor with focus on nothing
+   */
+  it('takes the focus to its header after a key, and after a click on a button over the view', async () => {
+    useAppStore.getState().selectBed(bedId('bed-1'))
+    const harness = await mountPage()
+    await harness.click('view')
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await act(async () => {
+      useAppStore.getState().setSidebarStep('ground')
+    })
+    expect(focused()).toBe('action-step-ground')
+
+    await harness.click('view')
+    await harness.click('action-scene-plant-bed')
+    expect(focused()).toBe('action-step-plants')
     await harness.unmount()
   })
 })

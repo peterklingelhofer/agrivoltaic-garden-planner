@@ -15,15 +15,13 @@
 //! season's labor brought in are the game's own, read once the season is closed (`worth`)
 
 use agv_agro::energy::{chain_options_for, pv_energy_report};
-use agv_agro::simulation::{
-    REMEMBERED, Standing, advise, percent, pest_yield_loss, season_line, standing_of,
-};
+use agv_agro::simulation::{Standing, advise, percent, pest_yield_loss, season_line, standing_of};
 use agv_agro::stages::is_perennial;
 use agv_agro::types::{
     Advice, Crop, GroundCover, OutcomeKind, PlantingOutcome, SeasonRecord, SeasonReport,
 };
 
-use crate::day::{Event, PESTS_SAID_ABOVE, Picked, end, pick, unripe};
+use crate::day::{Event, PESTS_SAID_ABOVE, Picked, end, pick, stood, unripe};
 use crate::garden::{DAYS_PER_SEASON, Garden};
 use crate::plan::Plan;
 use crate::weather::DayLine;
@@ -194,7 +192,7 @@ pub(crate) fn close_season(
     let mut records: Vec<SeasonRecord> = ended
         .into_iter()
         .map(|(_, _, outcome)| outcome)
-        .filter(|outcome| REMEMBERED.contains(&outcome.kind))
+        .filter(|outcome| stood(outcome.kind))
         .map(|outcome| SeasonRecord {
             season: garden.season,
             year: year.summary.year,

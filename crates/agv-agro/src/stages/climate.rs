@@ -63,7 +63,7 @@ pub fn is_perennial(crop: &Crop) -> bool {
 /// The coldest extreme minimum among the site's temperature schemes, `isTemperatureHardiness` in
 /// the TypeScript, and 0 where it has none. Only the temperature schemes gate: an NRCan zone is a
 /// score on a composite index with no temperature to read, so a Canadian site gates on its
-/// ERA5-derived rating and its published zone informs the grower without touching the filter
+/// derived temperature rating and its published zone informs the grower without touching the filter
 /// (Decision Record 9)
 pub fn site_extreme_min_c(site: &Site) -> f64 {
     let mut coldest = f64::INFINITY;
@@ -295,39 +295,74 @@ pub fn cold_winter_gate(crop: &Crop, site: &Site) -> GateOutcome {
     )
 }
 
-/// The degree-days the site's season supplies on whichever of its two bases, 10 C or 4.4 C, sits
-/// nearer the crop's own, a tie going to 10 C. A crop with no thermal figures reads base 10 C
-pub fn season_gdd_available(crop: &Crop, site: &Site) -> f64 {
+/// Whichever of the two bases the season's supply is kept on, 10 C or 4.4 C, sits nearer the
+/// crop's own, a tie going to 10 C. A crop with no thermal figures reads base 10 C
+fn supply_base(crop: &Crop) -> f64 {
     let base = crop.thermal.map_or(10.0, |thermal| thermal.gdd_base_c);
     if (base - 10.0).abs() <= (base - 4.4).abs() {
-        site.season_gdd.base_10c
+        10.0
     } else {
-        site.season_gdd.base_4c
+        4.4
     }
 }
 
+/// That base and the degree-days the season supplies over it
+fn season_supply(crop: &Crop, site: &Site) -> (f64, f64) {
+    let base = supply_base(crop);
+    if base == 10.0 {
+        (base, site.season_gdd.base_10c)
+    } else {
+        (base, site.season_gdd.base_4c)
+    }
+}
+
+/// A crop's degree-days to maturity carried to the base its supply is counted on: the need over
+/// its own base, plus the gap between the two bases for each of its days to maturity, rounded so
+/// a sentence prints the figure that was compared. 0 for a crop with no thermal figures
+pub fn season_gdd_needed(crop: &Crop) -> f64 {
+    crop.thermal.map_or(0.0, |thermal| {
+        let gap = (thermal.gdd_base_c - supply_base(crop)).max(0.0);
+        thermal.gdd_to_maturity + math_round(gap * thermal.days_to_maturity)
+    })
+}
+
+/// The degree-days the site's season supplies on whichever of its two bases, 10 C or 4.4 C, sits
+/// nearer the crop's own, a tie going to 10 C. A crop with no thermal figures reads base 10 C
+pub fn season_gdd_available(crop: &Crop, site: &Site) -> f64 {
+    season_supply(crop, site).1
+}
+
 /// The filter that decides whether an annual can finish, and the one most garden apps omit:
-/// degree-days against the season (Decision Record 2.6)
+/// degree-days against the season (Decision Record 2.6).
+///
+/// A crop's need is counted over its own base, and the supply can be counted over a cooler one,
+/// where the same day holds more. So the need is carried to the supply's base first, by the gap
+/// between the two for each of the crop's days to maturity. Okra needs 432 over 12.8 C in 60 days,
+/// which is 600 over 10 C, and Bergen's season holds 579. That's exact where the crop finishes in
+/// its catalog days and each of them is warmer than its base. A cooler place takes it more days,
+/// each with a gap of its own, so the need there is higher and the gate errs toward letting a crop
+/// in
 pub fn season_gdd_gate(
     crop: &Crop,
     site: &Site,
     frost_percentile: ExceedancePercentile,
 ) -> GateOutcome {
-    let Some(thermal) = crop.thermal else {
+    if crop.thermal.is_none() {
         return PASSED;
-    };
-    let available = season_gdd_available(crop, site);
-    if available >= thermal.gdd_to_maturity {
+    }
+    let available = season_supply(crop, site).1;
+    let needed = season_gdd_needed(crop);
+    if available >= needed {
         return PASSED;
     }
     fail(
         LimitingFactorKind::SeasonGdd,
-        (available / thermal.gdd_to_maturity.max(1.0)).max(0.0),
+        (available / needed.max(1.0)).max(0.0),
         format!(
             "The frost-free season at the {} percent risk level supplies about {} degree-days (each day's warmth above a base temperature, added up), fewer than the {} this crop needs to reach maturity",
             u8::from(frost_percentile),
             js_number(math_round(available)),
-            js_number(thermal.gdd_to_maturity),
+            js_number(needed),
         ),
     )
 }

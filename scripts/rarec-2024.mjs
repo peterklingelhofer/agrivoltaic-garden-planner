@@ -57,6 +57,8 @@
  *   --bed-length=17     meters, Mata et al.: "five 17 m-long raised plastic mulch beds"
  *   --bed-width=0.5     meters, an assumption: the strip along the single plant row the light is
  *                       averaged over. The paper gives the beds' centers and not their width
+ *   --height=0          meters above the ground the light is read at. 0 is the ground, and a crop's
+ *                       leaves stand higher (Decision Record 33)
  *   --start=2024-06-10 --end=2024-10-18
  *                       transplanting ("June 10 and 11, 2024") to the last harvest ("October
  *                       18"), both days counted
@@ -144,6 +146,7 @@ const DEFAULTS = {
   'beds-ft': '6.75,12.25,17.25,22.25,27.25',
   'bed-length': '17',
   'bed-width': '0.5',
+  height: '0',
   start: '2024-06-10',
   end: '2024-10-18',
   lat: '39.495',
@@ -231,6 +234,7 @@ const MODULE_HEIGHT_M = positive('module-height')
 const BEDS_FT = list('beds-ft').map((text) => number('beds-ft', text))
 const BED_LENGTH_M = positive('bed-length')
 const BED_WIDTH_M = positive('bed-width')
+const HEIGHT_M = number('height')
 const LAT = number('lat')
 const LON = number('lon')
 const CELL_M = positive('cell')
@@ -240,6 +244,7 @@ const SHIFT_MS = number('shift-minutes') * 60_000
 if (!Number.isInteger(ROWS) || ROWS % 2 !== 1)
   usage('--rows has to be odd, so there is a central row')
 if (!Number.isInteger(MODULES)) usage('--modules has to be a whole number')
+if (HEIGHT_M < 0) usage('--height is 0 for the ground, or more')
 if (!['tregenza-mf1', 'reinhart-mf2', 'reinhart-mf4'].includes(SKY))
   usage('--sky is tregenza-mf1, reinhart-mf2 or reinhart-mf4')
 if (BEDS_FT.some((feet) => feet <= 0))
@@ -274,6 +279,7 @@ const TAG =
     ...(laws.includes('ct') && given.has('hours')
       ? [`hours-${TRACK_FROM_HOUR}-${TRACK_UNTIL_HOUR}`]
       : []),
+    ...(HEIGHT_M > 0 ? [`height-${HEIGHT_M}`] : []),
   ]
     .join('-')
     .replaceAll('+', '-')
@@ -622,6 +628,7 @@ const plotFor = (array) => ({
 const options = {
   ...FINAL_OPTIONS,
   windows: [],
+  cropPlanesM: HEIGHT_M > 0 ? [meters(HEIGHT_M)] : [],
   backend: 'cpu-reference',
   subdivision: SKY,
   substepsPerHour: SUBSTEPS,
@@ -681,7 +688,9 @@ for (const run of runs) {
     const light = result.bedLight[index]
     if (light === undefined || light.bedId !== beds[index].id)
       throw new Error(`no light for ${beds[index].label}`)
-    const under = light.monthlyMeanDliMolM2Day
+    // the bake adds planes of its own at the low edges of the rows
+    const read = HEIGHT_M > 0 ? light.atHeights.find((at) => at.heightM === HEIGHT_M) : light
+    const under = read.monthlyMeanDliMolM2Day
     const open = light.monthlyOpenSkyDliMolM2Day
     const seasonMol = total(under)
     const openSeasonMol = total(open)
@@ -811,7 +820,7 @@ const period = `${arg('start')} to ${arg('end')} (${cut.days} days)`
 md.push(`# RAREC ${YEAR} at the trial's geometry: ${TAG}`)
 md.push('')
 md.push(
-  `${arg('label')}, ${LAT} N ${Math.abs(LON)} W, elevation ${site.elevationM ?? 'unknown'} m. Weather: ${measured.weather.provenance.datasetLabel}, source \`${measured.weather.source}\`, the hours from ${period} on the standard clock. Rows: ${ROWS} north-south rows ${PITCH_M} m apart, ${MODULES} modules of ${MODULE_WIDTH_M} by ${MODULE_HEIGHT_M} m each (${fixed(MODULES * MODULE_WIDTH_M, 2)} m long), axis ${PIVOT_M} m up. Beds: ${BED_LENGTH_M} m long and read over a ${BED_WIDTH_M} m strip, east and west of the central row. Bake: CPU reference, ${SKY}, ${SUBSTEPS} sub-steps an hour, ${CELL_M} m cells${SHIFT_MS === 0 ? '' : `, every hour of the weather moved ${arg('shift-minutes')} min`}.`,
+  `${arg('label')}, ${LAT} N ${Math.abs(LON)} W, elevation ${site.elevationM ?? 'unknown'} m. Weather: ${measured.weather.provenance.datasetLabel}, source \`${measured.weather.source}\`, the hours from ${period} on the standard clock. Rows: ${ROWS} north-south rows ${PITCH_M} m apart, ${MODULES} modules of ${MODULE_WIDTH_M} by ${MODULE_HEIGHT_M} m each (${fixed(MODULES * MODULE_WIDTH_M, 2)} m long), axis ${PIVOT_M} m up. Beds: ${BED_LENGTH_M} m long and read over a ${BED_WIDTH_M} m strip${HEIGHT_M > 0 ? `, ${HEIGHT_M} m above the ground` : ''}, east and west of the central row. Bake: CPU reference, ${SKY}, ${SUBSTEPS} sub-steps an hour, ${CELL_M} m cells${SHIFT_MS === 0 ? '' : `, every hour of the weather moved ${arg('shift-minutes')} min`}.`,
 )
 md.push('')
 md.push(
@@ -951,6 +960,7 @@ const summary = {
     bedsFt: BEDS_FT,
     bedLengthM: BED_LENGTH_M,
     bedWidthM: BED_WIDTH_M,
+    readAtM: HEIGHT_M,
   },
   bake: {
     backend: options.backend,

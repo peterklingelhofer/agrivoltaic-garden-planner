@@ -323,6 +323,13 @@ struct CropLightRequest {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct LightForCropRequest {
+    crop: CropRef,
+    light: BedLight,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CropBedRequest {
     crop: CropRef,
     bed: Bed,
@@ -423,6 +430,10 @@ pub(super) fn fine(name: &str, input: &str) -> String {
                 &request.site,
                 request.frost_percentile,
             ))
+        }),
+        "light_for_crop" => checked(name, input, |statics, request: LightForCropRequest| {
+            let crop = request.crop.resolve(statics)?;
+            Ok(stages::light_for_crop(&request.light, crop).into_owned())
         }),
         "soil_water_stage" => checked(name, input, |statics, request: CropBedRequest| {
             let crop = request.crop.resolve(statics)?;
@@ -577,7 +588,7 @@ mod tests {
     use crate::json::tests::{err_of, ok_of};
     use crate::recommend::{default_weights, no_wildlife_preference};
     use crate::simulation::{default_economy_inputs, typical_year};
-    use crate::types::{ResolvedCompanions, WeatherSourceId, WeatherYear};
+    use crate::types::{BedLightAtHeight, ResolvedCompanions, WeatherSourceId, WeatherYear};
 
     type Checked = Result<(), serde_json::Error>;
 
@@ -894,6 +905,17 @@ mod tests {
         let companions: ResolvedCompanions = serde_json::from_str(COMPANIONS)?;
         let native: recommend::ResolvedNativeRanges = serde_json::from_str(NATIVE_RANGES)?;
         let light = light_for("bed-1")?;
+        // two planes above the ground, for the one call that reads between them
+        let mut planed = light.clone();
+        planed.at_heights = [0.5, 2.0]
+            .map(|height_m| BedLightAtHeight {
+                height_m,
+                monthly_mean_dli_mol_m2_day: light
+                    .monthly_mean_dli_mol_m2_day
+                    .map(|value| value * (1.0 + height_m)),
+                monthly_baked_mean_dli_mol_m2_day: light.monthly_baked_mean_dli_mol_m2_day,
+            })
+            .into();
         let mut bed = plot.beds[0].clone();
         bed.irrigation.available = false;
         let p50 = ExceedancePercentile::P50;
@@ -944,6 +966,11 @@ mod tests {
                 assert_eq!(
                     fine("season_light_for", with(lit))?,
                     serde_json::to_value(&season)?,
+                    "{id}"
+                );
+                assert_eq!(
+                    fine("light_for_crop", with(json!({ "light": planed })))?,
+                    serde_json::to_value(stages::light_for_crop(&planed, crop))?,
                     "{id}"
                 );
                 let in_bed = json!({ "bed": bed, "site": site });

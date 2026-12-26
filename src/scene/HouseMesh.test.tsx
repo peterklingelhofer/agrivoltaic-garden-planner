@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'bun:test'
 import { Ray, Vector3 } from 'three'
 import type { Mesh, Object3D } from 'three'
 import { takeCardScroll } from '../state/card-scroll'
-import { makePlot } from '../state/defaults'
+import { makeBed, makePlot } from '../state/defaults'
 import { polygonOf, rectangleRing, vec2 } from '../state/geom'
 import { resetAppStore, useAppStore } from '../state/store'
 import type { Obstruction } from '../types/garden'
@@ -35,6 +35,14 @@ const houseFixture = (heightM = 6): Obstruction => ({
   heightM: meters(heightM),
 })
 
+/** A pointer event over (x, z), its ray falling straight down on the ground there */
+const press = (x: number, z: number): Record<string, unknown> => ({
+  ray: new Ray(new Vector3(x, 10, z), new Vector3(0, -1, 0)),
+  pointerId: 1,
+  target: { setPointerCapture: () => {}, releasePointerCapture: () => {} },
+  stopPropagation: () => {},
+})
+
 describe('HouseMesh', () => {
   it('draws the same box the bake shades with, and casts and receives its shadow', async () => {
     const house = houseFixture(6)
@@ -60,12 +68,6 @@ describe('HouseMesh', () => {
   it('moves the footprint by the ground the pointer crosses, in Move mode only', async () => {
     const house = houseFixture(6)
     useAppStore.getState().upsertObstruction(house)
-    const press = (x: number, z: number): Record<string, unknown> => ({
-      ray: new Ray(new Vector3(x, 10, z), new Vector3(0, -1, 0)),
-      pointerId: 1,
-      target: { setPointerCapture: () => {}, releasePointerCapture: () => {} },
-      stopPropagation: () => {},
-    })
     const dragFrom = async (mode: 'select' | 'move'): Promise<Obstruction | undefined> => {
       useAppStore.getState().setMode(mode)
       const renderer = await ReactThreeTestRenderer.create(
@@ -91,6 +93,29 @@ describe('HouseMesh', () => {
       6,
     )
     expect(useAppStore.getState().dragging).toBe(false)
+  })
+
+  /**
+   * A camera below the eaves looks up at a wall, and that ray never meets the ground. A drag has
+   * nothing to measure from there, so the press is left alone
+   */
+  it('selects nothing and starts no move when the press ray never meets the ground', async () => {
+    const house = houseFixture(6)
+    useAppStore.getState().upsertObstruction(house)
+    useAppStore.getState().setMode('move')
+    const renderer = await ReactThreeTestRenderer.create(
+      <HouseMesh obstructionId={house.id} selected={false} />,
+    )
+    const group = renderer.scene.findByProps({ name: `house-${house.id}` })
+    // from 2 m up, 4 m south of the wall, to a point 5 m up it
+    const upward = new Ray(new Vector3(0, 2, 8), new Vector3(0, 0.6, -0.8))
+    await renderer.fireEvent(group, 'pointerDown', { ...press(0, 4), ray: upward })
+    expect(useAppStore.getState().selectedObstructionId).toBeNull()
+    expect(useAppStore.getState().dragging).toBe(false)
+    await renderer.fireEvent(group, 'pointerMove', press(3, -1))
+    await renderer.fireEvent(group, 'pointerUp', press(3, -1))
+    expect(useAppStore.getState().plot?.obstructions[0]?.footprint).toEqual(house.footprint)
+    await renderer.unmount()
   })
 
   /**
@@ -149,6 +174,33 @@ describe('HouseMesh', () => {
     )
     expect(namedAll(looking.scene, 'vertex-handle-').length).toBe(0)
     await looking.unmount()
+  })
+
+  /**
+   * The arrows and Delete act on the selection, so a press on a corner handle has to take it from
+   * whatever was pressed before, as a press on the house's body does. The sidebar stays put
+   */
+  it('selects the house when one of its corner handles is pressed', async () => {
+    const house = houseFixture(6)
+    useAppStore.getState().upsertObstruction(house)
+    const bed = makeBed(1)
+    useAppStore.getState().upsertBed(bed)
+    useAppStore.getState().setMode('move')
+    useAppStore.getState().selectBed(bed.id)
+    useAppStore.getState().setSidebarStep('plants')
+    const renderer = await ReactThreeTestRenderer.create(
+      <HouseMesh obstructionId={house.id} selected={false} />,
+    )
+    await renderer.fireEvent(
+      renderer.scene.findByProps({ name: 'vertex-handle-0' }),
+      'pointerDown',
+      // over the southwest corner, where the first handle stands
+      press(-5, 4),
+    )
+    expect(useAppStore.getState().selectedObstructionId).toBe(house.id)
+    expect(useAppStore.getState().selectedBedId).toBeNull()
+    expect(useAppStore.getState().sidebarStep).toBe('plants')
+    await renderer.unmount()
   })
 })
 

@@ -72,6 +72,10 @@ export const WATER_REGIME_CAUTION_GAP = 0.15
 
 export const WATER_REGIME_MAX_GAP = 0.3
 
+/** Whether two crops stress at soil drying far enough apart that one schedule waters one of them wrong */
+export const wantDifferentWatering = (a: Crop, b: Crop): boolean =>
+  Math.abs(a.roots.depletionFraction - b.roots.depletionFraction) >= WATER_REGIME_CAUTION_GAP
+
 /** Rooting depths this far apart are fully complementary */
 export const ROOT_COMPLEMENTARITY_DEPTH_M = 0.4
 
@@ -230,7 +234,7 @@ export const phTerm = (a: Crop, b: Crop, weights: CompatibilityWeights): Compati
       -1,
       true,
       'B',
-      `${range(a)} and ${range(b)}. The best pH both can share is ${compromise}. ${hard.map(cropLabel).join(' and ')} needs its narrow range for physiological reasons, so no compromise soil suits both`,
+      `${range(a)} and ${range(b)}. The best pH both can share is ${compromise}. ${hard.map(cropLabel).join(' and ')} ${hard.length === 1 ? 'needs its narrow range' : 'need their narrow ranges'} for physiological reasons, so no compromise soil suits both`,
       citations,
       weights,
     )
@@ -264,7 +268,7 @@ export const waterRegimeTerm = (
   const schedule = context.bed.irrigation.available
     ? `the bed's ${context.bed.irrigation.method} irrigation`
     : 'rainfall alone'
-  if (gap >= WATER_REGIME_CAUTION_GAP) {
+  if (wantDifferentWatering(a, b)) {
     return term(
       'water-regime',
       'caution',
@@ -283,7 +287,7 @@ export const waterRegimeTerm = (
       Math.min(signal, 0),
       true,
       'B',
-      `Their water demands match, but ${thirsty.map(cropLabel).join(' and ')} is drought-sensitive on an unirrigated bed at this site, so with this pair the whole bed needs more watering`,
+      `Their water demands match, but ${thirsty.map(cropLabel).join(' and ')} ${thirsty.length === 1 ? 'is' : 'are'} drought-sensitive on an unirrigated bed at this site, so with this pair the whole bed needs more watering`,
       FAO56_CITATIONS,
       weights,
     )
@@ -433,7 +437,7 @@ export const lightOvertoppingTerm = (
   const under = open * (1 - cover)
   const minimum = shorter.light.dliMinMolM2Day.value
   const target = shorter.light.dliTargetMolM2Day.value
-  const measured = `${cropLabel(taller)} stands ${taller.footprint.heightM.typicalM.toFixed(1)} m tall over ${cropLabel(shorter)} and covers ${Math.round(share * 100)} percent of the bed. That cuts the ${open.toFixed(1)} mol/m²/d this bed gets in ${cropLabel(shorter)}'s season to about ${under.toFixed(1)}`
+  const measured = `${cropLabel(taller)} stands ${taller.footprint.heightM.typicalM.toFixed(1)} m tall over ${cropLabel(shorter)} and covers ${Math.round(share * 100)} percent of the bed. That cuts the ${open.toFixed(1)} mol/m²/d ${cropLabel(shorter)} gets in its season to about ${under.toFixed(1)}`
   if (under < minimum) {
     return term(
       'light-overtopping',
@@ -441,7 +445,7 @@ export const lightOvertoppingTerm = (
       -1,
       scores,
       tier,
-      `${measured}, below the ${minimum.toFixed(1)} mol/m²/d ${cropLabel(shorter)} needs. The array already takes most of this bed's light, and this pairing takes more of what is left`,
+      `${measured}, below the ${minimum.toFixed(1)} it needs`,
       citations,
       weights,
     )

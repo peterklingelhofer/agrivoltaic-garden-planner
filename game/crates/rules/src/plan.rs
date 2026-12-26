@@ -628,6 +628,8 @@ pub fn sowing_of(
         harvest_start_day,
         harvest_end_day,
         plant_count,
+        // the page's mark for a day typed over the calendar's, which the game has no use for
+        sow_typed: None,
     })
 }
 

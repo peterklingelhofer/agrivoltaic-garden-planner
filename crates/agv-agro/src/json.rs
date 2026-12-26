@@ -1487,7 +1487,7 @@ mod tests {
         );
         assert_eq!(
             seasons["outcomeLabel"]["too-dark"],
-            json!("below the crop's light minimum")
+            json!("not planted, light limit")
         );
         assert_eq!(
             seasons["outcomeLabel"]
@@ -1582,6 +1582,7 @@ mod tests {
             "season_gdd_available",
             "light_gate",
             "season_light_for",
+            "light_for_crop",
             "soil_water_stage",
             "drought_penalty_for",
             "hard_ph_envelope",

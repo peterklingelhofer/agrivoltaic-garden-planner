@@ -71,9 +71,9 @@ pub fn measured_season_year(site: &Site, year: u32, weather: &WeatherYear) -> Se
 
 /// The year whose `key` is highest, or lowest, keeping the first of equals as the TypeScript's
 /// `reduce` keeps the one it holds unless the next is strictly beyond it
-fn extreme(
+fn extreme<K: PartialOrd>(
     years: &[SeasonYear],
-    key: impl Fn(&YearSummary) -> f64,
+    key: impl Fn(&YearSummary) -> K,
     highest: bool,
 ) -> Option<&SeasonYear> {
     years.iter().fold(None, |best, entry| match best {
@@ -89,13 +89,20 @@ fn extreme(
     })
 }
 
+/// How hot a year was: its days above 30 C, the figure its card prints, and where two years tie on
+/// those the heat of its season. That heat is summed between the year's two frosts, so on its own
+/// it reads a warm year with one late frost as a cool one
+fn heat_of(summary: &YearSummary) -> (f64, f64) {
+    (summary.heat_days_above_30c, summary.gdd_base_10c)
+}
+
 /// Which year a choice names.
 ///
 /// The extremes are read off the summaries, so "driest" is the year the beds were thirstiest by
 /// the site's own water index, the same year as the one with the least rain at most sites and the
-/// more honest measure at all of them. `draw` is a seeded number in [0, 1), so a random year
-/// replays. A draw that names no year, below 0 or not a number, falls back to the typical year, as
-/// the TypeScript's out-of-range index does
+/// more honest measure at all of them, and "hottest" the year with the most days above 30 C.
+/// `draw` is a seeded number in [0, 1), so a random year replays. A draw that names no year, below
+/// 0 or not a number, falls back to the typical year, as the TypeScript's out-of-range index does
 pub fn choose_year<'a>(
     choice: YearChoice,
     typical: &'a SeasonYear,
@@ -108,8 +115,8 @@ pub fn choose_year<'a>(
     let chosen = match choice {
         YearChoice::Driest => extreme(years, |summary| summary.water_index, true),
         YearChoice::Wettest => extreme(years, |summary| summary.water_index, false),
-        YearChoice::Hottest => extreme(years, |summary| summary.gdd_base_10c, true),
-        YearChoice::Coolest => extreme(years, |summary| summary.gdd_base_10c, false),
+        YearChoice::Hottest => extreme(years, heat_of, true),
+        YearChoice::Coolest => extreme(years, heat_of, false),
         YearChoice::Typical | YearChoice::Random => {
             // `Math.min` keeps a NaN where `f64::min` drops it, so a NaN draw is checked first
             let index = (draw * years.len() as f64).floor();

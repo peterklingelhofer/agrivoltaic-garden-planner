@@ -128,7 +128,7 @@ export const useDliEvidence = (): DliEvidenceLookup => {
 export const DLI_HEADLINE = "Why each crop's light figures are only a guide"
 
 export const DLI_STANDFIRST =
-  'Daily light integral is the primary filter in this app. The ordering of crops by light demand is solid, and the absolute numbers attached to each crop are provisional. Twelve of the eighteen crops checked have no published figure.'
+  "Daily light integral is the primary filter in this app. Most crops' figures come from their garden sun label, so they separate a crop that needs full sun from one that takes shade, and say little about two crops with the same label. Twelve of the eighteen crops checked have no published figure."
 
 export interface DisclosurePoint {
   readonly id: string
@@ -188,4 +188,4 @@ export const RUNKLE_CITED: CitationId = 'runkle2019-dli-requirements'
 export const RAMPS_LIGHT_CITED: CitationId = 'chamberlain2014-forest-farming-ramps'
 
 export const DLI_CALIBRATION =
-  'A bed at 8 mol/m²/d and a bed at 28 are different places to garden. This app measures that difference well, and the evidence supports the crop ordering that follows from it.'
+  "A bed at 8 mol/m²/d and a bed at 28 are different places to garden. This app computes that difference well, and it's wide enough to separate the crops that take shade from the ones that need full sun."

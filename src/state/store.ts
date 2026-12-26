@@ -1,3 +1,4 @@
+import { type Draft, isDraft, original } from 'immer'
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import {
@@ -6,7 +7,7 @@ import {
   partitionCompanionRules,
 } from '../data/companions'
 import { loadCropCatalog } from '../data/crops'
-import { timezoneFor, utcOffsetHoursFor } from '../data/geocode'
+import { timezoneFor } from '../data/geocode'
 import { retailPriceAt } from '../data/retail-price'
 import { resolveSite, SITE_PARTS } from '../data/site'
 import { UpstreamError } from '../data/http'
@@ -33,7 +34,6 @@ import {
 import { shadedBySurroundings, surroundingsInForce } from '../recommend/surroundings'
 import { bedLight as bedLightOf } from '../sim/aggregate'
 import { checkAllRegimes } from '../sim/compliance'
-import { equatorFacingAzimuth } from '../sim/geometry'
 import {
   FINAL_OPTIONS,
   preciseOptionsFor,
@@ -69,24 +69,25 @@ import { atCalendarYear, dayOfYearUtc, weatherDayOfYear } from './sun'
 import { bedLightSummary } from './bed-light'
 import { historyBeforeSeason, seasonYearOf, withoutPanels } from './counterfactual'
 import {
+  DEFAULT_LOCATION,
   defaultSimulation,
-  facesStartingDirection,
   makeBed,
   makeHouse,
   makeTree,
   nextBedIndex,
   nextObstructionIndex,
   soilForSite,
+  turnedToEquator,
 } from './defaults'
 import { growingWindowOf } from './growing-window'
-import { resetHistory, trackHistory } from './history'
+import { arrivedWithTheStore, resetHistory, trackHistory } from './history'
 import { codeOf, unit } from '../simulation/evidence'
 import { simulateSeason } from '../simulation/season'
 import { chooseYear, measuredSeasonYear, type SeasonYear, typicalYear } from '../simulation/year'
 import { seasonBlocker, withSeason } from './simulation'
 import { runDesignSuggestions } from './design-bridge'
 import { loadExampleGarden } from './example'
-import { withAxisAlongRows, withDerived } from './derive'
+import { withAxisAlongRows, withDerived, withFacingAcrossRows } from './derive'
 import { movedCorner, polygonAreaM2, polygonOf, untangledRing } from './geom'
 import {
   lightGeometryKey,
@@ -200,6 +201,12 @@ let asked: {
  * the example's, whose light ships with it. Null once a new place has dropped both
  */
 let resolvedPlace: LatLon | null = null
+/**
+ * The place whose hours the scene's clock reads: the starting garden's, the example's, the last one
+ * a lookup landed for, or the one on screen when the hour was set by hand. A lookup that fails or is
+ * dropped leaves it, whatever place the page names by then
+ */
+let clockPlace: LatLon = DEFAULT_LOCATION
 
 const simClient = (): SimClient | null => {
   if (client || clientFailure) return client
@@ -324,10 +331,53 @@ type MutableState = { -readonly [K in keyof AppState]: AppState[K] }
 type ImmerSet = (recipe: (state: never) => void) => void
 type Setter = (recipe: (state: MutableState) => void) => void
 
+// each bed light with its bed's soil as high as it stands in `plot`, and the entry itself where
+// the two agree already
+const atSoilHeights = (bedLight: readonly BedLight[], plot: GardenPlot): readonly BedLight[] =>
+  bedLight.map((light, index) => {
+    // the lights stand in the beds' own order nearly always, and searching the beds for each one
+    // slows every write to the store on a plot with many
+    const same = plot.beds[index]
+    const bed = same?.id === light.bedId ? same : plot.beds.find((b) => b.id === light.bedId)
+    return bed === undefined || bed.raisedHeightM === light.raisedHeightM
+      ? light
+      : { ...light, raisedHeightM: bed.raisedHeightM }
+  })
+
+// a crop's light is read from its bed's soil up, and the light holds the planes already, so a new
+// height needs a new number and no bake. Every recipe ends here: a raised bed, an undone planting
+// and a run the client remembers from other heights all leave the two agreeing
+const keepSoilHeights = (s: MutableState): void => {
+  if (s.plot === null) return
+  const held = atSoilHeights(s.bedLight, s.plot)
+  if (held.some((light, index) => light !== s.bedLight[index])) s.bedLight = held
+}
+
+/** The object a draft was made from, or the value itself where a recipe has put a new one in */
+const undrafted = <T>(value: T): T => (isDraft(value) ? original<T>(value as Draft<T>) : value)
+
+/**
+ * An edit of the garden takes a suggested layout off the picture, so the picture shows the garden with
+ * the edit in it. Read off the plot here, where every recipe ends, so no action has to remember it and
+ * undo and redo are covered too. What counts as an edit is what Undo steps back over: a place lookup
+ * writes the soil reading onto the beds as it lands, and nobody edited anything
+ */
+const dropPreviewOnEdit = (s: MutableState): void => {
+  const before = undrafted(s)
+  if (s.previewPlot === null || undrafted(s.plot) === before.plot) return
+  if (arrivedWithTheStore({ site: undrafted(s.site), example: s.example }, before)) return
+  s.previewPlot = null
+  s.previewArchetype = null
+}
+
 const asSetter =
   (set: ImmerSet): Setter =>
   (recipe) =>
-    set(recipe as (state: never) => void)
+    set((s: MutableState) => {
+      recipe(s)
+      keepSoilHeights(s)
+      dropPreviewOnEdit(s)
+    })
 
 const patchPlot = (s: MutableState, patch: (plot: GardenPlot) => GardenPlot): void => {
   if (s.plot) s.plot = patch(s.plot)
@@ -343,9 +393,7 @@ const rederiveBedLight = (s: MutableState): void => {
   if (s.lightGeometry !== lightGeometryKey(s.plot)) return
   const raster = s.raster.value
   const share = surroundingsInForce(s.plot.obstructions, s.answers)
-  s.bedLight = s.plot.beds.map((bed) =>
-    shadedBySurroundings(bedLightOf(raster, bed.id, bed.footprint), share),
-  )
+  s.bedLight = s.plot.beds.map((bed) => shadedBySurroundings(bedLightOf(raster, bed), share))
   s.bedLightSubdivision = raster.quality.subdivision
 }
 
@@ -647,8 +695,9 @@ const withHarvestMoved = (
   const calendars = state.calendars.status === 'ready' ? state.calendars.value : []
   const calendar = calendarFor(calendars, bed.id, planting.cropId)
   const calendarSow = calendar === undefined ? null : calendarSowDay(calendar)
-  if (crop === undefined || calendar === undefined || calendarSow === null) return patch
-  return { ...patch, ...harvestDaysFrom(crop, calendar, calendarSow, patch.sowDay) }
+  const typed = { ...patch, sowTyped: patch.sowDay !== calendarSow }
+  if (crop === undefined || calendar === undefined || calendarSow === null) return typed
+  return { ...typed, ...harvestDaysFrom(crop, calendar, calendarSow, patch.sowDay) }
 }
 
 const SITE_RETRY_MS: readonly number[] = [60_000, 120_000, 240_000]
@@ -890,6 +939,8 @@ const plantBeds = (run: PlantingRun, set: Setter, get: () => AppState): void => 
         catalog,
         frostPercentile: state.frostPercentile,
         recommendations,
+        // the calendars of the same ranking, so no bed is offered a crop it can't date
+        calendars: state.calendars.status === 'ready' ? state.calendars.value : [],
         preferences,
         companionRules:
           state.companionRules.status === 'ready' ? flatRules(state.companionRules.value) : [],
@@ -1056,6 +1107,7 @@ export const useAppStore = create<AppState>()(
         // the subscriber runs inside `set`, so the writer is told what is coming first:
         // forgetting the design must not write the default one straight back out
         lastSeen = snapshotDesign(fresh)
+        clockPlace = fresh.location
         // and the history forgets it too, told the same way. `FORGET_COST` promises that nothing
         // brings the design back, and an Undo that did would break the promise
         resetHistory(fresh)
@@ -1104,6 +1156,7 @@ export const useAppStore = create<AppState>()(
         lastSeen = example.design
         examplePlot = example.design.plot
         resolvedPlace = example.design.location
+        clockPlace = resolvedPlace
         // over the fixed window until the example's own town resolves, which rechecks it
         const compliance =
           example.design.plot === null
@@ -1145,6 +1198,7 @@ export const useAppStore = create<AppState>()(
         dropSiteElsewhere(fresh.location, set)
         lastSeen = fresh
         examplePlot = null
+        clockPlace = fresh.location
         set((s) => {
           Object.assign(s, fresh)
           clearRuns(s)
@@ -1164,6 +1218,8 @@ export const useAppStore = create<AppState>()(
           // a comparison names a season that no longer exists once `simulation` resets above
           s.noPanels = idle()
         })
+        // a copy saved over the example would open on the next visit as the visitor's own garden
+        if (get().storage.outcome === 'saved') scheduleWrite()
       },
 
       resolveSite: async (location, label, countryCode = null) => {
@@ -1180,12 +1236,13 @@ export const useAppStore = create<AppState>()(
           A new town typed over the shipped example is a grower starting their own garden, which is
           what the banner's own press does. Left showing, the example's beds, plantings and "This is
           an example garden for Amherst" would stay on screen under a heading that named
-          Northampton, and the writer would go on treating the design as not the visitor's
+          Northampton, and the writer would go on treating the design as not the visitor's. The town
+          is new against the example's own, since coordinates typed over it are the page's already
         */
-        const clears = showingExample(get()) && !samePlace(get().location, location)
+        const moved = resolvedPlace !== null && !samePlace(resolvedPlace, location)
+        const clears = showingExample(get()) && moved
         if (clears) get().clearExample()
         const current = get()
-        const stays = samePlace(current.location, location)
         endLookup()
         asked = { location, label, requests: new AbortController() }
         const { signal } = asked.requests
@@ -1201,7 +1258,6 @@ export const useAppStore = create<AppState>()(
           lookup of the new one. The place outlives its site, because a second lookup of it that
           fails, or is still out, leaves its light on screen
         */
-        const moved = resolvedPlace !== null && !samePlace(resolvedPlace, location)
         if (moved) {
           endRuns()
           resolvedPlace = null
@@ -1250,7 +1306,11 @@ export const useAppStore = create<AppState>()(
           under Mumbai's weather, with a clock and a hardiness zone from the wrong hemisphere
         */
         if (lookup !== siteToken) return
-        if (result.ok) resolvedPlace = result.value.site.location
+        const priorPlace = clockPlace
+        if (result.ok) {
+          resolvedPlace = result.value.site.location
+          clockPlace = resolvedPlace
+        }
         /*
           The pH copied onto untouched beds below is the store's own edit, and the writer can't
           tell it from the visitor's: left alone it would save the design 600 ms after the lookup
@@ -1274,31 +1334,20 @@ export const useAppStore = create<AppState>()(
               measuredSeasonYear(result.value.site, measured),
             )
             /*
-              A garden's wall clock holds its reading across a move: noon at the last place stays
-              noon at this one. Before any place has resolved the clock reads the longitude's own
-              hours, as the time panel prints it, and a lookup of the place already on screen
-              moves nothing, so the example's baked scene time stays where it was baked. A town
-              typed over the example starts from the starting garden's noon, by its own zone
+              A garden's wall clock holds its reading across a move: noon at the last place it read
+              stays noon at this one, however many lookups failed or were dropped between them. A
+              lookup of that same place moves nothing, so the example's baked scene time stays
+              where it was baked
             */
-            const priorLocation =
-              current.site.status === 'ready'
-                ? current.site.value.location
-                : stays
-                  ? null
-                  : current.location
-            const priorOffsetMinutes =
-              current.site.status === 'ready'
-                ? utcOffsetMinutesAt(
-                    current.site.value.timezone,
-                    s.timeUtcMillis,
-                    current.site.value.utcOffsetHours * 60,
-                  )
-                : stays
-                  ? null
-                  : clears
-                    ? utcOffsetMinutesAt(timezoneFor(current.location), s.timeUtcMillis, 0)
-                    : utcOffsetHoursFor(current.location) * 60
-            if (priorLocation !== null && priorOffsetMinutes !== null) {
+            if (!samePlace(priorPlace, location)) {
+              const priorOffsetMinutes =
+                current.site.status === 'ready'
+                  ? utcOffsetMinutesAt(
+                      current.site.value.timezone,
+                      s.timeUtcMillis,
+                      current.site.value.utcOffsetHours * 60,
+                    )
+                  : utcOffsetMinutesAt(timezoneFor(priorPlace), s.timeUtcMillis, 0)
               /*
                 A place across the equator from the last one opens the scene in its own summer.
                 DEFAULT_TIME is July 23, midwinter south of the equator, and the scene draws every
@@ -1306,8 +1355,7 @@ export const useAppStore = create<AppState>()(
                 otherwise open bare
               */
               const crossedEquator =
-                isNorth(priorLocation.latitudeDeg) !==
-                isNorth(result.value.site.location.latitudeDeg)
+                isNorth(priorPlace.latitudeDeg) !== isNorth(result.value.site.location.latitudeDeg)
               // the wall clock reading right now, before the date moves: what the prior zone's
               // clock said at this instant, which the date move must still read afterward
               const priorLocalMillis = s.timeUtcMillis + priorOffsetMinutes * 60_000
@@ -1362,20 +1410,11 @@ export const useAppStore = create<AppState>()(
               above. An array turns only when a direction actually changes, so a northern site
               rebuilds nothing
             */
-            const facing = equatorFacingAzimuth(result.value.site.location.latitudeDeg)
-            const turns = (array: PvArray): boolean =>
-              array.tracker.mode === 'fixed' &&
-              facesStartingDirection(array) &&
-              array.tracker.surfaceAzimuthDeg !== facing
+            const { latitudeDeg } = result.value.site.location
+            const turn = (array: PvArray): PvArray => turnedToEquator(array, latitudeDeg)
+            const turns = (array: PvArray): boolean => turn(array) !== array
             if (!showingExample(get()) && (s.plot?.arrays.some(turns) ?? false)) {
-              patchPlot(s, (plot) => ({
-                ...plot,
-                arrays: plot.arrays.map((array) =>
-                  turns(array)
-                    ? { ...array, tracker: { ...array.tracker, surfaceAzimuthDeg: facing } }
-                    : array,
-                ),
-              }))
+              patchPlot(s, (plot) => ({ ...plot, arrays: plot.arrays.map(turn) }))
             }
           } else {
             /*
@@ -1615,7 +1654,12 @@ export const useAppStore = create<AppState>()(
       upsertArray: (array) =>
         set((s) => {
           const previous = s.plot?.arrays.find((a) => a.id === array.id)
-          const next = withDerived(withAxisAlongRows(array, previous, s.location.latitudeDeg))
+          const { latitudeDeg } = s.location
+          // the Add array press hands over one facing south, which is away from the sun south of
+          // the equator. An array already in the plot keeps what it faces
+          const placed = previous === undefined ? turnedToEquator(array, latitudeDeg) : array
+          const turned = withAxisAlongRows(placed, previous, latitudeDeg)
+          const next = withDerived(withFacingAcrossRows(turned, previous, latitudeDeg))
           patchPlot(s, (plot) => ({
             ...plot,
             arrays: plot.arrays.some((a) => a.id === array.id)
@@ -1924,7 +1968,7 @@ export const useAppStore = create<AppState>()(
             site,
             year,
             plot: noPanelPlot,
-            bedLight: baked.value.bedLight,
+            bedLight: atSoilHeights(baked.value.bedLight, noPanelPlot),
             history,
             season,
             seed,
@@ -2215,6 +2259,7 @@ export const useAppStore = create<AppState>()(
             catalog: catalog.value,
             frostPercentile: state.frostPercentile,
             recommendations,
+            calendars: state.calendars.status === 'ready' ? state.calendars.value : [],
             preferences: withAmbition(state.preferences, state.answers.ambition, catalog.value),
             companionRules:
               state.companionRules.status === 'ready' ? flatRules(state.companionRules.value) : [],
@@ -2776,10 +2821,13 @@ export const useAppStore = create<AppState>()(
           s.widePlan = wide
         }),
 
-      setTime: (utcMillis) =>
+      setTime: (utcMillis) => {
+        // an hour set while the place is out is that place's own, and its lookup keeps it
+        if (get().site.status !== 'ready') clockPlace = get().location
         set((s) => {
           s.timeUtcMillis = utcMillis
-        }),
+        })
+      },
 
       setImagery: (enabled) =>
         set((s) => {
@@ -3029,15 +3077,13 @@ export const showingExample = (state: AppState): boolean =>
 const flushWrite = (): void => {
   const state = useAppStore.getState()
   const design = snapshotDesign(state)
-  const written = writeDesign(storage, design, epochMillis(Date.now()))
   lastSeen = design
-  // a design the boot couldn't read stays announced as discarded until the visitor has a
-  // garden of their own on record: the write still lands (it carries the step they are on),
-  // but a navigation over the shipped example is nothing of theirs, and the notice that their
-  // old garden was dropped would otherwise vanish 600 ms after the first press on a step
-  const keepDiscarded =
-    state.storage.outcome === 'discarded' && written.outcome === 'saved' && showingExample(state)
-  useAppStore.setState({ storage: keepDiscarded ? state.storage : written } as Partial<AppState>)
+  // the example isn't the visitor's until they change it, and a step pressed over it would save its
+  // whole garden as theirs. A copy they saved themselves is kept up to date
+  if (showingExample(state) && state.storage.outcome !== 'saved') return
+  useAppStore.setState({
+    storage: writeDesign(storage, design, epochMillis(Date.now())),
+  } as Partial<AppState>)
 }
 
 const scheduleWrite = debounce(flushWrite, WRITE_DELAY_MS)
@@ -3087,6 +3133,7 @@ export const resetAppStore = (): void => {
   // and a place lookup in flight, which would mark its site ready over the store that replaced it
   endLookup()
   resolvedPlace = null
+  clockPlace = DEFAULT_LOCATION
   // the retries one store's lookup had spent would otherwise shorten the next store's schedule
   siteRetries = 0
   scheduleWrite.cancel()

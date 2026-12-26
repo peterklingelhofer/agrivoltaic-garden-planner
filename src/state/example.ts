@@ -32,13 +32,10 @@ export const BAND_FALLBACK: LatitudeBand = 'temperate'
  * `growingSeasonMeanTempC` covers its growing window only and would never read the July that would
  * kill it.
  *
- * What it ships with is one empty bed of four, and that is the honest answer.
- * Bed 3 stands in 71 to 79 percent cumulative shade, above the ceiling of every annual in
- * the catalog. The only three crops carrying a measured ceiling above it are woodland
- * perennials that the climate gate rules out of Phoenix on the July they would have to stand
- * through. Nothing in a 163-crop catalog is both that shade-tolerant and that heat-tolerant, so
- * the bed is empty because the answer is empty. `ColdOpen` was already built for this: an empty
- * bed makes `lightDemandClause` return null and the narration falls back to its generic sentence
+ * Its shaded bed lies along the north edge of the middle row, clear of the panels, as in the other
+ * two examples. Right under the row no crop in the catalog is both that shade-tolerant and that
+ * heat-tolerant, and a bed there shipped empty. `ColdOpen` is built for an empty bed all the same:
+ * it makes `lightDemandClause` return null and the narration falls back to its generic sentence
  */
 export const SHIPPED_BANDS: readonly LatitudeBand[] = ['low', 'temperate', 'high']
 
@@ -67,7 +64,7 @@ export const EXAMPLE_BANNER_TITLE = 'Example garden'
  * over the Phoenix and Bergen gardens too, describing a garden nobody was looking at
  */
 export const exampleBannerBody = (siteLabel: string): string =>
-  `This garden is a worked example for ${siteLabel}. The colors on the ground are the sunlight each spot gets over a year with these panels up. Change anything and it becomes your own. Clearing it gives you an empty plot to draw on.`
+  `This garden is a worked example for ${siteLabel}. The colors on the ground are the sunlight each spot gets over a year with these panels up. Change anything and it becomes your own. Clearing it gives you a starting plot to change.`
 
 /**
  * What the shipped asset says about itself. Every field is a record of how the raster beside it
@@ -192,7 +189,7 @@ const loadBand = async (band: LatitudeBand): Promise<ExampleGarden | null> => {
   return {
     design,
     raster,
-    bedLight: plot.beds.map((bed) => bedLight(raster, bed.id, bed.footprint)),
+    bedLight: plot.beds.map((bed) => bedLight(raster, bed)),
     provenance,
     sceneTimeUtcMillis: sceneTime as EpochMillis,
   }

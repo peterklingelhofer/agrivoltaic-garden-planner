@@ -62,6 +62,13 @@ export interface WaterHarvestingElement {
 
 export type PlantingRole = 'target-crop' | 'nurse' | 'insectary' | 'cover' | 'trap'
 
+/**
+ * A support plant is in the bed for the job its role names, so nothing lists a harvest of it. A
+ * catalog food crop carries a null role, and its planting carries `target-crop`
+ */
+export const isSupportRole = (role: PlantingRole | null | undefined): boolean =>
+  (role ?? 'target-crop') !== 'target-crop'
+
 export interface Planting {
   readonly id: PlantingId
   readonly bedId: BedId
@@ -70,6 +77,8 @@ export interface Planting {
   readonly role: PlantingRole
   readonly tier: CanopyTier
   readonly sowDay: DayOfYear
+  /** True where the grower chose the day, so the job list keeps it when the calendar moves */
+  readonly sowTyped?: boolean
   readonly harvestStartDay: DayOfYear
   readonly harvestEndDay: DayOfYear
   readonly plantCount: number

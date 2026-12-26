@@ -5,20 +5,51 @@
 //! `src/sim/shading.ts`, and `src/sim/rust-geometry-parity.test.ts` holds this module to that same
 //! file
 
+use std::borrow::Cow;
+
 use crate::geom::{GridSpec, Polygon2D, UnitVec3, Vec2M, Vec3M};
 use crate::math::{cos_deg, sin_deg};
 
-/// Cast one panel's corners onto z = 0 along the sun direction.
+/// The part of a quad at or above z = 0, one step of Sutherland and Hodgman's clip. The light on a
+/// plane above the ground is read with every quad lowered by the plane's height, which leaves some
+/// of them partly under it, and a part under the plane casts nothing on it. A quad with no corner
+/// under 0 comes back as it is
+fn above_ground(corners: &[Vec3M]) -> Cow<'_, [Vec3M]> {
+    if !corners.iter().any(|corner| corner.z_m < 0.0) {
+        return Cow::Borrowed(corners);
+    }
+    let mut kept = Vec::new();
+    for (i, &from) in corners.iter().enumerate() {
+        let to = corners[(i + 1) % corners.len()];
+        let from_kept = from.z_m >= 0.0;
+        let to_kept = to.z_m >= 0.0;
+        if from_kept {
+            kept.push(from);
+        }
+        if from_kept == to_kept {
+            continue;
+        }
+        let t = from.z_m / (from.z_m - to.z_m);
+        kept.push(Vec3M {
+            x_m: from.x_m + t * (to.x_m - from.x_m),
+            y_m: from.y_m + t * (to.y_m - from.y_m),
+            z_m: 0.0,
+        });
+    }
+    Cow::Owned(kept)
+}
+
+/// Cast one panel's corners onto z = 0 along the sun direction, the part under z = 0 cut off first.
 ///
 /// Returns an empty polygon when the sun is at or below the horizon, which the caller reads as
-/// "nothing is shaded because nothing is lit". The 1e-6 floor stops the division below
-/// producing a shadow thousands of meters long
+/// "nothing is shaded because nothing is lit", and when the whole quad lies under z = 0. The 1e-6
+/// floor stops the division below producing a shadow thousands of meters long
 pub fn project_panel_to_ground(corners: &[Vec3M], sun: UnitVec3) -> Polygon2D {
     if sun.z <= 1e-6 {
         return Polygon2D::default();
     }
     Polygon2D {
-        exterior: corners
+        exterior: above_ground(corners)
             .iter()
             .map(|corner| {
                 let t = corner.z_m / sun.z;

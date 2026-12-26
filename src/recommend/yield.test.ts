@@ -75,7 +75,7 @@ describe('estimateYield caveat codes', () => {
         {
           code: 'tier-c-inference',
           message:
-            'The DLI threshold for this crop is inferred from its sun-hour class. Trust the ranking order, and treat the number itself as provisional',
+            'The DLI threshold for this crop is inferred from its sun-hour class. Treat the number itself as provisional',
         },
       ],
     )

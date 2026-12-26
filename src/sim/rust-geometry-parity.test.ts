@@ -612,6 +612,25 @@ describe('the kernels that are still implemented twice', () => {
         )
       }
 
+      // the same quads as a plane 3.2 m up reads them, every corner that much lower: the panels,
+      // the house's walls and the crown's sides stand partly under it, and the crown's bottom
+      // wholly under it
+      const sunk = occluders.map((quad) => ({
+        ...quad,
+        corners: {
+          vertices: quad.corners.vertices.map((v) => ({ ...v, zM: (v.zM - 3.2) as Meters })),
+        },
+      }))
+      const sunkCorners = allCorners.map((value, i) => (i % 3 === 2 ? value - 3.2 : value))
+      const tsSunk = beamVisibilityRaster(gridSpec, sunk, sun, 0.05 as Fraction, 3)
+      const rsSunk = core.beamVisibility(grid, sunkCorners, sun, 0.05, 3, transmittances)
+      for (let cell = 0; cell < tsSunk.length; cell += 1) {
+        expect(rsSunk[cell], `lowered cell ${String(cell)} at ${String(elevation)}`).toBe(
+          tsSunk[cell] ?? 0,
+        )
+      }
+      expect(tsSunk.some((value) => value < 0.999)).toBe(true)
+
       if (elevation === 35) {
         // the house has to change something, or leaving it out would pass too. The crown stays
         // in both sides of this comparison so it isolates the house alone

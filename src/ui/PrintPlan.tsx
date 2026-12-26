@@ -3,6 +3,7 @@ import { EMPTY_LIST } from '../state/slices'
 import { useAppStore } from '../state/store'
 import { dayOfYearAt } from '../state/sun'
 import { Action } from './controls'
+import { useLengthUnit } from './length-units'
 import { Panel } from './Panel'
 import { buildPrintSheet } from './print-plan'
 import { useAgroCore } from './useAgroCore'
@@ -49,6 +50,7 @@ export const PrintPlan = (): ReactElement => {
   )
   const reports = useAppStore((s) => s.simulation.reports)
   const todayUtcMillis = useAppStore((s) => s.todayUtcMillis)
+  const unit = useLengthUnit()
   // the standing is the crop science's, and the sheet is mounted before that core lands on a
   // returning visitor's first paint, so the seasons join the sheet once it's in
   const landed = useAgroCore()
@@ -63,6 +65,7 @@ export const PrintPlan = (): ReactElement => {
         calendars,
         reports: landed ? reports : EMPTY_LIST,
         today: dayOfYearAt(todayUtcMillis, site),
+        unit,
       }),
     [
       locationLabel,
@@ -74,6 +77,7 @@ export const PrintPlan = (): ReactElement => {
       reports,
       landed,
       todayUtcMillis,
+      unit,
     ],
   )
   return (

@@ -41,7 +41,8 @@ export const TMY_YEAR_COUNT = 10
 
 export const TMY_END_YEAR = 2024
 
-export const OPEN_METEO_ATTRIBUTION = 'Open-Meteo ERA5 reanalysis, CC BY 4.0'
+export const OPEN_METEO_ATTRIBUTION =
+  'Open-Meteo historical weather (ECMWF IFS and ERA5), CC BY 4.0'
 export const NASA_POWER_ATTRIBUTION = 'NASA POWER, NASA Langley Research Center'
 export const PVGIS_ATTRIBUTION = 'PVGIS v5.3, European Commission Joint Research Centre'
 export const NSRDB_ATTRIBUTION = 'NREL NSRDB'
@@ -713,8 +714,8 @@ const provenanceFor = (
     >
   > = {
     'open-meteo': {
-      label: 'Open-Meteo ERA5 typical meteorological year',
-      measured: 'Open-Meteo ERA5 reanalysis, the calendar year',
+      label: 'Open-Meteo typical meteorological year',
+      measured: 'Open-Meteo historical weather, the calendar year',
       license: 'CC BY 4.0',
       attribution: OPEN_METEO_ATTRIBUTION,
     },

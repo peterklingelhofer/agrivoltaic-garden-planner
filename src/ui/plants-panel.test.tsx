@@ -195,6 +195,16 @@ describe('the bed cards', () => {
     await harness.unmount()
   })
 
+  // both seeded beds are 12 m²
+  it('gives each bed its area in square feet once feet are chosen', async () => {
+    getAppState().setLengthUnit('ft')
+    const harness = await arrive()
+    for (const bedId of [BED_1, BED_2]) {
+      expect(harness.get(`action-plants-select-${bedId}`).textContent).toContain(' · 129 sq ft')
+    }
+    await harness.unmount()
+  })
+
   it('selects a bed from its card', async () => {
     const harness = await arrive()
     expect(harness.get(`item-plants-bed-${BED_1}`).dataset.selected).toBe('true')

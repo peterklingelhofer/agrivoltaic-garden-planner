@@ -5,7 +5,12 @@ import type {
   UncertaintyContribution,
   UncertaintySource,
 } from '../types/band'
-import type { ComplianceOutcome, CriterionResult } from '../types/compliance'
+import type {
+  ApproximateResult,
+  ComplianceOutcome,
+  CriterionResult,
+  MissesResult,
+} from '../types/compliance'
 import type {
   Crop,
   EcocropParameter,
@@ -17,6 +22,7 @@ import type { EvidenceGrade } from '../types/evidence'
 import type { Bed } from '../types/garden'
 import type { BedId } from '../types/ids'
 import type { PolycultureSuggestion } from '../types/polyculture'
+import type { PvArray } from '../types/pv'
 import type { CropRecommendation, LimitingFactor, RecommendationVerdict } from '../types/recommend'
 import type { LengthUnit } from '../state/slices'
 import type { Fraction, KgPerM2Season, MolPerM2Day, MonthIndex } from '../types/units'
@@ -38,12 +44,28 @@ export const POINT_ESTIMATE_REFUSED =
 export { cropName } from '../data/crops'
 import { cropName, laubStudyCount } from '../data/crops'
 import { rootDepthFloorM } from '../recommend/stages/space'
+import { moduleStackCount } from '../sim/geometry'
 
 /**
  * A count and the word for it, agreeing: "1 job", "9 jobs"
  */
 export const plural = (count: number, one: string, many: string): string =>
   `${String(count)} ${count === 1 ? one : many}`
+
+/**
+ * An array's rows and the panels in each, counting every panel: the ones along a row times the
+ * ones stacked up its slope. `stack` says how many are stacked, for a row more than one high
+ */
+export const rowsOfPanels = (
+  array: Pick<PvArray, 'geometry' | 'module'>,
+): { readonly rows: string; readonly stack: string | null } => {
+  const high = moduleStackCount(array)
+  const { rowCount, modulesPerRow } = array.geometry
+  return {
+    rows: `${plural(rowCount, 'row', 'rows')} of ${plural(modulesPerRow * high, 'panel', 'panels')}`,
+    stack: high > 1 ? `stacked ${String(high)} high` : null,
+  }
+}
 
 /**
  * A plant count the way a grower would say it: exact up to twenty, "about 270" past it. A count
@@ -179,8 +201,8 @@ export const formatMeters = (value: number): string => `${num(value)} m`
 
 /**
  * A length in whichever unit the design is stored in, for a readout beside a field that shows the
- * same unit. `formatMeters` stays what a caller with no unit to read reaches for: a sentence built
- * from a crop's own root depth, or another figure that isn't the grower's own measurement
+ * same unit and for a sentence that gives a depth or a height. In meters it reads as
+ * `formatMeters` does
  */
 export const formatLength = (valueM: number, unit: LengthUnit): string =>
   unit === 'm' ? formatMeters(valueM) : `${num(metersToFeet(valueM))} ft`
@@ -188,6 +210,20 @@ export const formatLength = (valueM: number, unit: LengthUnit): string =>
 /** An area in the design's unit, the way the bed summary prints one: "18.6 m²" or "200 sq ft" */
 export const formatArea = (valueM2: number, unit: LengthUnit): string =>
   unit === 'm' ? `${num(valueM2)} m²` : `${num(valueM2 * SQUARE_FEET_PER_SQUARE_METER)} sq ft`
+
+/**
+ * `formatLength` and `formatArea` for a string with its own number of places in meters, which it
+ * keeps. Feet print as `formatLength` and `formatArea` print them
+ */
+export const formatLengthTo = (valueM: number, unit: LengthUnit, places: number): string =>
+  unit === 'm' ? `${valueM.toFixed(places)} m` : formatLength(valueM, unit)
+
+export const formatAreaTo = (valueM2: number, unit: LengthUnit, places: number): string =>
+  unit === 'm' ? `${valueM2.toFixed(places)} m²` : formatArea(valueM2, unit)
+
+/** `formatAreaTo` without the unit, for "4.2 m² of 8.4", which names it once */
+export const areaFigure = (valueM2: number, unit: LengthUnit, places: number): string =>
+  unit === 'm' ? valueM2.toFixed(places) : num(valueM2 * SQUARE_FEET_PER_SQUARE_METER)
 
 /**
  * A temperature in both units, the way every size in this app already prints both meters and
@@ -255,9 +291,10 @@ export interface RootDepthRemedy {
 /**
  * What a bed would have to grow by for a crop's own root depth to fit it.
  *
- * `raiseToM` is the bed's new `raisedHeightM`, replacing the old value directly: the soil's own
- * depth never changes, so raising the bed is the only knob, and rounding the target UP to the
- * nearest step is what makes "press this and the crop fits" a promise the app can keep
+ * `raiseToM` is the bed's new `raisedHeightM`, replacing the old value directly. The soil's depth
+ * is the grower's to type and the remedy leaves it alone, so raising the bed is its one knob, and
+ * rounding the target UP to the nearest step is what makes "press this and the crop fits" a
+ * promise the app can keep
  */
 export const rootDepthRemedy = (crop: Crop, bed: Bed): RootDepthRemedy => {
   const bedDepthM = bed.soil.effectiveDepthM + bed.raisedHeightM
@@ -294,12 +331,14 @@ const ROOT_DEPTH_LIMITED =
   "the soil here is shallower than its roots would reach, so it'll need watering more often"
 const ROOT_DEPTH_REFUSED = 'the soil here is too shallow for it'
 
-const rootDepthDetail = (remedy: RootDepthRemedy): string =>
-  remedy.shortfallM <= 0
-    ? `its roots would reach ${formatMeters(remedy.cropDepthM)} and this bed is ${formatMeters(remedy.bedDepthM)} deep now, so it has the room, and the ranking hasn't updated yet`
+const rootDepthDetail = (remedy: RootDepthRemedy, unit: LengthUnit): string => {
+  const said = (valueM: number): string => formatLength(valueM, unit)
+  return remedy.shortfallM <= 0
+    ? `its roots would reach ${said(remedy.cropDepthM)} and this bed is ${said(remedy.bedDepthM)} deep now, so it has the room, and the ranking hasn't updated yet`
     : remedy.bedDepthM < rootDepthFloorM()
-      ? `${ROOT_DEPTH_REFUSED}: this bed is ${formatMeters(remedy.bedDepthM)} deep, under the ${formatMeters(rootDepthFloorM())} a bed needs. Raising it by ${formatMeters(remedy.shortfallM)} would give its roots room`
-      : `${ROOT_DEPTH_LIMITED}: in deep soil they'd reach ${formatMeters(remedy.cropDepthM)}, and this bed is ${formatMeters(remedy.bedDepthM)} deep. Raising the bed by ${formatMeters(remedy.shortfallM)} would give them room`
+      ? `${ROOT_DEPTH_REFUSED}: this bed is ${said(remedy.bedDepthM)} deep, under the ${said(rootDepthFloorM())} a bed needs. Raising it by ${said(remedy.shortfallM)} would give its roots room`
+      : `${ROOT_DEPTH_LIMITED}: in deep soil they'd reach ${said(remedy.cropDepthM)}, and this bed is ${said(remedy.bedDepthM)} deep. Raising the bed by ${said(remedy.shortfallM)} would give them room`
+}
 
 /**
  * What ruled a crop out or held it back, in words a gardener uses.
@@ -309,10 +348,10 @@ const rootDepthDetail = (remedy: RootDepthRemedy): string =>
  * else, who would read "membership 0.00" as part of the reason their crop was refused. It's gated
  * behind `showsFigures`, the same novice/expert split every other figure in the app reads.
  *
- * `crop` and `bed` are optional and used only for the root-depth cause, so every other caller,
- * which has neither, still gets the plain sentence below. Without
+ * `crop`, `bed` and `unit` are optional and used only for the root-depth cause, so every other
+ * caller, which has no crop or bed, still gets the plain sentence below. Without
  * them a shallow bed reads as limiting, which is what it is everywhere above the floor. Only a
- * caller with the bed to hand can say it was refused
+ * caller with the bed to hand can say it was refused. `unit` is the one the depths print in
  */
 export const explainLimitingFactor = (
   factor: LimitingFactor,
@@ -320,6 +359,7 @@ export const explainLimitingFactor = (
   catalog: readonly Crop[],
   crop?: Crop,
   bed?: Bed,
+  unit: LengthUnit = 'm',
 ): string => {
   const cause = factor.cause
   const detail =
@@ -354,7 +394,7 @@ export const explainLimitingFactor = (
                               : cause.kind === 'root-depth'
                                 ? crop === undefined || bed === undefined
                                   ? ROOT_DEPTH_LIMITED
-                                  : rootDepthDetail(rootDepthRemedy(crop, bed))
+                                  : rootDepthDetail(rootDepthRemedy(crop, bed), unit)
                                 : cause.kind === 'rotation'
                                   ? `grown here too recently to keep ${cause.pathogen} from building up`
                                   : cause.kind === 'shared-pest-or-pathogen'
@@ -491,16 +531,34 @@ export const OUTCOME_LABEL: Readonly<Record<ComplianceOutcome, string>> = {
   indeterminate: "Can't be checked from the layout alone",
 }
 
-export const criterionSummary = (result: CriterionResult): string => {
-  if (result.outcome === 'meets') return `meets: ${num(result.measured)} ${result.unit}`
+export const criterionSummary = (result: CriterionResult, unit: LengthUnit = 'm'): string => {
+  // a clearance is a length the grower set, so it reads in their unit
+  const measured = (value: number, resultUnit: string): string =>
+    resultUnit === 'm' ? formatLength(value, unit) : `${num(value)} ${resultUnit}`
+  if (result.outcome === 'meets') return `meets: ${measured(result.measured, result.unit)}`
   if (result.outcome === 'misses')
-    return `would need an exception: ${num(result.measured)} ${result.unit}`
+    return `would need an exception: ${measured(result.measured, result.unit)}`
   if (result.outcome === 'approximate')
     return `approximate, ${num(result.measured)} ${result.unit} against ${num(result.threshold)}`
   if (result.outcome === 'estimate')
     return `estimate: ${formatBandRange(result.estimated, result.unit)}`
   return `not applicable: ${result.reason}`
 }
+
+/**
+ * A remedy as the check wrote it, which is in meters. The one that names a length names the limit
+ * to reach, and the result carries that limit as a number, so the figure follows the grower's unit
+ */
+export const remedyText = (
+  result: MissesResult | ApproximateResult,
+  unit: LengthUnit,
+): string | null =>
+  result.remedy === null || result.unit !== 'm'
+    ? result.remedy
+    : result.remedy.replace(
+        `${result.threshold.toFixed(2)} m`,
+        formatLengthTo(result.threshold, unit, 2),
+      )
 
 /* ---------------------------------- wildlife ----------------------------------- */
 

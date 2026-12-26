@@ -303,13 +303,13 @@ export interface DliClassSpec {
 const LAUB_CEILING: NonEmpty<CitationId> = ['laub2022-shade-meta']
 
 const RSR_CLASS_BASIS =
-  'The shade ceiling is the conservative end of this app’s own range for the crop, set below the shade the cited meta-analysis classes as tolerable. No cited work measured it for this crop'
+  'The shade ceiling is this app’s own figure for the crop’s class, at the cautious end of its range. No cited trial of this crop sets it'
 
 const RSR_BERRY_BASIS =
-  'It’s this app’s own conservative bound for a class that spans cane fruit, tree fruit and coffee, none of which has a cited shade trial. Laub et al. 2022 class berries as benefiting from shade to 55 percent RSR (relative shade ratio), so this ceiling sits well inside the published range'
+  'It’s this app’s own conservative bound for a class that spans cane fruit, tree fruit and coffee, and no cited trial sets a shade limit for any of them. Laub et al. 2022 class berries as benefiting from shade to 55 percent RSR (relative shade ratio), so this ceiling sits well inside the published range'
 
 const RSR_ROW_BASIS =
-  'The shade ceiling is the catalog’s own figure for this crop, set apart from its class’s by analogy with crops of its kind, and kept inside what the cited meta-analysis classes as tolerable. No cited work measured it for this crop'
+  'The shade ceiling is the catalog’s own figure for this crop, set apart from its class’s by analogy with crops of its kind. No cited trial of this crop sets it'
 
 const RSR_SEGMENTED_BASIS =
   'Zhang et al. 2025, a meta-analysis over 20 countries, fit a segmented regression on shading rate: below 20 percent shading, yield shows no statistically significant difference from the control (p = 0.084), and from 20 to 30 percent yield is lower (p < 0.01). The paper recommends that shading from PV systems "should preferably not exceed 20%". The regression pools crops and resolves none of them on its own'
@@ -577,13 +577,19 @@ export type CropRow = readonly [
 export const DEFAULT_PH: readonly [number, number, number, number] = [5, 6, 7.2, 8]
 
 /**
- * Mean degree-days accumulated per calendar day in the archetype's own season,
- * used to convert a catalog days-to-maturity into a transferable GDD target.
- * This is an explicit Tier C derivation, with no measured phenology model behind it
+ * Degree-days a catalog day holds over the kind's base, which turn a catalog's days to maturity
+ * into a heat need that carries to another climate. An explicit Tier C derivation.
+ *
+ * A warm crop's catalog day is a day at 20 C. In the trials behind Oregon State's degree-day
+ * models (EM 9305, Tables 2 to 6) tomato, sweet pepper, cucumber, snap bean and sweet corn
+ * gathered 9.2 to 15.5 degree-days a day over bases of 11.1 to 4.4 C, each a day at 20.0 to
+ * 20.3 C. The other kinds have no such trials behind them and keep their figures. The hot kind's
+ * 14 is a day at 26.8 C, and a hot crop sold for temperate gardens carries its own need
+ * (`TEMPERATE_DAY_OVER_HOT_BASE` in rows.ts)
  */
 const GDD_PER_DAY: Readonly<Record<ThermalArchetype, number>> = {
   cool: 9,
-  warm: 12,
+  warm: 10,
   hot: 14,
   'hardy-perennial': 11,
   'cool-perennial': 10,
@@ -617,7 +623,7 @@ const stratumFor = (depthM: number): 'shallow' | 'medium' | 'deep' =>
  * 264 rows and for none of the rest, so the rest cite nothing and say so
  */
 const DLI_CLASS_BASIS =
-  'It’s set by analogy with the crops in its class that have a published DLI, and the sources step lists it as a gap. Trust the ordering it gives, and treat the number itself as provisional'
+  'It’s worked out from the crop’s garden sun label, and the sources step lists it as a gap. It tells a crop that needs full sun from one that takes shade. Treat the number itself as provisional'
 
 /** The few rows whose figure a cited table prints for the crop itself, named in the row comment */
 const DLI_PRINTED_BASIS =

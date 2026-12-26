@@ -70,7 +70,6 @@ const examplePlotFixture = (): GardenPlot => ({
         rowAzimuthDeg: degrees(180),
         rowCount: 2,
         pitchM: meters(9),
-        rowLengthM: meters(10),
       },
     }),
   ],
@@ -102,6 +101,7 @@ const rasterFor = (plot: GardenPlot): DliRaster => {
     monthlyUnderArrayMolM2Day: byMonth(() => ramp(25)),
     monthlyOpenSkyMolM2Day: byMonth(() => new Float32Array(cells).fill(34)),
     windows: [],
+    planes: [],
     quality: {
       subdivision: 'tregenza-mf1',
       sunDirectionCount: 1255,

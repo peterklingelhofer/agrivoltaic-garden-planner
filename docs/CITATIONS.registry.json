@@ -1,5 +1,5 @@
 {
-  "checked": "2026-12-24T00:23:26.275Z",
+  "checked": "2026-12-26T05:16:55.143Z",
   "dois": {
     "adhikary2025-clubroot-review": {
       "agrees": {
@@ -9866,24 +9866,24 @@
       "url": "https://www.sare.org/publications/northeast-crop-production-harvest-manual/tatsoi/"
     },
     "crane-ifas-lemon-hs1153": {
-      "bodySha256": "15801f6dc90c756b97102f8e2cd347ff30d9cb41b87fec4ba69bfeebb8246ea5",
-      "checked": "2026-10-17T22:24:55.525Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/HS402",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:17:37.726Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://ask.ifas.ufl.edu/publication/HS402"
     },
     "crane-ifas-mango-hs2": {
-      "bodySha256": "8f42f4c3737cb2de77780b794e71bfcdac29704d123d151bb861ba1e552c0057",
-      "checked": "2026-10-17T22:24:54.746Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/MG216",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:17:38.159Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://ask.ifas.ufl.edu/publication/MG216"
     },
     "crane-ifas-papaya-hs11": {
-      "bodySha256": "8b88a5ba55598a2af67bf6d62989a9ea1489964749e314fe1145e184a37c6b3c",
-      "checked": "2026-10-17T22:24:55.070Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/MG054",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:17:40.809Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://ask.ifas.ufl.edu/publication/MG054"
     },
     "ctahr-1983-guava-in-hawaii": {
@@ -10853,17 +10853,17 @@
       "url": "https://extension.usu.edu/yardandgarden/research/suggested-vegetable-planting-dates-for-utah"
     },
     "omafra-2012-gobo": {
-      "bodySha256": "ec52eebcdc41fb4bd92f201af9167e90c90b5f37001684cdee82dd80171072b6",
-      "checked": "2026-10-17T22:26:39.146Z",
+      "bodySha256": null,
+      "checked": "2026-12-26T05:16:56.796Z",
       "finalUrl": "https://www.omafra.gov.on.ca/CropOp/en/spec_veg/root_tuber_veg/gobo.html",
-      "status": 200,
+      "status": 502,
       "url": "https://www.omafra.gov.on.ca/CropOp/en/spec_veg/root_tuber_veg/gobo.html"
     },
     "omafra-2012-specialty-cropportunities-stevia": {
-      "bodySha256": "820a0e441d8253c22b5b972bfeb9dc533301e33602966ceace6cb7bd53072d6c",
-      "checked": "2026-10-17T22:26:30.149Z",
+      "bodySha256": null,
+      "checked": "2026-12-26T05:16:57.244Z",
       "finalUrl": "https://www.omafra.gov.on.ca/CropOp/en/indus_misc/pharm/stev.html",
-      "status": 200,
+      "status": 403,
       "url": "https://www.omafra.gov.on.ca/CropOp/en/indus_misc/pharm/stev.html"
     },
     "omafra-2022-canola-guide": {
@@ -11518,24 +11518,24 @@
       "url": "https://edis.ifas.ufl.edu/publication/HS132"
     },
     "ufifas-2016-guava-home-landscape": {
-      "bodySha256": "83599e589b03e6c4bd5ff8648ed29cd1485787ee0ffb3e6000603b89a55bda3c",
-      "checked": "2026-10-17T22:26:08.135Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/MG045",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:17:39.374Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://edis.ifas.ufl.edu/publication/MG045"
     },
     "ufifas-2016-jackfruit": {
-      "bodySha256": "56eb3a789019cf73391cfd23f0939ce85374bf223475d9aa096ee5e3ed68f53a",
-      "checked": "2026-10-17T22:26:42.094Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/MG370",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:18:18.997Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://edis.ifas.ufl.edu/publication/MG370"
     },
     "ufifas-2016-lychee": {
-      "bodySha256": "a9bfc4fac7bcfe3c1fd29cee52a6297850ff97f468c05e6106a7af69b3133b70",
-      "checked": "2026-10-17T22:26:49.842Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/MG051",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:18:19.758Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://edis.ifas.ufl.edu/publication/MG051"
     },
     "ufifas-2017-assessment-ziziphus-jujuba": {
@@ -11546,17 +11546,17 @@
       "url": "https://assessment.ifas.ufl.edu/assessments/ziziphus-jujuba/"
     },
     "ufifas-2018-lychee-fact-sheet": {
-      "bodySha256": "f51941af9c4ac483d82fec02a4c8be0c08cdf67d778132e0de0074d37df86864",
-      "checked": "2026-10-17T22:26:49.885Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/ST364",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:18:20.512Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://edis.ifas.ufl.edu/publication/ST364"
     },
     "ufifas-2019-tropical-fruit-alternatives-to-citrus": {
-      "bodySha256": "a721d37c66ad7656134faf81e5a7117b5e60557271d2e76176ad033d49d61085",
-      "checked": "2026-10-17T22:26:09.091Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/MG373",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:18:22.046Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://edis.ifas.ufl.edu/publication/MG373"
     },
     "ufifas-2020-coconut-palm-florida": {
@@ -11574,10 +11574,10 @@
       "url": "https://journals.flvc.org/edis/article/download/124902/136472"
     },
     "ufifas-2022-edible-ornamental-landscaping": {
-      "bodySha256": "38a9636b2c7061f18589e5b23129859f7f4eb7973e13d4fd67b724f2589f72cd",
-      "checked": "2026-10-17T22:25:27.928Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/EP618",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:19:01.446Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://edis.ifas.ufl.edu/publication/EP618"
     },
     "ufifas-2022-yacon": {
@@ -11588,73 +11588,73 @@
       "url": "https://ask.ifas.ufl.edu/publication/HS1435"
     },
     "ufifas-2023-ginger-galangal-turmeric": {
-      "bodySha256": "9fcb7e41f0ebb29685b6d47e82601938b60c3d093181fb00d250ed743df0e9ae",
-      "checked": "2026-10-17T22:25:27.745Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/EP638",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:19:01.096Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://edis.ifas.ufl.edu/publication/EP638"
     },
     "ufifas-2023-luffa-asian-vegetable-florida": {
-      "bodySha256": "775cdc9cef1646087e32ff622ff61e64a1e35ee30260d85be13c549e71d692ad",
-      "checked": "2026-10-17T22:26:15.610Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/HS1285",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:19:02.147Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://edis.ifas.ufl.edu/publication/HS1285"
     },
     "ufifas-2023-passiflora-edulis-fps456": {
-      "bodySha256": "8fbfbd26c7f7128ff7d28efc7e151addf3f2c119a4f64be758cb0ca479aecb83",
-      "checked": "2026-10-17T22:26:10.589Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/FP456",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:19:03.368Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://edis.ifas.ufl.edu/publication/FP456"
     },
     "ufifas-2024-jujube-florida": {
-      "bodySha256": "207f15d24badd2b0d997ec8461519fe277d21a1d25efa6df9281422ded83b5c8",
-      "checked": "2026-10-17T22:27:07.098Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/HS1477",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:19:46.038Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://edis.ifas.ufl.edu/publication/HS1477"
     },
     "ufifas-2024-long-squash-bottle-gourd": {
-      "bodySha256": "7e7cde9434b2af4e9f2f51576030ddd238de00dc16dea3a8eb575883c86625aa",
-      "checked": "2026-10-17T22:26:14.091Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/HS1272",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:19:45.064Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://edis.ifas.ufl.edu/publication/HS1272"
     },
     "ufifas-2024-malabar-spinach": {
-      "bodySha256": "2672ae50a921edd8b4bb1cd05613fc0ac79357ca28de1d0901f6f1c9e252dc51",
-      "checked": "2026-10-17T22:25:32.129Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/HS1371",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:19:48.214Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://edis.ifas.ufl.edu/publication/HS1371"
     },
     "ufifas-2024-vanilla-south-florida": {
-      "bodySha256": "fdd0f5321db8c013b77070a032cf9ab4360d75e7ce6d9d75965018f4bb62d3af",
-      "checked": "2026-10-17T22:26:51.593Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/HS1348",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:19:46.623Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://edis.ifas.ufl.edu/publication/HS1348"
     },
     "ufifas-2025-cashew-apple": {
-      "bodySha256": "5c1202ab7e9898fada5283a3fdbd358c3587dfc83fd5430538c0d3a8f86afb5f",
-      "checked": "2026-10-17T22:26:48.027Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/HS377",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:20:28.719Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://edis.ifas.ufl.edu/publication/HS377"
     },
     "ufifas-2025-pineapple-fps039": {
-      "bodySha256": "e63207c7cb86aaecfc0521478dd7e60099e560bef5b345dcb2da024cc1e41be1",
-      "checked": "2026-10-17T22:26:07.591Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/FP039",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:20:29.442Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://edis.ifas.ufl.edu/publication/FP039"
     },
     "ufifas-2025-pineapple-home-landscape": {
-      "bodySha256": "6926bc752421ad8cbbc9faea57121cd6f3f201a87dc7242ec2b98b63611b432c",
-      "checked": "2026-10-17T22:26:06.604Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/MG055",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:20:30.220Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://edis.ifas.ufl.edu/publication/MG055"
     },
     "ufifas-2026-assessment-passiflora-edulis": {
@@ -11665,10 +11665,10 @@
       "url": "https://assessment.ifas.ufl.edu/assessments/passiflora-edulis/"
     },
     "ufifas-2026-bitter-melon": {
-      "bodySha256": "4d825375d2da299d682fe59f951d4c77a5ada8e9f41e278a429b53d0e87959cd",
-      "checked": "2026-10-17T22:25:33.146Z",
-      "finalUrl": "https://ask.ifas.ufl.edu/publication/HS1271",
-      "status": 200,
+      "bodySha256": null,
+      "checked": "2026-12-26T05:20:31.876Z",
+      "finalUrl": null,
+      "status": null,
       "url": "https://edis.ifas.ufl.edu/hs1271"
     },
     "ufifas-2026-root-crop-production": {
@@ -12015,10 +12015,10 @@
       "url": "https://plants.usda.gov/DocumentLibrary/factsheet/pdf/fs_mesa.pdf"
     },
     "usda-nrcs-florida-fruit-trees-fact-sheet-6": {
-      "bodySha256": "3d36126e64f0fd2ed2abf22f428930a373ccf87d4b61b0e241e08486c2e5c5df",
-      "checked": "2026-10-17T22:26:44.213Z",
+      "bodySha256": null,
+      "checked": "2026-12-26T05:20:28.799Z",
       "finalUrl": "https://www.nrcs.usda.gov/plantmaterials/flpmctn14135.pdf",
-      "status": 200,
+      "status": 403,
       "url": "https://www.nrcs.usda.gov/plantmaterials/flpmctn14135.pdf"
     },
     "usda-nrcs-hurteau-black-walnut-plant-guide": {

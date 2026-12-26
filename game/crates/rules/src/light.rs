@@ -247,6 +247,8 @@ pub fn bed_light(bed_id: &str, tiles: &Tiles, shares: Shares) -> BedLight {
     let monthly_open = tiles.open.monthly_open_dli_mol_m2_day;
     BedLight {
         bed_id: bed_id.to_owned(),
+        // the coarse driver reads the ground alone, so a crop's height changes nothing here
+        raised_height_m: 0.0,
         cell_count: 1,
         monthly_mean_dli_mol_m2_day: monthly_mean,
         monthly_baked_mean_dli_mol_m2_day: monthly_mean,
@@ -269,6 +271,7 @@ pub fn bed_light(bed_id: &str, tiles: &Tiles, shares: Shares) -> BedLight {
             coefficient_of_variation: 0.0,
             min_over_mean: 1.0,
         },
+        at_heights: Vec::new(),
         quality: RasterQuality {
             subdivision: SkySubdivision::TregenzaMf1,
             sun_direction_count: tiles.hours,

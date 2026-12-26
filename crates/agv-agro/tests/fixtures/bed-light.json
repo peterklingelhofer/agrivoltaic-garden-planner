@@ -1,5 +1,6 @@
 {
   "bedId": "bed-a",
+  "raisedHeightM": 0.35,
   "cellCount": 400,
   "monthlyMeanDliMolM2Day": [
     1.12,
@@ -77,6 +78,7 @@
     "coefficientOfVariation": 0.15,
     "minOverMean": 0.8
   },
+  "atHeights": [],
   "quality": {
     "subdivision": "reinhart-mf2",
     "sunDirectionCount": 780,

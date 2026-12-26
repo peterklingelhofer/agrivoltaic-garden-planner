@@ -794,10 +794,16 @@ fn in_bed<T>(
     })
 }
 
+/// Whether a planting that ended this way stood in its bed, for the ground to remember and the
+/// pests to find: the model's `REMEMBERED` kinds, and a crop found too dark. The planner leaves
+/// that crop out before the season, and here the light is read at the pick, once it has stood there
+pub(crate) fn stood(kind: OutcomeKind) -> bool {
+    kind == OutcomeKind::TooDark || REMEMBERED.contains(&kind)
+}
+
 /// The garden as the season's plot so far: each bed holding the plantings that went into it this
 /// season, standing or ended, as the planner's plot holds a bed's plantings for a season. A sowing
-/// the ground refused never went in, so the model's `REMEMBERED` kinds and what stands are the ones
-/// held
+/// the ground refused never went in, so what stands and what `stood` are the ones held
 fn season_plot(garden: &Garden) -> GardenPlot {
     let mut plot = garden.planner_plot();
     for (bed, held) in garden.beds.iter().zip(&mut plot.beds) {
@@ -808,7 +814,7 @@ fn season_plot(garden: &Garden) -> GardenPlot {
                 planting
                     .outcome
                     .as_ref()
-                    .is_none_or(|outcome| REMEMBERED.contains(&outcome.kind))
+                    .is_none_or(|outcome| stood(outcome.kind))
             })
             .map(|planting| planting.planting.clone())
             .collect();
@@ -888,7 +894,7 @@ pub(crate) fn harvest(garden: &Garden, index: usize, picked: Picked) -> Planting
             planting,
             OutcomeKind::TooDark,
             gate.limiting.map_or_else(
-                || "Light in this bed is below this crop's minimum".to_owned(),
+                || "Light at this crop's height is below its minimum".to_owned(),
                 |limiting| limiting.explanation,
             ),
         );
@@ -1518,6 +1524,15 @@ mod tests {
         assert_eq!(outcome.kind, OutcomeKind::TooDark);
         assert_eq!(outcome.realized, 0.0);
         assert!(outcome.band.is_none());
+        // it stood in the bed all the same, so the ground remembers it
+        let boundary = next_season(&mut garden);
+        assert_eq!(boundary.report.outcomes, [outcome]);
+        let kept: Vec<_> = garden
+            .history
+            .iter()
+            .map(|record| (record.crop_id.as_str(), record.harvested))
+            .collect();
+        assert_eq!(kept, [("arugula", false)]);
     }
 
     #[test]

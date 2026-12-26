@@ -79,8 +79,9 @@
           "role": "target-crop",
           "tier": "shrub",
           "sowDay": 88,
-          "harvestStartDay": 243,
-          "harvestEndDay": 303,
+          "sowTyped": false,
+          "harvestStartDay": 224,
+          "harvestEndDay": 284,
           "plantCount": 10
         },
         {
@@ -91,8 +92,9 @@
           "role": "target-crop",
           "tier": "overstory",
           "sowDay": 130,
-          "harvestStartDay": 257,
-          "harvestEndDay": 302,
+          "sowTyped": false,
+          "harvestStartDay": 236,
+          "harvestEndDay": 281,
           "plantCount": 12
         },
         {
@@ -103,6 +105,7 @@
           "role": "target-crop",
           "tier": "herb-ground",
           "sowDay": 93,
+          "sowTyped": false,
           "harvestStartDay": 163,
           "harvestEndDay": 177,
           "plantCount": 27
@@ -152,28 +155,43 @@
       "waterHarvesting": [],
       "plantings": [
         {
-          "id": "bed-2:brussels-sprouts:132",
+          "id": "bed-2:tomato:88",
           "bedId": "bed-2",
-          "cropId": "brussels-sprouts",
+          "cropId": "tomato",
           "cultivarId": null,
           "role": "target-crop",
           "tier": "shrub",
-          "sowDay": 132,
-          "harvestStartDay": 277,
-          "harvestEndDay": 291,
-          "plantCount": 15
+          "sowDay": 88,
+          "sowTyped": false,
+          "harvestStartDay": 224,
+          "harvestEndDay": 284,
+          "plantCount": 10
         },
         {
-          "id": "bed-2:lentil:93",
+          "id": "bed-2:lablab:130",
           "bedId": "bed-2",
-          "cropId": "lentil",
+          "cropId": "lablab",
+          "cultivarId": null,
+          "role": "target-crop",
+          "tier": "overstory",
+          "sowDay": 130,
+          "sowTyped": false,
+          "harvestStartDay": 236,
+          "harvestEndDay": 281,
+          "plantCount": 12
+        },
+        {
+          "id": "bed-2:napa-cabbage:93",
+          "bedId": "bed-2",
+          "cropId": "napa-cabbage",
           "cultivarId": null,
           "role": "target-crop",
           "tier": "herb-ground",
           "sowDay": 93,
-          "harvestStartDay": 193,
-          "harvestEndDay": 207,
-          "plantCount": 507
+          "sowTyped": false,
+          "harvestStartDay": 163,
+          "harvestEndDay": 177,
+          "plantCount": 27
         }
       ]
     },
@@ -184,24 +202,24 @@
         "exterior": [
           {
             "xM": -3.5,
-            "yM": 0.050000000000000044
+            "yM": 1.65
           },
           {
             "xM": 3.5,
-            "yM": 0.050000000000000044
+            "yM": 1.65
           },
           {
             "xM": 3.5,
-            "yM": 1.55
+            "yM": 3.15
           },
           {
             "xM": -3.5,
-            "yM": 1.55
+            "yM": 3.15
           }
         ],
         "holes": []
       },
-      "areaM2": 10.5,
+      "areaM2": 10.500000000000002,
       "soil": {
         "phUnits": 6.5,
         "textureClass": "loam",
@@ -220,28 +238,30 @@
       "waterHarvesting": [],
       "plantings": [
         {
-          "id": "bed-3:ramps:86",
+          "id": "bed-3:cilantro:93",
           "bedId": "bed-3",
-          "cropId": "ramps",
+          "cropId": "cilantro",
           "cultivarId": null,
           "role": "target-crop",
           "tier": "herb-ground",
-          "sowDay": 86,
-          "harvestStartDay": 113,
-          "harvestEndDay": 119,
-          "plantCount": 231
+          "sowDay": 93,
+          "sowTyped": false,
+          "harvestStartDay": 138,
+          "harvestEndDay": 152,
+          "plantCount": 225
         },
         {
-          "id": "bed-3:teaberry:91",
+          "id": "bed-3:lovage:91",
           "bedId": "bed-3",
-          "cropId": "teaberry",
+          "cropId": "lovage",
           "cultivarId": null,
           "role": "target-crop",
-          "tier": "herb-ground",
+          "tier": "shrub",
           "sowDay": 91,
-          "harvestStartDay": 244,
-          "harvestEndDay": 274,
-          "plantCount": 58
+          "sowTyped": false,
+          "harvestStartDay": 107,
+          "harvestEndDay": 303,
+          "plantCount": 15
         }
       ]
     },
@@ -288,28 +308,43 @@
       "waterHarvesting": [],
       "plantings": [
         {
-          "id": "bed-4:brussels-sprouts:132",
+          "id": "bed-4:tomato:88",
           "bedId": "bed-4",
-          "cropId": "brussels-sprouts",
+          "cropId": "tomato",
           "cultivarId": null,
           "role": "target-crop",
           "tier": "shrub",
-          "sowDay": 132,
-          "harvestStartDay": 277,
-          "harvestEndDay": 291,
-          "plantCount": 15
+          "sowDay": 88,
+          "sowTyped": false,
+          "harvestStartDay": 224,
+          "harvestEndDay": 284,
+          "plantCount": 10
         },
         {
-          "id": "bed-4:lentil:93",
+          "id": "bed-4:lablab:130",
           "bedId": "bed-4",
-          "cropId": "lentil",
+          "cropId": "lablab",
+          "cultivarId": null,
+          "role": "target-crop",
+          "tier": "overstory",
+          "sowDay": 130,
+          "sowTyped": false,
+          "harvestStartDay": 236,
+          "harvestEndDay": 281,
+          "plantCount": 12
+        },
+        {
+          "id": "bed-4:napa-cabbage:93",
+          "bedId": "bed-4",
+          "cropId": "napa-cabbage",
           "cultivarId": null,
           "role": "target-crop",
           "tier": "herb-ground",
           "sowDay": 93,
-          "harvestStartDay": 193,
-          "harvestEndDay": 207,
-          "plantCount": 507
+          "sowTyped": false,
+          "harvestStartDay": 163,
+          "harvestEndDay": 177,
+          "plantCount": 27
         }
       ]
     }
@@ -321,7 +356,7 @@
       "geometry": {
         "collectorWidthM": 3.524,
         "pitchM": 9,
-        "rowLengthM": 16,
+        "rowLengthM": 15.875999999999998,
         "rowCount": 3,
         "modulesPerRow": 14,
         "clearanceHeightM": 2.6,

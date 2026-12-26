@@ -6,6 +6,7 @@ import type { Banded, Interval } from '../types/band'
 import type { CompanionRule, RotationConstraint } from '../types/companion'
 import type { Crop, DliClass } from '../types/crop'
 import type { DataTier } from '../types/evidence'
+import type { BedCalendar } from '../types/calendar'
 import type { Bed, CanopyTier } from '../types/garden'
 import type { CropId } from '../types/ids'
 import type { BedLight, SeasonLight } from '../types/light'
@@ -32,7 +33,8 @@ import type { TekDesignRule, TekRuleKey } from '../types/tek'
 import type { Fraction, SquareMeters } from '../types/units'
 import { DEFAULT_COMPATIBILITY_WEIGHTS, evaluatePair } from './compatibility'
 import type { PairContext } from './compatibility'
-import { areaPerPlantM2, plantingDensity } from './planting'
+import { areaPerPlantM2, calendarFor, plantingDensity } from './planting'
+import { lightForCrop } from './stages/light-gate'
 import { scoreOf } from './stages/rank'
 import { assignCanopyTier } from './stages/space'
 import { wildlifeMatch, type WildlifePreference } from './wildlife'
@@ -48,6 +50,12 @@ export interface SuggestionRequest {
   readonly frostPercentile: ExceedancePercentile
   /** The per-crop pipeline output for this bed. Suggestions never re-gate a crop */
   readonly recommendations: RecommendationSet
+  /**
+   * The ranking's calendars, where the caller has them. A crop the calendar gives no planting
+   * window in this bed isn't offered: it passed the gates on the season's total heat and can't
+   * finish between its first planting day and the frost, so planting it would be refused
+   */
+  readonly calendars?: readonly BedCalendar[]
   readonly preferences: PreferenceSet
   readonly companionRules: readonly CompanionRule[]
   readonly rotationConstraints: readonly RotationConstraint[]
@@ -326,7 +334,7 @@ export interface MeasuredLightEnvelope {
 /**
  * Read off the loaded catalog, and never written down, so a single new measured row moves it
  * and nothing here has to be re-tuned by hand. Today it is 5.8 mol/m2/d, from lettuce, and a
- * 0.5 season-cumulative shade ratio, from potato.
+ * 0.2 season-cumulative shade ratio, from the tomato and cucurbit classes.
  *
  * A catalog with no measured entry of a kind yields an envelope no bed can fall outside,
  * because with nothing measured there is no comparison to make and inventing one would be the
@@ -355,11 +363,10 @@ const dimmestMonthInWindow = (light: BedLight, seasonLight: SeasonLight): number
 
 /**
  * The thresholds that admitted this crop to this bed and couldn't have refused it, because they're
- * class-level inferences pitched beyond every measured figure of their kind. Fourteen crops
- * in the shipped catalog carry a shade ceiling past potato's measured 0.5 and every one of them
- * is inferred, so past that point a bed admits nothing on evidence: at Phoenix a 55 percent shade
- * band refuses sixty-nine crops including lettuce, spinach and kale on their measured ceilings and
- * keeps claytonia, mache, chervil, cilantro and parsley on an unmeasured 0.6.
+ * class-level inferences pitched beyond every measured figure of their kind. Past the deepest
+ * measured shade limit a bed admits nothing on evidence: a Phoenix shade band at 55 percent
+ * refuses every crop with a measured limit and keeps claytonia, mache, chervil and cilantro on an
+ * unmeasured 0.6.
  *
  * Deeper than that the bed keeps nothing at all. The only ceilings past 0.6 belong to teaberry,
  * wild ginger and ramps, and the climate gate rules all three out of a desert bed on the July they
@@ -388,11 +395,11 @@ export const inferredLightAdmissionsOf = (
       threshold: 'max-design-rsr',
       inferredValue: ceiling.value,
       measuredEnvelopeValue: envelope.deepestRsr,
-      explanation: `The panels and anything drawn shade this bed ${(seasonLight.bakedRsr * 100).toFixed(0)} percent across ${crop.id as string}'s season. It's allowed here only by a ${(ceiling.value * 100).toFixed(0)} percent shade limit${ceiling.value === dliClassLimits(crop.dliClass).maxDesignRsr ? ' inferred from its crop class' : ", the catalog's own figure for this crop"}. No measured figure in this catalog supports more than ${(envelope.deepestRsr * 100).toFixed(0)} percent shade`,
+      explanation: `The panels and anything drawn take ${(seasonLight.bakedRsr * 100).toFixed(0)} percent of the light at ${crop.id as string}'s height across its season. It's allowed here only by a ${(ceiling.value * 100).toFixed(0)} percent shade limit${ceiling.value === dliClassLimits(crop.dliClass).maxDesignRsr ? ' inferred from its crop class' : ", the catalog's own figure for this crop"}. No measured figure in this catalog supports more than ${(envelope.deepestRsr * 100).toFixed(0)} percent shade`,
     })
   }
   const floor = crop.light.dliMinMolM2Day
-  const dimmest = dimmestMonthInWindow(light, seasonLight)
+  const dimmest = dimmestMonthInWindow(lightForCrop(light, crop), seasonLight)
   if (
     floor.provenance === 'inferred' &&
     floor.value < envelope.lowestFloorMolM2Day &&
@@ -403,11 +410,17 @@ export const inferredLightAdmissionsOf = (
       threshold: 'dli-minimum',
       inferredValue: floor.value,
       measuredEnvelopeValue: envelope.lowestFloorMolM2Day,
-      explanation: `This bed falls to ${dimmest.toFixed(1)} mol/m²/d in ${crop.id as string}'s season. It's allowed here only by a light minimum of ${floor.value.toFixed(1)} mol/m²/d inferred from its crop class. No measured figure in this catalog supports a minimum below ${envelope.lowestFloorMolM2Day.toFixed(1)}`,
+      explanation: `The light at ${crop.id as string}'s height falls to ${dimmest.toFixed(1)} mol/m²/d in its season. It's allowed here only by a light minimum of ${floor.value.toFixed(1)} mol/m²/d inferred from its crop class. No measured figure in this catalog supports a minimum below ${envelope.lowestFloorMolM2Day.toFixed(1)}`,
     })
   }
   return admissions
 }
+
+/** The reason a combination gives for the claims it shows and doesn't score */
+export const unscoredClaimsNote = (count: number): string =>
+  count === 1
+    ? "1 claim about this combination is shown for information. Its evidence grade doesn't allow it to move the score"
+    : `${String(count)} claims about this combination are shown for information. Their evidence grade doesn't allow them to move its score`
 
 /** True where the light-gate threshold that turned this crop away was measured */
 const refusedOnMeasuredLight = (crop: Crop, limiting: LimitingFactor): boolean => {
@@ -438,7 +451,7 @@ const confidenceOf = (
   const reasons: string[] = []
   if (weakestDataTier === 'C') {
     reasons.push(
-      'At least one crop here has a Tier C daily light integral (DLI) threshold, inferred from its sun-hour class. Trust the ordering, and treat the light numbers as provisional',
+      'At least one crop here has a Tier C daily light integral (DLI) threshold, inferred from its sun-hour class. Treat the light numbers as provisional',
     )
   }
   for (const admission of inferredLightAdmissions) {
@@ -453,9 +466,7 @@ const confidenceOf = (
     reasons.push(caution.explanation)
   }
   if (unscoredClaimCount > 0) {
-    reasons.push(
-      `${String(unscoredClaimCount)} claim(s) about this combination are shown for information. Their evidence grade doesn't allow them to move its score`,
-    )
+    reasons.push(unscoredClaimsNote(unscoredClaimCount))
   }
   // an admission nothing measured stands behind is low whatever else is right about it
   const band: ConfidenceBand =
@@ -551,12 +562,16 @@ export const suggestPolycultures = (request: SuggestionRequest): SuggestionSet =
   const anchorIds = new Set(anchors.map((crop) => crop.id as string))
   // named: a required crop is already an anchor, so this is the grower's own "prefer"
   const named = new Set(cropIdsPreferred(request.preferences, 'prefer').map((id) => id as string))
+  // a crop with a calendar here and no planting window in it. One the calendars don't hold stays
+  const undatable = (cropId: CropId): boolean =>
+    calendarFor(request.calendars ?? [], bedId, cropId)?.plantings.length === 0
   const pool = request.recommendations.ranked
     .filter(
       (entry) =>
         entry.outcome.verdict !== 'excluded' &&
         !excluded.has(entry.cropId as string) &&
-        !anchorIds.has(entry.cropId as string),
+        !anchorIds.has(entry.cropId as string) &&
+        !undatable(entry.cropId),
     )
     .map((entry) => cropOf(entry.cropId))
     .filter((crop): crop is Crop => crop !== undefined)
@@ -780,9 +795,9 @@ export const suggestPolycultures = (request: SuggestionRequest): SuggestionSet =
    * The refusals that explain what survived. Where a bed keeps a crop only on an inference past the
    * measured envelope, it has just turned away better-suited crops on figures that WERE measured,
    * and a caller shown the survivor alone can't tell the two apart: at a 55
-   * percent Phoenix shade band that is five understory greens kept on an inferred 0.6 against
-   * sixty-nine crops refused on real ceilings. Only the same threshold is surfaced, so these are
-   * the measured figures the inference actually overrode, and only when one got through, because
+   * percent Phoenix shade band that is a few understory crops kept on an inferred 0.6 while every
+   * crop with a measured limit is refused. Only the same threshold is surfaced, so these are the
+   * measured figures the inference actually overrode, and only when one got through, because
    * otherwise the per-crop pipeline output already says it
    */
   const overridden = new Set(

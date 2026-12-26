@@ -356,9 +356,10 @@ export const PlantInstances = ({ bedId, atYear }: PlantInstancesProps): ReactEle
       const bucket = byShape.get(shape) ?? { items: [], plantingIds: [] }
       /*
         The season's outcome, on the plants themselves (Decision Record 14). A frosted bed is
-        drawn gray and collapsed, a starved one sallow and small, an eaten one leaning toward
-        the color of a bed that pests are winning. The rule is `outcomeLook`, beside the rest of
-        the scene arithmetic, and it reads the report the store kept, without recomputing
+        drawn gray and collapsed, an unripe one small, an eaten one leaning toward the color of a
+        bed that pests are winning, and one that was never planted as bare soil. The rule is
+        `outcomeLook`, beside the rest of the scene arithmetic, and it reads the report the store
+        kept, without recomputing
       */
       const look = sweeping
         ? UNTOUCHED_LOOK

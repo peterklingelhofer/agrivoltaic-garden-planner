@@ -73,6 +73,9 @@ describe('naming what the pointer is over', () => {
     expect(at(1)).not.toContain('module')
     expect(at(3)).toContain('3 rows of')
     expect(at(3)).toMatch(/\d+ panels?/)
+    // every panel in a row, twelve along and two up, and a spacing only where there are two rows
+    expect(at(1)).toBe('1 row of 24 panels, stacked 2 high')
+    expect(at(3)).toBe('3 rows of 24 panels, stacked 2 high, 9.00 m apart')
   })
 
   it('names a bed by its label, its area and what is in it', () => {
@@ -82,6 +85,13 @@ describe('naming what the pointer is over', () => {
     expect(named?.title).toBe('Bed 1')
     // a hover names the plant: "1 planting" alone never says what it is
     expect(named?.detail).toBe('11.2 m²: lettuce-leaf')
+  })
+
+  it("gives a bed's area in square feet once feet are chosen", () => {
+    const { bed } = withPlot()
+    const plot = useAppStore.getState().plot
+    const named = describeHover(plot, [], { kind: 'bed', bedId: bed.id }, 'ft')
+    expect(named?.detail).toBe('121 sq ft: lettuce-leaf')
   })
 
   it('names up to four plants and counts the rest, so the tooltip stays a tooltip', () => {
@@ -171,6 +181,15 @@ describe('naming what the pointer is over', () => {
     const frosted = { ...report, outcomes: [{ ...outcome, kind: 'frosted' as const }] }
     expect(describeHover(plot, [lettuce], target, 'm', frosted)?.detail).toBe(
       '12 plants in Bed 1. Season 3: lost to frost',
+    )
+    // a support plant grows and isn't harvested, so its label leaves the word out, as its season
+    // row does
+    useAppStore.getState().upsertBed({
+      ...bed,
+      plantings: bed.plantings.map((entry) => ({ ...entry, role: 'cover' as const })),
+    })
+    expect(describeHover(useAppStore.getState().plot, [lettuce], target, 'm', report)?.detail).toBe(
+      '12 plants in Bed 1. Season 3: about 60% of full yield',
     )
   })
 

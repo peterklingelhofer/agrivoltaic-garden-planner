@@ -25,6 +25,8 @@
  *   3. URLs whose body hash changed since the previous snapshot (report only)
  *   4. ledger entries whose title, year, container, volume, issue, page or first author changed
  *      since the previous snapshot
+ *   5. URLs on a host listed in `DROPS_RUNNERS` that answered 200 in the snapshot and ran out of
+ *      time on both tries of this run (report only)
  * Lists 1 and 2 each split in two: the problems that are new since the previous snapshot, and the
  * ones that are Still there.
  *
@@ -39,9 +41,15 @@
  *     the snapshot's `ledger` fields
  *   and 0 otherwise. A problem the snapshot already had, which is non-200 both times or the same
  *   field disagreeing both times, is listed under Still and does not fail the run. A changed
- *   page hash never does. A check made of another DOI or URL than the ledger has now counts as no
- *   check. With no snapshot every problem is new, so the first live run fails on all of them and
- *   --write records them as the baseline. Bad arguments exit 2.
+ *   page hash never does. Nor does a URL the snapshot holds as answering that ran out of time on
+ *   both tries, where its host is listed in `DROPS_RUNNERS`: those sites drop a shared runner's
+ *   requests and answer a home connection, and the snapshot is written from one, so such a link
+ *   could never become a standing problem. On every other host a timeout fails the run, and so do
+ *   a refused connection, a name that no longer resolves and every status a server sends, on any
+ *   host. A listed host that goes for good is seen by the next --write from a home connection,
+ *   which records it as it finds it. A check made of another DOI or URL than the ledger has now
+ *   counts as no check. With no snapshot every problem is new, so the first live run fails on all
+ *   of them and --write records them as the baseline. Bad arguments exit 2.
  *
  * The snapshot
  *   `docs/CITATIONS.registry.json` holds what the registries said at the last --write, beside the
@@ -113,9 +121,38 @@ const hashBody = async (response) => {
   return hash.digest('hex')
 }
 
+/**
+ * Hosts that gave GitHub's runner no answer on 2026-12-21 and answered a home connection the same
+ * week. A link on one of them that runs out of time on both tries is listed and doesn't fail the
+ * run. A host that isn't here fails it as before, so each new one is added on purpose
+ */
+const DROPS_RUNNERS = new Set([
+  'accs.uaa.alaska.edu',
+  'extension.usu.edu',
+  'gms.ctahr.hawaii.edu',
+  'naturalresources.extension.iastate.edu',
+  'ndawn.ndsu.nodak.edu',
+  'npt.up-poznan.net',
+  'plantpono.org',
+  'plants.sc.egov.usda.gov',
+  'plants.usda.gov',
+  'plantuse.plantnet.org',
+  'uses.plantnet-project.org',
+  'www.ctahr.hawaii.edu',
+  'www.hear.org',
+  'www.uprm.edu',
+  'www1.agric.gov.ab.ca',
+  'www3.ctahr.hawaii.edu',
+])
+
+// whether each try of an address ran out of time, in the order the tries were made
+const triesTimedOut = new Map()
+
 /** One attempt. Resolves to null when no answer came: a refused connection, a timeout, bad JSON */
 const attempt = async (url, read) => {
   await takeSlot()
+  const tries = triesTimedOut.get(url) ?? []
+  triesTimedOut.set(url, tries)
   try {
     const response = await fetch(url, {
       headers: { 'user-agent': USER_AGENT },
@@ -123,11 +160,14 @@ const attempt = async (url, read) => {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
     if (response.status !== 200) {
+      tries.push(false)
       await response.body?.cancel().catch(() => {})
       return { status: response.status, finalUrl: response.url || null, body: null }
     }
+    tries.push(false)
     return { status: 200, finalUrl: response.url || null, body: await read(response) }
-  } catch {
+  } catch (error) {
+    tries.push(error?.name === 'TimeoutError')
     return null
   }
 }
@@ -277,6 +317,7 @@ const findProblems = ({ dois, urls }, previous) => {
     stillDisagreements: [],
     newUnanswered: [],
     stillUnanswered: [],
+    timedOut: [],
     hashChanges: [],
     drifted: [],
     otherDifferences: 0,
@@ -310,7 +351,16 @@ const findProblems = ({ dois, urls }, previous) => {
     const before = priorUrl(previous, id, check)
     if (check.status !== 200) {
       const standing = before !== null && before.status !== 200
-      const list = standing ? found.stillUnanswered : found.newUnanswered
+      // the snapshot holds it as answering, its host is known to drop runners, and both tries of
+      // this run ran out of time waiting for it
+      const tries = triesTimedOut.get(check.url) ?? []
+      const slow =
+        before?.status === 200 &&
+        check.status === null &&
+        tries.length === 2 &&
+        tries.every(Boolean) &&
+        DROPS_RUNNERS.has(new URL(check.url).hostname)
+      const list = standing ? found.stillUnanswered : slow ? found.timedOut : found.newUnanswered
       const landed = check.finalUrl && check.finalUrl !== check.url ? check.finalUrl : ''
       list.push([id, 'URL', check.url, describeStatus(check.status), landed])
     }
@@ -368,6 +418,13 @@ const renderReport = (found, counts) => {
       ['Citekey', 'Field', 'Was', 'Now'],
       found.drifted,
       'Fails the run. The ledger holds the Now value and the snapshot holds the Was value. `bun run sources:check --write` records the Now value after checking it against the registry.',
+    ),
+    '',
+    section(
+      'URLs that ran out of time on this run',
+      unansweredColumns,
+      found.timedOut,
+      'On a host listed in `DROPS_RUNNERS`: answered 200 in the previous snapshot and gave no answer within the time limit, on both tries. Report only, since those sites drop a shared runner and answer a home connection. `bun run sources:check KEY` from another connection tells whether one has gone.',
     ),
     '',
     section(

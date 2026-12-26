@@ -258,6 +258,7 @@ export const TreeMesh = ({ obstructionId, selected }: TreeMeshProps): ReactEleme
         <VertexHandles
           ring={tree.footprint.exterior}
           color="#f2c14e"
+          onPressed={() => selectObstruction(obstructionId)}
           onMove={(index, to) => moveObstructionCorner(obstructionId, index, to)}
         />
       ) : null}

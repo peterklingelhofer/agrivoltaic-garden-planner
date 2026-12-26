@@ -167,10 +167,9 @@ pub struct Quote {
 pub const PLANNERS_OWN: &str = "The planner's own words on the light floor.";
 
 /// The planner's words on a light floor inferred from no work, rewritten for the game. The
-/// catalog's basis for such a floor sets it by analogy with the crops of its class and sends the
+/// catalog's basis for such a floor works it out from the crop's garden sun label and sends the
 /// reader to the planner's sources step, which the game doesn't have
-pub const BY_ANALOGY: &str =
-    "The light floor is set by analogy with its class. No published figure for this crop yet.";
+pub const FROM_SUN_LABEL: &str = "The light floor comes from the crop's garden sun label. No published figure for this crop yet.";
 
 /// Laub et al. 2022, the meta-analysis 263 of the catalog's shade ceilings cite
 const LAUB_2022: &str = "laub2022-shade-meta";
@@ -412,11 +411,11 @@ enum Step {
     PlannersWords,
 }
 
-/// The planner's own words on how it set the floor, as the game prints them: `BY_ANALOGY` for a
-/// floor inferred from no work, and the catalog's words for any other
+/// The planner's own words on how it set the floor, as the game prints them: `FROM_SUN_LABEL` for
+/// a floor inferred from no work, and the catalog's words for any other
 fn floor_basis(floor: &Cited<f64>) -> String {
     match floor {
-        Cited::Inferred { citations, .. } if citations.is_empty() => BY_ANALOGY.to_owned(),
+        Cited::Inferred { citations, .. } if citations.is_empty() => FROM_SUN_LABEL.to_owned(),
         _ => planners_words(floor).to_owned(),
     }
 }
@@ -741,7 +740,7 @@ mod tests {
         }
         let (sentence, step) = library.sentence_for(&bare);
         assert_eq!(step, Step::PlannersWords);
-        assert_eq!(sentence.text, BY_ANALOGY);
+        assert_eq!(sentence.text, FROM_SUN_LABEL);
         assert_eq!(sentence.source_line(), PLANNERS_OWN);
         assert_eq!((sentence.locator, sentence.citation), (None, None));
     }
@@ -838,25 +837,26 @@ mod tests {
     }
 
     #[test]
-    fn every_floor_inferred_from_no_work_is_set_by_analogy_with_its_class() {
-        // `BY_ANALOGY` restates the catalog's basis for such a floor, which this holds it to
+    fn every_floor_inferred_from_no_work_comes_from_the_garden_sun_label() {
+        // `FROM_SUN_LABEL` restates the catalog's basis for such a floor, which this holds it to
         let library = library();
-        let mut by_analogy = 0;
+        let mut from_label = 0;
         for crop in &library.crops {
             if let floor @ Cited::Inferred { citations, .. } = &crop.light.dli_min_mol_m2_day
                 && citations.is_empty()
             {
-                by_analogy += 1;
+                from_label += 1;
                 assert!(
-                    planners_words(floor)
-                        .starts_with("It\u{2019}s set by analogy with the crops in its class"),
+                    planners_words(floor).starts_with(
+                        "It\u{2019}s worked out from the crop\u{2019}s garden sun label"
+                    ),
                     "{}: {}",
                     crop.id,
                     planners_words(floor)
                 );
             }
         }
-        assert!(by_analogy > 0);
+        assert!(from_label > 0);
     }
 
     #[test]

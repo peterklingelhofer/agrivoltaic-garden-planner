@@ -25,6 +25,7 @@ import { chainOptionsFor, runAnnualChain } from '../sim/pv/chain'
 import { DEFAULT_GROUND_COVER, type GroundCover } from '../types/ground'
 import { energyRatio, REFERENCE_MAX_TILT_DEG, REFERENCE_MIN_TILT_DEG } from '../sim/pv/ler'
 import { irradianceInstants, observerFor, solarPositionSeries } from '../sim/solar'
+import { RAISED_BED_HEIGHT_M } from '../state/defaults'
 import { polygonAreaM2 } from '../state/geom'
 import type { Banded } from '../types/band'
 import type { ComplianceCheck } from '../types/compliance'
@@ -436,12 +437,16 @@ const fillPlot = (
 ): RowFill => {
   const alongM = rowAxisNorthSouth ? answers.plotDepthM : answers.plotWidthM
   const acrossM = rowAxisNorthSouth ? answers.plotWidthM : answers.plotDepthM
-  const rowLengthM = Math.max(DESIGN_MODULE.widthM, alongM - 2 * PLOT_EDGE_MARGIN_M)
+  // whole panels, side by side
+  const modulesPerRow = Math.max(
+    1,
+    Math.floor((alongM - 2 * PLOT_EDGE_MARGIN_M) / DESIGN_MODULE.widthM),
+  )
   const usableM = acrossM - 2 * PLOT_EDGE_MARGIN_M - groundSpanM
   return {
     rowCount: clamp(Math.floor(usableM / pitchM) + 1, 1, MAX_ROWS),
-    rowLengthM,
-    modulesPerRow: Math.max(1, Math.round(rowLengthM / DESIGN_MODULE.widthM)),
+    rowLengthM: modulesPerRow * DESIGN_MODULE.widthM,
+    modulesPerRow,
   }
 }
 
@@ -652,7 +657,13 @@ const verticalCandidate = (answers: OnboardingAnswers): ArrayCandidate => {
     groundCoverRatio: fraction(collectorWidthM / pitchM),
     rationale: [
       'Panels stand upright in north-south walls, catching the morning sun on one face and the evening sun on the other',
-      `The shadow is a narrow band that sweeps across the ground, and at solar noon there is almost none of it. Rows are ${pitchM.toFixed(1)} m apart, the literature puts crops at 8 m spacing above 75 percent of open-field light`,
+      'The shadow is a narrow band that sweeps across the ground, and at solar noon there is almost none of it',
+      // one wall has no spacing to give a reason for
+      ...(geometry.rowCount > 1
+        ? [
+            `Rows are ${pitchM.toFixed(1)} m apart. The literature puts crops at 8 m spacing above 75 percent of open-field light`,
+          ]
+        : []),
       `The bottom edge sits ${plan.clearanceM.toFixed(2)} m off the ground, at or above the 1 m the published work asks for even ground brightness`,
       ...compromises,
     ].join('. '),
@@ -796,7 +807,7 @@ const plotFor = (
       answers.irrigationAvailable ? 'drip' : 'none',
       millimetersPerYear(300),
     ),
-    raisedHeightM: meters(0),
+    raisedHeightM: RAISED_BED_HEIGHT_M,
     modifiers: [],
     waterHarvesting: [],
     plantings: [],
@@ -1081,6 +1092,8 @@ const shortfallJudge = (
     rain: fieldOf(ground, []),
   })
   const share = surroundingsShare(answers)
+  // the balance reads the ground's shade ratio alone, and averaging planes at each offset is slow
+  const groundRaster: DliRaster = { ...raster, planes: [] }
   return (footprints) => {
     let sumMm = 0
     let areaSumM2 = 0
@@ -1092,7 +1105,7 @@ const shortfallJudge = (
         footprint,
         areaM2: polygonAreaM2(footprint),
       }
-      const light = shadedBySurroundings(bedLightOf(raster, bed.id, footprint), share)
+      const light = shadedBySurroundings(bedLightOf(groundRaster, bed), share)
       const rain = rainOnBed(ground, plot.arrays, bed)
       sumMm += bedShortfallMm(balanceShared, bed, light, rain) * bed.areaM2
       areaSumM2 += bed.areaM2
@@ -1182,7 +1195,7 @@ const evaluate = (
   const bed = plot.beds[0] as Bed
   // the panels' own shade, which is what the shade budget and the daylight figures are
   // written in. The crops are judged on it with the surroundings' share taken off as well
-  const light = bedLightOf(raster, bed.id, bed.footprint)
+  const light = bedLightOf(raster, bed)
   const window = growingWindowFor(deps.site)
   const season = seasonLight(light, window, null)
   // the darkest cell each month, averaged over the growing season, the figure the per-bed panel
@@ -1362,8 +1375,12 @@ const summaryOf = (evaluated: Evaluated, control: Evaluated): string => {
       : geometry.rowAzimuthDeg === 90
         ? 'running east to west'
         : 'running north to south'
-  const clearance = candidate.tracker.mode === 'fixed' ? 'of headroom underneath' : 'to the axis'
-  return `${String(geometry.rowCount)} row${geometry.rowCount === 1 ? '' : 's'} of panels ${orientation}, ${geometry.pitchM.toFixed(1)} m apart, with ${geometry.clearanceHeightM.toFixed(1)} m ${clearance}. Your plot keeps about ${kept} percent of the daylight it gets with no panels, and ${String(production.cropsAvailable.length)} of the ${String(control.production.cropsAvailable.length)} plants that suit your site still work under it`
+  const tracks = candidate.tracker.mode !== 'fixed'
+  // "to the axis" alone read as fixed rows, so rows that turn say so
+  const sun = tracks ? ` that track${geometry.rowCount === 1 ? 's' : ''} the sun,` : ''
+  const clearance = tracks ? 'to the axis' : 'of headroom underneath'
+  const apart = geometry.rowCount > 1 ? `, ${geometry.pitchM.toFixed(1)} m apart` : ''
+  return `${String(geometry.rowCount)} row${geometry.rowCount === 1 ? '' : 's'} of panels${sun} ${orientation}${apart}, with ${geometry.clearanceHeightM.toFixed(1)} m ${clearance}. Your plot keeps about ${kept} percent of the daylight it gets with no panels, and ${String(production.cropsAvailable.length)} of the ${String(control.production.cropsAvailable.length)} plants that suit your site still work under it`
 }
 
 /**

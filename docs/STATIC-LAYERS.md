@@ -161,9 +161,10 @@ onto the other is fiction, and the union makes writing one impossible.
 Both ratings, neither derived from the other:
 
 1. a **temperature** rating from `derivedHardiness`: the mean of thirty annual extreme minima from
-   ERA5 daily minima via Open-Meteo. It's the same physical quantity PRISM measures, computed from
-   reanalysis with no crosswalk from another scheme. This code computes it everywhere the PRISM grid
-   has no coverage, which includes all of Canada. It's the rating `climateGate` reads.
+   the daily minima of Open-Meteo's archive, which are ERA5-Land's up to 2016 and ECMWF's 9 km
+   model's from 2017. It's the same physical quantity PRISM measures, computed from modeled weather
+   with no crosswalk from another scheme. This code computes it everywhere the PRISM grid has no
+   coverage, which includes all of Canada. It's the rating `climateGate` reads.
 2. the **NRCan zone** from `nrcanZoneAt`, carried verbatim. It's displayed and gates nothing:
    `siteExtremeMinC` iterates only ratings that pass `isTemperatureHardiness`, so an index zone has
    no temperature for the gate to find.
@@ -299,9 +300,9 @@ Offline, or deployed without `public/data`, the app keeps working on the lower-f
 `src/data/static-layers.test.ts` covers absence, truncation, junk bytes and single-byte header
 corruption.
 
-A Canadian site with no NRCan asset keeps its ERA5 temperature rating and simply loses the zone it
-can't read: nothing invents a zone, and the climate gate is unaffected because the zone was never
-gating.
+A Canadian site with no NRCan asset keeps its derived temperature rating and simply loses the zone
+it can't read: nothing invents a zone, and the climate gate is unaffected because the zone was
+never gating.
 
 ## 8. Disagreement is reported
 

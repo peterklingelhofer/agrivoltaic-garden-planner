@@ -13,7 +13,7 @@ import type {
   ShaderMaterial,
 } from 'three'
 import { siteFixture } from '../recommend/testkit'
-import { makeArray, makeBed } from '../state/defaults'
+import { makeArray, makeBed, makePlot } from '../state/defaults'
 import { polygonOf, rectangleRing, vec2 } from '../state/geom'
 import { ready } from '../state/slices'
 import { resetAppStore, useAppStore } from '../state/store'
@@ -34,6 +34,7 @@ import {
 import { BedMesh } from './BedMesh'
 import { DliOverlay } from './DliOverlay'
 import { Ground } from './Ground'
+import { HouseMesh } from './HouseMesh'
 import { fieldUv } from './overlayMaterial'
 import { sceneLabel } from './scene-label'
 import { CanvasLabel } from './SceneCanvas'
@@ -43,6 +44,7 @@ import { PvArrayMesh } from './PvArrayMesh'
 import { RenderPipeline } from './RenderPipeline'
 import { SkyLight } from './SkyLight'
 import { SunRig } from './SunRig'
+import { TreeMesh } from './TreeMesh'
 import { cascadeShadowRadius, keyLight, penumbraWidthM, SKY } from './lighting'
 import { qualityFor } from './quality'
 import { moduleQuaternion } from './sceneMath'
@@ -79,6 +81,7 @@ const rasterFixture = (): DliRaster => {
     monthlyUnderArrayMolM2Day: byMonth,
     monthlyOpenSkyMolM2Day: byMonth,
     windows: [],
+    planes: [],
     quality: {} as DliRaster['quality'],
   }
 }
@@ -338,12 +341,86 @@ describe("a press that belongs to a handle isn't a press on the scene", () => {
     const renderer = await ReactThreeTestRenderer.create(
       <BedMesh bedId={under.id} selected={false} />,
     )
+    // the timber carries the bed's click, and its group carries none
     await renderer.fireEvent(
-      renderer.scene.findByProps({ name: `bed-${under.id}` }),
+      renderer.scene.findByProps({ name: `bed-${under.id}-solid` }),
       'click',
       press,
     )
     expect(useAppStore.getState().selectedBedId).toBe(moving.id)
+    await renderer.unmount()
+  })
+
+  it("doesn't let the click that ends a bed's move select the panels behind it", async () => {
+    const moving = makeBed(1, { footprint: polygonOf(rectangleRing(vec2(0, 0), 4, 2)) })
+    const behind = makeArray(1)
+    useAppStore.getState().upsertBed(moving)
+    useAppStore.getState().upsertArray(behind)
+    useAppStore.getState().selectBed(moving.id)
+    useAppStore.getState().setDragging(true)
+    const renderer = await ReactThreeTestRenderer.create(
+      <PvArrayMesh arrayId={behind.id} showTrackerRotation={false} />,
+    )
+    await renderer.fireEvent(
+      renderer.scene.findByProps({ name: `array-${behind.id}` }),
+      'click',
+      press,
+    )
+    expect(useAppStore.getState().selectedArrayId).toBeNull()
+    expect(useAppStore.getState().selectedBedId).toBe(moving.id)
+    await renderer.unmount()
+  })
+})
+
+describe('a press outside Move mode', () => {
+  it('selects nothing by itself, and the click selects as it did', async () => {
+    const bed = makeBed(1, { footprint: polygonOf(rectangleRing(vec2(0, 0), 4, 2)) })
+    const array = makeArray(1)
+    useAppStore.getState().upsertBed(bed)
+    useAppStore.getState().upsertArray(array)
+    const house = useAppStore.getState().addHouse()
+    const tree = useAppStore.getState().addTree()
+    if (house === null || tree === null) throw new Error('no plot')
+    useAppStore.getState().setMode('select')
+    const renderer = await ReactThreeTestRenderer.create(
+      <>
+        <BedMesh bedId={bed.id} selected={false} />
+        <PlantInstances bedId={bed.id} atYear={1} />
+        <PvArrayMesh arrayId={array.id} showTrackerRotation={false} />
+        <HouseMesh obstructionId={house} selected={false} />
+        <TreeMesh obstructionId={tree} selected={false} />
+      </>,
+    )
+    const selected = (): readonly string[] => {
+      const { selectedBedId, selectedArrayId, selectedObstructionId } = useAppStore.getState()
+      return [selectedBedId, selectedArrayId, selectedObstructionId].filter((id) => id !== null)
+    }
+    // what a press carries in Move mode, so that only the mode stands between it and a selection
+    const pointer = {
+      ray: new Ray(new Vector3(1, 10, 1), new Vector3(0, -1, 0)),
+      pointerId: 1,
+      target: { setPointerCapture: () => {}, releasePointerCapture: () => {} },
+      stopPropagation: () => {},
+    }
+    // the group that takes a press, the object that takes its click and the thing selected, in an
+    // order where each press lands on something other than what's selected by then
+    for (const [pressed, clicked, thing] of [
+      [`bed-${bed.id}`, `bed-${bed.id}-solid`, bed.id],
+      [`array-${array.id}`, `array-${array.id}`, array.id],
+      [`plants-${bed.id}`, `plants-${bed.id}`, bed.id],
+      [`house-${house}`, `house-${house}-solid`, house],
+      [`tree-${tree}`, `tree-${tree}-crown`, tree],
+    ] as const) {
+      const before = selected()
+      await renderer.fireEvent(
+        renderer.scene.findByProps({ name: pressed }),
+        'pointerDown',
+        pointer,
+      )
+      expect(selected()).toEqual(before)
+      await renderer.fireEvent(renderer.scene.findByProps({ name: clicked }), 'click', pointer)
+      expect(selected()).toEqual([thing])
+    }
     await renderer.unmount()
   })
 })
@@ -606,6 +683,18 @@ describe('BedMesh', () => {
       6,
     )
     expect(useAppStore.getState().dragging).toBe(false)
+    // a suggested layout draws a bed of its own under the same id. The pointer picks that one up,
+    // and the drag moves the garden's own bed on from where it stands
+    const drawn = makeBed(1, { footprint: polygonOf(rectangleRing(vec2(0, 0), 8, 6)) })
+    useAppStore.setState({ previewPlot: { ...makePlot(), beds: [drawn] } })
+    const again = await dragFrom('move')
+    expect(again?.areaM2).toBeCloseTo(8, 6)
+    expect(again?.footprint.exterior[0]?.xM).toBeCloseTo(
+      (bed.footprint.exterior[0]?.xM ?? 0) + 4,
+      6,
+    )
+    // which takes the suggestion off the picture, so the bed is seen where the drag left it
+    expect(useAppStore.getState().previewPlot).toBeNull()
   })
 
   it('extrudes the footprint and lays it flat', async () => {
@@ -914,5 +1003,36 @@ describe('PlotBoundary', () => {
     const looking = await ReactThreeTestRenderer.create(<PlotBoundary />)
     expect(namedAll(looking.scene, 'vertex-handle-').length).toBe(0)
     await looking.unmount()
+  })
+
+  /**
+   * A suggested layout is drawn as a rectangle about the origin, its corners counted from the bottom
+   * left. This garden was drawn by hand clockwise from its top left corner, and it lies 5 m east of
+   * the origin, so a corner of the picture has neither the number nor the place of the garden's own
+   */
+  it("drags the garden's own corner while a suggested layout is drawn", async () => {
+    useAppStore
+      .getState()
+      .setBoundary(polygonOf([vec2(-11, 12), vec2(21, 12), vec2(21, -12), vec2(-11, -12)]))
+    useAppStore.getState().setMode('move')
+    useAppStore.setState({ previewPlot: makePlot() })
+    const renderer = await ReactThreeTestRenderer.create(<PlotBoundary />)
+    const handle = renderer.scene.findByProps({ name: 'vertex-handle-1' })
+    const { x, z } = handle.instance.position
+    // scene z runs south
+    const press = (eastM: number, northM: number): Record<string, unknown> => ({
+      ray: new Ray(new Vector3(x + eastM, 10, z - northM), new Vector3(0, -1, 0)),
+      stopPropagation: () => {},
+    })
+    await renderer.fireEvent(handle, 'pointerDown', press(0, 0))
+    await renderer.fireEvent(handle, 'pointerMove', press(1, 1))
+    // 1 m longer each way: the top right corner went out and the bottom left one held
+    expect(useAppStore.getState().plot?.boundary.exterior).toEqual([
+      vec2(-11, 13),
+      vec2(22, 13),
+      vec2(22, -12),
+      vec2(-11, -12),
+    ])
+    await renderer.unmount()
   })
 })

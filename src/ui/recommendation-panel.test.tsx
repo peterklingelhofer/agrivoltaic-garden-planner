@@ -9,6 +9,7 @@ import { ACID_SOIL, seedRankedStore } from '../state/testkit'
 import type { Crop } from '../types/crop'
 import type { CropId } from '../types/ids'
 import type { CropRecommendation } from '../types/recommend'
+import { meters, type Fraction } from '../types/units'
 import { dependenceNote, forageNote, nativeNote } from './format'
 import { PlantsPanel } from './PlantsPanel'
 import { RANKED_LIMIT } from './RecommendationPanel'
@@ -274,6 +275,36 @@ describe('a ranked row and the wildlife question', () => {
     expect(harness.get(`readout-dependence-${TOMATO}`).textContent).toBe(
       dependenceNote(crop.wildlife.dependence.value),
     )
+    await harness.unmount()
+  })
+})
+
+describe('why a row is held back once feet are chosen', () => {
+  it("gives the bed's depth and the raise in feet", async () => {
+    await seedRankedStore()
+    const set = rankedSet()
+    const [first, ...rest] = set.ranked
+    const bed = getAppState().plot?.beds[0]
+    if (first === undefined || bed === undefined) throw new Error('nothing to rank')
+    // a bed 0.1 m deep is under the floor, so the soil refuses the crop
+    getAppState().upsertBed({
+      ...bed,
+      raisedHeightM: meters(0),
+      soil: { ...bed.soil, effectiveDepthM: meters(0.1) },
+    })
+    getAppState().setLengthUnit('ft')
+    const limiting = {
+      stage: 'space-structure' as const,
+      cause: { kind: 'root-depth' as const },
+      membership: 0 as Fraction,
+      explanation: '',
+    }
+    const refused = { ...first, outcome: { verdict: 'excluded' as const, limiting } }
+    useAppStore.setState({ sets: ready([{ ...set, ranked: [refused, ...rest] }]) })
+    const harness = await mount(<PlantsPanel />)
+    const why = harness.get(`readout-limiting-${first.cropId}`).textContent ?? ''
+    expect(why).toContain('this bed is 0.33 ft deep, under the 0.66 ft a bed needs')
+    expect(why).not.toMatch(/\d m\b/)
     await harness.unmount()
   })
 })

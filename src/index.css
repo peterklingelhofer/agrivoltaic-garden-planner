@@ -454,8 +454,8 @@ body {
 }
 
 /* Every bed at once: the overview the dropdown can't be, and the surface a dragged planting
-   is dropped onto. Scrolls sideways, so a plot with twenty beds doesn't
-   push the editor below the fold */
+   is dropped onto. The cards wrap, so every bed is on screen: a row that scrolled sideways cut
+   off the fourth and fifth beds with nothing to say they were there */
 .bed-strip-wrap {
   display: flex;
   flex-direction: column;
@@ -463,12 +463,17 @@ body {
 }
 
 .bed-strip {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
   gap: 6px;
   margin: 0;
   padding: 0 0 4px;
   list-style: none;
-  overflow-x: auto;
+}
+
+/* the card fills its cell, so the cards in a row stand level */
+.bed-strip li {
+  display: grid;
 }
 
 .bed-card {
@@ -476,10 +481,6 @@ body {
   flex-direction: column;
   gap: 2px;
   align-items: flex-start;
-  min-width: 116px;
-  /* the card names its plants, so it wraps at a readable width and stops a bed of four crops
-     from running the whole way across the strip */
-  max-width: 200px;
   padding: 6px 9px;
   font: inherit;
   font-size: 12px;
@@ -2526,8 +2527,8 @@ details.wizard-advanced > summary:focus-visible {
    * not reading the screen.
    *
    * At 800x900 the scene is 495px and the strip under the banner is small. Anything placed in it
-   * covers the ground it is describing, and a caption that says "on the darkest ground here" over
-   * ground nobody can see is worse than no caption: it spends the visitor's attention and gives
+   * covers the ground it is describing, and a caption that says "the darkest bed here" over ground
+   * nobody can see is worse than no caption: it spends the visitor's attention and gives
    * back a claim they can't check. Evicting the legend to make room is the same trade, since the
    * legend is what makes the colors readable in the first place.
    *

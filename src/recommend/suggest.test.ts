@@ -30,7 +30,9 @@ import {
   orchardScale,
   preferredCropIdsOf,
   suggestPolycultures,
+  unscoredClaimsNote,
   withAmbition,
+  type SuggestionRequest,
 } from './suggest'
 import type { WildlifePreference } from './wildlife'
 import {
@@ -86,6 +88,7 @@ const suggest = (
   preferenceSet: PreferenceSet,
   phUnits = 5.4,
   wildlife?: WildlifePreference,
+  calendars?: SuggestionRequest['calendars'],
 ): SuggestionSet => {
   const soil = { ...ACID_SOIL, phUnits }
   const bed: Bed = bedFixture('bed-a', { soil })
@@ -116,6 +119,7 @@ const suggest = (
     energyRatio: ENERGY_RATIO,
     maxSuggestions: 4,
     wildlife,
+    ...(calendars === undefined ? {} : { calendars }),
   })
 }
 
@@ -264,6 +268,22 @@ describe('suggestions lead with food', () => {
  * and berries" it would put hops (6 m, three years to a first harvest) in six of eleven beds. Such
  * a crop joins only when the grower names it, and the refusal says so
  */
+describe("a crop the bed's calendar can't date", () => {
+  // it passed the gates on the season's heat, and planting it would be refused for want of a
+  // window, as bitter melon was in Bergen
+  it('is offered in no combination', () => {
+    const offered = suggest(emptyPreferences()).suggestions.flatMap((entry) => entry.cropIds)
+    const [first] = offered
+    if (first === undefined) throw new Error('the bed is offered nothing')
+    const undated = [
+      { bedId: 'bed-a', entries: [{ cropId: first, plantings: [] }] },
+    ] as unknown as NonNullable<SuggestionRequest['calendars']>
+    const without = suggest(emptyPreferences(), 5.4, undefined, undated)
+    expect(without.suggestions.length).toBeGreaterThan(0)
+    expect(without.suggestions.flatMap((entry) => entry.cropIds)).not.toContain(first)
+  })
+})
+
 describe('orchard-scale perennials wait to be asked for', () => {
   const ASKED_FOR = 'only when you ask for it'
 
@@ -507,9 +527,9 @@ describe('an inference never passes for a measurement', () => {
   it('reads the measured envelope off the catalog, with no constant in it', () => {
     const envelope = measuredLightEnvelope(catalog)
     // lettuce at 5.8 mol/m2/d (Pennisi et al. 2020, the lowest level a cited trial grew it at),
-    // and potato's 0.5 design ceiling: the only measured ends
+    // and the 0.2 of the tomato and cucurbit classes (Zhang et al. 2025): the only measured ends
     expect(envelope.lowestFloorMolM2Day).toBe(5.8)
-    expect(envelope.deepestRsr).toBe(0.5)
+    expect(envelope.deepestRsr).toBe(0.2)
     for (const entry of catalog) {
       if (entry.light.maxDesignRsr.value > envelope.deepestRsr) {
         expect(entry.light.maxDesignRsr.provenance).toBe('inferred')
@@ -519,8 +539,8 @@ describe('an inference never passes for a measurement', () => {
 
   /**
    * The defect this reproduces. A Phoenix shade band at 55 percent season-cumulative shade
-   * refuses the fruiting vegetables and potato on shade ceilings that carry a source, and keeps
-   * ginger on an inferred 0.6 that is 0.1 past anything measured. Nothing here claims ginger
+   * refuses the fruiting vegetables on shade ceilings that carry a source, and keeps ginger on an
+   * inferred 0.6 that is 0.4 past anything measured. Nothing here claims ginger
    * fails: no measured figure says that either. What it refuses to do is present the survivor as
    * the equal of the numbers it outlived
    *
@@ -543,7 +563,7 @@ describe('an inference never passes for a measurement', () => {
     expect(admission?.cropId).toBe('ginger' as CropId)
     expect(admission?.threshold).toBe('max-design-rsr')
     expect(admission?.inferredValue).toBe(0.6)
-    expect(admission?.measuredEnvelopeValue).toBe(0.5)
+    expect(admission?.measuredEnvelopeValue).toBe(0.2)
     expect(best.confidence.band).toBe('low')
     expect(
       best.confidence.reasons.some((reason) => reason.includes('inferred from its crop class')),
@@ -571,6 +591,32 @@ describe('an inference never passes for a measurement', () => {
     )
     expect(admission?.explanation).toContain(
       "75 percent shade limit, the catalog's own figure for this crop.",
+    )
+  })
+
+  it("names a light minimum the bed misses at the crop's own height", () => {
+    const ramps = crop('ramps')
+    // the open sky on the ground, and 4 every month on a plane the ramps stand over, under every
+    // measured floor
+    const dim = monthly(Array.from({ length: 12 }, () => 4 as MolPerM2Day))
+    const light: BedLight = {
+      ...bedLightFixture('bed-a', 0),
+      raisedHeightM: 0 as Meters,
+      atHeights: [
+        {
+          heightM: 0.05 as Meters,
+          monthlyMeanDliMolM2Day: dim,
+          monthlyBakedMeanDliMolM2Day: dim,
+        },
+      ],
+    }
+    const seasonLight = seasonLightFor(ramps, light, siteFixture(), 20)
+    const envelope = measuredLightEnvelope(catalog)
+    const admission = inferredLightAdmissionsOf(ramps, light, seasonLight, envelope).find(
+      (entry) => entry.threshold === 'dli-minimum',
+    )
+    expect(admission?.explanation).toContain(
+      "The light at ramps's height falls to 4.0 mol/m²/d in its season.",
     )
   })
 
@@ -618,6 +664,17 @@ describe('an inference never passes for a measurement', () => {
       })
       expect(planting.ok ? '' : planting.reason).toBe('')
     }
+  })
+})
+
+describe('the claims a combination shows and does not score', () => {
+  it('counts one in the singular and more in the plural', () => {
+    expect(unscoredClaimsNote(1)).toBe(
+      "1 claim about this combination is shown for information. Its evidence grade doesn't allow it to move the score",
+    )
+    expect(unscoredClaimsNote(3)).toBe(
+      "3 claims about this combination are shown for information. Their evidence grade doesn't allow them to move its score",
+    )
   })
 })
 

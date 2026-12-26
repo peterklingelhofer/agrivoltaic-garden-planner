@@ -58,7 +58,8 @@
           "torres-purdue-dli-b",
           "runkle2011-vegetable-dli"
         ],
-        "dliCaveat": "The 15 is Runkle 2011’s figure for vine crops as a group, \"at least 15 (and preferably more than 20)\", in a sentence that names no crop. The lowest band Purdue HO-238-B-W marks acceptable for tomato and pepper is 10 to 12. The 20 to 30 is the range Virginia Cooperative Extension’s Table 3 prints for tomato. Both are greenhouse figures and neither traces to a tomato experiment. The yield curve for these crops is Laub’s fruity-vegetables group, three studies (bell pepper under nets and sweet pepper under cloth, both subtropical, and squash), none of them tomato. The field trials cited for these crops (Mata et al. 2026 at Bridgeton, Ben Naim et al. 2025 in Israel) measured yield losses that grew with shading, with no gain measured anywhere"
+        "dliCaveat": "The 15 is Runkle 2011’s figure for vine crops as a group, \"at least 15 (and preferably more than 20)\", in a sentence that names no crop. The lowest band Purdue HO-238-B-W marks acceptable for tomato and pepper is 10 to 12. The 20 to 30 is the range Virginia Cooperative Extension’s Table 3 prints for tomato. Both are greenhouse figures and neither traces to a tomato experiment. The yield curve for these crops is Laub’s fruity-vegetables group, three studies (bell pepper under nets and sweet pepper under cloth, both subtropical, and squash), none of them tomato. The field trials cited for these crops (Mata et al. 2026 at Bridgeton, Ben Naim et al. 2025 in Israel) measured yield losses that grew with shading, and neither measured a gain",
+        "laubNote": "Two field trials under panels measured yield losses that grew with shading, and neither measured a gain: Mata et al. 2026 at Bridgeton, New Jersey, on tomato, bell pepper and eggplant, and Ben Naim et al. 2025 in Israel on tomato"
       }
     },
     {
@@ -90,7 +91,8 @@
           "torres-purdue-dli-b",
           "runkle2011-vegetable-dli"
         ],
-        "dliCaveat": "The 15 is Runkle 2011’s figure for vine crops as a group, \"at least 15 (and preferably more than 20)\", in a sentence that names no crop. The lowest band Purdue HO-238-B-W marks acceptable for tomato and pepper is 10 to 12. The 20 to 30 is the range Virginia Cooperative Extension’s Table 3 prints for tomato. Both are greenhouse figures and neither traces to a tomato experiment. The yield curve for these crops is Laub’s fruity-vegetables group, three studies (bell pepper under nets and sweet pepper under cloth, both subtropical, and squash), none of them tomato. The field trials cited for these crops (Mata et al. 2026 at Bridgeton, Ben Naim et al. 2025 in Israel) measured yield losses that grew with shading, with no gain measured anywhere"
+        "dliCaveat": "The 15 is Runkle 2011’s figure for vine crops as a group, \"at least 15 (and preferably more than 20)\", in a sentence that names no crop. The lowest band Purdue HO-238-B-W marks acceptable for tomato and pepper is 10 to 12. The 20 to 30 is the range Virginia Cooperative Extension’s Table 3 prints for tomato. Both are greenhouse figures and neither traces to a tomato experiment. The yield curve for these crops is Laub’s fruity-vegetables group, three studies (bell pepper under nets and sweet pepper under cloth, both subtropical, and squash), none of them tomato. The field trials cited for these crops (Mata et al. 2026 at Bridgeton, Ben Naim et al. 2025 in Israel) measured yield losses that grew with shading, and neither measured a gain",
+        "laubNote": "Two field trials under panels measured yield losses that grew with shading, and neither measured a gain: Mata et al. 2026 at Bridgeton, New Jersey, on tomato, bell pepper and eggplant, and Ben Naim et al. 2025 in Israel on tomato"
       }
     },
     {
@@ -122,7 +124,8 @@
           "torres-purdue-dli-b",
           "runkle2011-vegetable-dli"
         ],
-        "dliCaveat": "The 15 is Runkle 2011’s figure for vine crops as a group, \"at least 15 (and preferably more than 20)\", in a sentence that names no crop. The lowest band Purdue HO-238-B-W marks acceptable for tomato and pepper is 10 to 12. The 20 to 30 is the range Virginia Cooperative Extension’s Table 3 prints for tomato. Both are greenhouse figures and neither traces to a tomato experiment. The yield curve for these crops is Laub’s fruity-vegetables group, three studies (bell pepper under nets and sweet pepper under cloth, both subtropical, and squash), none of them tomato. The field trials cited for these crops (Mata et al. 2026 at Bridgeton, Ben Naim et al. 2025 in Israel) measured yield losses that grew with shading, with no gain measured anywhere"
+        "dliCaveat": "The 15 is Runkle 2011’s figure for vine crops as a group, \"at least 15 (and preferably more than 20)\", in a sentence that names no crop. The lowest band Purdue HO-238-B-W marks acceptable for tomato and pepper is 10 to 12. The 20 to 30 is the range Virginia Cooperative Extension’s Table 3 prints for tomato. Both are greenhouse figures and neither traces to a tomato experiment. The yield curve for these crops is Laub’s fruity-vegetables group, three studies (bell pepper under nets and sweet pepper under cloth, both subtropical, and squash), none of them tomato. The field trials cited for these crops (Mata et al. 2026 at Bridgeton, Ben Naim et al. 2025 in Israel) measured yield losses that grew with shading, and neither measured a gain",
+        "laubNote": "Two field trials under panels measured yield losses that grew with shading, and neither measured a gain: Mata et al. 2026 at Bridgeton, New Jersey, on tomato, bell pepper and eggplant, and Ben Naim et al. 2025 in Israel on tomato"
       }
     },
     {
@@ -145,7 +148,9 @@
       "widthM": 0.7,
       "overrides": {
         "harvestDays": 60,
-        "dtmRef": "transplant"
+        "dtmRef": "transplant",
+        "gddToMaturity": 612,
+        "laubNote": "Two field trials under panels measured yield losses that grew with shading, and neither measured a gain: Mata et al. 2026 at Bridgeton, New Jersey, on tomato, bell pepper and eggplant, and Ben Naim et al. 2025 in Israel on tomato"
       }
     },
     {
@@ -223,7 +228,7 @@
           "stallknecht2025-vce-dli",
           "runkle2011-vegetable-dli"
         ],
-        "dliCaveat": "The 15 is Runkle 2011’s figure for vine crops as a group, \"at least 15 (and preferably more than 20)\", in a sentence that names no crop. The lowest band Purdue HO-238-B-W marks acceptable for tomato and pepper is 10 to 12. The 20 to 30 is the range Virginia Cooperative Extension’s Table 3 prints for tomato. Both are greenhouse figures and neither traces to a tomato experiment. The yield curve for these crops is Laub’s fruity-vegetables group, three studies (bell pepper under nets and sweet pepper under cloth, both subtropical, and squash), none of them tomato. The field trials cited for these crops (Mata et al. 2026 at Bridgeton, Ben Naim et al. 2025 in Israel) measured yield losses that grew with shading, with no gain measured anywhere"
+        "dliCaveat": "The 15 is Runkle 2011’s figure for vine crops as a group, \"at least 15 (and preferably more than 20)\", in a sentence that names no crop. The lowest band Purdue HO-238-B-W marks acceptable for tomato and pepper is 10 to 12. The 20 to 30 is the range Virginia Cooperative Extension’s Table 3 prints for tomato. Both are greenhouse figures and neither traces to a tomato experiment. The yield curve for these crops is Laub’s fruity-vegetables group, three studies (bell pepper under nets and sweet pepper under cloth, both subtropical, and squash), none of them tomato. The field trials cited for these crops (Mata et al. 2026 at Bridgeton, Ben Naim et al. 2025 in Israel) measured yield losses that grew with shading, and neither measured a gain"
       }
     },
     {
@@ -404,7 +409,8 @@
       "widthM": 2.5,
       "overrides": {
         "zr": 1.15,
-        "p": 0.4
+        "p": 0.4,
+        "gddToMaturity": 612
       }
     },
     {
@@ -427,7 +433,8 @@
       "widthM": 3,
       "overrides": {
         "zr": 1.1,
-        "p": 0.4
+        "p": 0.4,
+        "gddToMaturity": 684
       }
     },
     {
@@ -449,7 +456,8 @@
       "heightM": 1.5,
       "widthM": 0.6,
       "overrides": {
-        "harvestDays": 60
+        "harvestDays": 60,
+        "gddToMaturity": 432
       }
     },
     {
@@ -900,6 +908,7 @@
         "p": 0.5,
         "gddBase": 6.7,
         "gddUpper": 30,
+        "gddToMaturity": 1030,
         "betweenCm": 75,
         "laubNote": "The corn trials in the meta-analysis are grain corn, and sweet corn is cut at the milk stage, so the loss this curve predicts is likely overstated for it"
       }
@@ -1181,9 +1190,6 @@
       "overrides": {
         "zr": 0.5,
         "p": 0.35,
-        "maxRsr": 0.5,
-        "maxRsrTier": "B",
-        "maxRsrNote": "Potato is the one crop in this catalog with a shade trial of its own: Weselek et al. 2021 grew it under an array at about 30 percent shade across two seasons, and Laub et al. 2022 class tubers and root crops as tolerant to about half the light. The 50 percent ceiling is where the reviews put potato's yield-loss threshold, well past anything the trial tested",
         "betweenCm": 75,
         "dliCitations": [
           "weselek2021-potato",
@@ -1256,7 +1262,8 @@
       "widthM": 1.5,
       "overrides": {
         "zr": 1.25,
-        "p": 0.65
+        "p": 0.65,
+        "gddToMaturity": 792
       }
     },
     {
@@ -6857,7 +6864,8 @@
           "Csb",
           "Cwa",
           "Cwb"
-        ]
+        ],
+        "maxRsr": 0.1
       }
     },
     {
@@ -6915,7 +6923,8 @@
           "Cwb"
         ],
         "zr": 1.5,
-        "p": 0.55
+        "p": 0.55,
+        "maxRsr": 0.1
       }
     },
     {
@@ -6967,7 +6976,8 @@
           "Csb"
         ],
         "zr": 1.5,
-        "p": 0.55
+        "p": 0.55,
+        "maxRsr": 0.1
       }
     },
     {
@@ -7017,7 +7027,8 @@
           "BSk",
           "Csa",
           "Csb"
-        ]
+        ],
+        "maxRsr": 0.1
       }
     },
     {
@@ -7141,7 +7152,7 @@
       "acceptedName": "Eragrostis tef",
       "family": "Poaceae",
       "commonNames": "teff|tef",
-      "laubGroup": "forages",
+      "laubGroup": "corn-c4",
       "dliClass": "forages-c3-pasture",
       "habit": "clumping-grass",
       "archetype": "warm",
@@ -7191,7 +7202,8 @@
           "Dfa",
           "Dwa",
           "Dwb"
-        ]
+        ],
+        "maxRsr": 0.1
       }
     },
     {

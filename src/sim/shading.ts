@@ -4,9 +4,33 @@ import type { Degrees, Fraction, Meters, Radians } from '../types/units'
 import { glassReflectance } from './glass'
 import { at, cosDeg, sinDeg } from './math'
 
+// the part of a quad at or above z = 0, one step of Sutherland and Hodgman's clip. The light on a
+// plane above the ground is read with every quad lowered by the plane's height, which leaves some of
+// them partly under it, and a part under the plane casts nothing on it. A quad with no corner under
+// 0 comes back as it is
+const aboveGround = (vertices: readonly Vec3M[]): readonly Vec3M[] => {
+  if (!vertices.some((corner) => corner.zM < 0)) return vertices
+  const kept: Vec3M[] = []
+  for (let i = 0; i < vertices.length; i += 1) {
+    const from = vertices[i] as Vec3M
+    const to = vertices[(i + 1) % vertices.length] as Vec3M
+    const fromKept = from.zM >= 0
+    const toKept = to.zM >= 0
+    if (fromKept) kept.push(from)
+    if (fromKept === toKept) continue
+    const t = from.zM / (from.zM - to.zM)
+    kept.push({
+      xM: (from.xM + t * (to.xM - from.xM)) as Meters,
+      yM: (from.yM + t * (to.yM - from.yM)) as Meters,
+      zM: 0 as Meters,
+    })
+  }
+  return kept
+}
+
 export const projectPanelToGround: (panel: Occluder, sun: UnitVec3) => Polygon2D = (panel, sun) => {
   if (sun.z <= 1e-6) return { exterior: [], holes: [] }
-  const exterior: Vec2M[] = panel.corners.vertices.map((corner) => {
+  const exterior: Vec2M[] = aboveGround(panel.corners.vertices).map((corner) => {
     const t = corner.zM / sun.z
     return { xM: (corner.xM - sun.x * t) as Meters, yM: (corner.yM - sun.y * t) as Meters }
   })

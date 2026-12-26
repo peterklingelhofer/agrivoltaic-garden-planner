@@ -12,7 +12,8 @@ pub const PHOTON_CONVERSION_UMOL_PER_J: f64 = 4.57;
 pub const BROADBAND_UMOL_PER_J: f64 = 2.06;
 pub const SOLAR_CONSTANT_W_M2: f64 = 1361.1;
 
-/// Diffuse skylight is blue-shifted, so it carries more photons per joule (Meek et al. 1984)
+/// A joule of diffuse skylight has more of its energy between 400 and 700 nm than a joule of the
+/// beam has, so it carries more PAR photons (Meek et al. 1984)
 pub const BEAM_UMOL_PER_J: f64 = 2.0;
 pub const DIFFUSE_UMOL_PER_J: f64 = 2.15;
 

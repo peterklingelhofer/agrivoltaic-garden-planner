@@ -109,13 +109,15 @@ const closeBurst = (): void => {
  */
 const settle = debounce(closeBurst, WRITE_DELAY_MS)
 
+type Arrival = Pick<AppState, 'site' | 'example'>
+
 /**
  * Two writers put the design into the store without the grower editing it: a place lookup landing
  * (it stamps the soil reading on beds nobody typed over and turns a starting array to face the
  * equator) and the example garden arriving or being cleared. Each changes `site` or `example` in
  * the very update that writes the design, which no edit of the grower's does
  */
-const arrivedWithTheStore = (state: AppState, previous: AppState): boolean =>
+export const arrivedWithTheStore = (state: Arrival, previous: Arrival): boolean =>
   state.site !== previous.site || state.example !== previous.example
 
 /**

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import {
   MeshDepthMaterial,
   MeshStandardMaterial,
+  Vector3,
   type WebGLProgramParametersWithUniforms,
 } from 'three'
 import type { CanopyShape } from '../types/crop'
@@ -84,6 +85,32 @@ describe('canopy cards', () => {
       expect(normal.getY(i)).toBeGreaterThan(0)
     }
     expect(outward).toBe(position.count / 4)
+  })
+})
+
+describe('the front of a leaf card', () => {
+  /**
+   * A two-sided face seen from behind gets its normal turned round, so a card whose front looks
+   * into the canopy is lit from inside it, and the side facing the camera goes black
+   */
+  it('is the side its normal points to, on every shape', () => {
+    for (const shape of SHAPES) {
+      const geometry = canopyCards(shape, 9)
+      const position = geometry.getAttribute('position')
+      const normal = geometry.getAttribute('normal')
+      const index = geometry.getIndex()
+      if (index === null) throw new Error('no index')
+      for (let i = 0; i < index.count; i += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) =>
+          new Vector3().fromBufferAttribute(position, index.getX(i + k)),
+        ) as [Vector3, Vector3, Vector3]
+        // a corner the soil line stops bends its card, so its two halves no longer share a plane
+        if (Math.min(a.y, b.y, c.y) === 0) continue
+        const front = b.sub(a).cross(c.sub(a))
+        const out = new Vector3().fromBufferAttribute(normal, index.getX(i))
+        expect(front.dot(out)).toBeGreaterThan(0)
+      }
+    }
   })
 })
 

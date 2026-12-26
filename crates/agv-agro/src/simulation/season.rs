@@ -4,13 +4,15 @@
 //! The recommendation pipeline is the science run on the typical year with no history, and this is
 //! the same science run on the year that happened, with the ground remembering. Per planting, in
 //! the order a grower meets them: the ground can refuse it (rotation), the climate can refuse it
-//! (the pipeline's own gate), the soil can refuse it (pH), the year's frost can kill it, the year's
-//! season can be too short for it, the panels can starve it, and only then is there a harvest,
-//! drawn inside the literature's band and cut by thirst, by pests and by the companions it grew
-//! beside. Every term is the planner's own, or is declared unsourced where it isn't.
+//! (the pipeline's own gate), the soil can refuse it (pH), the bed's light can refuse it (the crop's
+//! light limits), the year's frost can kill it, the year's season can be too short for it, and only
+//! then is there a harvest, drawn inside the literature's band and cut by thirst, by pests and by
+//! the companions it grew beside. Every term is the planner's own, or is declared unsourced where
+//! it isn't.
 //!
-//! The gates run in the TypeScript's order, every sentence is its word for word, and every draw is
-//! `unit` on the same three integers, so a garden seeded in the browser replays here
+//! The light is asked before the frost, and the TypeScript asked it last. The other gates run in the
+//! TypeScript's order, every sentence is its word for word, and every draw is `unit` on the same
+//! three integers, so a garden seeded in the browser replays here
 
 use serde::{Deserialize, Serialize};
 
@@ -184,12 +186,12 @@ fn common_name(pathogen: &str) -> &str {
 
 /// Kinds where the plants were in the ground long enough for the ground to remember them.
 /// `simulate_season` keeps a record of each outcome of these kinds, and so does the game's season
-/// boundary in `game/crates/rules`
-pub const REMEMBERED: [OutcomeKind; 5] = [
+/// boundary in `game/crates/rules`. A crop left out for the climate, the soil or the bed's light
+/// never went in, so those kinds aren't here
+pub const REMEMBERED: [OutcomeKind; 4] = [
     OutcomeKind::Harvested,
     OutcomeKind::Frosted,
     OutcomeKind::Unripe,
-    OutcomeKind::TooDark,
     OutcomeKind::Unlit,
 ];
 
@@ -346,6 +348,32 @@ pub fn simulate_season(input: &SeasonInput) -> SeasonResult {
                 continue;
             }
 
+            // the bed's light, before the frost: a planting past its light limits never goes in, so
+            // no frost takes it and the ground has nothing to remember
+            let Some(light) = light else {
+                outcomes.push(outcome_of(
+                    bed,
+                    planting,
+                    OutcomeKind::Unlit,
+                    "The light in this bed hasn't been simulated yet. Run the light simulation first"
+                        .to_owned(),
+                ));
+                continue;
+            };
+            let gate = light_gate(crop, light, &year.site, frost_percentile);
+            if !gate.passed {
+                outcomes.push(outcome_of(
+                    bed,
+                    planting,
+                    OutcomeKind::TooDark,
+                    gate.limiting.map_or_else(
+                        || "Light at this crop's height is below its minimum".to_owned(),
+                        |limiting| limiting.explanation,
+                    ),
+                ));
+                continue;
+            }
+
             // The frost this year had, against this planting's own dates. `season_anchors` on the
             // year's site returns the year's own two dates at any percentile, and `frost_hardy` is
             // the planner's reading of whether a crop minds one. A tender crop in the open before
@@ -449,30 +477,6 @@ pub fn simulate_season(input: &SeasonInput) -> SeasonResult {
             let frost_cut_day = (!hardy
                 && forward_days(anchors.last_spring_freeze, planting.harvest_end_day) > window)
                 .then_some(anchors.first_fall_freeze);
-
-            let Some(light) = light else {
-                outcomes.push(outcome_of(
-                    bed,
-                    planting,
-                    OutcomeKind::Unlit,
-                    "The light in this bed hasn't been simulated yet. Run the light simulation first"
-                        .to_owned(),
-                ));
-                continue;
-            };
-            let gate = light_gate(crop, light, &year.site, frost_percentile);
-            if !gate.passed {
-                outcomes.push(outcome_of(
-                    bed,
-                    planting,
-                    OutcomeKind::TooDark,
-                    gate.limiting.map_or_else(
-                        || "Light in this bed is below this crop's minimum".to_owned(),
-                        |limiting| limiting.explanation,
-                    ),
-                ));
-                continue;
-            }
 
             let space = space_stage(crop, bed, &plot.arrays, DEFAULT_TARGET_YEAR);
             let estimate = estimate_yield(
@@ -627,8 +631,9 @@ pub fn simulate_season(input: &SeasonInput) -> SeasonResult {
     });
     let energy_kwh = energy.as_ref().map(|report| report.annual_ac_kwh);
     let energy_share = energy.as_ref().and_then(|report| {
-        (report.reference.annual_ac_kwh_per_m2_land > 0.0)
-            .then(|| report.annual_ac_kwh_per_m2_land / report.reference.annual_ac_kwh_per_m2_land)
+        (report.reference.annual_ac_kwh_per_m2_land > 0.0).then_some(
+            report.annual_ac_kwh_per_m2_land / report.reference.annual_ac_kwh_per_m2_land,
+        )
     });
 
     // what it cost and what a year of it was worth, from `economy` and nothing else. The cost needs

@@ -1074,6 +1074,101 @@ fn a_sun_at_the_horizon_leaves_the_ground_dark() {
     assert!(raster.iter().all(|v| *v == 0.0));
 }
 
+/// A plane above the ground is read with every quad lowered by its height, so a quad can stand
+/// partly under z = 0. Only the part above casts, and a quad wholly under casts nothing
+#[test]
+fn a_quad_partly_under_the_plane_casts_only_from_the_part_above() {
+    let wall = |bottom_m: f64, top_m: f64| {
+        vec![
+            Vec3M {
+                x_m: -2.0,
+                y_m: 0.5,
+                z_m: bottom_m,
+            },
+            Vec3M {
+                x_m: 2.0,
+                y_m: 0.5,
+                z_m: bottom_m,
+            },
+            Vec3M {
+                x_m: 2.0,
+                y_m: 0.5,
+                z_m: top_m,
+            },
+            Vec3M {
+                x_m: -2.0,
+                y_m: 0.5,
+                z_m: top_m,
+            },
+        ]
+    };
+    let grid = GridSpec {
+        extent: Extent2D {
+            min_x_m: -5.0,
+            min_y_m: -5.0,
+            max_x_m: 5.0,
+            max_y_m: 5.0,
+        },
+        cell_size_m: 0.25,
+        cols: 40,
+        rows: 40,
+    };
+    let sun = UnitVec3 {
+        x: 0.6,
+        y: -0.48,
+        z: 0.64,
+    };
+    let cast = |quad: Vec<Vec3M>| beam_visibility_raster(&grid, &[quad], sun, 0.0, &[], 2);
+    let half = cast(wall(0.0, 1.5));
+    assert!(half.iter().any(|v| *v < 1.0));
+    assert!(
+        cast(wall(-1.5, 1.5)) == half,
+        "the wall lowered by half casts its own"
+    );
+    assert!(project_panel_to_ground(&wall(-3.0, -1.0), sun)
+        .exterior
+        .is_empty());
+
+    // in the plane z = y, so its south half lies under the ground, and an overhead sun casts its
+    // north half alone
+    let sloped = [
+        Vec3M {
+            x_m: -2.0,
+            y_m: -1.0,
+            z_m: -1.0,
+        },
+        Vec3M {
+            x_m: 2.0,
+            y_m: -1.0,
+            z_m: -1.0,
+        },
+        Vec3M {
+            x_m: 2.0,
+            y_m: 1.0,
+            z_m: 1.0,
+        },
+        Vec3M {
+            x_m: -2.0,
+            y_m: 1.0,
+            z_m: 1.0,
+        },
+    ];
+    let overhead = UnitVec3 {
+        x: 0.0,
+        y: 0.0,
+        z: 1.0,
+    };
+    let shadow = project_panel_to_ground(&sloped, overhead);
+    assert!(point_in_polygon(Vec2M { x_m: 0.0, y_m: 0.5 }, &shadow));
+    assert!(!point_in_polygon(
+        Vec2M {
+            x_m: 0.0,
+            y_m: -0.5
+        },
+        &shadow
+    ));
+}
+
 /// A semi-transparent module is a shade level: a fully covered cell passes
 /// exactly the transmittance, and an uncovered one passes everything
 #[test]

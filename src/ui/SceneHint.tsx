@@ -5,7 +5,8 @@ import { useAppStore } from '../state/store'
 import { cropName } from './format'
 import { joinWords } from './polyculture'
 import { Action } from './controls'
-import { cornersSoFar, DRAW_HINT, MOVE_HINT, TOUCH_DRAW_HINT, TOUCH_MOVE_HINT } from './scene-hint'
+import { useLengthUnit } from './length-units'
+import { cornersSoFar, DRAW_HINT, moveHint, TOUCH_DRAW_HINT } from './scene-hint'
 import { useSeasonEvent } from './useSeasonSweep'
 
 /**
@@ -83,6 +84,7 @@ const PlantPrompt = (): ReactElement | null => {
 export const SceneHint = (): ReactElement | null => {
   const mode = useAppStore((s) => s.mode)
   const [coarse] = useState(coarsePointer)
+  const unit = useLengthUnit()
   const draftLength = useAppStore((s) => s.draft.length)
   const commitDraft = useAppStore((s) => s.commitDraft)
   const cancelDraft = useAppStore((s) => s.cancelDraft)
@@ -117,7 +119,7 @@ export const SceneHint = (): ReactElement | null => {
       <PlantPrompt />
     ) : mode === 'move' ? (
       <aside className="scene-hint" data-testid="status-scene-hint" data-mode={mode}>
-        <p className="scene-hint-body">{coarse ? TOUCH_MOVE_HINT : MOVE_HINT}</p>
+        <p className="scene-hint-body">{moveHint(unit, coarse)}</p>
       </aside>
     ) : (
       // never takes the pointer, for the reason `.scene-tooltip` never does: the ground under it

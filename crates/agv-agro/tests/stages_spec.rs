@@ -543,7 +543,8 @@ fn every_tracker_mode_converts_as_the_browser_packs_it() {
             geometry: sim::RowGeometry {
                 collector_width_m: 3.524,
                 pitch_m: 9.0,
-                row_length_m: 16.0,
+                // fourteen panels of 1.134 m, as the page lays a row
+                row_length_m: 14.0 * 1.134,
                 row_count: 3,
                 modules_per_row: 14,
                 clearance_height_m: 2.6,

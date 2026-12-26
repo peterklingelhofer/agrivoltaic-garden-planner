@@ -1,12 +1,15 @@
 //! The light gate, stage 2 of Decision Record 10, from `src/recommend/stages/light-gate.ts`: the
-//! light a bed gets over the months a crop could be in the ground at this site, against the crop's
-//! floor, its two ceilings and the design limit on the shade panels may cast, with the bonus a
-//! shade-benefiting crop earns on a hot, water-limited site.
+//! light a bed gets at a crop's own height over the months the crop could be in the ground at this
+//! site, against the crop's floor, its two ceilings and the design limit on the shade panels may
+//! cast, with the bonus a shade-benefiting crop earns on a hot, water-limited site.
 //!
 //! It's the one gate read per bed. Decision Record 2.7 keeps every climate gate on the site's own
 //! figures, because the measured under-panel temperature effects contradict each other between
 //! climates. The sums run in the TypeScript's order, so the season means agree to the last digit
 
+use std::borrow::Cow;
+
+use agv_sim::units::relative_shade_ratio;
 use serde::{Deserialize, Serialize};
 
 use super::climate::growing_window_for;
@@ -17,8 +20,8 @@ use crate::clock::{
 };
 use crate::text::to_fixed;
 use crate::types::{
-    BedLight, Crop, ExceedancePercentile, GrowingWindow, LimitingFactor, LimitingFactorKind,
-    PipelineStage, SeasonLight, Site,
+    BedLight, BedLightAtHeight, Crop, ExceedancePercentile, GrowingWindow, LifeCycle,
+    LimitingFactor, LimitingFactorKind, PipelineStage, SeasonLight, Site,
 };
 use crate::water::shade_benefit_status_of;
 
@@ -85,6 +88,75 @@ fn month_name(month: u32) -> String {
         .map_or_else(|| format!("month {month}"), |name| (*name).to_owned())
 }
 
+/// The share of its full height at which a crop that grows up from the soil each year is read all
+/// season, this app's own figure. A top that climbs evenly from June to the start of August and
+/// stands through September gets, over that season, the light of this height to within a point of
+/// the open sky's. Where the climb runs through August it can be 3 points off
+const GROWING_HEIGHT_SHARE: f64 = 0.75;
+
+/// How high above the ground a crop meets a bed's light: the bed's soil plus the crop's typical
+/// height, whole for a tree or a shrub, which stands at it all season
+fn reading_height_m(light: &BedLight, crop: &Crop) -> f64 {
+    let share = match crop.life_cycle {
+        LifeCycle::WoodyPerennial => 1.0,
+        LifeCycle::Annual | LifeCycle::Biennial | LifeCycle::Perennial => GROWING_HEIGHT_SHARE,
+    };
+    light.raised_height_m + crop.footprint.height_m.typical_m * share
+}
+
+/// The bed's light as a crop meets it. A crop's leaves stand above the soil, so the mean light,
+/// with and without the surroundings' share, is read at the crop's own height (`reading_height_m`)
+/// on the straight line between the two planes around it, the ground standing for the plane at
+/// 0 m. A crop above the highest plane reads that plane's figures. The shade ratio follows the new
+/// mean, and every other figure stays the ground's, which nothing that judges a crop reads. The
+/// answer holds no planes, so reading it again changes nothing, and a light with none is borrowed
+/// as it is
+pub fn light_for_crop<'a>(light: &'a BedLight, crop: &Crop) -> Cow<'a, BedLight> {
+    if light.at_heights.is_empty() {
+        return Cow::Borrowed(light);
+    }
+    let height_m = reading_height_m(light, crop);
+    let ground = BedLightAtHeight {
+        height_m: 0.0,
+        monthly_mean_dli_mol_m2_day: light.monthly_mean_dli_mol_m2_day,
+        monthly_baked_mean_dli_mol_m2_day: light.monthly_baked_mean_dli_mol_m2_day,
+    };
+    // the planes run from the lowest, so the ones at or under the crop's top come first
+    let next = light
+        .at_heights
+        .partition_point(|plane| plane.height_m <= height_m);
+    let below = next
+        .checked_sub(1)
+        .and_then(|index| light.at_heights.get(index))
+        .unwrap_or(&ground);
+    let (above, share) = match light.at_heights.get(next) {
+        Some(above) => (
+            above,
+            (height_m - below.height_m) / (above.height_m - below.height_m),
+        ),
+        None => (below, 0.0),
+    };
+    let between = |from: &[f64; 12], to: &[f64; 12]| -> [f64; 12] {
+        std::array::from_fn(|month| from[month] + (to[month] - from[month]) * share)
+    };
+    let mean = between(
+        &below.monthly_mean_dli_mol_m2_day,
+        &above.monthly_mean_dli_mol_m2_day,
+    );
+    Cow::Owned(BedLight {
+        monthly_mean_dli_mol_m2_day: mean,
+        monthly_baked_mean_dli_mol_m2_day: between(
+            &below.monthly_baked_mean_dli_mol_m2_day,
+            &above.monthly_baked_mean_dli_mol_m2_day,
+        ),
+        monthly_rsr: std::array::from_fn(|month| {
+            relative_shade_ratio(mean[month], light.monthly_open_sky_dli_mol_m2_day[month])
+        }),
+        at_heights: Vec::new(),
+        ..light.clone()
+    })
+}
+
 /// The months of the crop's catalog window that reach at least one day into the site's own season
 /// for this crop: from the last spring freeze, brought forward for a crop hardy enough to be sown
 /// before it (a negative `frost_offset_days`, the sign the calendar's planting floor reads), to the
@@ -139,6 +211,7 @@ pub fn season_light_for(
     site: &Site,
     percentile: ExceedancePercentile,
 ) -> SeasonLight {
+    let light: &BedLight = &light_for_crop(light, crop);
     let window = growing_window_for(crop, site.location.latitude_deg);
     let months = season_months_for(crop, site, window, percentile);
     let ceiling = crop
@@ -297,6 +370,7 @@ pub fn light_gate(
     site: &Site,
     percentile: ExceedancePercentile,
 ) -> LightGateOutcome {
+    let light: &BedLight = &light_for_crop(light, crop);
     let season_light = season_light_for(crop, light, site, percentile);
     let minimum = *crop.light.dli_min_mol_m2_day.value();
     let target = *crop.light.dli_target_mol_m2_day.value();
@@ -323,7 +397,7 @@ pub fn light_gate(
                     LimitingFactorKind::DliMinimum { month },
                     (mean / minimum.max(1.0)).clamp(0.0, 1.0),
                     format!(
-                        "Only {} mol/m²/d reaches this bed in {}, and this crop needs at least {}",
+                        "Only {} mol/m²/d reaches this crop's height in {}, and the crop needs at least {}",
                         to_fixed(mean, 1),
                         month_name(month),
                         to_fixed(minimum, 1),
@@ -339,7 +413,7 @@ pub fn light_gate(
             LimitingFactorKind::MaxDesignRsr,
             (max_design_rsr / season_light.baked_rsr.max(0.001)).clamp(0.0, 1.0),
             format!(
-                "Panels and anything drawn take {} percent of this bed's light over the season, above the {} percent limit set for this kind of crop",
+                "Panels and anything drawn take {} percent of the light at this crop's height over the season, above the {} percent limit set for this kind of crop",
                 to_fixed(season_light.baked_rsr * 100.0, 0),
                 to_fixed(max_design_rsr * 100.0, 0),
             ),
@@ -364,7 +438,7 @@ pub fn light_gate(
             LimitingFactorKind::DliSurvivalCeiling,
             (survival_ceiling / mean.max(0.001)).clamp(0.0, 1.0),
             format!(
-                "This bed averages {} mol/m²/d over the season, at or above the {} at which a field study saw this plant's survival fall",
+                "The light at this crop's height averages {} mol/m²/d over the season, at or above the {} at which a field study saw this plant's survival fall",
                 to_fixed(mean, 1),
                 to_fixed(survival_ceiling, 1),
             ),
@@ -395,7 +469,7 @@ pub fn light_gate(
                 LimitingFactorKind::DliDisorderCeiling { month },
                 fit,
                 format!(
-                    "Mean light in this bed stays above {} mol/m²/d for a whole month, where greenhouse trials saw tipburn in lettuce. Outdoors the cultivar and the airflow matter more than the number, so treat it as a reason to pick a bolt-resistant variety or to sow earlier",
+                    "The light at this crop's height averages above {} mol/m²/d for a whole month, where greenhouse trials saw tipburn in lettuce. Outdoors the cultivar and the airflow matter more than the number, so treat it as a reason to pick a variety that resists tipburn or to sow earlier",
                     to_fixed(ceiling, 0),
                 ),
             ),

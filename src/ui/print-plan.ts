@@ -2,10 +2,11 @@ import { buildAgenda } from '../recommend/agenda'
 import { seasonAnchors } from '../recommend/calendar'
 import { calendarFor } from '../recommend/planting'
 import { standingOf } from '../simulation/score'
+import type { LengthUnit } from '../state/slices'
 import { extentOf, polygonAreaM2 } from '../state/geom'
 import type { BedCalendar } from '../types/calendar'
 import type { Crop } from '../types/crop'
-import type { Bed, GardenPlot } from '../types/garden'
+import { isSupportRole, type Bed, type GardenPlot } from '../types/garden'
 import type { IrrigationMethod } from '../types/garden'
 import type { FixedTilt, PvArray, TrackerConfig } from '../types/pv'
 import type { SeasonReport } from '../types/simulation'
@@ -13,7 +14,17 @@ import type { ExceedancePercentile, Site } from '../types/site'
 import { actionLabel, groupLabel, recurrenceLabel } from './agenda'
 import { dayLabel, methodLabel, noFrostSentence } from './calendar'
 import { cropHoursOf } from './crop-hours'
-import { approxPlural, bedName, cropName, plural, SOURCE_NAME } from './format'
+import {
+  approxPlural,
+  bedName,
+  cropName,
+  formatAreaTo,
+  formatLengthTo,
+  plural,
+  rowsOfPanels,
+  SOURCE_NAME,
+} from './format'
+import { showLength } from './length-units'
 
 /**
  * The design as one sheet of paper.
@@ -60,6 +71,8 @@ export interface PrintInputs {
   readonly calendars: readonly BedCalendar[]
   readonly reports: readonly SeasonReport[]
   readonly today: number
+  /** The unit every length and area on the sheet prints in, the one the design is kept in */
+  readonly unit?: LengthUnit
 }
 
 const IRRIGATION_WORDS: Readonly<Record<IrrigationMethod, string>> = {
@@ -102,21 +115,42 @@ const trackerWords = (tracker: Exclude<TrackerConfig, FixedTilt>): string =>
     ? `on a tracker that turns edge-on to the sun, up to its stop, ${cropHoursOf(tracker.trackFromSolarHour, tracker.trackUntilSolarHour).printed}`
     : 'on a tracker that follows the sun'
 
-export const panelLine = (array: PvArray): string => {
+export const panelLine = (array: PvArray, unit: LengthUnit = 'm'): string => {
   const { geometry, tracker } = array
   const mounting =
     tracker.mode === 'fixed'
       ? `fixed at ${String(Math.round(tracker.tiltDeg))} degrees facing ${compassLabel(tracker.surfaceAzimuthDeg)}`
       : trackerWords(tracker)
   const clearance = tracker.mode === 'fixed' ? 'of headroom' : 'to the axis'
-  return `${plural(geometry.rowCount, 'row', 'rows')} of ${plural(geometry.modulesPerRow, 'panel', 'panels')} running ${rowsRun(geometry.rowAzimuthDeg)}, ${geometry.pitchM.toFixed(1)} m apart, ${geometry.clearanceHeightM.toFixed(1)} m ${clearance}, ${mounting}`
+  const { rows, stack } = rowsOfPanels(array)
+  return [
+    `${rows} running ${rowsRun(geometry.rowAzimuthDeg)}`,
+    stack,
+    // a single row has no spacing to give
+    geometry.rowCount > 1 ? `${formatLengthTo(geometry.pitchM, unit, 1)} apart` : null,
+    `${formatLengthTo(geometry.clearanceHeightM, unit, 1)} ${clearance}`,
+    mounting,
+  ]
+    .filter((part) => part !== null)
+    .join(', ')
 }
 
-const bedSize = (bed: Bed): string => {
+/** Two sides as "8.0 x 1.4 m", or as "26.2 x 4.6 ft" */
+const sidesLine = (widthM: number, depthM: number, unit: LengthUnit): string => {
+  const figure = (valueM: number): string => showLength(valueM, unit, (value) => value).toFixed(1)
+  return `${figure(widthM)} x ${figure(depthM)} ${unit}`
+}
+
+const bedSize = (bed: Bed, unit: LengthUnit): string => {
   const extent = extentOf([bed.footprint.exterior])
   const widthM = extent.maxXM - extent.minXM
   const depthM = extent.maxYM - extent.minYM
-  return `${widthM.toFixed(1)} x ${depthM.toFixed(1)} m (${bed.areaM2.toFixed(1)} m²), ${(bed.raisedHeightM * 100).toFixed(0)} cm high, pH ${bed.soil.phUnits.toFixed(1)}, ${IRRIGATION_WORDS[bed.irrigation.method]}`
+  // the sides of a raised bed print in centimeters, and in feet as its own field shows them
+  const height =
+    unit === 'm'
+      ? `${(bed.raisedHeightM * 100).toFixed(0)} cm`
+      : `${String(showLength(bed.raisedHeightM, unit, (value) => value))} ft`
+  return `${sidesLine(widthM, depthM, unit)} (${formatAreaTo(bed.areaM2, unit, 1)}), ${height} high, pH ${bed.soil.phUnits.toFixed(1)}, ${IRRIGATION_WORDS[bed.irrigation.method]}`
 }
 
 const plantingLine = (
@@ -128,9 +162,13 @@ const plantingLine = (
   const calendar = calendarFor(calendars, bed.id, planting.cropId)
   const method = calendar?.plantings[0]?.method
   const verb = method === undefined ? 'Sow' : methodLabel(method)
+  // a support plant prints its sowing and no harvest
+  const harvest = isSupportRole(planting.role)
+    ? ''
+    : `, harvest ${dayLabel(planting.harvestStartDay)} to ${dayLabel(planting.harvestEndDay)}`
   return {
     crop: cropName(catalog, planting.cropId),
-    line: `${verb} ${dayLabel(planting.sowDay)}, harvest ${dayLabel(planting.harvestStartDay)} to ${dayLabel(planting.harvestEndDay)}, ${approxPlural(planting.plantCount, 'plant', 'plants')}`,
+    line: `${verb} ${dayLabel(planting.sowDay)}${harvest}, ${approxPlural(planting.plantCount, 'plant', 'plants')}`,
   }
 }
 
@@ -144,13 +182,13 @@ const seasonLine = (site: Site | null, percentile: ExceedancePercentile): string
 }
 
 export const buildPrintSheet = (input: PrintInputs): PrintSheet => {
-  const plot = input.plot
+  const { plot, unit = 'm' } = input
   const beds = plot?.beds ?? []
   const extent = plot === null ? null : extentOf([plot.boundary.exterior])
   const plotLine =
     plot === null || extent === null
       ? 'No plot drawn yet'
-      : `${(extent.maxXM - extent.minXM).toFixed(1)} x ${(extent.maxYM - extent.minYM).toFixed(1)} m (${polygonAreaM2(plot.boundary).toFixed(0)} m²), ${plural(beds.length, 'bed', 'beds')}`
+      : `${sidesLine(extent.maxXM - extent.minXM, extent.maxYM - extent.minYM, unit)} (${formatAreaTo(polygonAreaM2(plot.boundary), unit, 0)}), ${plural(beds.length, 'bed', 'beds')}`
   const agenda = buildAgenda({
     beds,
     calendars: input.calendars,
@@ -170,10 +208,10 @@ export const buildPrintSheet = (input: PrintInputs): PrintSheet => {
     title: `Garden plan for ${input.locationLabel}`,
     season: seasonLine(input.site, input.frostPercentile),
     plot: plotLine,
-    panels: (plot?.arrays ?? []).map(panelLine),
+    panels: (plot?.arrays ?? []).map((array) => panelLine(array, unit)),
     beds: beds.map((bed) => ({
       label: bed.label,
-      size: bedSize(bed),
+      size: bedSize(bed, unit),
       plantings: bed.plantings.map((planting) =>
         plantingLine(bed, planting, input.catalog, input.calendars),
       ),

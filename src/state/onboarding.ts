@@ -344,15 +344,21 @@ export const archetypeLeaning = (objective: DesignObjective): CandidateArchetype
   return preset === null ? 'balanced' : ARCHETYPE_BY_PRESET[preset]
 }
 
+// a row laid out in the garden's own panels divides back into a whole number but for its last digit
+const ROOM_ROUNDING = 1e-9
+
 /** The candidate's geometry and tracker on the array already in the plot, or on a new one */
 export const arrayFromCandidate = (
   candidate: ArrayCandidate,
   existing: PvArray | null,
 ): PvArray => {
-  const patch = {
-    label: candidate.label,
-    geometry: candidate.geometry,
-    tracker: candidate.tracker,
-  }
-  return existing === null ? makeArray(1, patch) : { ...existing, ...patch }
+  const { label, geometry, tracker } = candidate
+  if (existing === null) return makeArray(1, { label, geometry, tracker })
+  // the garden keeps its own panel, which can be wider or narrower than the search's: as many of it
+  // as the search's row has room for
+  const modulesPerRow = Math.max(
+    1,
+    Math.floor(geometry.rowLengthM / existing.module.widthM + ROOM_ROUNDING),
+  )
+  return { ...existing, label, geometry: { ...geometry, modulesPerRow }, tracker }
 }

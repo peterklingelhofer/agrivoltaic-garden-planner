@@ -3,7 +3,6 @@ import type { CitationId } from '../../types/citation-ids.generated'
 import {
   BASIL_DLI_FLOOR,
   LETTUCE_DLI_TARGET_HIGH,
-  POTATO_SHADE_CEILING,
   RASPBERRY_DLI_FLOOR,
   SPINACH_DLI_TARGET_HIGH,
   SPINACH_DLI_TARGET_LOW,
@@ -12,6 +11,15 @@ import {
   WILD_GINGER_SURVIVAL_CEILING,
 } from '../pinned-figures.ts'
 import type { CropRow } from './schema'
+
+/**
+ * Degree-days over the hot kind's 12.8 C base in a day at 20 C, the day a warm crop's catalog
+ * days are counted in (`GDD_PER_DAY` in schema.ts). Eggplant, okra, melon, watermelon and sweet
+ * potato are sold for temperate gardens, where trials from Maine to Delaware picked them on about
+ * their catalog days, so their needs are their days times this. The hot kind's own rate asks for
+ * days at 26.8 C
+ */
+export const TEMPERATE_DAY_OVER_HOT_BASE = 7.2
 
 /**
  * The two extension documents, kept apart because they print different things and a row may cite
@@ -70,7 +78,7 @@ const BASIL_CAVEAT =
  * number
  */
 const VINE_CROP_CAVEAT =
-  'The 15 is Runkle 2011’s figure for vine crops as a group, "at least 15 (and preferably more than 20)", in a sentence that names no crop. The lowest band Purdue HO-238-B-W marks acceptable for tomato and pepper is 10 to 12. The 20 to 30 is the range Virginia Cooperative Extension’s Table 3 prints for tomato. Both are greenhouse figures and neither traces to a tomato experiment. The yield curve for these crops is Laub’s fruity-vegetables group, three studies (bell pepper under nets and sweet pepper under cloth, both subtropical, and squash), none of them tomato. The field trials cited for these crops (Mata et al. 2026 at Bridgeton, Ben Naim et al. 2025 in Israel) measured yield losses that grew with shading, with no gain measured anywhere'
+  'The 15 is Runkle 2011’s figure for vine crops as a group, "at least 15 (and preferably more than 20)", in a sentence that names no crop. The lowest band Purdue HO-238-B-W marks acceptable for tomato and pepper is 10 to 12. The 20 to 30 is the range Virginia Cooperative Extension’s Table 3 prints for tomato. Both are greenhouse figures and neither traces to a tomato experiment. The yield curve for these crops is Laub’s fruity-vegetables group, three studies (bell pepper under nets and sweet pepper under cloth, both subtropical, and squash), none of them tomato. The field trials cited for these crops (Mata et al. 2026 at Bridgeton, Ben Naim et al. 2025 in Israel) measured yield losses that grew with shading, and neither measured a gain'
 
 /** Spinach carries Virginia Extension's own spinach row, and a floor that table doesn't print */
 const SPINACH_CAVEAT =
@@ -81,10 +89,6 @@ const STRAWBERRY_CAVEAT =
   '25 mol/m2/d is the level Widmer et al. 2026 found maintains trial-average yield under agrivoltaic cover, from a four-year study of 21 cases in Switzerland, every one substrate-grown under a protective cover. The 30 at the top of the band is where the Ohio State Kubota Lab’s greenhouse guidance reports strawberry plants tend to be stressed. Neither figure is a failure point, and transfer to an in-ground bed is an extrapolation'
 const RASPBERRY_CAVEAT =
   '15 mol/m2/d is the level Widmer et al. 2026 found maintains trial-average yield for raspberry, on the same convention as strawberry. They publish no target band and no shading percentage for raspberry, so the 18 to 25 is the catalog’s own'
-
-/** The one row whose shade ceiling a trial on the crop itself stands behind */
-const POTATO_CEILING_NOTE =
-  "Potato is the one crop in this catalog with a shade trial of its own: Weselek et al. 2021 grew it under an array at about 30 percent shade across two seasons, and Laub et al. 2022 class tubers and root crops as tolerant to about half the light. The 50 percent ceiling is where the reviews put potato's yield-loss threshold, well past anything the trial tested"
 
 /** Potato keeps a tier B record for its shade behavior, and neither cited work prints a DLI */
 const POTATO_CAVEAT =
@@ -110,6 +114,12 @@ const SWEET_CORN_NOTE =
   'The corn trials in the meta-analysis are grain corn, and sweet corn is cut at the milk stage, so the loss this curve predicts is likely overstated for it'
 const NO_HARVEST_NOTE =
   'The forages curve is a biomass-yield response measured on cut hay and pasture. Nothing is harvested from this planting, so a relative yield means nothing for it'
+/**
+ * Tomato, both peppers and eggplant sit in the meta-analysis's own group, so their note names no
+ * analogy. It puts the two field trials that grew these crops under panels beside the pooled curve
+ */
+const FIELD_TRIAL_NOTE =
+  'Two field trials under panels measured yield losses that grew with shading, and neither measured a gain: Mata et al. 2026 at Bridgeton, New Jersey, on tomato, bell pepper and eggplant, and Ben Naim et al. 2025 in Israel on tomato'
 
 /**
  * ECOCROP names its climate zones in Trewartha's letters. Read onto the Köppen codes
@@ -198,6 +208,7 @@ export const CROP_ROWS: readonly CropRow[] = [
       support: 'cage',
       dliCitations: VINE_CROPS,
       dliCaveat: VINE_CROP_CAVEAT,
+      laubNote: FIELD_TRIAL_NOTE,
     },
   ],
   [
@@ -232,6 +243,7 @@ export const CROP_ROWS: readonly CropRow[] = [
       minSoilTempC: 18,
       dliCitations: VINE_CROPS,
       dliCaveat: VINE_CROP_CAVEAT,
+      laubNote: FIELD_TRIAL_NOTE,
     },
   ],
   [
@@ -260,6 +272,7 @@ export const CROP_ROWS: readonly CropRow[] = [
       minSoilTempC: 18,
       dliCitations: VINE_CROPS,
       dliCaveat: VINE_CROP_CAVEAT,
+      laubNote: FIELD_TRIAL_NOTE,
     },
   ],
   [
@@ -280,7 +293,13 @@ export const CROP_ROWS: readonly CropRow[] = [
     60,
     1,
     0.7,
-    { harvestDays: 60, dtmRef: 'transplant' },
+    {
+      harvestDays: 60,
+      dtmRef: 'transplant',
+      gddToMaturity: 85 * TEMPERATE_DAY_OVER_HOT_BASE,
+      // the Bridgeton trial grew eggplant, and it lost the most of the three crops
+      laubNote: FIELD_TRIAL_NOTE,
+    },
   ],
   [
     'tomatillo',
@@ -586,7 +605,7 @@ export const CROP_ROWS: readonly CropRow[] = [
     120,
     0.4,
     2.5,
-    { zr: 1.15, p: 0.4 },
+    { zr: 1.15, p: 0.4, gddToMaturity: 85 * TEMPERATE_DAY_OVER_HOT_BASE },
   ],
   [
     'watermelon',
@@ -606,7 +625,7 @@ export const CROP_ROWS: readonly CropRow[] = [
     150,
     0.4,
     3,
-    { zr: 1.1, p: 0.4 },
+    { zr: 1.1, p: 0.4, gddToMaturity: 95 * TEMPERATE_DAY_OVER_HOT_BASE },
   ],
   [
     'okra',
@@ -626,7 +645,7 @@ export const CROP_ROWS: readonly CropRow[] = [
     45,
     1.5,
     0.6,
-    { harvestDays: 60 },
+    { harvestDays: 60, gddToMaturity: 60 * TEMPERATE_DAY_OVER_HOT_BASE },
   ],
   [
     'roselle',
@@ -1173,6 +1192,9 @@ export const CROP_ROWS: readonly CropRow[] = [
       // never mentions sweet corn. Upper 30 C = 86 F, on which both sources agree
       gddBase: 6.7,
       gddUpper: 30,
+      // EM 9305 Table 4, Luscious direct-seeded: 1,854 F degree-days over 44 F to the first fresh
+      // harvest, in 78 days (1,854 / 1.8 = 1,030)
+      gddToMaturity: 1030,
       betweenCm: 75,
       laubNote: SWEET_CORN_NOTE,
     },
@@ -1509,9 +1531,6 @@ export const CROP_ROWS: readonly CropRow[] = [
     {
       zr: 0.5,
       p: 0.35,
-      maxRsr: POTATO_SHADE_CEILING.value,
-      maxRsrTier: 'B',
-      maxRsrNote: POTATO_CEILING_NOTE,
       betweenCm: 75,
       dliCitations: ['weselek2021-potato', 'laub2022-shade-meta'],
       dliCaveat: POTATO_CAVEAT,
@@ -1523,8 +1542,7 @@ export const CROP_ROWS: readonly CropRow[] = [
     'Oxalidaceae',
     'oca|new zealand yam',
     // laubGroup, dliClass, habit, archetype and DLI figures as potato, the catalog's other crop
-    // planted from a seed tuber, at tier C: potato's tier B rests on a trial of potato itself and
-    // its shade ceiling on Laub's sentence (`POTATO_SHADE_CEILING`)
+    // planted from a seed tuber, at tier C: potato's tier B rests on a trial of potato itself
     'tubers-root-crops',
     'root-tuber',
     'upright-herb',
@@ -1610,7 +1628,7 @@ export const CROP_ROWS: readonly CropRow[] = [
     30,
     0.3,
     1.5,
-    { zr: 1.25, p: 0.65 },
+    { zr: 1.25, p: 0.65, gddToMaturity: 110 * TEMPERATE_DAY_OVER_HOT_BASE },
   ],
   [
     'jicama',
@@ -7556,6 +7574,9 @@ export const CROP_ROWS: readonly CropRow[] = [
       cycle: [60, 120],
       // ECOCROP sheet 8418 climate zones: Aw, Ar, Bw, Bs, Cf, Cs, Cw
       koppen: [...AW, ...AR, ...BW, ...BS, ...CF, ...CS, ...CW],
+      // grain sorghum and the three millets sat in the forage class at 45 percent, where their own
+      // curve, corn's, leaves about 40 percent of the grain. They take corn's limit
+      maxRsr: 0.1,
     },
   ],
   [
@@ -7598,6 +7619,7 @@ export const CROP_ROWS: readonly CropRow[] = [
       // FAO-56 Table 22, "Millet": Zr 1.0-2.0 m, p 0.55, the 1.5 m midpoint
       zr: 1.5,
       p: 0.55,
+      maxRsr: 0.1,
     },
   ],
   [
@@ -7647,6 +7669,7 @@ export const CROP_ROWS: readonly CropRow[] = [
       // Zr 1.0-2.0 m, p 0.55, the 1.5 m midpoint
       zr: 1.5,
       p: 0.55,
+      maxRsr: 0.1,
     },
   ],
   [
@@ -7682,6 +7705,7 @@ export const CROP_ROWS: readonly CropRow[] = [
       cycle: [90, 300],
       // ECOCROP sheet 48747 climate zones: Aw, Bs, Cs
       koppen: [...AW, ...BS, ...CS],
+      maxRsr: 0.1,
     },
   ],
   [
@@ -7779,8 +7803,10 @@ export const CROP_ROWS: readonly CropRow[] = [
     'Poaceae',
     'teff|tef',
     // laubGroup, dliClass, habit, DLI figures, spacing, height and width as pearl-millet and
-    // sorghum-grain above (from sorghum-sudangrass)
-    'forages',
+    // sorghum-grain above (from sorghum-sudangrass). Teff is a C4 grass grown here for its grain,
+    // so it follows the same rule as those two, finger millet and foxtail millet: corn's curve
+    // and corn's shade limit
+    'corn-c4',
     'forages-c3-pasture',
     'clumping-grass',
     // ECOCROP sheet 5746's 2 C floor and 30 C ceiling sit in the temp override below. 'warm' is
@@ -7807,6 +7833,7 @@ export const CROP_ROWS: readonly CropRow[] = [
       // ECOCROP sheet 5746 climate zones: Aw, Bs, Cf, Cs, Cw, Do, Dc, Df, Dw. Do and Cf both
       // read onto Cfb, and Dc and Df both read onto Dfb, so the list is deduped
       koppen: [...new Set([...AW, ...BS, ...CF, ...CS, ...CW, ...DO, ...DC, ...DF, ...DW])],
+      maxRsr: 0.1,
     },
   ],
   [

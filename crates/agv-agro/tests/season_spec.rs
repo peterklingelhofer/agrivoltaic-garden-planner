@@ -310,6 +310,7 @@ fn bed_light_fixture(bed_id: &str, rsr: f64) -> BedLight {
     let under = open.map(|value| value * (1.0 - rsr));
     BedLight {
         bed_id: bed_id.to_owned(),
+        raised_height_m: 0.35,
         cell_count: 400,
         monthly_mean_dli_mol_m2_day: under,
         monthly_baked_mean_dli_mol_m2_day: under,
@@ -322,6 +323,7 @@ fn bed_light_fixture(bed_id: &str, rsr: f64) -> BedLight {
             coefficient_of_variation: 0.15,
             min_over_mean: 0.8,
         },
+        at_heights: Vec::new(),
         quality: RasterQuality {
             subdivision: SkySubdivision::ReinhartMf2,
             sun_direction_count: 780,
@@ -667,6 +669,76 @@ fn refuses_the_family_the_ground_remembers_in_years_by_family() {
     );
 }
 
+/// How a potato fares in bed `a` in season 2, after this history
+fn potato_after(history: Vec<SeasonRecord>) -> OutcomeKind {
+    let settings = Settings {
+        history,
+        season: 2,
+        ..Settings::default()
+    };
+    only(&one_bed(vec![sown("a", "potato")]), settings).1.kind
+}
+
+/// A tomato left out for shade never went in, so once the rows are opened a potato, of the same
+/// family, goes into that bed the next season
+#[test]
+fn takes_a_potato_the_season_after_a_tomato_was_left_out_for_shade() {
+    let (first, outcome) = only(
+        &one_bed(vec![sown("a", "tomato")]),
+        Settings {
+            bed_light: Some(vec![bed_light_fixture("a", 0.8)]),
+            ..Settings::default()
+        },
+    );
+    assert_eq!(outcome.kind, OutcomeKind::TooDark);
+    assert!(first.records.is_empty());
+    assert_eq!(potato_after(first.records), OutcomeKind::Harvested);
+    // a tomato that grew there still blocks it
+    assert_eq!(
+        potato_after(vec![record(1, "tomato", true)]),
+        OutcomeKind::Refused
+    );
+}
+
+/// The light is asked before the year's frost and the length of its season. A tomato set out on day
+/// 87 is lost to the frost of day 125 in a lit bed, and one sown on day 240 doesn't ripen there, and
+/// the ground remembers each, so no potato follows it. In a bed past its light limit neither goes
+/// in, whatever the year: no record holds it, and a potato is harvested there the next season
+#[test]
+fn leaves_out_a_planting_past_its_light_limit_whatever_the_years_frost_would_do_to_it() {
+    let set_out_early = one_bed(vec![planting("a", "tomato", 45.0, 220.0, 260.0)]);
+    let sown_late = one_bed(vec![planting("a", "tomato", 240.0, 275.0, 279.0)]);
+    for (plot, kind_in_the_light) in [
+        (set_out_early, OutcomeKind::Frosted),
+        (sown_late, OutcomeKind::Unripe),
+    ] {
+        let under = |bed_light: Vec<BedLight>| {
+            let settings = Settings {
+                bed_light: Some(bed_light),
+                ..Settings::default()
+            };
+            only(&plot, settings)
+        };
+        let (lit, outcome) = under(vec![bed_light_fixture("a", 0.1)]);
+        assert_eq!(outcome.kind, kind_in_the_light);
+        assert_eq!(lit.records, [record(1, "tomato", false)]);
+        assert_eq!(potato_after(lit.records), OutcomeKind::Refused);
+
+        let (shaded, outcome) = under(vec![bed_light_fixture("a", 0.8)]);
+        assert_eq!(outcome.kind, OutcomeKind::TooDark);
+        assert_eq!(
+            season_line(&shaded.report),
+            "about 0% of full yield, not planted, light limit (1 of 1)"
+        );
+        assert_eq!(shaded.report.advice.id, "too-dark");
+        assert!(shaded.records.is_empty());
+        assert_eq!(potato_after(shaded.records), OutcomeKind::Harvested);
+
+        // and a bed whose light isn't simulated yet says so first
+        assert_eq!(under(Vec::new()).1.kind, OutcomeKind::Unlit);
+    }
+}
+
 #[test]
 fn lets_shade_pay_for_itself_in_a_year_that_is_water_limited_and_not_in_one_that_is_not() {
     // a fruiting vegetable at a fifth of shade: Laub's band for the group reaches above a full
@@ -725,13 +797,15 @@ fn records_a_trial_of_an_untested_rule_the_bed_actually_ran_and_pays_it_at_most_
 #[test]
 fn remembers_what_stood_in_the_ground_and_not_what_the_ground_refused() {
     // a pole bean is tender, so sowing it on day 100 loses it to the spring frost. A carrot would
-    // have shrugged the same frost off, which is `frost_hardy` doing its job
+    // have shrugged the same frost off, which is `frost_hardy` doing its job. The bed is in the
+    // open, since a tenth of shade is past a pole bean's light limit and it would never go in
     let result = run(
         &one_bed(vec![
             sown("a", "tomato"),
             planting("a", "bean-pole", 100.0, 220.0, 260.0),
         ]),
         Settings {
+            bed_light: Some(vec![bed_light_fixture("a", 0.0)]),
             history: vec![record(1, "pepper-hot", true)],
             season: 2,
             ..Settings::default()
@@ -1064,9 +1138,29 @@ fn names_the_extremes_by_the_sites_own_measures() {
             .year
     };
     assert_eq!(year_of(YearChoice::Hottest), Some(2018));
+    // neither 2019 nor 2020 has a day above 30 C, so the season's heat tells them apart
     assert_eq!(year_of(YearChoice::Coolest), Some(2019));
     assert_eq!(year_of(YearChoice::Driest), Some(2018));
     assert_eq!(year_of(YearChoice::Wettest), Some(2019));
+}
+
+/// A warm year with one freezing night in June. Its season's heat is counted from that night, so it
+/// comes to less than a cool year's, while it has more days above 30 C than any
+#[test]
+fn names_the_hottest_and_coolest_years_by_the_hot_days_their_cards_print() {
+    let mut weather = synthetic_year(2021, 12.5, 0.08);
+    weather.dry_bulb_c[160 * 24 + 4] = -1.0;
+    let years = [
+        record_years()[0].clone(),
+        record_years()[2].clone(),
+        measured_season_year(site(), 2021, &weather),
+    ];
+    let [warm, cool, late_frost] = years.each_ref().map(|year| &year.summary);
+    assert!(late_frost.gdd_base_10c < cool.gdd_base_10c);
+    assert!(late_frost.heat_days_above_30c > warm.heat_days_above_30c);
+    let year_of = |choice: YearChoice| choose_year(choice, typical(), &years, 0.0).summary.year;
+    assert_eq!(year_of(YearChoice::Hottest), late_frost.year);
+    assert_eq!(year_of(YearChoice::Coolest), cool.year);
 }
 
 #[test]
@@ -1168,7 +1262,7 @@ fn gives_the_harvest_the_electricity_and_what_didnt_come_in() {
 fn names_the_commonest_reason_and_not_every_reason() {
     use OutcomeKind::{Frosted, TooDark};
     let line = season_line(&coach_report(&[TooDark, TooDark, Frosted], Some(0.1), None));
-    assert!(line.contains("below the crop's light minimum (2 of 3)"));
+    assert!(line.contains("not planted, light limit (2 of 3)"));
     assert!(!line.contains("frost"));
 }
 
@@ -1685,7 +1779,7 @@ fn replayed_plot() -> GardenPlot {
 const REPLAY: [(f64, &str); 12] = [
     (
         0.6724276527653408,
-        "about 65% of full yield, about 32,000 kWh, below the crop's light minimum (2 of 10)",
+        "about 65% of full yield, about 32,000 kWh, not planted, light limit (2 of 10)",
     ),
     (
         0.3244368145790925,
@@ -1697,7 +1791,7 @@ const REPLAY: [(f64, &str); 12] = [
     ),
     (
         0.7085114799082642,
-        "about 70% of full yield, about 32,000 kWh, below the crop's light minimum (2 of 10)",
+        "about 70% of full yield, about 32,000 kWh, not planted, light limit (2 of 10)",
     ),
     (
         0.33764621418438573,
@@ -1709,7 +1803,7 @@ const REPLAY: [(f64, &str); 12] = [
     ),
     (
         0.6773975207132837,
-        "about 70% of full yield, about 32,000 kWh, below the crop's light minimum (2 of 10)",
+        "about 70% of full yield, about 32,000 kWh, not planted, light limit (2 of 10)",
     ),
     (
         0.3350808790004586,
@@ -1721,7 +1815,7 @@ const REPLAY: [(f64, &str); 12] = [
     ),
     (
         0.6600820070831585,
-        "about 65% of full yield, about 32,000 kWh, below the crop's light minimum (2 of 10)",
+        "about 65% of full yield, about 32,000 kWh, not planted, light limit (2 of 10)",
     ),
     (
         0.3427853566922053,
@@ -1774,7 +1868,7 @@ const OPEN_SEASON_TASKS: [&str; 4] = [
 
 const SOLANACEAE_REFUSED: &str = "This crop family grew here too recently and the soil still carries Verticillium and Fusarium wilts, early blight, bacterial canker. The family needs 3 years off this bed (Verticillium and Fusarium wilts, early blight, bacterial canker)";
 const BRASSICA_REFUSED: &str = "This crop family grew here too recently and the soil still carries clubroot. The family needs 3 years off this bed (Plasmodiophora brassicae (clubroot))";
-const TOO_DARK: &str = "Panels and anything drawn take 10 percent of this bed's light over the season, above the 10 percent limit set for this kind of crop";
+const TOO_DARK: &str = "Panels and anything drawn take 10 percent of the light at this crop's height over the season, above the 10 percent limit set for this kind of crop";
 const FROST_CUT_AT_305: &str = "The harvest runs to day 305 and the first fall frost came on day 295, which cut it short. The yield drawn still counts the whole harvest window, with nothing taken off for the days lost";
 const STOOD: &str =
     "This perennial stood in the bed from last season, so the rotation rule doesn't apply to it";
@@ -1801,11 +1895,12 @@ fn assert_replayed(got: Option<f64>, wanted: f64, season: u32) {
 
 /// Twelve seasons of the example plot on its saved seed, the way the store runs them, with the
 /// ground remembering. Every season's records are the plantings that went into the ground,
-/// harvested or lost, and the history grows by exactly those, while a refused planting leaves no
-/// trace. The TypeScript ran the same twelve seasons on the same fixtures, and every kind, draw,
-/// line, advice, job and count below is what it printed, to the bit. The year's electricity is the
-/// exception: the chain now counts both faces of a row and the sky and ground the next row hides,
-/// so its kilowatt-hours are the chain's own
+/// harvested or lost, and the history grows by exactly those, while a planting refused or left out
+/// leaves no trace. The TypeScript ran the same twelve seasons on the same fixtures, and every
+/// kind, draw, line, advice, job and count below is what it printed, to the bit, with two
+/// exceptions. The chain now counts both faces of a row and the sky and ground the next row hides,
+/// so the year's kilowatt-hours are the chain's own. And a planting past its light limit is left
+/// out now, where the TypeScript counted it as grown, so its words are newer and no record holds it
 #[test]
 fn replays_twelve_seasons_of_the_example_plot_on_its_saved_seed_as_the_typescript_did() {
     use OutcomeKind::{Harvested, Refused, TooDark};
@@ -1826,11 +1921,7 @@ fn replays_twelve_seasons_of_the_example_plot_on_its_saved_seed_as_the_typescrip
             .filter(|outcome| {
                 matches!(
                     outcome.kind,
-                    Harvested
-                        | OutcomeKind::Frosted
-                        | OutcomeKind::Unripe
-                        | TooDark
-                        | OutcomeKind::Unlit
+                    Harvested | OutcomeKind::Frosted | OutcomeKind::Unripe | OutcomeKind::Unlit
                 )
             })
             .collect();
@@ -1877,7 +1968,7 @@ fn replays_twelve_seasons_of_the_example_plot_on_its_saved_seed_as_the_typescrip
             assert_eq!(report.advice.id, "too-dark");
             assert_eq!(
                 report.advice.text,
-                "2 plantings under the panels fell below the crop's light minimum. Choose a more shade-tolerant crop, or space the panel rows wider."
+                "2 plantings were left out because their beds are past the crops' light limits. Choose a more shade-tolerant crop, or space the panel rows wider."
             );
         } else {
             assert!(tasks.is_empty(), "season {season}");
@@ -1935,9 +2026,10 @@ fn replays_twelve_seasons_of_the_example_plot_on_its_saved_seed_as_the_typescrip
             );
         }
     }
-    // 64 harvests and 24 plantings lost to shade are remembered, and the 32 refusals aren't
+    // the 64 harvests are remembered, and the 24 plantings left out for light and the 32 refusals
+    // aren't
     assert_eq!(tally, [(Harvested, 64), (TooDark, 24), (Refused, 32)]);
-    assert_eq!(history.len(), 88);
+    assert_eq!(history.len(), 64);
 }
 
 /// A report as the TypeScript probe built them: a tomato in each outcome, half a crop where it
@@ -2008,7 +2100,7 @@ fn says_the_line_and_the_advice_of_three_reports_byte_for_byte_as_the_typescript
                 Some(4120.0),
                 coach_year(),
             ),
-            "about 60% of full yield, about 4,100 kWh, below the crop's light minimum (2 of 5)",
+            "about 60% of full yield, about 4,100 kWh, not planted, light limit (2 of 5)",
             "frosted",
             "2 plantings lost to frost. The last spring frost fell on day 120 of the year and the first fall frost on day 280. Sow later, harvest earlier, or choose a frost-hardy crop.",
             Some("bed-b"),
@@ -2087,10 +2179,14 @@ fn says_what_the_typescripts_season_said_on_these_fixtures_word_for_word() {
         said(&tomato_at(60.0, 220.0, 260.0), Settings::default()),
         "Sown under cover on day 60 and set out on day 102, outside this year's frost-free window from day 125 to day 280. tomato doesn't tolerate frost"
     );
+    // in the open, since a tenth of shade is past a pole bean's light limit
     assert_eq!(
         run(
             &one_bed(vec![sown("a", "tomato"), planting("a", "bean-pole", 100.0, 220.0, 260.0)]),
-            after("pepper-hot"),
+            Settings {
+                bed_light: Some(vec![bed_light_fixture("a", 0.0)]),
+                ..after("pepper-hot")
+            },
         )
         .report
         .outcomes[1]
@@ -2099,7 +2195,7 @@ fn says_what_the_typescripts_season_said_on_these_fixtures_word_for_word() {
     );
     assert_eq!(
         said(&tomato_at(240.0, 275.0, 279.0), Settings::default()),
-        "tomato needs about 93 days to mature here and this sowing had 40 before the first fall frost"
+        "tomato needs about 80 days to mature here and this sowing had 40 before the first fall frost"
     );
     assert_eq!(
         said(&tomato_at(140.0, 220.0, 300.0), Settings::default()),
@@ -2113,7 +2209,7 @@ fn says_what_the_typescripts_season_said_on_these_fixtures_word_for_word() {
                 ..Settings::default()
             },
         ),
-        "Only 5.6 mol/m²/d reaches this bed in May, and this crop needs at least 15.0"
+        "Only 5.6 mol/m²/d reaches this crop's height in May, and the crop needs at least 15.0"
     );
     assert_eq!(
         said(
@@ -2161,7 +2257,7 @@ fn says_what_the_typescripts_season_said_on_these_fixtures_word_for_word() {
         ])),
         (
             "too-dark".to_owned(),
-            "1 planting under the panels fell below the crop's light minimum. Choose a more shade-tolerant crop, or space the panel rows wider.".to_owned(),
+            "1 planting was left out because its bed is past the crop's light limit. Choose a more shade-tolerant crop, or space the panel rows wider.".to_owned(),
             Some("c".to_owned()),
         )
     );

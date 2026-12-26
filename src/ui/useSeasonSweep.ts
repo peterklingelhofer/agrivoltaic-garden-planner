@@ -3,6 +3,7 @@ import { prefersReducedMotion } from '../state/motion'
 import { EMPTY_LIST } from '../state/slices'
 import { useAppStore } from '../state/store'
 import { atDayOfYear, weatherDayOfYear } from '../state/sun'
+import { isSupportRole } from '../types/garden'
 import type { YearSummary } from '../types/simulation'
 import { cropName } from './format'
 
@@ -135,11 +136,14 @@ export const useSeasonEvent = (): string | null => {
       plot === null
         ? EMPTY_LIST
         : plot.beds.flatMap((bed) =>
-            bed.plantings.map((planting) => ({
-              bedLabel: bed.label,
-              cropLabel: cropName(catalog, planting.cropId),
-              harvestEndDay: planting.harvestEndDay,
-            })),
+            // a support plant has no harvest to name
+            bed.plantings
+              .filter((planting) => !isSupportRole(planting.role))
+              .map((planting) => ({
+                bedLabel: bed.label,
+                cropLabel: cropName(catalog, planting.cropId),
+                harvestEndDay: planting.harvestEndDay,
+              })),
           ),
     [plot, catalog],
   )

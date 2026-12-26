@@ -148,7 +148,14 @@ export const canopyCards = (shape: CanopyShape, budget: number): BufferGeometry 
       const [su, sv] = corners[(index + spin) % 4] ?? corners[0]
       uvs.push((flip ? -su : su) / 2 + 0.5, sv / 2 + 0.5)
     }
-    indices.push(base, base + 1, base + 2, base, base + 2, base + 3)
+    // the front of the card is the side its normal points to: three turns the normal round on the
+    // back of a two-sided face, and the occlusion pass draws fronts alone
+    const outward = corner.crossVectors(tangent, cardUp).dot(normal) > 0
+    indices.push(
+      ...(outward
+        ? [base, base + 1, base + 2, base, base + 2, base + 3]
+        : [base, base + 2, base + 1, base, base + 3, base + 2]),
+    )
   }
 
   const geometry = new BufferGeometry()

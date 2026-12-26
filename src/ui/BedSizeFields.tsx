@@ -3,12 +3,17 @@ import { extentOf, extentSize, isRectangle, metersBetween, resizedRectangle } fr
 import { useAppStore } from '../state/store'
 import type { Bed } from '../types/garden'
 import { NumberField } from './controls'
-import { lengthStep, showLength, showLimit, toMeters, useLengthUnit } from './length-units'
+import {
+  hundredth,
+  lengthStep,
+  showLength,
+  showLimit,
+  toMeters,
+  useLengthUnit,
+} from './length-units'
 
 /** Narrower than this is a path, and a bed at least this wide is one a hand fits in */
 export const MIN_BED_M = 0.3
-
-const hundredth = (value: number): number => Math.round(value * 100) / 100
 
 /**
  * A rectangular bed's two sides, typed in whichever unit is showing. These fields size a bed
@@ -29,7 +34,7 @@ export const BedSizeFields = ({ bed }: { readonly bed: Bed }): ReactElement | nu
     return (
       <p className="panel-sub" data-testid="readout-bed-size-note">
         Width and length fields appear for rectangular beds. This one was drawn by hand, so its
-        corners set its size: move them in Move mode.
+        corners set its size. To change its shape, draw a new bed and remove this one.
       </p>
     )
   const widthM = metersBetween(a, b)

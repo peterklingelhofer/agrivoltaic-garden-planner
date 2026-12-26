@@ -6,6 +6,7 @@ import {
   PAYBACK_CAVEAT,
   paybackBlocker,
 } from '../data/economy'
+import { cropById } from '../data/crops'
 import { EXPORT_CAVEAT, RETAIL_PRICE_CAVEAT } from '../data/retail-price'
 import { shadeBenefitScale, waterLimitedIndex } from '../data/water'
 import { approxKwh, money, OUTCOME_LABEL, percent, seasonLine } from '../simulation/coach'
@@ -26,7 +27,7 @@ import { useAppStore } from '../state/store'
 import type { CompanionRule, FolkloreCompanionRule } from '../types/companion'
 import type { Crop } from '../types/crop'
 import type { PriceInUse } from '../types/economy'
-import type { Bed } from '../types/garden'
+import { isSupportRole, type Bed } from '../types/garden'
 import type { RuleId } from '../types/ids'
 import type {
   PlantingOutcome,
@@ -131,7 +132,7 @@ const versusTypical = (value: number, typical: number | null): string => {
 const thirstLine = (year: YearSummary, subject: string): string =>
   shadeBenefitScale({ index: year.waterIndex }) > 0
     ? 'Dry enough here for panel shade to raise yield.'
-    : `${subject} wasn't dry enough for shade to raise yield. Rain left about ${percent(year.waterIndex)} of the season's water demand unmet. Shade raises yield only past ${percent(waterLimitedIndex())}.`
+    : `${subject} wasn't dry enough for shade to raise yield. Rain left about ${percent(year.waterIndex)} of the season's water demand unmet, and this app counts a gain from shade only past ${percent(waterLimitedIndex())}.`
 
 const describeYear = (year: YearSummary, typical: YearSummary | null): string => {
   const usual = year.year === null ? null : typical
@@ -187,7 +188,7 @@ const cardHelp = (
   return choice === 'driest' ? `${named} ${thirstLine(chosen.summary, 'Even this year')}` : named
 }
 
-const LOST: ReadonlySet<PlantingOutcome['kind']> = new Set(['frosted', 'unripe', 'too-dark'])
+const LOST: ReadonlySet<PlantingOutcome['kind']> = new Set(['frosted', 'unripe'])
 
 /** Losses first, because what didn't come in is what a grower looks for first */
 const inReadingOrder = (outcomes: readonly PlantingOutcome[]): readonly PlantingOutcome[] =>
@@ -198,9 +199,10 @@ const inReadingOrder = (outcomes: readonly PlantingOutcome[]): readonly Planting
  * 45-78%. Pests took about 8%. Water shortage took about 12%". The harvest is one random draw
  * inside that range, so it's said to the nearest five with the range beside it. The exact
  * draw, the interval kind and its source stay behind the Why?. The range is said to be before
- * pests because the draw is cut by them afterward, so the harvest can sit below it
+ * pests because the draw is cut by them afterward, so the harvest can sit below it. A support
+ * plant's row leaves out "harvested"
  */
-const headline = (outcome: PlantingOutcome): string => {
+const headline = (outcome: PlantingOutcome, support: boolean): string => {
   if (outcome.kind !== 'harvested') return OUTCOME_LABEL[outcome.kind]
   const pests = pestYieldLoss(outcome.pestPressure)
   const cutShort =
@@ -208,7 +210,7 @@ const headline = (outcome: PlantingOutcome): string => {
       ? ''
       : `, cut short by frost on ${dayLabel(outcome.frostCutDay)}`
   return [
-    `harvested, ${approxPercent(outcome.realized)} of full yield${cutShort}`,
+    `${support ? '' : 'harvested, '}${approxPercent(outcome.realized)} of full yield${cutShort}`,
     outcome.band === null
       ? null
       : `The published range at this shade, before pests, is ${formatBandPercent(outcome.band)}`,
@@ -238,10 +240,14 @@ const versusLast = (report: SeasonReport, previous: SeasonReport | undefined): s
  * Both harvests are said to the nearest five, so the gap is read between the two figures on
  * screen
  */
-const withoutPanelsLine = (real: PlantingOutcome, other: NoPanelsOutcome): string => {
+const withoutPanelsLine = (
+  real: PlantingOutcome,
+  other: NoPanelsOutcome,
+  support: boolean,
+): string => {
   if (other.kind !== 'harvested') return `Without panels this year: ${OUTCOME_LABEL[other.kind]}.`
   if (real.kind !== 'harvested')
-    return `Without panels this year: harvested, ${approxPercent(other.realized)} of full yield.`
+    return `Without panels this year: ${support ? '' : 'harvested, '}${approxPercent(other.realized)} of full yield.`
   const gap = nearestFivePercent(other.realized) - nearestFivePercent(real.realized)
   const direction =
     gap === 0
@@ -261,33 +267,36 @@ const Outcome = ({
   readonly beds: readonly Bed[]
   /** The same planting in the year with no panels, once that comparison has run for this season */
   readonly withoutPanels: NoPanelsOutcome | null
-}): ReactElement => (
-  <li data-testid={`item-seasons-outcome-${outcome.kind}`} data-kind={outcome.kind}>
-    <strong>
-      {cropName(catalog, outcome.cropId)}, {bedName(beds, outcome.bedId)}
-    </strong>
-    : {headline(outcome)}.
-    {withoutPanels === null ? null : (
-      <span data-testid={`readout-seasons-without-panels-${outcome.plantingId}`}>
-        {' '}
-        {withoutPanelsLine(outcome, withoutPanels)}
-      </span>
-    )}
-    <details className="wizard-advanced">
-      <summary>Why?</summary>
-      <p data-testid={`readout-seasons-why-${outcome.plantingId}`}>
-        {outcome.explanation}
-        {outcome.explanation.endsWith('.') ? '' : '.'}
-        {outcome.band === null
-          ? ''
-          : ` That range is the ${bandBasisLabel(outcome.band)}. Most of its uncertainty comes from ${attributionLabel(outcome.band.dominantSource)}.`}
-        {outcome.kind === 'harvested'
-          ? " The pest and water-shortage figures are this app's own estimates, since no published figure exists."
-          : ''}
-      </p>
-    </details>
-  </li>
-)
+}): ReactElement => {
+  const support = isSupportRole(cropById(catalog, outcome.cropId)?.role)
+  return (
+    <li data-testid={`item-seasons-outcome-${outcome.kind}`} data-kind={outcome.kind}>
+      <strong>
+        {cropName(catalog, outcome.cropId)}, {bedName(beds, outcome.bedId)}
+      </strong>
+      : {headline(outcome, support)}.
+      {withoutPanels === null ? null : (
+        <span data-testid={`readout-seasons-without-panels-${outcome.plantingId}`}>
+          {' '}
+          {withoutPanelsLine(outcome, withoutPanels, support)}
+        </span>
+      )}
+      <details className="wizard-advanced">
+        <summary>Why?</summary>
+        <p data-testid={`readout-seasons-why-${outcome.plantingId}`}>
+          {outcome.explanation}
+          {outcome.explanation.endsWith('.') ? '' : '.'}
+          {outcome.band === null
+            ? ''
+            : ` That range is the ${bandBasisLabel(outcome.band)}. Most of its uncertainty comes from ${attributionLabel(outcome.band.dominantSource)}.`}
+          {outcome.kind === 'harvested'
+            ? " The pest and water-shortage figures are this app's own estimates, since no published figure exists."
+            : ''}
+        </p>
+      </details>
+    </li>
+  )
+}
 
 /*
   The row's own number is the whole garden's: every planting the rule concerns runs it, so on its
@@ -678,7 +687,7 @@ export const SimulationPanel = (): ReactElement => {
             <Readout id="seasons-harvested" label="Harvested" value={counts.harvested} />
             <Readout
               id="seasons-lost"
-              label="Lost to frost, shade or a short season"
+              label="Lost to frost or a short season"
               value={counts.lost}
             />
             <Readout id="seasons-refused" label="Not planted" value={counts.refused} />
@@ -714,6 +723,7 @@ export const SimulationPanel = (): ReactElement => {
               id="seasons-year"
               label={`Season ${String(latest.season)}, ${latest.year.label}`}
               value={describeYear(latest.year, typical?.summary ?? null)}
+              wide
             />
           </div>
           {hasArrays ? (
@@ -844,9 +854,9 @@ export const SimulationPanel = (): ReactElement => {
                   bed's shade, and the electricity partial is added to both ends of it */}
               <p className="readout-note">
                 A separate solar farm beside a separate garden would need {lerWords(standing.ler)}{' '}
-                times this land to give what the beds and panels give together. Above 1, the two
-                share the ground well (Dupraz et al. 2011). The range is the{' '}
-                {bandBasisLabel(standing.ler)}, and most of its uncertainty comes from{' '}
+                times this land to give what the beds and panels give together. Above 1, sharing
+                this land gives more than splitting it between the two (Dupraz et al. 2011). The
+                range is the {bandBasisLabel(standing.ler)}, and most of its uncertainty comes from{' '}
                 {attributionLabel(standing.ler.dominantSource)}.
               </p>
             </>

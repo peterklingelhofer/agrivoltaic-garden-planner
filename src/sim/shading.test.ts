@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import type { GridSpec, Polygon2D } from '../types/geo'
+import type { GridSpec, Polygon2D, UnitVec3 } from '../types/geo'
 import { arrayId } from '../types/ids'
 import type {
   DerivedArrayMetrics,
@@ -514,6 +514,77 @@ describe('mirroredLightRaster', () => {
     ]) {
       const left = mirroredLightRaster(grid, [upright(0), ...crowns], eastSun)
       expect(worst(left, (i) => 0.2 * whole[i]!)).toBeLessThan(1e-6)
+    }
+  })
+})
+
+// the quads as a plane `byM` up reads them: every corner that much lower
+const lowered = (quads: readonly Occluder[], byM: number): Occluder[] =>
+  quads.map((quad) => ({
+    ...quad,
+    corners: {
+      vertices: quad.corners.vertices.map((v) => ({ ...v, zM: (v.zM - byM) as Meters })),
+    },
+  }))
+
+describe('a quad partly under the plane the shadows fall on', () => {
+  const grid: GridSpec = {
+    extent: { minXM: -6 as Meters, minYM: -6 as Meters, maxXM: 6 as Meters, maxYM: 6 as Meters },
+    cellSizeM: 0.25 as Meters,
+    cols: 48,
+    rows: 48,
+  }
+  const suns = [
+    [20, 137],
+    [33, 190],
+    [62, 225],
+    [60, 20],
+  ].map(([elevation, azimuth]) => sunUnitVector(elevation as Degrees, azimuth as Degrees))
+  const cast = (quads: readonly Occluder[], sun: UnitVec3) =>
+    beamVisibilityRaster(grid, quads, sun, 0 as Fraction, 1)
+
+  it('casts what a wall half as tall casts, once it is lowered by half', () => {
+    const wall = (heightM: number) =>
+      quadOf([
+        [-2, 0.13, 0],
+        [2, 0.13, 0],
+        [2, 0.13, heightM],
+        [-2, 0.13, heightM],
+      ])
+    for (const sun of suns) {
+      const half = cast([wall(1.5)], sun)
+      expect(half.some((visible) => visible < 1)).toBe(true)
+      expect(cast(lowered([wall(3)], 1.5), sun)).toEqual(half)
+    }
+  })
+
+  it('shades a cell where a ray from it meets the part above, and nowhere else', () => {
+    // in the plane z = y, so its south half lies under the ground
+    const sloped = quadOf([
+      [-2, -1, -1],
+      [2, -1, -1],
+      [2, 1, 1],
+      [-2, 1, 1],
+    ])
+    for (const sun of suns) {
+      const visibility = cast([sloped], sun)
+      const wanted = Float32Array.from(visibility, (_visible, cell) => {
+        const x = -6 + ((cell % 48) + 0.5) * 0.25
+        const y = -6 + (Math.floor(cell / 48) + 0.5) * 0.25
+        // how far along the ray from the cell the quad's plane stands
+        const t = y / (sun.z - sun.y)
+        return t > 0 && Math.abs(x + sun.x * t) < 2 && Math.abs(y + sun.y * t) < 1 ? 0 : 1
+      })
+      expect(wanted.some((visible) => visible === 0)).toBe(true)
+      expect(visibility).toEqual(wanted)
+    }
+  })
+
+  it('casts nothing where all of it lies under', () => {
+    const [sunk] = lowered([TILTED], 4)
+    for (const sun of suns) {
+      expect(projectPanelToGround(sunk as Occluder, sun).exterior).toHaveLength(0)
+      expect(cast([sunk as Occluder], sun).every((visible) => visible === 1)).toBe(true)
     }
   })
 })

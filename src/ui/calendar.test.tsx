@@ -18,6 +18,8 @@ import {
   timelineSegments,
   wrapsYear,
 } from './calendar'
+import { loadCropCatalog } from '../data/crops'
+import { NO_THERMAL_AGENDA_NOTE } from './agenda'
 import { CalendarTimeline } from './CalendarTimeline'
 import { mount } from './testkit'
 
@@ -205,6 +207,21 @@ describe('basis and feasibility', () => {
     expect(late.plantable).toBe(false)
     expect(late.detail).toContain('shorten too late')
     expect(late.detail).toContain('42 days after the first fall frost')
+    // one day and one week are said as one
+    expect(
+      feasibilitySummary({ kind: 'season-too-short', shortfallDays: days(1), reason: 'frost' })
+        .detail,
+    ).toContain('The season is 1 day too short')
+    expect(
+      feasibilitySummary({
+        kind: 'season-too-short',
+        shortfallDays: days(1),
+        reason: 'day-length',
+      }).detail,
+    ).toContain('1 day after the first fall frost')
+    expect(feasibilitySummary({ kind: 'needs-indoor-start', weeksBefore: 1 }).detail).toContain(
+      '1 week before the outdoor date',
+    )
     expect(feasibilitySummary({ kind: 'no-thermal-data' }).plantable).toBe(false)
     expect(feasibilitySummary({ kind: 'fits', slackDays: days(3) }).plantable).toBe(true)
   })
@@ -403,6 +420,39 @@ describe('CalendarTimeline', () => {
     )
     expect(harness.find('bar-calendar-sow-solanum-tuberosum-0-wrap')).not.toBeNull()
     expect(harness.find('bar-calendar-harvest-solanum-tuberosum-wrap')).not.toBeNull()
+    await harness.unmount()
+  })
+
+  /**
+   * A dated perennial reads `no-thermal-data` too, and its card holds dates, so it says where they
+   * come from, in the job list's own sentence
+   */
+  it("says where a dated perennial's dates come from, never that no date can be derived", async () => {
+    const entry = crop('mint', { feasibility: { kind: 'no-thermal-data' } })
+    const harness = await mount(<CalendarTimeline calendars={bed([entry])} />)
+    expect(harness.get('status-calendar-feasibility-mint').textContent).toBe(NO_THERMAL_AGENDA_NOTE)
+    await harness.unmount()
+  })
+
+  it('draws a support plant its sowing and no harvest', async () => {
+    const catalog = await loadCropCatalog()
+    const entries = [
+      crop('clover-crimson'),
+      // a perennial, whose sentence on where its dates come from is about its harvest alone
+      crop('wild-ginger', { feasibility: { kind: 'no-thermal-data' } }),
+    ]
+    const harness = await mount(<CalendarTimeline calendars={bed(entries)} catalog={catalog} />)
+    for (const entry of entries) {
+      const row = harness.get(`item-calendar-crop-${entry.cropId}`)
+      expect(row.textContent).toContain('Direct sow')
+      expect(row.textContent).not.toMatch(/harvest/i)
+      expect(harness.find(`bar-calendar-sow-${entry.cropId}-0`)).not.toBeNull()
+      expect(harness.find(`bar-calendar-harvest-${entry.cropId}`)).toBeNull()
+      expect(
+        harness.get(`chart-calendar-${entry.cropId}`).getAttribute('aria-label'),
+      ).not.toContain('harvest')
+    }
+    expect(harness.find('status-calendar-feasibility-wild-ginger')).toBeNull()
     await harness.unmount()
   })
 

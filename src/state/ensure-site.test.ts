@@ -6,7 +6,7 @@ import type { LatitudeBand } from '../data/timezone-bands'
 import { siteFixture, tmyFixture } from '../recommend/testkit'
 import type { LatLon } from '../types/geo'
 import type { SoilProfile } from '../types/site'
-import { degreesLatitude, degreesLongitude, epochMillis } from '../types/units'
+import { degrees, degreesLatitude, degreesLongitude, epochMillis } from '../types/units'
 
 const resolveSite = vi.fn()
 
@@ -48,7 +48,9 @@ mock.module('../sim/worker/client', () => ({
 }))
 
 const { DEFAULT_TIME, resetAppStore, showingExample, useAppStore } = await import('./store')
-const { DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL } = await import('./defaults')
+const { DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL, DEFAULT_ROW_GEOMETRY, makeArray } = await import(
+  './defaults'
+)
 const { lightGeometryKey } = await import('./light-freshness')
 const { ACID_SOIL, scenarioSetFixture } = await import('./testkit')
 const { STORAGE_KEY, WRITE_DELAY_MS } = await import('./persist')
@@ -283,6 +285,36 @@ describe('a new place is a new sky', () => {
     expect(state().previewPlot).toBeNull()
     expect(state().previewArchetype).toBeNull()
     expect(state().precise.status).toBe('idle')
+  })
+
+  /**
+   * The soil map can answer the second time it's asked, and the lookup then writes its pH onto the
+   * beds. Nobody edited the garden, so the suggestion somebody is looking at stays drawn
+   */
+  it('leaves a suggested layout drawn when the light lands, and a second lookup of the place', async () => {
+    const lookUp = (phUnits: number, sourceId: SoilProfile['sourceId']): Promise<void> => {
+      const soil = { ...ACID_SOIL, phUnits, sourceId }
+      const site = siteFixture({ location: DEFAULT_LOCATION, soil })
+      resolveSite.mockResolvedValueOnce({ site, weather: tmyFixture(), years: [] })
+      return state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
+    }
+    await lookUp(6.5, 'default')
+    runDesignSuggestions.mockImplementationOnce(() => Promise.resolve(layouts))
+    await state().suggestDesigns()
+    state().previewScenario('balanced')
+    const drawn = state().previewPlot
+    expect(drawn).not.toBeNull()
+
+    const checking = state().runFinal()
+    landBake(lightResult)
+    await checking
+    expect(state().raster.status).toBe('ready')
+    expect(state().previewPlot).toBe(drawn)
+
+    await lookUp(7.2, 'soilgrids')
+    expect(state().plot?.beds.every((bed) => bed.soil.phUnits === 7.2)).toBe(true)
+    expect(state().previewPlot).toBe(drawn)
+    expect(state().previewArchetype).toBe('balanced')
   })
 
   /** The failed lookup leaves no site to compare with, and the last place's light still stands */
@@ -612,7 +644,7 @@ describe('the shipped example through its own lookup', () => {
    * and a browser that saved it would open on it next time as their own garden, with no light
    */
   it.each([['low'], ['temperate'], ['high']] as const)(
-    'saves nothing for a visit that touches nothing, nor for a cleared example, in the %s band',
+    'saves nothing for a visit that only looks around, nor for a cleared example, in the %s band',
     async (band) => {
       resolveSite.mockImplementation(async (location: LatLon) => answerFor(location))
       const saved = (): string | null => {
@@ -629,6 +661,8 @@ describe('the shipped example through its own lookup', () => {
           await startup
           await state().ensureSite()
           expect(saved()).toBeNull()
+          state().setSidebarStep('plants')
+          expect(saved()).toBeNull()
           state().clearExample()
           expect(saved()).toBeNull()
         })
@@ -637,6 +671,25 @@ describe('the shipped example through its own lookup', () => {
       }
     },
   )
+
+  /** Left alone, the copy would open on the next visit as the visitor's own garden */
+  it('saves the cleared garden over a copy the visitor saved of the example', async () => {
+    vi.useFakeTimers()
+    try {
+      await withExample('temperate', async () => {
+        await state().loadExample()
+        state().saveDesign()
+        const saved = (): string => localStorage.getItem(STORAGE_KEY) ?? ''
+        expect(saved()).toContain('"cropId"')
+        state().clearExample()
+        vi.advanceTimersByTime(WRITE_DELAY_MS * 2)
+        expect(saved()).toContain('"plot"')
+        expect(saved()).not.toContain('"cropId"')
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 
   /** The retry of the startup lookup names the town the example names, in an object of its own */
   it('saves nothing when the first lookup fails and its retry lands', async () => {
@@ -838,9 +891,9 @@ describe('which way the starting array faces', () => {
       years: [],
     })
   }
-  /** Which way the first array faces, or null where it's not a fixed array */
-  const facing = (): number | null => {
-    const tracker = state().plot?.arrays[0]?.tracker
+  /** Which way the array at this place in the list faces, or null where it's not a fixed array */
+  const facing = (index = 0): number | null => {
+    const tracker = state().plot?.arrays[index]?.tracker
     return tracker !== undefined && tracker.mode === 'fixed' ? tracker.surfaceAzimuthDeg : null
   }
 
@@ -873,6 +926,45 @@ describe('which way the starting array faces', () => {
     await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
     expect(facing()).toBe(180)
     expect(state().plot?.arrays).toBe(before?.arrays)
+  })
+
+  it.each([
+    ['south of the equator, facing south', sydney, 180, 0],
+    ['north of it, facing south', DEFAULT_LOCATION, 180, 180],
+    ['north of it, facing north', DEFAULT_LOCATION, 0, 180],
+  ])('turns an array added %s to face the equator', (_, location, handed, turned) => {
+    state().setLocation(location, 'a place')
+    state().upsertArray(
+      makeArray(2, {
+        tracker: { mode: 'fixed', tiltDeg: degrees(25), surfaceAzimuthDeg: degrees(handed) },
+      }),
+    )
+    expect(facing(1)).toBe(turned)
+  })
+
+  it('keeps a facing typed by hand on an array already in the plot', async () => {
+    resolvesAt(sydney)
+    await state().resolveSite(sydney, 'Sydney')
+    const array = state().plot?.arrays[0]
+    if (array?.tracker.mode !== 'fixed') throw new Error('the plot has no fixed array')
+    // the facing field writes the array back under its own id
+    state().upsertArray({
+      ...array,
+      tracker: { ...array.tracker, surfaceAzimuthDeg: degrees(180) },
+    })
+    expect(facing()).toBe(180)
+  })
+
+  it('keeps the facing of an added array that is on no starting direction', () => {
+    state().setLocation(sydney, 'Sydney')
+    state().upsertArray(
+      makeArray(2, {
+        // rows running north to south, which a facing of 90 is square to
+        geometry: { ...DEFAULT_ROW_GEOMETRY, rowAzimuthDeg: degrees(0) },
+        tracker: { mode: 'fixed', tiltDeg: degrees(25), surfaceAzimuthDeg: degrees(90) },
+      }),
+    )
+    expect(facing(1)).toBe(90)
   })
 })
 
@@ -1061,9 +1153,9 @@ describe('the clock across a change of place', () => {
     expect(state().timeUtcMillis).toBe(epochMillis(Date.UTC(2024, 0, 23, 9, 0)))
   })
 
-  // a town typed before the first lookup has landed: the clock was reading Amherst's longitude
-  // hours, five behind UTC, so 16:00 UTC was 11:00 and stays 11:00 in Nairobi
-  it('reads the longitude hours when no place has resolved yet', async () => {
+  // a town typed before the first lookup has landed: the clock stands at noon in Amherst, where
+  // the page starts, and stays at noon in Nairobi
+  it("reads the starting town's hours when no place has resolved yet", async () => {
     const nairobi = { latitudeDeg: degreesLatitude(-1.29), longitudeDeg: degreesLongitude(36.82) }
     resolveSite.mockResolvedValueOnce({
       site: siteFixture({ location: nairobi, timezone: 'Africa/Nairobi', utcOffsetHours: 3 }),
@@ -1073,7 +1165,52 @@ describe('the clock across a change of place', () => {
     await state().resolveSite(nairobi, 'Nairobi')
     // Amherst (DEFAULT_LOCATION) is north and Nairobi is south, so this move also carries the
     // date to January 23, exactly as the two-step move above does
-    expect(state().timeUtcMillis).toBe(epochMillis(Date.UTC(2024, 0, 23, 8, 0)))
+    expect(state().timeUtcMillis).toBe(epochMillis(Date.UTC(2024, 0, 23, 9, 0)))
+  })
+
+  /**
+   * The page names a town from the moment it's asked for, and only its landing sets the clock. A
+   * clock read by the town on the page would open Sydney at 2 in the night, in winter
+   */
+  it.each([
+    ['whose first lookup failed', 'fails'],
+    ['asked for while another was out', 'is dropped'],
+    ['whose coordinates were typed ahead of the lookup', 'is typed'],
+  ])('opens a town %s at noon, as it does when it lands at once', async (_, way) => {
+    const at = { latitudeDeg: degreesLatitude(-33.87), longitudeDeg: degreesLongitude(151.21) }
+    if (way === 'fails') {
+      resolveSite.mockRejectedValueOnce(new Error('offline'))
+      await state().resolveSite(at, 'Sydney')
+    }
+    if (way === 'is dropped') {
+      resolveSite.mockReturnValueOnce(new Promise(() => undefined))
+      const denver = { latitudeDeg: degreesLatitude(39.74), longitudeDeg: degreesLongitude(-105) }
+      void state().resolveSite(denver, 'Denver')
+    }
+    if (way === 'is typed') state().setLocation(at, 'Sydney')
+    resolveSite.mockResolvedValueOnce({
+      site: siteFixture({ location: at, timezone: 'Australia/Sydney', utcOffsetHours: 10 }),
+      weather: tmyFixture(),
+      years: [],
+    })
+    await state().resolveSite(at, 'Sydney')
+    // noon on January 23, with Sydney 11 hours ahead of UTC in its summer
+    expect(state().timeUtcMillis).toBe(epochMillis(Date.UTC(2024, 0, 23, 1, 0)))
+  })
+
+  it('keeps an hour set by hand while the place was out', async () => {
+    const at = { latitudeDeg: degreesLatitude(-33.87), longitudeDeg: degreesLongitude(151.21) }
+    resolveSite.mockRejectedValueOnce(new Error('offline'))
+    await state().resolveSite(at, 'Sydney')
+    const set = epochMillis(Date.UTC(2024, 6, 24, 2, 0))
+    state().setTime(set)
+    resolveSite.mockResolvedValueOnce({
+      site: siteFixture({ location: at, timezone: 'Australia/Sydney', utcOffsetHours: 10 }),
+      weather: tmyFixture(),
+      years: [],
+    })
+    await state().resolveSite(at, 'Sydney')
+    expect(state().timeUtcMillis).toBe(set)
   })
 })
 
@@ -1129,7 +1266,7 @@ describe('a place across the equator opens the scene in its own season', () => {
       years: [],
     })
     await state().resolveSite(christchurch, 'Christchurch')
-    expect(state().timeUtcMillis).toBe(epochMillis(Date.UTC(2024, 0, 22, 22, 0)))
+    expect(state().timeUtcMillis).toBe(epochMillis(Date.UTC(2024, 0, 22, 23, 0)))
 
     resolveSite.mockResolvedValueOnce({
       site: siteFixture({ location: sydney, timezone: 'Australia/Sydney', utcOffsetHours: 10 }),
@@ -1140,22 +1277,12 @@ describe('a place across the equator opens the scene in its own season', () => {
     // Christchurch and Sydney are both south, so only the wall-clock hour carries across the
     // move, exactly as it does between two places on the same side of the equator. The date
     // stays in January
-    expect(state().timeUtcMillis).toBe(epochMillis(Date.UTC(2024, 0, 23, 0, 0)))
+    expect(state().timeUtcMillis).toBe(epochMillis(Date.UTC(2024, 0, 23, 1, 0)))
   })
 
-  /** The example's own lookup of its own town moves nothing, the date included */
-  it("doesn't move the date for a lookup of the place already on screen", async () => {
-    state().setLocation(christchurch, 'Christchurch')
-    resolveSite.mockResolvedValueOnce({
-      site: siteFixture({
-        location: christchurch,
-        timezone: 'Pacific/Auckland',
-        utcOffsetHours: 12,
-      }),
-      weather: tmyFixture(),
-      years: [],
-    })
-    await state().resolveSite(christchurch, 'Christchurch')
+  /** The starting town's own lookup, and the example's of its own, move nothing, the date included */
+  it("doesn't move the date for a lookup of the place the clock already reads", async () => {
+    await state().resolveSite(DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL)
     expect(state().timeUtcMillis).toBe(DEFAULT_TIME)
   })
 
@@ -1174,6 +1301,6 @@ describe('a place across the equator opens the scene in its own season', () => {
       years: [],
     })
     await state().resolveSite(nairobi, 'Nairobi')
-    expect(state().timeUtcMillis).toBe(epochMillis(Date.UTC(2024, 1, 29, 9, 0)))
+    expect(state().timeUtcMillis).toBe(epochMillis(Date.UTC(2024, 1, 29, 10, 0)))
   })
 })

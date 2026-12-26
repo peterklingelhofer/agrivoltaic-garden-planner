@@ -3,7 +3,8 @@ import { EMPTY_LIST } from '../state/slices'
 import { scenePlot, useAppStore } from '../state/store'
 import type { Crop } from '../types/crop'
 import type { Bed } from '../types/garden'
-import { cropName } from './format'
+import { cropName, formatAreaTo } from './format'
+import { useLengthUnit } from './length-units'
 
 /** How many plants a card names before it counts the rest, because a card holds a line or two */
 const NAMED_ON_CARD = 3
@@ -35,12 +36,18 @@ export const BedStrip = (): ReactElement | null => {
   const beds = useAppStore((s) => scenePlot(s)?.beds ?? null)
   const catalog = useAppStore((s) => (s.catalog.status === 'ready' ? s.catalog.value : EMPTY_LIST))
   const selectedBedId = useAppStore((s) => s.selectedBedId)
+  const otherSelected = useAppStore(
+    (s) => s.selectedArrayId !== null || s.selectedObstructionId !== null,
+  )
   const hovered = useAppStore((s) => s.hovered)
   const selectBed = useAppStore((s) => s.selectBed)
+  const unit = useLengthUnit()
 
   if (beds === null || beds.length === 0) return null
 
-  const activeBedId = selectedBedId ?? beds[0]?.id ?? null
+  // the first bed stands in only while nothing at all is selected. Marked beside a selected house, it
+  // would look like the thing the arrow keys and Delete act on
+  const activeBedId = selectedBedId ?? (otherSelected ? null : (beds[0]?.id ?? null))
 
   return (
     <div className="bed-strip-wrap">
@@ -61,7 +68,7 @@ export const BedStrip = (): ReactElement | null => {
             >
               <strong>{bed.label}</strong>
               <span>
-                {bed.areaM2.toFixed(1)} m², {plantedOnCard(bed, catalog)}
+                {formatAreaTo(bed.areaM2, unit, 1)}, {plantedOnCard(bed, catalog)}
               </span>
             </button>
           </li>

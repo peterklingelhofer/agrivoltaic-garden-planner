@@ -230,8 +230,8 @@ export interface Crop {
   readonly wildlife: WildlifeValue
   readonly laubGroup: LaubCropGroup
   /**
-   * Why the group is an analogy for this crop, where it is one. Null for a crop the
-   * meta-analysis has a comparable trial for
+   * Why the group is an analogy for this crop, where it is one, or what field trials under panels
+   * measured for a crop the group does hold. Null for a crop with neither
    */
   readonly laubGroupNote: string | null
   /**

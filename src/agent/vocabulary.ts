@@ -3,6 +3,7 @@ import type { CropId } from '../types/ids'
 import type { GrowingAmbition, MountingPreference, SiteExposure } from '../types/onboarding'
 import type { ObjectivePresetId } from '../state/onboarding'
 import type { LengthUnit } from '../state/slices'
+import { singular } from '../data/crops'
 import { normalize, tokens } from './text'
 
 export interface Candidate<T> {
@@ -770,20 +771,7 @@ export const slotVocabulary = (
   }
 }
 
-/**
- * The singular of one word, by the three rules that cover English well enough for a crop list.
- *
- * People type plurals. "Onions", "beans", "tomatoes", "berries". Nothing in the catalog is
- * plural, so without this every one of those would miss
- */
-export const singular = (word: string): string => {
-  if (word.length > 4 && word.endsWith('ies')) return `${word.slice(0, -3)}y`
-  if (word.length > 3 && word.endsWith('es') && /(?:[sxzo]|ch|sh)$/.test(word.slice(0, -2))) {
-    return word.slice(0, -2)
-  }
-  if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss')) return word.slice(0, -1)
-  return word
-}
+export { singular }
 
 export const singularize = (text: string): string => tokens(text).map(singular).join(' ')
 

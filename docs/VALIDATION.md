@@ -86,9 +86,9 @@ properties, such as that no two caveat codes collide.
 whole shade-response model is built on) is checked against the open-access PDF. Seven of the nine
 crop groups' figures at 40% relative shade ratio (RSR), three groups' benefit-optimum RSR, and the
 full ANOVA table (every degrees-of-freedom, F and p value) match the paper's own printed numbers to
-within one percentage point, and most match exactly. The other two groups (tubers/root crops, C3
-cereals) appear in the paper only in a supplementary Table S2, which hasn't been read, so those two
-sets of figures rest on a derivation from the main text with no printed number to compare against.
+within one percentage point, and most match exactly. The other two groups (tubers and root crops, C3
+cereals) appear only in the paper's supplementary Table S2. The app's curves reproduce all 162
+points of that table to within 0.07 percentage points (Decision Record 6).
 
 | Trial | Crop(s) | Site, water status | Shade level | Trial finding | This app predicts | Agreement |
 |---|---|---|---|---|---|---|
@@ -117,9 +117,40 @@ single-module rows cast less shade than that, the trial measured a loss where th
 predicts a gain. The catalog's tomato and pepper rows carry that as their caveat, and
 `docs/00-DECISIONS.md` says why in its fruity-vegetables section. The paper prints its yields only
 as fitted curves in a figure marked preliminary, measured no light and ran one block, so no shade level
-can be paired with a yield ratio and the trial has no row in the table above. Running this app at
-the trial's geometry would supply the shade level once the trackers' control schedule is known, and
-the data are available from the authors on request.
+can be paired with a yield ratio and the trial has no row in the table above. Decision Records 32
+and 33 give the light this app computes for the trial's beds, at the ground and 1 m up. The authors
+offer the data on request.
+
+**Light under panels, against sensors.** Ben Naim et al. 2025 (`bennaim2025-tomato-shade`) grew
+seven rows of tomato between two rows of single-axis trackers at Bar-Ilan University, Israel, with
+light sensors in every row 0.8 m above the ground. The table gives the light each row lost against
+the open field over the 2023 season. The app's figures come from its own light check on Open-Meteo's
+historical weather for those months.
+
+| Row | T1 | T2 | T3 | T4 | T5 | T6 | T7 |
+|---|---|---|---|---|---|---|---|
+| Measured, percent | 93 | 21 | 11 | 2 | 10 | 25 | 91 |
+| This app at 0.8 m | 93 | 27 | 12 | 8 | 11 | 26 | 93 |
+| This app at the ground | 61 | 34 | 20 | 16 | 20 | 34 | 60 |
+
+At the sensors' height the app is 3 points off on average (root mean square), and at the ground it's
+19 off. It reads as dark as the sensors or darker in every row. The paper gives the panels' height
+and doesn't give the trackers' stop or, consistently, the row spacing. This run takes a 50 degree
+stop, panel rows 8.05 m apart and tomato rows 1.15 m apart, from 20 rows across the 23 m plot. The
+two outer rows stand 0.58 m from a tracker's axis, inside the panels' low edge at the stop, so their
+match rests on that layout: with the panel rows 8.77 m apart, the paper's own ground cover, they
+stand 0.94 m out, past that edge, and the app misses them by 31 and 33 points, while the five inner
+rows stay 4 points off. Stops of 45 and 60 degrees, and panel and tomato rows both 9 percent wider,
+put the miss between 3 and 5 points. The arrays along the plot's fences and the field's white
+plastic mulch are left out.
+
+**What a sensor reads that this model leaves out.** Several things brighten a sensor that stands
+clear of the leaves: light that passes between the cells of glass-backed modules and through the
+racking's gaps, light scattered off white module backs, and the sky's light, which carries more
+photons per joule than the one conversion the app uses for sun and sky alike. Each is worth about a
+point of open light on a tracker trial's beds, and together they put such a sensor about 2 to 4
+points above the app's figure. In the table above the app is never brighter than the sensors. Leaves
+over a sensor, the crop's own or a taller neighbor's, dim it by far more.
 
 ## 3. What the water-limitation gate can and can't do
 
@@ -193,7 +224,7 @@ regression tests, and nowhere else:
 - **The DLI gate** that decides whether a crop can grow in a bed is a different mechanism from the
   shade-yield curve this file checks, and it rests on thinner evidence. 259 of the 264 per-crop DLI
   rows are Tier C. 253 of them cite nothing for light: the figure is the crop's garden sun label,
-  converted into a band by the app's own arithmetic, and the row says no cited work measured it. The
+  converted into a band by the app's own arithmetic, and the row says so. The
   other six cite the documents their numbers come from: tomato, both peppers, cucumber and spinach
   cite the Virginia Cooperative Extension (VCE), Purdue and Runkle greenhouse guidance, and
   raspberry cites the Widmer et al. 2026 agrivoltaic trial. The three Tier A rows (leaf and head
@@ -224,5 +255,6 @@ curve, and agrees on direction and falls short on magnitude with the Arizona tri
 the German trial in its ordinary year, and can't reach the drought-year gain that trial measured for
 potato and didn't establish for wheat. The crop ranking, the polyculture rules, the pest and drought
 terms and the DLI gate that decides whether a crop can grow in a bed rest on this app's own reading
-of the literature, with nothing outside it to check them against. Nothing in the app has been
-compared against a real garden's harvest.
+of the literature, with nothing outside it to check them against. The light under the panels is
+checked against the sensors of one published trial. Nothing in the app has been compared against a
+real garden's harvest.

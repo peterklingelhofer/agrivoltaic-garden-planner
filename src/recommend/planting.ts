@@ -2,7 +2,7 @@ import { cropLabel } from '../data/crops'
 import { dayLabel } from '../data/util'
 import type { BedCalendar, CalendarFeasibility, CropCalendar } from '../types/calendar'
 import type { Crop, Spacing, SpacingBasis } from '../types/crop'
-import type { Bed, Planting } from '../types/garden'
+import { isSupportRole, type Bed, type Planting } from '../types/garden'
 import type { BedId, CropId, CultivarId, PlantingId } from '../types/ids'
 import type { PvArray } from '../types/pv'
 import type { DayOfYear } from '../types/units'
@@ -230,9 +230,11 @@ export const derivePlanting = (draft: PlantingDraft): Derivation<Planting> => {
   const { bed, crop, calendar } = draft
   const name = cropLabel(crop)
   if (calendar === undefined) {
-    return refuse(
-      `no planting calendar for ${name} in ${bed.label}, so its harvest window would have to be invented`,
-    )
+    // a support plant lists no harvest, so its refusal names none
+    const invented = isSupportRole(crop.role)
+      ? ''
+      : ', so its harvest window would have to be invented'
+    return refuse(`no planting calendar for ${name} in ${bed.label}${invented}`)
   }
   const calendarSow = calendarSowDay(calendar)
   if (calendarSow === null) {
@@ -292,6 +294,7 @@ export const derivePlanting = (draft: PlantingDraft): Derivation<Planting> => {
       role: crop.role ?? 'target-crop',
       tier: assignCanopyTier(crop, draft.arrays),
       sowDay,
+      sowTyped: sowDay !== calendarSow,
       harvestStartDay,
       harvestEndDay,
       plantCount,

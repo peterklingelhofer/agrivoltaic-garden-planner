@@ -1,5 +1,6 @@
 import type { GridSpec } from '../types/geo'
 import type { Occluder } from '../types/pv'
+import type { Meters } from '../types/units'
 import type { CumulativeSky } from '../types/weather'
 import { createCpuReferenceBackend } from './cpu'
 import { createWebgl2Backend, isWebgl2Available } from './gpu/webgl2'
@@ -27,8 +28,17 @@ export interface SkyPoseGroup {
  */
 export type SkyPoseGroups = Iterable<SkyPoseGroup> & { readonly length: number }
 
-export interface AccumulationRequest {
+/** A level plane above the ground the light is read on */
+export interface CastPlane {
+  readonly heightM: Meters
   readonly grid: GridSpec
+}
+
+export interface AccumulationRequest {
+  // the ground's cells
+  readonly grid: GridSpec
+  // the planes above the ground the light is read on as well, absent where it's the ground alone
+  readonly above?: readonly CastPlane[]
   // every quad the bake shades with: the panels, and the faces of any drawn house or tree. The
   // sky passes read `poseGroups` instead. This is what the beam passes use when `beamPanels` is
   // null, and what the WebGL2 draws are sized by
@@ -59,16 +69,24 @@ export interface AccumulationProgress {
   readonly elapsedMs: number
 }
 
-export interface AccumulationResult {
+/** What the cells of one plane collect */
+export interface PlaneAccumulation {
   readonly beamWhPerM2: Float32Array
   readonly diffuseWhPerM2: Float32Array
   readonly monthlyBeamWhPerM2: readonly Float32Array[]
   readonly monthlyDiffuseWhPerM2: readonly Float32Array[]
   // beam and diffuse are only ever summed downstream, so a window needs a single channel. It holds
   // the light that gets past the panels and none that their glass mirrors, since the rule it's read
-  // for limits the panels' shade (Decision Record 8)
+  // for limits the panels' shade (Decision Record 8). That rule is read at the ground, so a plane
+  // above it has no window
   readonly windowWhPerM2: readonly Float32Array[]
   readonly skyViewFactor: Float32Array
+}
+
+/** The ground's figures, and the planes' above it */
+export interface AccumulationResult extends PlaneAccumulation {
+  // in the order of the request's `above`
+  readonly above: readonly PlaneAccumulation[]
   readonly backend: BackendKind
   readonly elapsedMs: number
 }
@@ -155,6 +173,7 @@ export const openSkyAccumulation = (
     monthlyDiffuseWhPerM2: monthsOf((month) => filled(diffuse(aligned[month]))),
     windowWhPerM2: windowSkies.map((window) => filled(beam(window) + diffuse(window))),
     skyViewFactor: filled(svf),
+    above: [],
     backend: 'cpu-reference',
     elapsedMs: 0,
   }

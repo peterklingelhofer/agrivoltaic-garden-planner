@@ -41,11 +41,6 @@ export const wrapDayOfYear = (day: number): DayOfYear =>
 // one, and exported here for this file's other importers
 export { forwardDays }
 
-export const signedDays = (from: number, to: number): number => {
-  const forward = forwardDays(from, to)
-  return forward > DAYS_PER_YEAR / 2 ? forward - DAYS_PER_YEAR : forward
-}
-
 /** Month midpoints, so monthly normals interpolate into a smooth curve */
 const MONTH_MID_DAY: readonly number[] = MONTH_START_DAY.map(
   (start, index) => start + at(MONTH_LENGTH_DAYS, index) / 2,
@@ -436,15 +431,75 @@ const barren = (
   notes,
 })
 
+const stretchedMaturityNote = (catalogDays: number, days: number): string =>
+  `The heat supply here stretches maturity from the catalog's ${String(catalogDays)} days to about ${String(days)}`
+
+const seasonGddNote = (supply: number, needed: number): string =>
+  `The season supplies about ${String(Math.round(supply))} degree-days (each day's warmth above a base temperature, added up) and this crop needs ${String(needed)}`
+
+/**
+ * The need as the season gate holds it: carried to the base the supply is counted on, 10 C or
+ * 4.4 C, whichever is nearer the crop's own, by the gap between the two for each of its days
+ */
+const seasonGddNeeded = (thermal: ThermalRequirement): number => {
+  const supplyBaseC = Math.abs(thermal.gddBaseC - 10) <= Math.abs(thermal.gddBaseC - 4.4) ? 10 : 4.4
+  const gap = Math.max(thermal.gddBaseC - supplyBaseC, 0)
+  return thermal.gddToMaturity + Math.round(gap * thermal.daysToMaturity)
+}
+
+/**
+ * The calendar as it is, or one with no dates where the season gate refuses the crop on heat. The
+ * two don't count alike, so the calendar can date a crop the gate refuses. The gate carries the need
+ * to the base the season's supply is counted on, and the dates come from the need over the crop's
+ * own base. Without frost the dates come from the monthly means, and the supply is the weather
+ * year's. The days short are the days the carried need takes at the season's own heat, less the
+ * season, at least one. A crop with a sow window of its own keeps its dates, since it's in the
+ * ground through months that supply leaves out
+ */
+const heldToSeasonHeat = (
+  calendar: CropCalendar,
+  { crop, site, percentile }: CalendarInput,
+  anchors: SeasonAnchors,
+): CropCalendar => {
+  const { thermal } = crop
+  if (thermal === null || crop.sowWindow !== null || calendar.plantings.length === 0)
+    return calendar
+  const supply = seasonGddAvailable(crop, site)
+  const needed = seasonGddNeeded(thermal)
+  if (supply >= needed) return calendar
+  const perDay = Math.max(supply / Math.max(anchors.frostFreeDays, 1), MIN_SEASON_GDD_PER_DAY)
+  const days = Math.max(thermal.daysToMaturity, Math.ceil(needed / perDay))
+  const notes: string[] = withWetSeason(
+    site,
+    anchors.frostFree ? FROST_FREE_NOTE : CALENDAR_PROVENANCE_NOTE,
+  )
+  if (days > thermal.daysToMaturity) {
+    notes.push(stretchedMaturityNote(thermal.daysToMaturity, days))
+  }
+  notes.push(seasonGddNote(supply, needed))
+  return barren(
+    crop,
+    anchors,
+    percentile,
+    {
+      kind: 'season-too-short',
+      shortfallDays: Math.max(Math.ceil(days - anchors.frostFreeDays), 1) as Days,
+      reason: anchors.frostFree ? 'warmth' : 'frost',
+    },
+    notes,
+  )
+}
+
 /**
  * One crop in one bed. Rules, in order: a crop that can't finish never gets a
  * date, a bed that never lights the crop never gets a date, and everything else
- * is anchored to the frost pair at the user's own risk percentile
+ * is anchored to the frost pair at the user's own risk percentile. A crop the
+ * season gate refuses on heat loses the dates it would have got
  */
 export const cropCalendar = (input: CalendarInput): CropCalendar => {
   const { crop, site, light, percentile } = input
   const anchors = seasonAnchors(site, percentile)
-  if (anchors.frostFree) return frostFreeCalendar(input, anchors)
+  if (anchors.frostFree) return heldToSeasonHeat(frostFreeCalendar(input, anchors), input, anchors)
   const notes: string[] = withWetSeason(site, CALENDAR_PROVENANCE_NOTE)
   const thermal = crop.thermal
   const raisingDays = INDOOR_RAISING_DAYS[crop.dliClass]
@@ -460,9 +515,7 @@ export const cropCalendar = (input: CalendarInput): CropCalendar => {
 
   if (thermal !== null) {
     if (reference > thermal.daysToMaturity) {
-      notes.push(
-        `The heat supply here stretches maturity from the catalog's ${String(thermal.daysToMaturity)} days to about ${String(reference)}`,
-      )
+      notes.push(stretchedMaturityNote(thermal.daysToMaturity, reference))
     }
     // a transplant-referenced DTM excludes the raising period, a sow-referenced one includes it
     const fromSow = reference + (thermal.dtmReference === 'transplant' ? raisingDays : 0)
@@ -476,11 +529,8 @@ export const cropCalendar = (input: CalendarInput): CropCalendar => {
     // catalog window, to spend the frozen months in the ground on purpose: see the garlic row
     if (shortfall > 0 && crop.sowWindow === null) {
       const gddSupply = seasonGddAvailable(crop, site)
-      if (gddSupply < thermal.gddToMaturity) {
-        notes.push(
-          `The season supplies about ${String(Math.round(gddSupply))} degree-days (each day's warmth above a base temperature, added up) and this crop needs ${String(thermal.gddToMaturity)}`,
-        )
-      }
+      const gddNeeded = seasonGddNeeded(thermal)
+      if (gddSupply < gddNeeded) notes.push(seasonGddNote(gddSupply, gddNeeded))
       return barren(
         crop,
         anchors,
@@ -502,18 +552,35 @@ export const cropCalendar = (input: CalendarInput): CropCalendar => {
       transplantable &&
       (thermal.dtmReference === 'transplant' ||
         (crop.sowWindow === null && fromSow > anchors.frostFreeDays))
-    const fieldDays = usesTransplant ? fromTransplant : fromSow
-    return annualCalendar({
-      crop,
-      site,
-      percentile,
-      anchors,
-      lit,
-      notes,
-      fieldDays,
-      raisingDays: usesTransplant ? raisingDays : 0,
-      forced: usesTransplant && fromSow > anchors.frostFreeDays,
-    })
+    const dated = (raised: boolean): CropCalendar =>
+      annualCalendar({
+        crop,
+        site,
+        percentile,
+        anchors,
+        lit,
+        notes: [...notes],
+        fieldDays: raised ? fromTransplant : fromSow,
+        raisingDays: raised ? raisingDays : 0,
+        // a crop counted from its sowing is raised only where it can't finish sown outside
+        forced: raised && (thermal.dtmReference === 'sow' || fromSow > anchors.frostFreeDays),
+      })
+    let calendar = dated(usesTransplant)
+    // the count above is against the whole frost-free season, and a crop's room opens on its first
+    // planting day, which the soil or the crop's own months can put weeks after the last frost. So a
+    // crop that passes the count can still run past the first fall freeze sown outside. An indoor
+    // start spends those weeks under cover, and it's the answer where it gives dates
+    if (
+      transplantable &&
+      !usesTransplant &&
+      crop.sowWindow === null &&
+      calendar.feasibility.kind === 'season-too-short' &&
+      calendar.feasibility.reason === 'frost'
+    ) {
+      const raised = dated(true)
+      if (raised.plantings.length > 0) calendar = raised
+    }
+    return heldToSeasonHeat(calendar, input, anchors)
   }
 
   const lit = adequateLightWindow(crop, site, light)
@@ -797,7 +864,9 @@ const annualCalendar = (input: AnnualInput): CropCalendar => {
     feasibility: forced
       ? {
           kind: 'needs-indoor-start',
-          weeksBefore: Math.round(-signedDays(anchors.lastSpringFreeze, indoorStart) / 7),
+          // counted from the day it goes out, as the page says it, which a cold spring can put weeks
+          // after the last frost
+          weeksBefore: Math.round(raisingDays / 7),
         }
       : { kind: 'fits', slackDays: openDays as Days },
     frostRiskPercentile: percentile,
@@ -1113,9 +1182,7 @@ const frostFreeCalendar = (input: CalendarInput, anchors: SeasonAnchors): CropCa
   const fieldDays = maturityDaysFrom(thermal, means, longest.start)
   if (fieldDays === null) return short(thermal.daysToMaturity)
   if (fieldDays > thermal.daysToMaturity) {
-    notes.push(
-      `The heat supply here stretches maturity from the catalog's ${String(thermal.daysToMaturity)} days to about ${String(fieldDays)}`,
-    )
+    notes.push(stretchedMaturityNote(thermal.daysToMaturity, fieldDays))
   }
   // an annual finishes inside its run. The whole year is a run nothing outgrows
   const fits = (run: DayRun): boolean => run.days >= DAYS_PER_YEAR || run.days > fieldDays

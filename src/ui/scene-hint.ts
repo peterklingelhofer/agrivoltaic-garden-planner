@@ -1,4 +1,5 @@
-import type { EditorMode } from '../state/slices'
+import type { EditorMode, LengthUnit } from '../state/slices'
+import { formatLengthTo } from './format'
 
 /**
  * What each drawing mode is waiting for, and the gestures that end it.
@@ -30,15 +31,19 @@ export const TOUCH_DRAW_HINT: Readonly<Record<DrawMode, string>> = {
   'draw-bed': 'Tap the corners of the bed, then tap the last one twice or press Close the shape.',
 }
 
+/** The two steps of the arrow keys (`useNudgeKeys`), in the unit the design is kept in */
+const nudgeSteps = (unit: LengthUnit): string =>
+  `${formatLengthTo(0.1, unit, 1)}, or ${formatLengthTo(1, unit, 0)} with Shift`
+
 /**
  * What Move mode does, said once over the garden, with the way back to looking around. The
  * arrow keys are named because they're the move a keyboard has: see `useNudgeKeys`
  */
-export const MOVE_HINT =
-  'Drag a bed, a row of panels, a house, a tree or a plot corner to move it. Arrow keys move the selected one 0.1 m, or 1 m with Shift. Scroll to zoom. Press Select to look around again.'
+export const moveHint = (unit: LengthUnit, touch: boolean): string =>
+  `Drag a bed, a row of panels, a house, a tree or a plot corner to move it. ${touch ? 'With a keyboard, arrow' : 'Arrow'} keys move the selected one ${nudgeSteps(unit)}. ${touch ? 'Pinch' : 'Scroll'} to zoom. Press Select to look around again.`
 
-export const TOUCH_MOVE_HINT =
-  'Drag a bed, a row of panels, a house, a tree or a plot corner to move it. With a keyboard, arrow keys move the selected one 0.1 m, or 1 m with Shift. Pinch to zoom. Press Select to look around again.'
+export const MOVE_HINT = moveHint('m', false)
+export const TOUCH_MOVE_HINT = moveHint('m', true)
 
 /**
  * How far along the shape is, in corners.

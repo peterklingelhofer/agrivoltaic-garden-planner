@@ -270,7 +270,7 @@ describe('Marrou et al. 2013 (lettuce, Montpellier FR, irrigated, water never li
   ] as const)(
     'at %s RSR the %s crop measured %s%% of the control, which the published band covers',
     async (rsr, year, measuredPercent) => {
-      // The paper's own per-year figures, section 3.2 p. 60: "In 2010, yield was reduced
+      // The paper's own per-year figures, section 3.2 p. 59: "In 2010, yield was reduced
       // significantly to 58% of control (all varieties together), when plants were submitted to
       // heavy shading (FD). In HD, yields were at 81% of the control yield for the same year. In
       // 2011, yield reductions were lower: they equaled 79% of full sun in FD and 99% in HD."

@@ -1,5 +1,6 @@
 import { act } from 'react'
 import { beforeEach, describe, expect, it } from 'bun:test'
+import { FINAL_OPTIONS } from '../sim/pipeline'
 import { getAppState, resetAppStore, useAppStore } from '../state/store'
 import { seedRankedStore } from '../state/testkit'
 import { BedLightPanel } from './BedLightPanel'
@@ -28,6 +29,21 @@ describe('light in each bed', () => {
     expect(shade).toMatch(/^\d+%$/)
     // the seeded light is the layout search's, and the source line says so
     expect(harness.get('readout-bed-light-source').textContent).toMatch(/From the layout search/)
+    await harness.unmount()
+  })
+
+  it('names the check the figures came from', async () => {
+    const harness = await mount(<BedLightPanel />)
+    const said = async (substepsPerHour: number): Promise<string | null> => {
+      await act(async () => {
+        useAppStore.setState({
+          raster: { status: 'ready', value: { quality: { substepsPerHour } } } as never,
+        })
+      })
+      return harness.get('readout-bed-light-source').textContent
+    }
+    expect(await said(FINAL_OPTIONS.substepsPerHour)).toMatch(/^From the light check\./)
+    expect(await said(FINAL_OPTIONS.substepsPerHour + 1)).toMatch(/^From the precise check\./)
     await harness.unmount()
   })
 

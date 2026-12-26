@@ -1,8 +1,10 @@
 import { Fragment, useState, type ReactElement } from 'react'
+import { cropById } from '../data/crops'
 import { EMPTY_LIST } from '../state/slices'
 import type { BedCalendar, CropCalendar, PlantingWindow } from '../types/calendar'
 import type { Crop } from '../types/crop'
-import type { Bed } from '../types/garden'
+import { isSupportRole, type Bed } from '../types/garden'
+import { agendaFeasibility } from './agenda'
 import {
   NOTICE_CLASS,
   basisKindLabel,
@@ -71,8 +73,10 @@ const CropRow = ({
   readonly shared: ReadonlySet<string>
   readonly evidenceFor: DliEvidenceLookup
 }): ReactElement => {
-  const feasibility = feasibilitySummary(entry.feasibility)
-  const harvest = timelineSegments(entry.harvest.start, entry.harvest.end)
+  // a support plant keeps its sowing and shows no harvest
+  const support = isSupportRole(cropById(catalog, entry.cropId)?.role)
+  const feasibility = agendaFeasibility(entry.feasibility, support)
+  const harvest = support ? [] : timelineSegments(entry.harvest.start, entry.harvest.end)
   const evidence = lightGated(entry) ? evidenceFor(String(entry.cropId), 'minimum') : null
   const notes = entry.notes.filter((note) => !shared.has(note))
   return (
@@ -95,20 +99,24 @@ const CropRow = ({
           {feasibility.badge}
         </span>
       </header>
-      <p
-        className={NOTICE_CLASS[feasibility.tone]}
-        data-testid={`status-calendar-feasibility-${entry.cropId}`}
-        data-feasibility={feasibility.kind}
-      >
-        {feasibility.detail}
-      </p>
+      {feasibility.detail === '' ? null : (
+        <p
+          className={NOTICE_CLASS[feasibility.tone]}
+          data-testid={`status-calendar-feasibility-${entry.cropId}`}
+          data-feasibility={feasibility.kind}
+        >
+          {feasibility.detail}
+        </p>
+      )}
       <div
         className="cal-track"
         data-testid={`chart-calendar-${entry.cropId}`}
         role="img"
         aria-label={`${cropName(catalog, entry.cropId)}: ${entry.plantings
           .map((p) => `${methodLabel(p.method)} ${dayLabel(p.recommended)}`)
-          .join(', ')}, harvest ${dayLabel(entry.harvest.start)} to ${dayLabel(entry.harvest.end)}`}
+          .join(
+            ', ',
+          )}${support ? '' : `, harvest ${dayLabel(entry.harvest.start)} to ${dayLabel(entry.harvest.end)}`}`}
       >
         {MONTH_LABELS.map((label, month) => (
           <span key={label} className="cal-gridline" style={{ left: `${(month / 12) * 100}%` }} />
@@ -155,13 +163,15 @@ const CropRow = ({
             </span>
           </li>
         ))}
-        <li data-testid={`item-calendar-harvest-${entry.cropId}`}>
-          <span className="cal-swatch cal-bar-harvest" />
-          <strong>Harvest</strong>{' '}
-          <span data-testid={`readout-calendar-harvest-${entry.cropId}`}>
-            {dayLabel(entry.harvest.start)} to {dayLabel(entry.harvest.end)}
-          </span>
-        </li>
+        {support ? null : (
+          <li data-testid={`item-calendar-harvest-${entry.cropId}`}>
+            <span className="cal-swatch cal-bar-harvest" />
+            <strong>Harvest</strong>{' '}
+            <span data-testid={`readout-calendar-harvest-${entry.cropId}`}>
+              {dayLabel(entry.harvest.start)} to {dayLabel(entry.harvest.end)}
+            </span>
+          </li>
+        )}
       </ol>
       {/*
         The dates are the face. The window each one sits in, the rule that produced it, its
@@ -212,17 +222,19 @@ const CropRow = ({
             )}
           </p>
         ))}
-        <p className="cal-note">
-          <strong>Harvest</strong>.{' '}
-          <span
-            className="cal-basis"
-            data-testid={`readout-calendar-harvest-basis-${entry.cropId}`}
-            data-basis={entry.harvest.basis.kind}
-            title={basisLabel(entry.harvest.basis)}
-          >
-            Basis: {basisKindLabel(entry.harvest.basis)}, {basisLabel(entry.harvest.basis)}
-          </span>
-        </p>
+        {support ? null : (
+          <p className="cal-note">
+            <strong>Harvest</strong>.{' '}
+            <span
+              className="cal-basis"
+              data-testid={`readout-calendar-harvest-basis-${entry.cropId}`}
+              data-basis={entry.harvest.basis.kind}
+              title={basisLabel(entry.harvest.basis)}
+            >
+              Basis: {basisKindLabel(entry.harvest.basis)}, {basisLabel(entry.harvest.basis)}
+            </span>
+          </p>
+        )}
         {entry.successions.length > 0 ? (
           <p className="cal-note" data-testid={`readout-calendar-successions-${entry.cropId}`}>
             Successions: {entry.successions.map((day) => dayLabel(day)).join(', ')}
@@ -390,9 +402,9 @@ export const CalendarTimeline = ({
       <InfoTip label="the verdict on each crop" testId="info-calendar-verdicts">
         Fits the season: the crop ripens before the first fall frost, and the slack is the days to
         spare. Indoor start required: it fits only if started under cover first. Can't finish here:
-        the season is too short for it, or its days shorten too late. Light limited: the bed's light
-        falls below what the crop needs in some month, so its dates are optimistic. The small ticks
-        on a bar are succession sowings, repeats a few weeks apart for a steady harvest.
+        the season is too short for it, or its days shorten too late. Light limited: the light at
+        the crop's height falls below what it needs in some month, so its dates are optimistic. The
+        small ticks on a bar are succession sowings, repeats a few weeks apart for a steady harvest.
       </InfoTip>
       {said.size > 0 ? (
         <details className="wizard-advanced" data-testid="details-calendar-method">

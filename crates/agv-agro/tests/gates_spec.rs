@@ -11,27 +11,30 @@
 //! n)`, which passes inside the same half unit of the nth decimal bun's matcher does, and every
 //! expected sentence is the TypeScript's template filled in by hand
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 use agv_agro::cited::Cited;
 use agv_agro::clock::day_label;
+use agv_agro::recommend;
 use agv_agro::stages::{
     chill_gate, climate_fit, climate_gate, cold_winter_gate, cycle_length_membership, dli_fit,
     drought_penalty_for, dryness_of, ecocrop_gate, ecocrop_membership, growing_season_mean_temp_c,
     growing_window_for, hard_ph_envelope, hardiness_gate, is_perennial, koppen_membership,
-    light_gate, mirror_growing_window, photoperiod_gate, season_gdd_available, season_gdd_gate,
-    season_length_days, season_light_for, shade_benefit_bonus, shade_benefit_bonus_claim,
-    short_days_from, soil_water_stage, trapezoid_membership, EcocropObservation, GateOutcome,
-    LightGateOutcome, MembershipScore, SoilWaterOutcome, CHILL_CEILING_C, CYCLE_MEMBERSHIP_AT_GMIN,
-    ECOCROP_PARAMETERS, MAX_SHADE_BENEFIT_BONUS, PASSED,
+    light_for_crop, light_gate, mirror_growing_window, photoperiod_gate, season_gdd_available,
+    season_gdd_gate, season_length_days, season_light_for, shade_benefit_bonus,
+    shade_benefit_bonus_claim, short_days_from, soil_water_stage, trapezoid_membership,
+    EcocropObservation, GateOutcome, LightGateOutcome, MembershipScore, SoilWaterOutcome,
+    CHILL_CEILING_C, CYCLE_MEMBERSHIP_AT_GMIN, ECOCROP_PARAMETERS, MAX_SHADE_BENEFIT_BONUS, PASSED,
 };
 use agv_agro::types::{
-    Bed, BedLight, ByPercentile, ChillMetric, ChillRequirement, Crop, CycleLength, EcocropEnvelope,
-    EcocropParameter, ExceedancePercentile, FrostExceedanceCurve, GrowingWindow, HardinessRating,
-    Irrigation, IrrigationMethod, LightHomogeneity, LimitingFactor, LimitingFactorKind,
-    PhotoperiodRefusal, PhotoperiodResponse, PhotoperiodTrigger, PipelineStage, RasterQuality,
-    SeasonLight, Site, SkySubdivision, SoilSource, Trapezoid,
+    Bed, BedLight, BedLightAtHeight, ByPercentile, ChillMetric, ChillRequirement, Crop,
+    CycleLength, EcocropEnvelope, EcocropParameter, ExceedancePercentile, FrostExceedanceCurve,
+    GrowingWindow, HardinessRating, Irrigation, IrrigationMethod, LifeCycle, LightHomogeneity,
+    LimitingFactor, LimitingFactorKind, PhotoperiodRefusal, PhotoperiodResponse,
+    PhotoperiodTrigger, PipelineStage, RasterQuality, SeasonLight, Site, SkySubdivision,
+    SoilSource, Trapezoid,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -379,6 +382,7 @@ fn bed_light_fixture(bed_id: &str, rsr: f64, open: [f64; 12]) -> BedLight {
     let under = open.map(|value| value * (1.0 - rsr));
     BedLight {
         bed_id: bed_id.to_owned(),
+        raised_height_m: 0.35,
         cell_count: 400,
         monthly_mean_dli_mol_m2_day: under,
         monthly_baked_mean_dli_mol_m2_day: under,
@@ -391,6 +395,7 @@ fn bed_light_fixture(bed_id: &str, rsr: f64, open: [f64; 12]) -> BedLight {
             coefficient_of_variation: 0.15,
             min_over_mean: 0.8,
         },
+        at_heights: Vec::new(),
         quality: RasterQuality {
             subdivision: SkySubdivision::ReinhartMf2,
             sun_direction_count: 780,
@@ -1130,6 +1135,81 @@ fn the_season_gate_reads_the_degree_days_on_the_base_nearer_the_crops_own() {
     assert_eq!(season_gdd_available(need("apple"), &site), 300.0);
 }
 
+/// A need over a warmer base than the supply's is carried to it, by the gap between the two for each
+/// day to maturity. Okra's 432 over 12.8 C in 60 days is 600 over 10 C, and sweet corn's 1030 over
+/// 6.7 C in 80 is 1214 over 4.4 C. Tomato's 800 over 10 C and leaf lettuce's 405 over 4.4 C are
+/// counted as the supply is and stay as they are. The crops carry their figures here, so a change to
+/// the catalog leaves these be, and the other base's supply is 0, so reading it would refuse them all
+#[test]
+fn the_season_gate_carries_a_need_to_the_base_its_supply_is_counted_on() {
+    let gate = |[base_c, needed, days]: [f64; 3], [base_4c, base_10c]: [f64; 2]| {
+        let mut crop = need("okra").clone();
+        let thermal = crop.thermal.as_mut().expect("okra carries thermal figures");
+        thermal.gdd_base_c = base_c;
+        thermal.gdd_to_maturity = needed;
+        thermal.days_to_maturity = days;
+        let site = site_with(&[json!({
+            "seasonGdd": { "base4C": base_4c, "base10C": base_10c, "percentile": 20 },
+        })]);
+        season_gdd_gate(&crop, &site, P20)
+    };
+    let okra = [12.8, 432.0, 60.0];
+    // Bergen's season and a warmer one
+    assert!(!gate(okra, [0.0, 579.0]).passed);
+    assert!(gate(okra, [0.0, 620.0]).passed);
+    for (crop, carried, counted_over_10c) in [
+        (okra, 600.0, true),
+        ([10.0, 800.0, 80.0], 800.0, true),
+        ([6.7, 1030.0, 80.0], 1214.0, false),
+        ([4.4, 405.0, 45.0], 405.0, false),
+    ] {
+        let season = |supply: f64| {
+            if counted_over_10c {
+                [0.0, supply]
+            } else {
+                [supply, 0.0]
+            }
+        };
+        assert!(gate(crop, season(carried)).passed, "{crop:?}");
+        assert_factor(
+            &gate(crop, season(carried - 1.0)).limiting,
+            PipelineStage::ClimateGate,
+            LimitingFactorKind::SeasonGdd,
+            (carried - 1.0) / carried,
+            &format!(
+                "The frost-free season at the 20 percent risk level supplies about {} degree-days (each day's warmth above a base temperature, added up), fewer than the {carried} this crop needs to reach maturity",
+                carried - 1.0,
+            ),
+        );
+    }
+}
+
+/// A crop with a sow window of its own is held to the frost-free season's heat as every annual is,
+/// though the calendar keeps its dates. Garlic needs 2,430 degree-days over 4.4 C, its figures written
+/// out here, and Bergen's season holds 1,406
+#[test]
+fn the_season_gate_refuses_garlic_on_a_season_short_of_its_heat() {
+    let mut garlic = need("garlic").clone();
+    assert!(garlic.sow_window.is_some());
+    let thermal = garlic
+        .thermal
+        .as_mut()
+        .expect("garlic carries thermal figures");
+    thermal.gdd_base_c = 4.4;
+    thermal.gdd_to_maturity = 2430.0;
+    thermal.days_to_maturity = 270.0;
+    let bergen = site_with(&[json!({
+        "seasonGdd": { "base4C": 1406, "base10C": 579, "percentile": 20 },
+    })]);
+    assert_factor(
+        &season_gdd_gate(&garlic, &bergen, P20).limiting,
+        PipelineStage::ClimateGate,
+        LimitingFactorKind::SeasonGdd,
+        1406.0 / 2430.0,
+        "The frost-free season at the 20 percent risk level supplies about 1406 degree-days (each day's warmth above a base temperature, added up), fewer than the 2430 this crop needs to reach maturity",
+    );
+}
+
 /// The brief's two dates, the TypeScript test's own, read as a gardener reads them. At the equator
 /// every day is 12 hours, so a critical length under 12 finds no short day at all
 #[test]
@@ -1214,7 +1294,8 @@ fn each_climate_refusal_says_what_the_typescript_says() {
         "This site accumulates about 2 chill portions, fewer than the 40 this crop needs to break dormancy cleanly",
     );
 
-    // winged bean's 1078 degree-days against a 300 degree-day season, at the 50 percent level
+    // winged bean's 1078 degree-days over 12.8 C, which its 77 days carry to 1294 over 10 C, against
+    // a 300 degree-day season, at the 50 percent level
     let short = site_with(&[json!({
         "seasonGdd": { "base4C": 300, "base10C": 300, "percentile": 20 },
     })]);
@@ -1222,8 +1303,8 @@ fn each_climate_refusal_says_what_the_typescript_says() {
         &season_gdd_gate(need("winged-bean"), &short, P50).limiting,
         climate,
         LimitingFactorKind::SeasonGdd,
-        300.0 / 1078.0,
-        "The frost-free season at the 50 percent risk level supplies about 300 degree-days (each day's warmth above a base temperature, added up), fewer than the 1078 this crop needs to reach maturity",
+        300.0 / 1294.0,
+        "The frost-free season at the 50 percent risk level supplies about 300 degree-days (each day's warmth above a base temperature, added up), fewer than the 1294 this crop needs to reach maturity",
     );
 
     // winged bean at the fixture site, the frost sentence whole, and a storage organ's, whose verb
@@ -1493,7 +1574,7 @@ fn names_the_percentage_the_bake_takes_with_the_surroundings_left_out_of_it() {
     assert_close_to(outcome.light.cumulative_rsr, 0.475, 6);
     assert_eq!(
         explanation_of(&outcome.limiting),
-        "Panels and anything drawn take 25 percent of this bed's light over the season, above the 20 percent limit set for this kind of crop"
+        "Panels and anything drawn take 25 percent of the light at this crop's height over the season, above the 20 percent limit set for this kind of crop"
     );
     assert_close_to(membership_of(&outcome.limiting), 0.8, 6);
 }
@@ -1564,7 +1645,7 @@ fn each_light_finding_says_what_the_typescript_says() {
         light,
         LimitingFactorKind::DliMinimum { month: 4 },
         0.5,
-        "Only 10.0 mol/m²/d reaches this bed in April, and this crop needs at least 20.0",
+        "Only 10.0 mol/m²/d reaches this crop's height in April, and the crop needs at least 20.0",
     );
 
     // wild ginger's survival ceiling of 36.4 against a season mean of 40
@@ -1574,7 +1655,7 @@ fn each_light_finding_says_what_the_typescript_says() {
         light,
         LimitingFactorKind::DliSurvivalCeiling,
         36.4 / 40.0,
-        "This bed averages 40.0 mol/m²/d over the season, at or above the 36.4 at which a field study saw this plant's survival fall",
+        "The light at this crop's height averages 40.0 mol/m²/d over the season, at or above the 36.4 at which a field study saw this plant's survival fall",
     );
 
     // leaf lettuce, whose disorder ceiling is 17, in a bed reading 20 every month. Its season
@@ -1598,7 +1679,7 @@ fn each_light_finding_says_what_the_typescript_says() {
         light,
         LimitingFactorKind::DliDisorderCeiling { month: 4 },
         fit,
-        "Mean light in this bed stays above 17 mol/m²/d for a whole month, where greenhouse trials saw tipburn in lettuce. Outdoors the cultivar and the airflow matter more than the number, so treat it as a reason to pick a bolt-resistant variety or to sow earlier",
+        "The light at this crop's height averages above 17 mol/m²/d for a whole month, where greenhouse trials saw tipburn in lettuce. Outdoors the cultivar and the airflow matter more than the number, so treat it as a reason to pick a variety that resists tipburn or to sow earlier",
     );
 }
 
@@ -1732,6 +1813,163 @@ fn the_shade_benefit_bonus_is_declared_unsourced_with_its_three_figures() {
             "caveat": null,
         })
     );
+}
+
+// a crop reads a bed's light at its own height, off the planes above the ground
+
+/// A shrub `height_m` tall, which is read at its whole height
+fn crop_of_height(height_m: f64) -> Crop {
+    let mut crop = need("blueberry").clone();
+    assert_eq!(crop.life_cycle, LifeCycle::WoodyPerennial);
+    crop.footprint.height_m.typical_m = height_m;
+    crop
+}
+
+/// A bed under `BRIGHT`'s open sky whose soil stands `raised_height_m` high, reading `ground`
+/// mol/m²/d every month at the ground and, on the plane at each `(height_m, mean)`, that mean,
+/// with a baked mean one higher, so the two are seen to be read each from its own
+fn raised_light(raised_height_m: f64, ground: f64, planes: &[(f64, f64)]) -> BedLight {
+    BedLight {
+        raised_height_m,
+        monthly_mean_dli_mol_m2_day: [ground; 12],
+        monthly_baked_mean_dli_mol_m2_day: [ground; 12],
+        monthly_rsr: [1.0 - ground / 40.0; 12],
+        at_heights: planes
+            .iter()
+            .map(|&(height_m, mean)| BedLightAtHeight {
+                height_m,
+                monthly_mean_dli_mol_m2_day: [mean; 12],
+                monthly_baked_mean_dli_mol_m2_day: [mean + 1.0; 12],
+            })
+            .collect(),
+        ..bed_light_fixture("bed-a", 0.0, BRIGHT)
+    }
+}
+
+#[test]
+fn a_light_with_no_planes_is_the_one_every_crop_meets() {
+    let light = raised_light(0.35, 30.0, &[]);
+    let read = light_for_crop(&light, &crop_of_height(2.0));
+    assert!(matches!(read, Cow::Borrowed(_)));
+    assert_eq!(*read, light);
+}
+
+/// A crop's top is read on the straight line between the planes around it, the ground standing
+/// for the plane at 0 m, and above the highest plane it keeps that plane's figures. The shade
+/// ratio follows the new mean and the other fields stay the ground's
+#[test]
+fn a_crop_reads_the_light_between_the_planes_around_its_top() {
+    let light = raised_light(0.0, 10.0, &[(0.5, 20.0), (1.0, 30.0)]);
+    for (height_m, mean, baked) in [
+        (0.0, 10.0, 10.0),
+        (0.25, 15.0, 15.5),
+        (0.5, 20.0, 21.0),
+        (0.75, 25.0, 26.0),
+        (1.0, 30.0, 31.0),
+        (2.5, 30.0, 31.0),
+    ] {
+        assert_eq!(
+            light_for_crop(&light, &crop_of_height(height_m)).into_owned(),
+            BedLight {
+                monthly_mean_dli_mol_m2_day: [mean; 12],
+                monthly_baked_mean_dli_mol_m2_day: [baked; 12],
+                monthly_rsr: [1.0 - mean / 40.0; 12],
+                at_heights: Vec::new(),
+                ..light.clone()
+            },
+            "{height_m} m"
+        );
+    }
+}
+
+#[test]
+fn the_soil_of_a_raised_bed_lifts_the_crop_by_its_height() {
+    // 0.25 m of soil under 0.25 m of crop reads the 0.5 m plane
+    let light = raised_light(0.25, 10.0, &[(0.5, 20.0), (1.0, 30.0)]);
+    let read = light_for_crop(&light, &crop_of_height(0.25));
+    assert_eq!(read.monthly_mean_dli_mol_m2_day, [20.0; 12]);
+}
+
+/// A crop that grows up from the soil each year is read at three quarters of its full height, and
+/// the soil's own height is added whole
+#[test]
+fn a_crop_that_grows_up_each_year_is_read_under_its_full_height() {
+    let light = raised_light(0.25, 10.0, &[(0.5, 20.0), (1.0, 30.0)]);
+    for id in ["lettuce-leaf", "asparagus"] {
+        let mut crop = need(id).clone();
+        assert_ne!(crop.life_cycle, LifeCycle::WoodyPerennial, "{id}");
+        crop.footprint.height_m.typical_m = 1.0;
+        let read = light_for_crop(&light, &crop);
+        assert_eq!(read.monthly_mean_dli_mol_m2_day, [30.0; 12], "{id}");
+        crop.footprint.height_m.typical_m = 2.0 / 3.0;
+        let read = light_for_crop(&light, &crop);
+        assert_close(read.monthly_mean_dli_mol_m2_day[0], 25.0);
+    }
+}
+
+#[test]
+fn a_light_already_read_for_a_crop_is_read_no_further() {
+    let light = raised_light(0.0, 10.0, &[(0.5, 20.0), (1.0, 30.0)]);
+    let once = light_for_crop(&light, &crop_of_height(0.25)).into_owned();
+    let twice = light_for_crop(&once, &crop_of_height(2.0));
+    assert!(matches!(twice, Cow::Borrowed(_)));
+    assert_eq!(*twice, once);
+}
+
+#[test]
+fn dimming_by_the_surroundings_then_reading_is_reading_then_dimming() {
+    let light = raised_light(0.35, 10.0, &[(0.5, 22.0), (1.0, 31.0)]);
+    for height_m in [0.0, 0.1, 0.4, 3.0] {
+        let crop = crop_of_height(height_m);
+        let dimmed = recommend::shaded_by_surroundings(&light, 0.3);
+        let dimmed_first = light_for_crop(&dimmed, &crop);
+        let read_first = recommend::shaded_by_surroundings(&light_for_crop(&light, &crop), 0.3);
+        for month in 0..12 {
+            assert_close(
+                dimmed_first.monthly_mean_dli_mol_m2_day[month],
+                read_first.monthly_mean_dli_mol_m2_day[month],
+            );
+            assert_close(
+                dimmed_first.monthly_baked_mean_dli_mol_m2_day[month],
+                read_first.monthly_baked_mean_dli_mol_m2_day[month],
+            );
+            assert_close(
+                dimmed_first.monthly_rsr[month],
+                read_first.monthly_rsr[month],
+            );
+        }
+        assert_eq!(
+            dimmed_first.annual_mean_dli_mol_m2_day,
+            read_first.annual_mean_dli_mol_m2_day
+        );
+    }
+}
+
+/// Tomato stands 1.8 m and needs 15 mol/m²/d, so it's judged by the plane above its top, whatever
+/// the ground reads
+#[test]
+fn the_gate_judges_a_crop_on_the_light_at_its_own_height() {
+    let tomato = need("tomato");
+    let gate = |light: &BedLight| light_gate(tomato, light, &site_fixture(), PERCENTILE);
+    // bright at the ground and too dark above it
+    let dim_above = raised_light(0.0, 36.0, &[(1.0, 10.0)]);
+    assert!(gate(&raised_light(0.0, 36.0, &[])).passed);
+    let outcome = gate(&dim_above);
+    assert!(!outcome.passed);
+    assert_eq!(
+        cause_of(&outcome.limiting),
+        Some(&LimitingFactorKind::DliMinimum { month: 5 })
+    );
+    assert_eq!(outcome.light.mean_dli_mol_m2_day, 10.0);
+    assert_eq!(
+        season_light_for(tomato, &dim_above, &site_fixture(), PERCENTILE),
+        outcome.light
+    );
+    // and the other way round
+    assert!(!gate(&raised_light(0.0, 10.0, &[])).passed);
+    let outcome = gate(&raised_light(0.0, 10.0, &[(1.0, 36.0)]));
+    assert!(outcome.passed);
+    assert_eq!(outcome.light.mean_dli_mol_m2_day, 36.0);
 }
 
 // soil-water.test.ts: a map pH lowers a crop and a typed pH refuses it. A pH off the soil map is

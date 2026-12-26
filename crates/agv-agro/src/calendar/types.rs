@@ -136,6 +136,7 @@ pub enum CalendarFeasibility {
         slack_days: f64,
     },
     NeedsIndoorStart {
+        /// The weeks under cover before the day it goes out
         weeks_before: f64,
     },
     SeasonTooShort {

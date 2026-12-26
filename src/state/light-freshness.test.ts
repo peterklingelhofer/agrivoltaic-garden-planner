@@ -1,10 +1,15 @@
-import { beforeEach, describe, expect, it } from 'bun:test'
+import { beforeEach, describe, expect, it, mock } from 'bun:test'
+import { bedLightFixture, siteFixture, tmyFixture } from '../recommend/testkit'
+import type { SimulationResult } from '../sim/pipeline'
+import { byMonth } from '../sim/units'
 import type { Bed, Planting } from '../types/garden'
+import type { DliRaster } from '../types/light'
 import { makeArray, makeBed, makeHouse } from './defaults'
 import { lightGeometryKey, lightIsStale } from './light-freshness'
 import { degrees, meters } from '../types/units'
-import { ready } from './slices'
+import { loading, ready } from './slices'
 import { resetAppStore, useAppStore } from './store'
+import { designScenarioFixture } from './testkit'
 
 /**
  * What these hold the line on: a garden rearranged under a light field computed for the old
@@ -12,6 +17,18 @@ import { resetAppStore, useAppStore } from './store'
  * while the colors on the ground and the crop ranking stayed put, and the editor would say
  * `Simulation: ready` throughout
  */
+
+// the run the store is handed back, from a worker client that casts nothing
+let landed: SimulationResult | null = null
+const actualWorkerClient = await import('../sim/worker/client')
+mock.module('../sim/worker/client', () => ({
+  ...actualWorkerClient,
+  createSimClient: () => ({
+    run: () => Promise.resolve(landed),
+    cancelAll: () => {},
+    terminate: () => {},
+  }),
+}))
 
 beforeEach(() => resetAppStore())
 
@@ -35,6 +52,28 @@ const aPlanting = (bedId: Bed['id']): Planting =>
     harvestEndDay: 240 as Planting['harvestEndDay'],
     plantCount: 4,
   }) satisfies Planting
+
+// one cell over the whole garden, which is all a bed's light needs to be read off it
+const oneCell = (): DliRaster => {
+  const value = new Float32Array([10])
+  const months = byMonth(() => value)
+  return {
+    grid: {
+      extent: { minXM: meters(-50), minYM: meters(-50), maxXM: meters(50), maxYM: meters(50) },
+      cellSizeM: meters(100),
+      cols: 1,
+      rows: 1,
+    },
+    skyViewFactor: value,
+    annualUnderArrayMolM2Day: value,
+    annualOpenSkyMolM2Day: value,
+    monthlyUnderArrayMolM2Day: months,
+    monthlyOpenSkyMolM2Day: months,
+    windows: [],
+    planes: [],
+    quality: {} as DliRaster['quality'],
+  }
+}
 
 /** Pretends a bake finished over whatever the plot currently is */
 const bakeHappened = (): void => {
@@ -181,6 +220,22 @@ describe('whether the light on screen is about the garden on screen', () => {
     expect(lightIsStale(state())).toBe(true)
   })
 
+  /** A run the client remembers was cast with the beds at the heights they had then */
+  it('lands a run with each bed as high as it stands now', async () => {
+    const bed = state().plot!.beds[0]!
+    landed = {
+      raster: oneCell(),
+      // the fixture's bed stands 0.35 m up
+      bedLight: [bedLightFixture(bed.id, 0.1)],
+      elapsedMs: 1,
+      physics: 'rust',
+    }
+    useAppStore.setState({ site: ready(siteFixture()), weather: ready(tmyFixture()) })
+    state().upsertBed({ ...bed, raisedHeightM: meters(0.6) })
+    await state().runFinal()
+    expect(state().bedLight.map((light) => light.raisedHeightM)).toEqual([meters(0.6)])
+  })
+
   /** The whole point of excluding plantings from the key, asserted through the real action */
   it('stays fresh when a bed is planted', () => {
     bakeHappened()
@@ -188,5 +243,77 @@ describe('whether the light on screen is about the garden on screen', () => {
     state().upsertBed({ ...bed, plantings: [...bed.plantings, aPlanting(bed.id)] })
     expect(state().plot!.beds[0]!.plantings.length).toBe(bed.plantings.length + 1)
     expect(lightIsStale(state())).toBe(false)
+  })
+})
+
+/**
+ * A crop's light is read from its bed's soil up, so each bed's light says how high that soil
+ * stands. The number follows the plot whatever the raster on screen is doing
+ */
+describe("the soil height a bed's light carries", () => {
+  const lightHeights = () => state().bedLight.map((light) => [light.bedId, light.raisedHeightM])
+  const bedHeights = () => state().plot!.beds.map((bed) => [bed.id, bed.raisedHeightM])
+
+  // the light on screen with a reading for every bed, as a finished check leaves it
+  const litGarden = (): void => {
+    const plot = state().plot!
+    useAppStore.setState({
+      raster: ready(oneCell()),
+      bedLight: plot.beds.map((bed) => bedLightFixture(bed.id, 0.1)),
+      lightGeometry: lightGeometryKey(plot),
+    })
+  }
+
+  const raiseABed = (): void => {
+    const bed = state().plot!.beds[0]!
+    state().upsertBed({ ...bed, raisedHeightM: meters(1.2) })
+  }
+
+  it('goes back down when Plant every bed is undone', async () => {
+    litGarden()
+    useAppStore.setState({ site: ready(siteFixture()), autoRun: false })
+    await state().plantEveryBed()
+    raiseABed()
+    expect(lightHeights()).toEqual(bedHeights())
+    state().undoGeneration()
+    expect(lightHeights()).toEqual(bedHeights())
+  })
+
+  it('follows a bed raised after a light check is canceled', () => {
+    litGarden()
+    // a new check is out over the same garden
+    useAppStore.setState({ raster: loading() })
+    state().cancel()
+    raiseABed()
+    expect(lightHeights()).toEqual(bedHeights())
+  })
+
+  it('follows a bed raised under a guided layout, which has no raster on screen', async () => {
+    useAppStore.setState({ site: ready(siteFixture()), autoRun: false })
+    await state().applyDesign(designScenarioFixture('balanced'))
+    expect(state().raster.status).toBe('idle')
+    raiseABed()
+    expect(lightHeights()).toEqual(bedHeights())
+  })
+
+  it('follows a bed raised while the light is stale, once the panels are put back', () => {
+    litGarden()
+    const array = state().plot!.arrays[0]!
+    const { geometry } = array
+    const higher = meters(geometry.clearanceHeightM + 0.5)
+    state().upsertArray({ ...array, geometry: { ...geometry, clearanceHeightM: higher } })
+    expect(lightIsStale(state())).toBe(true)
+    raiseABed()
+    state().upsertArray(array)
+    expect(lightIsStale(state())).toBe(false)
+    expect(lightHeights()).toEqual(bedHeights())
+  })
+
+  it('leaves the bed light alone where an edit moves no soil', () => {
+    litGarden()
+    const before = state().bedLight
+    const bed = state().plot!.beds[0]!
+    state().upsertBed({ ...bed, label: 'Tomatoes' })
+    expect(state().bedLight).toBe(before)
   })
 })

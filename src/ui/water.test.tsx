@@ -14,7 +14,7 @@ import {
 import { agroCore, installAgroCore } from '../sim/core'
 import { forgetAgroCore } from '../sim/rust-core-load'
 import { ready } from '../state/slices'
-import { resetAppStore, useAppStore } from '../state/store'
+import { getAppState, resetAppStore, useAppStore } from '../state/store'
 import type { Site } from '../types/site'
 import type { Fraction } from '../types/units'
 import { mount } from './testkit'
@@ -92,6 +92,21 @@ describe('water panel', () => {
     )
     expect(harness.get('readout-water-rain-split').textContent).toMatch(/rain shadow/)
     expect(harness.get('control-water-bed')).not.toBeNull()
+    await harness.unmount()
+  })
+
+  it('gives the root zone in feet once feet are chosen', async () => {
+    seed(0.2)
+    const harness = await mount(<WaterPanel />)
+    const rootZone = (unit: string): number => {
+      const line = harness.get('readout-water-soil').textContent ?? ''
+      const depth = new RegExp(`in a ([\\d.]+) ${unit} root zone$`).exec(line)?.[1]
+      if (depth === undefined) throw new Error(`no root zone in ${unit}: ${line}`)
+      return Number(depth)
+    }
+    const meters = rootZone('m')
+    await act(async () => getAppState().setLengthUnit('ft'))
+    expect(rootZone('ft') / meters).toBeCloseTo(3.28, 1)
     await harness.unmount()
   })
 

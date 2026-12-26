@@ -154,13 +154,16 @@ describe('the DLI disclosure states the limitation without overstating it', () =
     expect(text).toContain('raising seedlings (plugs) in a greenhouse')
     expect(text).toContain('Tier C')
     expect(DLI_HEADLINE).toContain('only a guide')
-    expect(DLI_STANDFIRST).toContain('provisional')
+    expect(DLI_STANDFIRST).toContain('garden sun label')
   })
 
-  it('keeps the calibration: the ordinal claim survives the caveats', () => {
-    const text = `${DLI_STANDFIRST} ${DLI_CALIBRATION}`
-    expect(text).toContain('ordering')
-    expect(DLI_CALIBRATION).toContain('the evidence supports the crop ordering')
+  it('keeps the calibration: what the figures can tell apart survives the caveats', () => {
+    expect(DLI_STANDFIRST).toContain(
+      'separate a crop that needs full sun from one that takes shade',
+    )
+    expect(DLI_CALIBRATION).toContain(
+      'wide enough to separate the crops that take shade from the ones that need full sun',
+    )
     expect(DLI_DISCLOSURE.map((point) => point.id)).toContain('ordinal-holds')
   })
 
@@ -194,7 +197,7 @@ describe('the disclosure and the inline note render', () => {
     expect(harness.all('item-dli-evidence-ordinal-holds').length).toBe(1)
     expect(harness.get('list-dli-evidence').children.length).toBe(DLI_DISCLOSURE.length)
     expect(harness.get('readout-dli-evidence-calibration').textContent).toContain(
-      'the evidence supports the crop ordering',
+      'wide enough to separate the crops that take shade',
     )
     // grade D/E belong to the folklore panel alone
     expect(harness.container.querySelectorAll('[data-grade]').length).toBe(0)

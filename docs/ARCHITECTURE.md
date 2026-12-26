@@ -62,10 +62,10 @@ types  ->  sim  ->  data  ->  recommend  ->  simulation  ->  state  ->  agent  -
 
 ### 1.1 The hard rule: `src/sim/` has zero three.js and zero React
 
-Physics must be unit-testable with no GL context and no renderer. That includes the GPU backends:
-`src/sim/gpu/webgl2.ts` talks to a raw `WebGL2RenderingContext` on an `OffscreenCanvas`, and
-`src/sim/gpu/webgpu.ts` talks to raw WebGPU. Neither goes through three.js. `src/scene/` only
-renders.
+Physics must be unit-testable with no GL context and no renderer. That includes the GPU backend:
+`src/sim/gpu/webgl2.ts` talks to a raw `WebGL2RenderingContext` on an `OffscreenCanvas`, and doesn't
+go through three.js. The bake runs on WebGL2, and on the CPU in a browser that has none.
+`src/scene/` only renders.
 
 Two mechanisms enforce this boundary, because a lint rule alone can be silenced.
 
@@ -164,9 +164,10 @@ ground, so they face the same problem.
 - While it's raised, a direct-manipulation handle owns the pointer.
 - The handle raises it on the press and lowers it on release. `useGroundDrag` also captures the
   pointer, so a drag keeps going after the pointer leaves the object it started on.
-- `Ground`, `BedMesh` and `PlantInstances` all consult it before treating a press as a click. A
-  fourth click target added to the scene must do the same. Otherwise a drag over it clears the
-  selection, and the cause sits in a file that never mentions `dragging`.
+- `Ground`, `BedMesh`, `PlantInstances`, `HouseMesh`, `TreeMesh` and `PvArrayMesh` all consult it
+  before treating a press as a click. Another click target added to the scene must do the same.
+  Otherwise a drag over it clears the selection, and the cause sits in a file that never mentions
+  `dragging`.
 
 ### Hops 13-15 describe one arrangement, and must record which
 
@@ -504,7 +505,7 @@ a message, because the CPU would take minutes to hours over it.
 ## 5. Performance budget
 
 The starting plot's bake makes 4,549 passes (Decision Record 5). Measured on WebGL2 on an M3 Max, it
-takes **0.5 s** the first time at a place and **0.13 s** from then on, since the place's suns and
+takes **0.5 s** the first time at a place and **0.15 s** from then on, since the place's suns and
 skies are kept. Where the first one's time goes:
 
 | Subsystem | Owner | Budget | Note |
@@ -515,7 +516,7 @@ skies are kept. Where the first one's time goes:
 | Panel polygon generation | `src/sim/geometry.ts` | 4 ms | once per snapshot |
 | **GPU accumulation** | `src/sim/gpu/webgl2.ts` | **125 ms** | 4,549 passes, in batches of 8 ms of GPU time paced by fences, one draw capped by `MAX_RAY_TESTS_PER_DRAW`, with the readback |
 | `DliRaster` assembly and per-bed aggregation | `src/sim/raster.ts`, `src/sim/aggregate.ts` | 20 ms | 267 by 260 cells |
-| **Total bake** | | **520 ms** | fixed rows. Three of RAREC's rows following the sun take 0.7 to 1 s, and a bake casts at most 64 poses |
+| **Total bake** | | **520 ms** | fixed rows. Three of RAREC's rows following the sun take 1.1 s, and a bake casts at most 64 poses |
 
 Separate budgets outside the bake:
 
@@ -524,7 +525,7 @@ Separate budgets outside the bake:
 | Interactive sun scrub | 16.6 ms/frame | one shadow map per frame, `src/scene/SunRig.tsx` |
 | A year of electricity | 50 to 150 ms for rows, 400 to 1,600 ms for a dual-axis array | runs on the main thread through the physics wasm |
 | Recommendation pipeline, 264 crops x 4 beds | 18 ms | runs on the main thread through the crop-science wasm (`auto_recommend`, about 4 ms a bed, an 816 kB answer). A worker would need its own copy of the installed tables, 266 kB of brotli, so the main thread keeps it |
-| Layout search | five candidate bakes at the light check's quality, 0.7 to 1.9 s on an M-series GPU for plots from 10 x 7 m to 30 x 20 m (Decision Record 10c), the site's sky computed once for all five | reports progress per candidate through `DesignProgress` |
+| Layout search | five candidate bakes at the light check's quality, 0.8 to 3.0 s on an M-series GPU for plots from 10 x 7 m to 30 x 20 m (Decision Record 10c), the site's sky computed once for all five | reports progress per candidate through `DesignProgress` |
 | Site resolution | network-bound | show partial `Site` as fields land, and keep the canvas responsive |
 | Crop catalog | 600 KB gzipped | columnar JSON, lazy-loaded after first paint |
 
@@ -558,9 +559,7 @@ per candidate during the layout search as each one is evaluated, plus four of 60
 search's start (the solar year and the tilt sweep `design.ts` runs before the first bake, eight
 plans at a time). Those are the figures to hold the budget table above against.
 
-WebGPU (`src/sim/gpu/webgpu.ts`) reduces the accumulation term to ~30 ms where available.
-`detectBackendKind()` turns it on only where the browser supports it. WebGL2 shadow maps are the
-baseline.
+The bake runs on WebGL2, and on the CPU in a browser that has none.
 
 ## 6. Resolution and correctness constants
 

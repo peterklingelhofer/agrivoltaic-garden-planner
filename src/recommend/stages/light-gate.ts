@@ -1,6 +1,7 @@
 import {
   type LightGateOutcome,
   keptPerCore,
+  rustLightForCrop,
   rustLightGate,
   rustRecommendConstants,
   rustSeasonLightFor,
@@ -11,9 +12,10 @@ import type { BedLight, SeasonLight } from '../../types/light'
 import type { ExceedancePercentile, Site } from '../../types/site'
 
 /**
- * The light gate, the season light it reads and the shade-benefit bonus are
- * `crates/agv-agro/src/stages/light.rs` (`light_gate`, `season_light_for`,
- * `shade_benefit_bonus_claim`), tested in `crates/agv-agro/tests/gates_spec.rs`
+ * The light gate, the season light it reads, a crop's reading of a bed's light at its own height
+ * and the shade-benefit bonus are `crates/agv-agro/src/stages/light.rs` (`light_gate`,
+ * `season_light_for`, `light_for_crop`, `shade_benefit_bonus_claim`), tested in
+ * `crates/agv-agro/tests/gates_spec.rs`
  */
 export type { LightGateOutcome }
 
@@ -26,6 +28,15 @@ export const shadeBenefitBonusClaim = (): UnsourcedCited<{
   readonly heatDayThreshold: number
   readonly heatDaySaturation: number
 }> => rustRecommendConstants().shadeBenefitBonusClaim
+
+const keptLightForCrop = keptPerCore(rustLightForCrop)
+
+/**
+ * A bed's light as a crop meets it, at the crop's own height, `light_for_crop`. A light with no
+ * planes above the ground is handed back as it is, as the Rust borrows it
+ */
+export const lightForCrop = (light: BedLight, crop: Crop): BedLight =>
+  light.atHeights.length === 0 ? light : keptLightForCrop(light, crop)
 
 const keptSeasonLightFor = keptPerCore(rustSeasonLightFor)
 

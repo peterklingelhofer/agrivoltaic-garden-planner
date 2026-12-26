@@ -1,10 +1,11 @@
 import type { ThreeEvent } from '@react-three/fiber'
 import { Color, Matrix4, Quaternion, Shape, Vector3, type Ray } from 'three'
-import { axisFrame, edgeReachM, slopedAxisOf } from '../sim/geometry'
-import { clamp, cosDeg } from '../sim/math'
+import { axisFrame, edgeReachM } from '../sim/geometry'
+import { clamp } from '../sim/math'
 import type { BedLook } from '../state/bed-look'
 import { HARVEST_S, PLANTING_S } from '../state/scene-effects'
-import { pointInPolygon, polygonOf, rectangleRing } from '../state/geom'
+import { rowStrips } from '../state/derive'
+import { pointInPolygon } from '../state/geom'
 import { seasonalScale } from '../state/season'
 import type { Cutter } from './csg'
 import { driedBy, WET_SHARE } from './materials'
@@ -197,18 +198,20 @@ export const jitteredFoliage = (color: number, unit: number): number => {
  * Headroom under the laminate. A rendering choice in size and a fact in direction, the same split
  * `driedBy` and `outcomeLook` are written on: nothing grows THROUGH a module, so a plant standing
  * under an array is pruned or simply stops at the underside, and how much clear air is left
- * between the top leaf and the glass is ours to pick
+ * between the top leaf and the glass is ours to pick. A plant stands where its stem is, so a
+ * canopy wider than its stem can still be drawn across a row beside it, an upright row most of all
  */
 export const PANEL_HEADROOM_M = 0.15
 
 interface PanelCeiling {
   readonly footprint: Polygon2D
-  /** The tallest a plant standing on this bed's soil may be drawn under this array */
+  /** The tallest a plant standing on this bed's soil may be drawn under this row */
   readonly heightM: number
 }
 
 /**
- * The ground each array stands over, and how much room is under it.
+ * The ground each row stands over (`rowStrips`), and how much room is under it. One rectangle a
+ * row, so a plant in the aisle between two rows stands under open sky.
  *
  * The ceiling is the module's underside at its LOW edge, which on a tracker is that edge at the
  * stop (`edgeReachM`). `assignCanopyTier` draws its overstory line there too, so a plant it has
@@ -216,32 +219,17 @@ interface PanelCeiling {
  * room than this uphill, and claiming it would need the tracker's live pose, which would make a
  * plant's drawn height a function of the time of day.
  *
- * The footprint is taken at the widest a row can ever be in plan, `collectorWidthM` flat with no
- * projection by the tilt, for that same reason. Along the row it is the span `arrayLayout`
- * lays its modules over, so this covers what is actually drawn. A raised bed spends the clearance
- * before the plant does, which is why the bed's own height comes off here
+ * The strip is as wide as a row ever gets in plan for that same reason: a turning row is taken
+ * flat and a fixed one at its only tilt. A raised bed spends the clearance before the plant does,
+ * which is why the bed's own height comes off here
  */
 const panelCeilings = (arrays: readonly PvArray[], bedHeightM: number): readonly PanelCeiling[] =>
-  arrays.map((array) => {
-    const g = array.geometry
-    return {
-      footprint: polygonOf(
-        rectangleRing(
-          g.originM,
-          (g.rowCount - 1) * g.pitchM + g.collectorWidthM,
-          // a sloped axis lies shorter in plan by the cosine of its tilt
-          Math.min(g.rowLengthM, g.modulesPerRow * array.module.widthM) *
-            cosDeg(slopedAxisOf(array.tracker)?.axisTiltDeg ?? 0),
-          // `rectangleRing` turns its local x onto (cos, sin) and the across-row direction is
-          // (cos, -sin) of the row azimuth, which is the same turn taken the other way
-          -g.rowAzimuthDeg,
-        ),
-      ),
-      heightM: Math.max(0, edgeReachM(array).lowerM - PANEL_HEADROOM_M - bedHeightM),
-    }
+  arrays.flatMap((array) => {
+    const heightM = Math.max(0, edgeReachM(array).lowerM - PANEL_HEADROOM_M - bedHeightM)
+    return rowStrips(array).map((footprint) => ({ footprint, heightM }))
   })
 
-/** What is left of a plant's height wherever an array stands over it */
+/** What is left of a plant's height wherever a row stands over it */
 const cappedM = (
   heightM: number,
   ceilings: readonly PanelCeiling[],
@@ -309,8 +297,6 @@ export interface OutcomeLook {
 
 /** What a bed under heavy pest pressure goes: sallow */
 const EATEN = 0xa8a04e
-/** What a bed that got no light to speak of goes */
-const STARVED = 0x8f9463
 /** Frost-killed foliage: bleached, and lying down */
 const FROSTED = 0xd9dce0
 
@@ -467,11 +453,10 @@ export const outcomeLook = (outcome: PlantingOutcome | undefined): OutcomeLook =
       return { scale: 0.8, heightScale: 0.18, tint: FROSTED, tintStrength: 0.9 }
     case 'unripe':
       return { scale: 0.6, heightScale: 0.6, tint: EATEN, tintStrength: 0.3 }
-    case 'too-dark':
-      return { scale: 0.5, heightScale: 0.5, tint: STARVED, tintStrength: 0.85 }
     case 'refused':
     case 'climate':
     case 'soil':
+    case 'too-dark':
       // it never went in the ground, so the ground is what there is to see. A plant drawn at a
       // third of its size in a dead brown still reads as a plant from the default camera
       return BARE_LOOK

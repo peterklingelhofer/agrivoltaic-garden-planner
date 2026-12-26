@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { byMonth } from '../sim/units'
-import { makeArray } from '../state/defaults'
+import { DEFAULT_MODULE, makeArray } from '../state/defaults'
 import { polygonOf, polygonsOverlap, rectangleOf, rectangleRing } from '../state/geom'
 import type { House } from '../types/garden'
 import type { Polygon2D } from '../types/geo'
@@ -41,7 +41,7 @@ const rowArray = (rowCount: number, pitchM: number): PvArray =>
     geometry: {
       collectorWidthM: meters(3),
       pitchM: meters(pitchM),
-      rowLengthM: meters(7),
+      rowLengthM: meters(6 * DEFAULT_MODULE.widthM),
       rowCount,
       modulesPerRow: 6,
       clearanceHeightM: meters(2.5),
@@ -108,6 +108,7 @@ const rasterFixture = (spec: FieldSpec): DliRaster => {
     monthlyUnderArrayMolM2Day: under,
     monthlyOpenSkyMolM2Day: open,
     windows: [],
+    planes: [],
     quality: {
       subdivision: 'tregenza-mf1',
       sunDirectionCount: 145,
@@ -270,6 +271,9 @@ describe('a plot with no bands gets no invented ones', () => {
     expect(placed.value.banded).toBe(false)
     expect(placed.value.beds.every((bed) => bed.zone === 'even-light')).toBe(true)
     expect(placed.value.explanation).toMatch(/no panels over it/i)
+    for (const bed of placed.value.beds) {
+      expect(bed.reason).toMatch(/^Nothing stands over this bed, /)
+    }
     const shades = placed.value.beds.map((bed) => bed.summary.shadeRatio as number)
     expect(Math.max(...shades) - Math.min(...shades)).toBeLessThan(0.02)
     const spans = placed.value.beds
@@ -292,6 +296,13 @@ describe('a plot with no bands gets no invented ones', () => {
     })
     expect(layout.banded).toBe(false)
     expect(layout.explanation).toMatch(/too little to plant them differently/i)
+    // panels stand over this plot, so no bed is told that nothing does
+    expect(layout.beds.length).toBeGreaterThan(0)
+    for (const bed of layout.beds) {
+      expect(bed.reason).toMatch(
+        /^The panels take about [3-6]% of this bed's daylight right through the growing season$/,
+      )
+    }
   })
 })
 

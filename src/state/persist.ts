@@ -168,7 +168,9 @@ export const STORAGE_QUOTA =
   'This browser has no room left for the design, so nothing was saved. Free some space for this site, or remove beds or arrays you no longer need'
 
 export const repairedMessage = (dropped: readonly PersistedKey[]): string =>
-  `Restored the design saved in this browser, but ${String(dropped.length)} stored field(s) couldn't be read and were reset to their defaults: ${dropped.join(', ')}`
+  dropped.length === 1
+    ? `Restored the design saved in this browser, but 1 stored field couldn't be read and was reset to its default: ${dropped.join(', ')}`
+    : `Restored the design saved in this browser, but ${String(dropped.length)} stored fields couldn't be read and were reset to their defaults: ${dropped.join(', ')}`
 
 export const discardedMessage = (reason: string): string =>
   `The design saved in this browser couldn't be loaded: ${reason}. This is the default design, and saving replaces the unreadable copy`
@@ -223,9 +225,9 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
    * 1 to 2: the wildlife answers arrived, and a design saved before them has no such key.
    *
    * Without this step the decoder meets `undefined`, rejects it like any malformed value, and every
-   * returning visitor is told "1 stored field(s) couldn't be read and were reset to their
-   * defaults: wildlife" on their first load after the deploy. Nothing is unreadable. A field that
-   * didn't exist when the design was written is exactly what this machinery is for
+   * returning visitor is told "1 stored field couldn't be read and was reset to its default:
+   * wildlife" on their first load after the deploy. Nothing is unreadable. A field that didn't
+   * exist when the design was written is exactly what this machinery is for
    */
   1: (design) =>
     isRecord(design) && design.wildlife === undefined
@@ -343,6 +345,7 @@ const isPlanting = (value: unknown): boolean =>
   str(value.role) &&
   str(value.tier) &&
   num(value.sowDay) &&
+  (value.sowTyped === undefined || bool(value.sowTyped)) &&
   num(value.harvestStartDay) &&
   num(value.harvestEndDay) &&
   num(value.plantCount)

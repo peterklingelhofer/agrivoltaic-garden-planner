@@ -1,5 +1,7 @@
+import { wantDifferentWatering } from '../recommend/compatibility'
 import type { Crop } from '../types/crop'
 import type { EvidenceGrade } from '../types/evidence'
+import type { LengthUnit } from '../state/slices'
 import type { CropId } from '../types/ids'
 import type { LimitingFactorKind } from '../types/recommend'
 import type {
@@ -11,7 +13,7 @@ import type {
   PreferenceKind,
   SuggestionRefusal,
 } from '../types/polyculture'
-import { approxCount, cropName } from './format'
+import { approxCount, cropName, formatAreaTo } from './format'
 
 export interface PreferenceKindCopy {
   readonly kind: PreferenceKind
@@ -73,6 +75,12 @@ export const shownTerms = (pair: PairCompatibility): readonly CompatibilityTerm[
 export const folkloreClaimCount = (pair: PairCompatibility): number =>
   pair.folklore.length + pair.terms.filter((term) => isFolkloreGrade(term.grade)).length
 
+/** What a pair's card says of the grade D and E claims it leaves out, `crops` being "a with b" */
+export const folkloreNote = (count: number, crops: string): string =>
+  count === 1
+    ? `1 grade D or E claim exists about ${crops}. It's listed in the Folklore panel on the last step. It has no effect on this suggestion`
+    : `${String(count)} grade D or E claims exist about ${crops}. They're listed in the Folklore panel on the last step. They have no effect on this suggestion`
+
 /** "a, b and c": the way a person says a list, used wherever crops are named in a sentence */
 export const joinWords = (values: readonly string[]): string =>
   values.length < 2
@@ -87,6 +95,7 @@ export const joinWords = (values: readonly string[]): string =>
 export const suggestionHeadline = (
   catalog: readonly Crop[],
   suggestion: PolycultureSuggestion,
+  unit: LengthUnit = 'm',
 ): string => {
   const crops = joinWords(suggestion.cropIds.map((cropId) => cropName(catalog, cropId)))
   // rounded past twenty. "about" is said just once for the whole list. Each figure appears bare
@@ -94,10 +103,10 @@ export const suggestionHeadline = (
     approxCount(entry.plantCount).replace('about ', ''),
   )
   const rounded = suggestion.space.allocations.some((entry) => entry.plantCount > 20)
-  const area = suggestion.space.bedAreaM2.toFixed(1)
+  const area = formatAreaTo(suggestion.space.bedAreaM2, unit, 1)
   const fit = suggestion.fits
-    ? `fits your ${area} m² bed`
-    : `needs ${suggestion.space.shortfallM2.toFixed(1)} m² more than your ${area} m² bed`
+    ? `fits your ${area} bed`
+    : `needs ${formatAreaTo(suggestion.space.shortfallM2, unit, 1)} more than your ${area} bed`
   return counts.length === 0
     ? `${crops}, ${fit}`
     : `${crops}, ${rounded ? 'about ' : ''}${joinWords(counts)} plants, ${fit}`
@@ -106,17 +115,22 @@ export const suggestionHeadline = (
 /**
  * The case for a combination in one plain paragraph, built from what the terms found.
  * The term-by-term case is written in the register of its evidence
- * ("cutting the 18.8 mol/m2/d this bed gets in crimson clover's season to about 13.1, above
- * the 8.0 mol/m2/d minimum but under the 17.0 it wants", "attributed to Chagga and Javanese
+ * ("cutting the 18.8 mol/m2/d crimson clover gets in its season to about 13.1, above the 8.0
+ * mol/m2/d minimum but under the 17.0 it wants", "attributed to Chagga and Javanese
  * communities"), and what a grower needs first is a sentence they can say back before any of it.
  * What speaks for the mix comes from the terms that scored in its favor. What to watch comes
  * from every caution and conflict, scoring or not, because a shade the score wasn't allowed to
- * count is still shade
+ * count is still shade. A term adds a line only where its kind has one (a taller neighbor's
+ * shade, watering, a shared pest, one plant holding another back, soil), and a grade D or E term
+ * adds none. Watering adds none between two crops whose needs match either, since that caution
+ * comes from a dry bed, which is no difference between the two. Soil and watering have a line on
+ * both sides, so one of them speaks for the mix only when no pair is told to watch it: one
+ * paragraph would otherwise say they like the same soil and that two of them want different soil
  */
 export const plainWhy = (catalog: readonly Crop[], suggestion: PolycultureSuggestion): string => {
   const name = (id: CropId): string => cropName(catalog, id)
-  const heightOf = (id: CropId): number =>
-    catalog.find((crop) => crop.id === id)?.footprint.heightM.typicalM ?? 0
+  const cropOf = (id: CropId): Crop | undefined => catalog.find((crop) => crop.id === id)
+  const heightOf = (id: CropId): number => cropOf(id)?.footprint.heightM.typicalM ?? 0
   const pairs = suggestion.pairs
   const kinds = (verdicts: readonly CompatibilityVerdict[], scored: boolean | null) =>
     new Set(
@@ -131,7 +145,12 @@ export const plainWhy = (catalog: readonly Crop[], suggestion: PolycultureSugges
           .map((term) => term.kind),
       ),
     )
-  const good = kinds(['benefit'], true)
+  const watched = kinds(['caution', 'conflict'], null)
+  const good = new Set(
+    [...kinds(['benefit'], true)].filter(
+      (kind) => !((kind === 'soil-ph' || kind === 'water-regime') && watched.has(kind)),
+    ),
+  )
   const speaksFor: string[] = []
   if (good.has('root-stratification')) speaksFor.push('their roots reach different depths')
   if (good.has('canopy-tier'))
@@ -149,9 +168,13 @@ export const plainWhy = (catalog: readonly Crop[], suggestion: PolycultureSugges
       if (term.kind === 'light-overtopping') {
         const [taller, shorter] = heightOf(a) >= heightOf(b) ? [a, b] : [b, a]
         watch.push(`${name(taller)} will shade ${name(shorter)} some`)
-      } else if (term.kind === 'water-regime')
-        watch.push(`${name(a)} and ${name(b)} want different watering`)
-      else if (term.kind === 'shared-pest-or-pathogen')
+      } else if (term.kind === 'water-regime') {
+        // the term also cautions a pair whose needs match while one of them runs short of water in
+        // this bed, and that's no difference between the two
+        const [left, right] = [cropOf(a), cropOf(b)]
+        if (left === undefined || right === undefined || wantDifferentWatering(left, right))
+          watch.push(`${name(a)} and ${name(b)} want different watering`)
+      } else if (term.kind === 'shared-pest-or-pathogen')
         watch.push(`${name(a)} and ${name(b)} share a pest`)
       else if (term.kind === 'allelopathy') watch.push(`${name(a)} holds ${name(b)} back`)
       else if (term.kind === 'soil-ph') watch.push(`${name(a)} and ${name(b)} want different soil`)

@@ -18,12 +18,14 @@ import { Action, NumberField, SliderField } from './controls'
 import { CropPictureFor } from './CropSprite'
 import { EvidenceBadge } from './EvidenceBadge'
 import { InfoTip } from './InfoTip'
+import { useLengthUnit } from './length-units'
 import {
   assertBanded,
   bandBasisLabel,
   cropName,
   approxCount,
   approxPlural,
+  formatAreaTo,
   plural,
   suggestionTieNote,
   tiedLeadingSuggestionCount,
@@ -33,6 +35,7 @@ import { AsyncNotice } from './Panel'
 import {
   CONFIDENCE_LABEL,
   folkloreClaimCount,
+  folkloreNote,
   groupRefusals,
   plainWhy,
   PREFERENCE_KINDS,
@@ -201,11 +204,10 @@ const FolkloreNotice = ({
 }): ReactElement | null => {
   const hidden = folkloreClaimCount(pair)
   if (hidden === 0) return null
+  const crops = `${cropName(catalog, pair.cropIds[0])} with ${cropName(catalog, pair.cropIds[1])}`
   return (
     <p className="term-folklore" data-testid={`readout-${prefix}-folklore-${pairId(pair)}`}>
-      {hidden} grade D or E claim(s) exist about {cropName(catalog, pair.cropIds[0])} with{' '}
-      {cropName(catalog, pair.cropIds[1])}. They're listed in the Folklore panel on the last step.
-      They have no effect on this suggestion
+      {folkloreNote(hidden, crops)}
     </p>
   )
 }
@@ -276,6 +278,7 @@ const SuggestionCard = ({
   readonly catalog: readonly Crop[]
 }): ReactElement => {
   const applySuggestion = useAppStore((s) => s.applySuggestion)
+  const unit = useLengthUnit()
   /*
     What the press did, said beside the press. Without it, a card that planted nothing would look
     exactly like one that planted three crops. Read off the plot fresh each time, so it stays true
@@ -311,7 +314,7 @@ const SuggestionCard = ({
     >
       <div className="suggestion-head">
         <p className="suggestion-headline" data-testid={`readout-polyculture-headline-${index}`}>
-          {suggestionHeadline(catalog, suggestion)}
+          {suggestionHeadline(catalog, suggestion, unit)}
         </p>
         <span
           className={`badge badge-confidence-${suggestion.confidence.band}`}
@@ -331,7 +334,7 @@ const SuggestionCard = ({
           >
             {cropName(catalog, allocation.cropId)}:{' '}
             {approxPlural(allocation.plantCount, 'plant', 'plants')} over{' '}
-            {allocation.allocatedAreaM2.toFixed(1)} m² at {allocation.basis} spacing
+            {formatAreaTo(allocation.allocatedAreaM2, unit, 1)} at {allocation.basis} spacing
           </li>
         ))}
       </ul>
@@ -370,14 +373,16 @@ const SuggestionCard = ({
           {plainWhy(catalog, suggestion)}
         </p>
         <p className="suggestion-note" data-testid={`readout-polyculture-space-${index}`}>
-          One plant of each needs {suggestion.space.requiredAreaM2.toFixed(1)} m² of the{' '}
-          {suggestion.space.bedAreaM2.toFixed(1)} m² bed
+          One plant of each needs {formatAreaTo(suggestion.space.requiredAreaM2, unit, 1)} of the{' '}
+          {formatAreaTo(suggestion.space.bedAreaM2, unit, 1)} bed
           {suggestion.space.shortfallM2 > 0
-            ? `, which is ${suggestion.space.shortfallM2.toFixed(1)} m² more than there is`
+            ? `, which is ${formatAreaTo(suggestion.space.shortfallM2, unit, 1)} more than there is`
             : ', and the surplus is split evenly'}
         </p>
         <p className="suggestion-note" data-testid={`readout-polyculture-tiers-${index}`}>
-          {suggestion.tiers.length} canopy tier(s), the height layers these plants fill:{' '}
+          {suggestion.tiers.length === 1
+            ? '1 canopy tier, the height layer these plants fill: '
+            : `${String(suggestion.tiers.length)} canopy tiers, the height layers these plants fill: `}
           {suggestion.tiers.join(', ')}
         </p>
         <TekCredits keys={suggestion.tekRuleKeys} index={index} />
@@ -389,8 +394,8 @@ const SuggestionCard = ({
           <span className="readout-note" data-testid={`readout-polyculture-ler-basis-${index}`}>
             Land equivalent ratio {lerWords(ler)}: a solar farm and a garden side by side would need{' '}
             {lerWords(ler)} times this bed's land to give what this bed gives under its panels.
-            Above 1, the two share the ground well. The range is the {bandBasisLabel(ler)}, for
-            crops and electricity together
+            Above 1, sharing this land gives more than splitting it between the two. The range is
+            the {bandBasisLabel(ler)}, for crops and electricity together
           </span>
         </div>
         <ul className="list" data-testid={`list-polyculture-confidence-${index}`}>
@@ -403,7 +408,11 @@ const SuggestionCard = ({
         {suggestion.pairs.map((pair) => (
           <FolkloreNotice key={pairId(pair)} pair={pair} prefix={prefix} catalog={catalog} />
         ))}
-        <h4>How each of the {suggestion.pairs.length} pair(s) scored, factor by factor</h4>
+        <h4>
+          {suggestion.pairs.length === 1
+            ? 'How the pair scored, factor by factor'
+            : `How each of the ${String(suggestion.pairs.length)} pairs scored, factor by factor`}
+        </h4>
         {suggestion.pairs.map((pair) => (
           <PairBreakdown key={pairId(pair)} pair={pair} prefix={prefix} catalog={catalog} />
         ))}
@@ -424,8 +433,9 @@ const Refusals = ({
     <details className="wizard-advanced" data-testid="details-plants-refusals">
       <summary>Why the rest were refused</summary>
       <p className="pref-legend" data-testid="readout-polyculture-refusal-count">
-        {refused.length} crop(s) were refused for this bed, grouped by what ruled them out. Each
-        refusal names the conflict
+        {refused.length === 1
+          ? '1 crop was refused for this bed, under what ruled it out. The refusal names the conflict'
+          : `${String(refused.length)} crops were refused for this bed, grouped by what ruled them out. Each refusal names the conflict`}
       </p>
       <div className="list" data-testid="list-polyculture-refusals">
         {groups.map((group) => (

@@ -252,12 +252,10 @@ pub fn payback_of(
     let value = earned(value)?;
     let currency = currency_of(price);
     if let Some(installed) = installed_cost {
-        return (installed.currency == currency).then(|| {
-            PaybackYears::Typed(TypedPayback {
-                source_id: UserSourceId::User,
-                years: installed.amount / value,
-            })
-        });
+        return (installed.currency == currency).then_some(PaybackYears::Typed(TypedPayback {
+            source_id: UserSourceId::User,
+            years: installed.amount / value,
+        }));
     }
     if currency != "USD" {
         return None;

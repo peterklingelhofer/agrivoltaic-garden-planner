@@ -6,6 +6,7 @@ import { DetailSwitch, HeightStep, MountingStep, SearchProgress } from './Answer
 import { ArrayPanel } from './ArrayPanel'
 import { Action, SelectField, SliderField } from './controls'
 import { EnergyPanel } from './EnergyPanel'
+import { showLength, useLengthUnit } from './length-units'
 import { roundTenth } from './onboarding'
 import { Panel } from './Panel'
 import { ScenarioComparison } from './ScenarioComparison'
@@ -28,8 +29,12 @@ import { ScenarioComparison } from './ScenarioComparison'
 const MovePanels = (): ReactElement | null => {
   const array = useAppStore((s) => s.plot?.arrays[0] ?? null)
   const upsertArray = useAppStore((s) => s.upsertArray)
+  const unit = useLengthUnit()
   if (array === null) return null
   const geometry = array.geometry
+  // the dials step in meters whatever unit shows, so a stored value always sits on a step
+  const said = (valueM: number): string =>
+    `${showLength(valueM, unit, roundTenth).toFixed(1)} ${unit}`
   return (
     <div className="move-panels" data-testid="panel-move-panels">
       <h3>Move the panels and watch the light</h3>
@@ -42,7 +47,7 @@ const MovePanels = (): ReactElement | null => {
         max={4.5}
         step={0.1}
         value={geometry.clearanceHeightM}
-        display={`${roundTenth(geometry.clearanceHeightM).toFixed(1)} m`}
+        display={said(geometry.clearanceHeightM)}
         onChange={(value) =>
           upsertArray({ ...array, geometry: { ...geometry, clearanceHeightM: meters(value) } })
         }
@@ -54,7 +59,7 @@ const MovePanels = (): ReactElement | null => {
         max={16}
         step={0.5}
         value={geometry.pitchM}
-        display={`${roundTenth(geometry.pitchM).toFixed(1)} m`}
+        display={said(geometry.pitchM)}
         onChange={(value) =>
           upsertArray({ ...array, geometry: { ...geometry, pitchM: meters(value) } })
         }

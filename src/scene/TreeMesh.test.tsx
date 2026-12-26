@@ -5,6 +5,7 @@ import type { Mesh, MeshStandardMaterial, Object3D } from 'three'
 import { siteFixture } from '../recommend/testkit'
 import { leafOnMonthsFor } from '../sim/obstruction'
 import { takeCardScroll } from '../state/card-scroll'
+import { makeBed } from '../state/defaults'
 import { polygonOf, rectangleRing, vec2 } from '../state/geom'
 import { ready } from '../state/slices'
 import { resetAppStore, useAppStore } from '../state/store'
@@ -88,6 +89,14 @@ const treeFixture = (overrides: Partial<Tree> = {}): Tree => ({
   transmittance: fraction(0.2),
   leaflessTransmittance: fraction(0.6),
   ...overrides,
+})
+
+/** A pointer event over (x, z), its ray falling straight down on the ground there */
+const press = (x: number, z: number): Record<string, unknown> => ({
+  ray: new Ray(new Vector3(x, 10, z), new Vector3(0, -1, 0)),
+  pointerId: 1,
+  target: { setPointerCapture: () => {}, releasePointerCapture: () => {} },
+  stopPropagation: () => {},
 })
 
 describe('TreeMesh', () => {
@@ -187,12 +196,6 @@ describe('TreeMesh', () => {
   it('moves the footprint by the ground the pointer crosses, in Move mode only', async () => {
     const tree = treeFixture()
     useAppStore.getState().upsertObstruction(tree)
-    const press = (x: number, z: number): Record<string, unknown> => ({
-      ray: new Ray(new Vector3(x, 10, z), new Vector3(0, -1, 0)),
-      pointerId: 1,
-      target: { setPointerCapture: () => {}, releasePointerCapture: () => {} },
-      stopPropagation: () => {},
-    })
     const dragFrom = async (mode: 'select' | 'move'): Promise<Obstruction | undefined> => {
       useAppStore.getState().setMode(mode)
       const renderer = await ReactThreeTestRenderer.create(
@@ -276,5 +279,32 @@ describe('TreeMesh', () => {
     )
     expect(namedAll(looking.scene, 'vertex-handle-').length).toBe(0)
     await looking.unmount()
+  })
+
+  /**
+   * The arrows and Delete act on the selection, so a press on a corner handle has to take it from
+   * whatever was pressed before, as a press on the tree's body does. The sidebar stays put
+   */
+  it('selects the tree when one of its corner handles is pressed', async () => {
+    const tree = treeFixture()
+    useAppStore.getState().upsertObstruction(tree)
+    const bed = makeBed(1)
+    useAppStore.getState().upsertBed(bed)
+    useAppStore.getState().setMode('move')
+    useAppStore.getState().selectBed(bed.id)
+    useAppStore.getState().setSidebarStep('plants')
+    const renderer = await ReactThreeTestRenderer.create(
+      <TreeMesh obstructionId={tree.id} selected={false} />,
+    )
+    await renderer.fireEvent(
+      renderer.scene.findByProps({ name: 'vertex-handle-0' }),
+      'pointerDown',
+      // over the southwest corner, where the first handle stands
+      press(-2, 2),
+    )
+    expect(useAppStore.getState().selectedObstructionId).toBe(tree.id)
+    expect(useAppStore.getState().selectedBedId).toBeNull()
+    expect(useAppStore.getState().sidebarStep).toBe('plants')
+    await renderer.unmount()
   })
 })

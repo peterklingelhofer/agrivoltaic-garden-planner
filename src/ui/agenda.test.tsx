@@ -1,3 +1,4 @@
+import { act } from 'react'
 import { beforeEach, describe, expect, it } from 'bun:test'
 import { cropById, loadCropCatalog } from '../data/crops'
 import { bedCalendar } from '../recommend/calendar'
@@ -22,6 +23,7 @@ import {
   actionLabel,
   groupLabel,
   NO_THERMAL_AGENDA_NOTE,
+  recurrenceLabel,
   supplyUnit,
   windowSpansYear,
 } from './agenda'
@@ -39,9 +41,13 @@ const need = async (id: string): Promise<Crop> => {
 /** June 21 2024, the clock the store boots with, so the reference day is the app's own */
 const JUNE_21 = Date.UTC(2024, 5, 21, 16, 0, 0)
 
-const seed = async (ids: readonly string[], site: Site = siteFixture()): Promise<void> => {
+const seed = async (
+  ids: readonly string[],
+  site: Site = siteFixture(),
+  areaM2 = 200,
+): Promise<void> => {
   const crops = await Promise.all(ids.map(need))
-  const bed: Bed = bedFixture('bed-a', { areaM2: 200 as SquareMeters })
+  const bed: Bed = bedFixture('bed-a', { areaM2: areaM2 as SquareMeters })
   // matches the site's own light. Not Amherst's: a site override (Pune, say) gets
   // dates computed against its own DLI. Never a mismatched default
   const light = bedLightFixture('bed-a', 0, 36, site.normals.monthlyMeanDliMolM2Day)
@@ -91,10 +97,12 @@ describe('agenda labels', () => {
     expect(groupLabel({ ...group, bucket: 'month', month: 5 })).toBe('May')
   })
 
-  it('counts seed in seeds and everything else in plants', () => {
-    expect(supplyUnit('seed')).toBe('seeds')
-    expect(supplyUnit('transplant')).toBe('plants')
-    expect(supplyUnit('perennial-stock')).toBe('plants')
+  it('counts seed in seeds and everything else in plants, and one of either as one', () => {
+    expect(supplyUnit('seed', 530)).toBe('seeds')
+    expect(supplyUnit('transplant', 12)).toBe('plants')
+    expect(supplyUnit('perennial-stock', 3)).toBe('plants')
+    expect(supplyUnit('seed', 1)).toBe('seed')
+    expect(supplyUnit('transplant', 1)).toBe('plant')
   })
 
   it('reads the app clock as a day of the 365-day year the jobs are dated on', () => {
@@ -213,6 +221,33 @@ describe('agenda panel', () => {
     await harness.unmount()
   })
 
+  it('counts one plant in the singular on the page', async () => {
+    await seed(['apple'], siteFixture(), 20)
+    const harness = await mount(<AgendaPanel />)
+    expect(harness.get('item-agenda-supply-apple').getAttribute('data-quantity')).toBe('1')
+    expect(harness.get('readout-agenda-quantity-apple').textContent).toBe('1 plant')
+    await harness.unmount()
+  })
+
+  it('gives the room each plant takes in square feet once feet are chosen', async () => {
+    await seed(['lettuce-leaf', 'tomato'])
+    const harness = await mount(<AgendaPanel />)
+    const each = (id: string, unitWord: string): number => {
+      const line = harness.get(`item-agenda-supply-${id}`).textContent ?? ''
+      const figure = new RegExp(`, ([\\d.]+) ${unitWord} each at `).exec(line)?.[1]
+      if (figure === undefined) throw new Error(`no ${unitWord} figure in: ${line}`)
+      return Number(figure)
+    }
+    const meters = ['lettuce-leaf', 'tomato'].map((id) => each(id, 'm²'))
+    await act(async () => useAppStore.getState().setLengthUnit('ft'))
+    const feet = ['lettuce-leaf', 'tomato'].map((id) => each(id, 'sq ft'))
+    feet.forEach((figure, index) => {
+      // 1 m² is 10.764 sq ft, and the meters figure carries two places
+      expect(figure / (meters[index] as number)).toBeCloseTo(10.764, 0)
+    })
+    await harness.unmount()
+  })
+
   it('says what the dates of a perennial rest on', async () => {
     await seed(['apple'])
     const harness = await mount(<AgendaPanel />)
@@ -221,6 +256,18 @@ describe('agenda panel', () => {
     )
     expect(notice?.getAttribute('data-feasibility')).toBe('no-thermal-data')
     expect(notice?.textContent).toContain(NO_THERMAL_AGENDA_NOTE)
+    await harness.unmount()
+  })
+
+  /**
+   * Western wild ginger is kept out of anything to eat, and its dates rest on a harvest window it
+   * never uses, so nothing in the job list says harvest
+   */
+  it('says nothing of a harvest over a bed of support plants', async () => {
+    await seed(['wild-ginger', 'clover-crimson'])
+    const harness = await mount(<AgendaPanel />)
+    expect(harness.container.querySelector('[data-crop="wild-ginger"]')).not.toBeNull()
+    expect(harness.get('panel-agenda').textContent).not.toMatch(/harvest/i)
     await harness.unmount()
   })
 
@@ -234,5 +281,16 @@ describe('agenda panel', () => {
     const harness = await mount(<AgendaPanel />)
     expect(harness.container.textContent).toContain('any time of year')
     await harness.unmount()
+  })
+})
+
+describe('a repeated sowing in one line', () => {
+  it('says one sowing as one', () => {
+    const item = { repeats: [140], intervalDays: 14, day: 126 } as unknown as Parameters<
+      typeof recurrenceLabel
+    >[0]
+    expect(recurrenceLabel(item)).toMatch(/^Repeats every 14 days, 1 sowing to /)
+    const two = [140 as DayOfYear, 154 as DayOfYear]
+    expect(recurrenceLabel({ ...item, repeats: two })).toMatch(/, 2 sowings to /)
   })
 })

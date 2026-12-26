@@ -197,6 +197,29 @@ export const Stepper = <T extends string>({
   const seen = useRef<T>(selected)
   /** The `landOn` key last acted on, starting at the mount's, which a reload doesn't act on */
   const landed = useRef<unknown>(landOn)
+  /**
+   * Whether the visitor's last click or key was a click on the 3D view, the page's one canvas. A
+   * click on a button that floats over the view is the button's own: "Plant it", on a phone, opens
+   * a step from there
+   */
+  const onScene = useRef(false)
+
+  /*
+    The click, because that's what the scene opens a step on, and a key held down can repeat between
+    the press and its click. Any key turns this off, since the canvas can't hold focus. Captured,
+    because React has the step open before the click has bubbled up to the window
+  */
+  useEffect(() => {
+    const note = (event: Event): void => {
+      onScene.current = event.target instanceof HTMLCanvasElement
+    }
+    window.addEventListener('click', note, true)
+    window.addEventListener('keydown', note, true)
+    return () => {
+      window.removeEventListener('click', note, true)
+      window.removeEventListener('keydown', note, true)
+    }
+  }, [])
 
   /*
     The app opened a step, so land on it the way a press would.
@@ -227,9 +250,14 @@ export const Stepper = <T extends string>({
       unmounts the pressed button and opens the plants step, and without this a keyboard user is
       left with focus on nothing and no ring anywhere: the header that just landed at the top of the
       column is the one thing that says where they are. `preventScroll`, because the landing above
-      is the scroll and a second one would fight it
+      is the scroll and a second one would fight it.
+
+      A click on a house, a tree or a plant opens a step too, and leaves the focus alone. In Move
+      mode the arrows carry the thing just clicked (`useNudgeKeys`), and a header with the focus
+      would keep them
     */
-    if (stepChanged) buttons.current.get(selected)?.focus({ preventScroll: true })
+    if (stepChanged && !onScene.current)
+      buttons.current.get(selected)?.focus({ preventScroll: true })
   }, [landOn, selected, landing])
 
   /**

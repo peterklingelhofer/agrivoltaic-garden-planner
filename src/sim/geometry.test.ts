@@ -917,7 +917,7 @@ describe('the crop-favoring schedule', () => {
     readonly elevationDeg: Degrees
     readonly azimuthDeg: Degrees
     readonly cropFavoring: PvArray
-    /** "Single axis, horizontal N-S" on the same axis, stop and backtracking flag */
+    /** "Single axis, horizontal" on the same axis, stop and backtracking flag */
     readonly horizontal: PvArray
   }
 
@@ -1059,7 +1059,7 @@ describe('the crop-favoring schedule', () => {
   })
 
   // the horizontal mode on the same axis, with the same stop and backtracking flag
-  it('poses in the tracking hours as "Single axis, horizontal N-S" does', () => {
+  it('poses in the tracking hours as "Single axis, horizontal" does', () => {
     let tracking = 0
     for (const c of cases) {
       if (!c.tracks) continue

@@ -62,6 +62,10 @@ describe('planting every bed as the plot stands', () => {
     expect(state.generated?.plotLostToShade).toEqual([])
     expect(state.generated?.beds.map((bed) => bed.bedId)).toEqual(['bed-1', 'bed-2'])
     expect(state.generated?.beds.every((bed) => bed.zone === 'even-light')).toBe(true)
+    // with no panels over it a bed keeps the open sky's note
+    expect(
+      state.generated?.beds.every((bed) => bed.reason.startsWith('Nothing stands over this bed')),
+    ).toBe(true)
     expect(state.generated?.plantingCount).toBe(
       (state.plot?.beds ?? []).reduce((total, bed) => total + bed.plantings.length, 0),
     )

@@ -101,6 +101,7 @@ export const HouseMesh = ({ obstructionId, selected }: HouseMeshProps): ReactEle
         <VertexHandles
           ring={house.footprint.exterior}
           color="#f2c14e"
+          onPressed={() => selectObstruction(obstructionId)}
           onMove={(index, to) => moveObstructionCorner(obstructionId, index, to)}
         />
       ) : null}

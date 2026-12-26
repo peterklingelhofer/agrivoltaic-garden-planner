@@ -9,7 +9,7 @@ import type { ExceedancePercentile, Site } from '../types/site'
 import type { Celsius, DayOfYear, DegreeDaysC, DegreesLatitude, SquareMeters } from '../types/units'
 import { buildAgenda, fieldWindow, supplyKind, WEEK_DAYS } from './agenda'
 import { bedCalendar, forwardDays, wrapDayOfYear } from './calendar'
-import { calendarFor, derivePlanting, plantingDensity } from './planting'
+import { calendarFor, calendarSowDay, derivePlanting, plantingDensity } from './planting'
 import {
   bedFixture,
   bedLightFixture,
@@ -187,6 +187,176 @@ describe('the frost risk dial', () => {
 })
 
 /**
+ * A planting carries its own days, and the bed's row, the printed bed table and the season all read
+ * them. The jobs have to give the same ones, whatever the calendar would have picked
+ */
+describe('a day the grower typed', () => {
+  const typedAgenda = async (
+    id: string,
+    days: readonly number[],
+    percentile: ExceedancePercentile = 20,
+    today = 1,
+  ): Promise<{
+    readonly items: readonly AgendaItem[]
+    readonly plantings: readonly Planting[]
+  }> => {
+    const crop = await need(id)
+    const { bed, calendars } = plant([crop])
+    const plantings = days.map((day) => {
+      const derived = derivePlanting({
+        id: plantingId(`${BED}:${id}:${String(day)}`),
+        bed: { ...bed, plantings: [] },
+        crop,
+        arrays: [],
+        calendar: calendarFor(calendars, bed.id, crop.id),
+        sowDay: wrapDayOfYear(day),
+      })
+      if (!derived.ok) throw new Error(derived.reason)
+      return derived.value
+    })
+    const agenda = buildAgenda({
+      beds: [{ ...bed, plantings }],
+      // the calendar the dial asks for, which is a later one than the plantings were dated by
+      calendars: plant([crop], { percentile }).calendars,
+      catalog: [crop],
+      frostRiskPercentile: percentile,
+      today: wrapDayOfYear(today),
+    })
+    return { items: flat(agenda), plantings }
+  }
+  const dayOf = (items: readonly AgendaItem[], action: string): number | undefined =>
+    items.find((item) => item.action === action)?.day
+
+  it('dates the sowing, the setting out and the harvest', async () => {
+    const { items, plantings } = await typedAgenda('tomato', [115])
+    expect(dayOf(items, 'start-indoors')).toBe(115)
+    expect(dayOf(items, 'transplant-out')).toBe(157)
+    expect(dayOf(items, 'first-harvest')).toBe(plantings[0]?.harvestStartDay)
+    expect(dayOf(items, 'harvest-ends')).toBe(plantings[0]?.harvestEndDay)
+  })
+
+  it('stays where it is when the frost dial moves', async () => {
+    for (const percentile of [10, 50] as const) {
+      const { items } = await typedAgenda('tomato', [115], percentile)
+      expect(dayOf(items, 'start-indoors')).toBe(115)
+    }
+  })
+
+  it('repeats a sowing from the typed day to the end of the window', async () => {
+    const { calendars } = plant([await need('lettuce-leaf')])
+    const calendar = calendars[0]?.entries[0]
+    const field = calendar === undefined ? undefined : fieldWindow(calendar)
+    if (calendar === undefined || field === undefined) throw new Error('no field window')
+    const typed = (calendarSowDay(calendar) ?? 0) + 30
+    const { items } = await typedAgenda('lettuce-leaf', [typed])
+    const repeats = items.find((item) => item.action === 'succession-sow')
+    expect(repeats?.day).toBe(wrapDayOfYear(typed + (repeats?.intervalDays ?? 0)))
+    expect(repeats?.repeats.length).toBeLessThan(calendar.successions.length - 1)
+    for (const day of repeats?.repeats ?? [])
+      expect(forwardDays(day, field.latest)).toBeLessThan(
+        forwardDays(field.recommended, field.latest),
+      )
+  })
+
+  /** The month select reaches any day in one press, so a typed day can lie anywhere in the year */
+  describe('outside the window', () => {
+    const lettuceWindow = async () => {
+      const { calendars } = plant([await need('lettuce-leaf')])
+      const calendar = calendars[0]?.entries[0]
+      const field = calendar === undefined ? undefined : fieldWindow(calendar)
+      const sow = calendar === undefined ? null : calendarSowDay(calendar)
+      if (calendar === undefined || field === undefined || sow === null) {
+        throw new Error('no field window')
+      }
+      return { calendar, field, sow, room: forwardDays(field.recommended, field.latest) }
+    }
+
+    it('is one sowing with nothing repeated when the day is typed after it, however far', async () => {
+      const { calendar, sow, room } = await lettuceWindow()
+      expect(calendar.successions.length).toBeGreaterThan(2)
+      // past the window by a week, and by more than half a year, which reads as "before" on a ring
+      for (const ahead of [room + 7, 200]) {
+        const typed = wrapDayOfYear(sow + ahead)
+        const { items } = await typedAgenda('lettuce-leaf', [typed])
+        const sowing = items.find((item) => item.action === 'direct-sow' && item.typed === true)
+        expect(sowing?.day, String(ahead)).toBe(typed)
+        expect(sowing?.through, String(ahead)).toBeNull()
+        expect(items.filter((item) => item.action === 'succession-sow')).toEqual([])
+      }
+    })
+
+    it('keeps its repeats inside the window when the day is typed before it', async () => {
+      const { field, sow, room } = await lettuceWindow()
+      const typed = wrapDayOfYear(sow - 60)
+      const { items } = await typedAgenda('lettuce-leaf', [typed])
+      const sowing = items.find((item) => item.action === 'direct-sow' && item.typed === true)
+      expect(sowing?.day).toBe(typed)
+      expect(sowing?.through).toBeNull()
+      const repeats = items.find((item) => item.action === 'succession-sow')?.repeats ?? []
+      expect(repeats.length).toBeGreaterThan(0)
+      // none ahead of the first frost-safe day, none past the last, and all on the typed rhythm
+      for (const day of repeats) {
+        expect(forwardDays(field.recommended, day)).toBeLessThanOrEqual(room)
+        expect(forwardDays(typed, day) % 14).toBe(0)
+      }
+    })
+  })
+
+  it('keeps the harvest of a sowing typed before the window once that day has passed', async () => {
+    const crop = await need('lettuce-leaf')
+    const { bed, calendars } = plant([crop])
+    const calendar = calendarFor(calendars, bed.id, crop.id)
+    const own = calendar === undefined ? null : calendarSowDay(calendar)
+    if (own === null) throw new Error('no sow day')
+    const typed = wrapDayOfYear(own - 1)
+    const derived = derivePlanting({
+      id: plantingId(`${BED}:lettuce-leaf:${String(typed)}`),
+      bed: { ...bed, plantings: [] },
+      crop,
+      arrays: [],
+      calendar,
+      sowDay: typed,
+    })
+    if (!derived.ok) throw new Error(derived.reason)
+    const read = (today: number): readonly AgendaItem[] =>
+      flat(
+        buildAgenda({
+          beds: [{ ...bed, plantings: [derived.value] }],
+          calendars,
+          catalog: [crop],
+          frostRiskPercentile: 20,
+          today: wrapDayOfYear(today),
+        }),
+      )
+    // the day after the sowing, and well into its growth: the bed's row shows this harvest too
+    for (const today of [typed + 1, typed + 20]) {
+      expect(read(today).find((item) => item.action === 'first-harvest')?.day, String(today)).toBe(
+        derived.value.harvestStartDay,
+      )
+    }
+  })
+
+  it('lists the end of a typed sowing on a day inside its harvest', async () => {
+    const { calendars } = plant([await need('lettuce-leaf')])
+    const calendar = calendars[0]?.entries[0]
+    const own = calendar === undefined ? null : calendarSowDay(calendar)
+    if (own === null) throw new Error('no sow day')
+    const typed = own - 20
+    const sown = (await typedAgenda('lettuce-leaf', [typed])).plantings[0]
+    if (sown === undefined) throw new Error('nothing sown')
+    const { items } = await typedAgenda('lettuce-leaf', [typed], 20, sown.harvestStartDay + 3)
+    expect(dayOf(items, 'harvest-ends')).toBe(sown.harvestEndDay)
+  })
+
+  it('gives two sowings of one crop in one bed a row each', async () => {
+    const { items } = await typedAgenda('tomato', [105, 115])
+    const starts = items.filter((item) => item.action === 'start-indoors')
+    expect(starts.map((item) => item.day)).toEqual([105, 115])
+    expect(new Set(items.map((item) => item.id)).size).toBe(items.length)
+  })
+})
+
+/**
  * A garden made mid-season should open with what to sow next. A harvest whose sowing passed
  * before the garden existed waits for that sowing to come round again: pole bean's first
  * harvest is what this catches
@@ -237,6 +407,25 @@ describe("a crop's harvest waits for its own next sowing", () => {
     const actions = flat(agendaOf([crop], field.recommended)).map((item) => item.action)
     expect(actions).toContain('first-harvest')
     expect(actions).toContain('harvest-ends')
+  })
+})
+
+/**
+ * A support plant is in the bed for the job its role names, and western wild ginger is kept out of
+ * anything to eat. Its planting is a job and its harvest never is
+ */
+describe('a support plant', () => {
+  it('gets its sowing and no harvest job, beside a food crop that keeps both', async () => {
+    const crops = [await need('wild-ginger'), await need('clover-crimson'), await need('tomato')]
+    // Jan 1, ahead of every sowing, so no harvest is held back for a sowing that has passed
+    const items = flat(agendaOf(crops, 1))
+    const actionsOf = (id: string): readonly string[] =>
+      items.filter((item) => String(item.cropId) === id).map((item) => item.action)
+
+    expect(actionsOf('wild-ginger')).toEqual(['transplant-out'])
+    expect(actionsOf('clover-crimson')).toEqual(['direct-sow'])
+    expect(actionsOf('tomato')).toContain('first-harvest')
+    expect(actionsOf('tomato')).toContain('harvest-ends')
   })
 })
 
@@ -337,7 +526,13 @@ describe('feasibility survives the translation', () => {
     const base = await need('pepper-sweet')
     const crop: Crop =
       base.thermal === null ? base : { ...base, thermal: { ...base.thermal, dtmReference: 'sow' } }
-    const agenda = agendaOf([crop], 1, { site: SHORT_SEASON() })
+    // a season with the heat for the pepper and too few days for it, since one short of heat is
+    // refused by the season gate and dated by nothing
+    const site: Site = {
+      ...SHORT_SEASON(),
+      seasonGdd: { base4C: 1350 as DegreeDaysC, base10C: 900 as DegreeDaysC, percentile: 20 },
+    }
+    const agenda = agendaOf([crop], 1, { site })
     const indoors = flat(agenda).find((item) => item.action === 'start-indoors')
     expect(indoors).toBeDefined()
     expect(indoors?.feasibility.kind).toBe('needs-indoor-start')

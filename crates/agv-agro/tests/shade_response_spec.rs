@@ -538,7 +538,7 @@ mod estimate_yield_caveat_codes {
             false,
             &[YieldCaveat {
                 code: YieldCaveatCode::TierCInference,
-                message: "The DLI threshold for this crop is inferred from its sun-hour class. Trust the ranking order, and treat the number itself as provisional".to_owned(),
+                message: "The DLI threshold for this crop is inferred from its sun-hour class. Treat the number itself as provisional".to_owned(),
             }],
             None,
         );
@@ -932,7 +932,7 @@ fn the_composed_messages_read_as_the_typescript_writes_them() {
             ),
             (
                 YieldCaveatCode::ProxyShadeCloth,
-                "Shade type wasn't significant in the meta-analysis, so shade-cloth trials are pooled with panel trials",
+                "The meta-analysis found no significant difference between kinds of shade, though only two of its studies tested more than one at the same site. Shade-cloth trials are pooled with panel trials",
             ),
             (YieldCaveatCode::GroupIsAProxy, group_note),
         ]

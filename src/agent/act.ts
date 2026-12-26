@@ -1223,11 +1223,13 @@ const carryOut = async (understanding: Understanding, context: ActContext): Prom
       /*
         Placed by `makeBed`'s own geometry, with nothing computed here. Where a bed
         should go is a question about the light, which is the design search's job. What this does
-        is give the grower one more bed to put something in, in the row the defaults lay out
+        is give the grower one more bed to put something in, where the plot has room for it
       */
-      const bed = makeBed(nextBedIndex(plot.beds), {
-        soil: soilForSite(state.site.status === 'ready' ? state.site.value : null),
-      })
+      const bed = makeBed(
+        nextBedIndex(plot.beds),
+        { soil: soilForSite(state.site.status === 'ready' ? state.site.value : null) },
+        plot,
+      )
       state.upsertBed(bed)
       return reply([{ kind: 'bed-added', label: bed.label }], {
         did: [`added ${bed.label}`],

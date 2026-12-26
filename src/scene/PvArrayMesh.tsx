@@ -56,6 +56,7 @@ export const PvArrayMesh = ({
   const timeUtcMillis = useAppStore((s) => s.timeUtcMillis)
   const selected = useAppStore((s) => s.selectedArrayId === arrayId)
   const selectArray = useAppStore((s) => s.selectArray)
+  const dragging = useAppStore((s) => s.dragging)
   const setHovered = useAppStore((s) => s.setHovered)
   const quality = useRenderQuality()
   const drag = useArrayDrag(arrayId)
@@ -76,10 +77,12 @@ export const PvArrayMesh = ({
 
   const onClick = useCallback(
     (event: ThreeEvent<MouseEvent>) => {
+      // a drag owns this press, and the panels may only lie behind what it moved: see `Ground`
+      if (dragging) return
       event.stopPropagation()
       selectArray(arrayId)
     },
-    [arrayId, selectArray],
+    [arrayId, dragging, selectArray],
   )
 
   const onPointerOver = useCallback(
@@ -128,7 +131,7 @@ export const PvArrayMesh = ({
           slopedAxis.azimuthDeg,
           layout.orientation.rotationDeg,
         )
-  const spanM = Math.min(array.geometry.rowLengthM, array.geometry.modulesPerRow * widthM)
+  const spanM = array.geometry.rowLengthM
   const postHeight = Math.max(0.4, layout.postHeightM)
 
   return (

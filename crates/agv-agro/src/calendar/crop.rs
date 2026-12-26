@@ -16,10 +16,13 @@ use super::windows::{
 };
 use crate::clock::{
     day_runs, first_day_of_month, forward_days, math_round, maturity_days_from, month_of_day,
-    monthly_value_on_day, season_anchors, signed_days, wrap_day_of_year, DayRun, SeasonAnchors,
-    DAYS_PER_YEAR,
+    monthly_value_on_day, season_anchors, wrap_day_of_year, DayRun, SeasonAnchors, DAYS_PER_YEAR,
+    MIN_SEASON_GDD_PER_DAY,
 };
-use crate::stages::{growing_window_for, photoperiod_gate, season_gdd_available};
+use crate::stages::{
+    growing_window_for, light_for_crop, photoperiod_gate, season_gdd_available, season_gdd_gate,
+    season_gdd_needed,
+};
 use crate::types::{BedLight, Crop, DtmReference, ExceedancePercentile, PerennialHarvest, Site};
 
 /// A calendar with no dates: no sowing, no succession, and a harvest that's the first fall freeze
@@ -48,19 +51,71 @@ fn barren(
     }
 }
 
+/// The calendar as it is, or one with no dates where the season gate refuses the crop on heat. The
+/// two don't count alike, so the calendar can date a crop the gate refuses. The gate carries the
+/// need to the base the season's supply is counted on, and the dates come from the need over the
+/// crop's own base. Without frost the dates come from the monthly means, and the supply is the
+/// weather year's. The days short are the days the carried need takes at the season's own heat, less
+/// the season, at least one. A crop with a sow window of its own keeps its dates, since it's in the
+/// ground through months that supply leaves out
+fn held_to_season_heat(
+    calendar: CropCalendar,
+    crop: &Crop,
+    site: &Site,
+    percentile: ExceedancePercentile,
+    anchors: &SeasonAnchors,
+) -> CropCalendar {
+    let Some(thermal) = crop.thermal else {
+        return calendar;
+    };
+    if calendar.plantings.is_empty()
+        || crop.sow_window.is_some()
+        || season_gdd_gate(crop, site, percentile).passed
+    {
+        return calendar;
+    }
+    let supply = season_gdd_available(crop, site);
+    let needed = season_gdd_needed(crop);
+    let per_day = (supply / anchors.frost_free_days.max(1.0)).max(MIN_SEASON_GDD_PER_DAY);
+    let days = thermal.days_to_maturity.max((needed / per_day).ceil());
+    let (first_note, reason) = if anchors.frost_free {
+        (FROST_FREE_NOTE, SeasonShortfall::Warmth)
+    } else {
+        (CALENDAR_PROVENANCE_NOTE, SeasonShortfall::Frost)
+    };
+    let mut notes = with_wet_season(site, first_note);
+    if days > thermal.days_to_maturity {
+        notes.push(stretched_maturity_note(thermal.days_to_maturity, days));
+    }
+    notes.push(season_gdd_note(supply, needed));
+    barren(
+        crop,
+        anchors,
+        percentile,
+        CalendarFeasibility::SeasonTooShort {
+            shortfall_days: (days - anchors.frost_free_days).ceil().max(1.0),
+            reason,
+        },
+        notes,
+    )
+}
+
 /// One crop in one bed. In order: a crop that can't finish never gets a date, a bed that never
 /// lights the crop never gets a date, and everything else is anchored to the frost pair at the
-/// grower's own risk percentile. Where the record holds no frost at that percentile, the dates
-/// come from runs of warm, lit days instead
+/// grower's own risk percentile. A crop the season gate refuses on heat loses the dates it would
+/// have got. Where the record holds no frost at that percentile, the dates come from runs of warm,
+/// lit days instead
 pub fn crop_calendar(
     crop: &Crop,
     site: &Site,
     light: &BedLight,
     percentile: ExceedancePercentile,
 ) -> CropCalendar {
+    let light: &BedLight = &light_for_crop(light, crop);
     let anchors = season_anchors(site, percentile);
     if anchors.frost_free {
-        return frost_free_calendar(crop, site, light, percentile, &anchors);
+        let calendar = frost_free_calendar(crop, site, light, percentile, &anchors);
+        return held_to_season_heat(calendar, crop, site, percentile, &anchors);
     }
     let mut notes = with_wet_season(site, CALENDAR_PROVENANCE_NOTE);
     let raising_days = indoor_raising_days(crop.dli_class);
@@ -105,9 +160,11 @@ pub fn crop_calendar(
         // season for a crop the calendar dates automatically and the wrong one for a crop sown, by
         // its own catalog window, to spend the frozen months in the ground on purpose, as garlic is
         if shortfall > 0.0 && crop.sow_window.is_none() {
+            // the need as the season gate holds it, carried to the base the supply is counted on
             let gdd_supply = season_gdd_available(crop, site);
-            if gdd_supply < thermal.gdd_to_maturity {
-                notes.push(season_gdd_note(gdd_supply, thermal.gdd_to_maturity));
+            let gdd_needed = season_gdd_needed(crop);
+            if gdd_supply < gdd_needed {
+                notes.push(season_gdd_note(gdd_supply, gdd_needed));
             }
             return barren(
                 crop,
@@ -133,24 +190,45 @@ pub fn crop_calendar(
         let uses_transplant = transplantable
             && (counts_from_transplant
                 || (crop.sow_window.is_none() && from_sow > anchors.frost_free_days));
-        let field_days = if uses_transplant {
-            from_transplant
-        } else {
-            from_sow
+        let dated = |raised: bool| {
+            annual_calendar(
+                DatedInput {
+                    crop,
+                    site,
+                    percentile,
+                    anchors,
+                    lit,
+                    notes: notes.clone(),
+                },
+                if raised { from_transplant } else { from_sow },
+                if raised { raising_days } else { 0.0 },
+                // a crop counted from its sowing is raised only where it can't finish sown outside
+                raised && (!counts_from_transplant || from_sow > anchors.frost_free_days),
+            )
         };
-        return annual_calendar(
-            DatedInput {
-                crop,
-                site,
-                percentile,
-                anchors,
-                lit,
-                notes,
-            },
-            field_days,
-            if uses_transplant { raising_days } else { 0.0 },
-            uses_transplant && from_sow > anchors.frost_free_days,
-        );
+        let mut calendar = dated(uses_transplant);
+        // the count above is against the whole frost-free season, and a crop's room opens on its
+        // first planting day, which the soil or the crop's own months can put weeks after the last
+        // frost. So a crop that passes the count can still run past the first fall freeze sown
+        // outside. An indoor start spends those weeks under cover, and it's the answer where it
+        // gives dates
+        if transplantable
+            && !uses_transplant
+            && crop.sow_window.is_none()
+            && matches!(
+                calendar.feasibility,
+                CalendarFeasibility::SeasonTooShort {
+                    reason: SeasonShortfall::Frost,
+                    ..
+                }
+            )
+        {
+            let raised = dated(true);
+            if !raised.plantings.is_empty() {
+                calendar = raised;
+            }
+        }
+        return held_to_season_heat(calendar, crop, site, percentile, &anchors);
     }
 
     match adequate_light_window(crop, site, light) {
@@ -308,9 +386,9 @@ fn annual_calendar(
         harvest,
         feasibility: if forced {
             CalendarFeasibility::NeedsIndoorStart {
-                weeks_before: math_round(
-                    -signed_days(anchors.last_spring_freeze, indoor_start) / 7.0,
-                ),
+                // counted from the day it goes out, as the page says it, which a cold spring can
+                // put weeks after the last frost
+                weeks_before: math_round(raising_days / 7.0),
             }
         } else {
             CalendarFeasibility::Fits {

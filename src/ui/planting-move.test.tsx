@@ -1,3 +1,4 @@
+import { act } from 'react'
 import { beforeEach, describe, expect, it } from 'bun:test'
 import { loadCropCatalog } from '../data/crops'
 import { makeBed } from '../state/defaults'
@@ -193,6 +194,38 @@ describe('what a bed card says is in it', () => {
     expect(said).toContain(cropName(catalog(), LETTUCE))
     expect(said).toContain('and 1 more')
     expect(said).not.toContain(cropName(catalog(), cropId('chickpea')))
+    await harness.unmount()
+  })
+})
+
+/**
+ * The arrow keys and Delete act on whatever is selected, so a bed card marked beside a selected house
+ * would name the wrong thing. The first card stands in only where nothing is selected
+ */
+describe('which bed card is marked', () => {
+  it('is the first with nothing selected, and none with a house or the panels selected', async () => {
+    await setup([])
+    const harness = await mount(<BedStrip />)
+    const marked = (): readonly BedId[] =>
+      [A, B].filter(
+        (id) => harness.get(`item-bed-card-${id as string}`).dataset.selected === 'true',
+      )
+    expect(marked()).toEqual([A])
+    // drawing a house selects it
+    await act(async () => {
+      useAppStore.getState().addHouse()
+    })
+    expect(marked()).toEqual([])
+    await act(async () => {
+      const { plot, selectArray } = useAppStore.getState()
+      selectArray(plot?.arrays[0]?.id ?? null)
+    })
+    expect(useAppStore.getState().selectedArrayId).not.toBeNull()
+    expect(marked()).toEqual([])
+    await act(async () => useAppStore.getState().selectBed(B))
+    expect(marked()).toEqual([B])
+    await act(async () => useAppStore.getState().selectBed(null))
+    expect(marked()).toEqual([A])
     await harness.unmount()
   })
 })

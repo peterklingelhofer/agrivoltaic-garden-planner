@@ -7,8 +7,9 @@ import { isTemperatureHardiness } from '../types/site'
 import type { ExceedancePercentile } from '../types/site'
 import { PERCENTILE_HELP, PERCENTILE_OPTIONS } from './calendar'
 import { Action, NumberField, SelectField } from './controls'
-import { formatMeters } from './format'
+import { formatLength } from './format'
 import { InfoTip } from './InfoTip'
+import { useLengthUnit } from './length-units'
 import { Panel, Readout } from './Panel'
 import { PlaceSearch } from './PlaceSearch'
 import { splitLabel } from './place-label'
@@ -53,6 +54,7 @@ export const SitePanel = (): ReactElement => {
   const setLocation = useAppStore((s) => s.setLocation)
   const setFrostPercentile = useAppStore((s) => s.setFrostPercentile)
   const resolveSite = useAppStore((s) => s.resolveSite)
+  const unit = useLengthUnit()
 
   const resolved = site.status === 'ready' ? site.value : null
   const example = useAppStore(showingExample)
@@ -172,7 +174,7 @@ export const SitePanel = (): ReactElement => {
               value={
                 resolved.elevationM === null
                   ? elevationUnknownWords(weatherRecord)
-                  : formatMeters(resolved.elevationM)
+                  : formatLength(resolved.elevationM, unit)
               }
             />
             <Readout

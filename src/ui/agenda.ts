@@ -1,7 +1,7 @@
 import type { AgendaAction, AgendaGroup, AgendaItem, SupplyKind } from '../types/agenda'
 import type { CalendarFeasibility } from '../types/calendar'
 import { dayLabel, feasibilitySummary, methodLabel, type FeasibilitySummary } from './calendar'
-import { monthLabel } from './format'
+import { monthLabel, plural } from './format'
 
 /** The three planting methods keep the calendar's own words. Only the rest are new */
 export const actionLabel = (action: AgendaAction): string =>
@@ -33,14 +33,20 @@ export const PLANTING_ACTIONS: ReadonlySet<AgendaAction> = new Set([
 /**
  * `feasibilitySummary` reads "no date can be derived", which is true of a crop with no
  * normals and false of the perennial that reaches this branch carrying dates. The agenda
- * puts the two side by side, so the perennial gets the sentence that is true of it
+ * and the calendar put the two side by side, so the perennial gets the sentence that is true
+ * of it: its harvest is the catalog's growing window, or an extension harvest calendar's where
+ * the catalog carries one, and the line of its basis says which. That sentence is about its
+ * harvest dates alone, so a support plant, which lists none, gets no detail
  */
 export const NO_THERMAL_AGENDA_NOTE =
-  'No days-to-maturity figure is published for this crop, so the harvest dates are the growing window given in the crop catalog'
+  'No days-to-maturity figure is published for this crop, so the harvest dates come from the crop catalog'
 
-export const agendaFeasibility = (feasibility: CalendarFeasibility): FeasibilitySummary =>
+export const agendaFeasibility = (
+  feasibility: CalendarFeasibility,
+  support = false,
+): FeasibilitySummary =>
   feasibility.kind === 'no-thermal-data'
-    ? { ...feasibilitySummary(feasibility), detail: NO_THERMAL_AGENDA_NOTE }
+    ? { ...feasibilitySummary(feasibility), detail: support ? '' : NO_THERMAL_AGENDA_NOTE }
     : feasibilitySummary(feasibility)
 
 export const groupLabel = (group: AgendaGroup): string =>
@@ -58,7 +64,8 @@ export const SUPPLY_LABEL: Readonly<Record<SupplyKind, string>> = {
   'perennial-stock': 'Perennial stock, bought once',
 }
 
-export const supplyUnit = (kind: SupplyKind): string => (kind === 'seed' ? 'seeds' : 'plants')
+export const supplyUnit = (kind: SupplyKind, count: number): string =>
+  kind === 'seed' ? (count === 1 ? 'seed' : 'seeds') : count === 1 ? 'plant' : 'plants'
 
 /** True when a planting or harvest window covers the whole year in full */
 export const windowSpansYear = (day: number, through: number): boolean =>
@@ -68,7 +75,7 @@ export const windowSpansYear = (day: number, through: number): boolean =>
 export const recurrenceLabel = (item: AgendaItem): string | null => {
   if (item.repeats.length === 0 || item.intervalDays === null) return null
   const last = item.repeats[item.repeats.length - 1]
-  return `Repeats every ${String(item.intervalDays)} days, ${String(item.repeats.length)} sowings to ${dayLabel(last ?? item.day)}`
+  return `Repeats every ${String(item.intervalDays)} days, ${plural(item.repeats.length, 'sowing', 'sowings')} to ${dayLabel(last ?? item.day)}`
 }
 
 export const AGENDA_MODEL_NOTE =

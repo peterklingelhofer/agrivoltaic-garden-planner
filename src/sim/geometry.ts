@@ -837,7 +837,8 @@ export const sceneExtent: (
   }
 }
 
-const GRID_CELL_CAP = 1024
+// the most cells a side of the ground grid
+export const GRID_CELL_CAP = 1024
 
 export const gridForExtent: (extent: Extent2D, targetCellSizeM: Meters) => GridSpec = (
   extent,

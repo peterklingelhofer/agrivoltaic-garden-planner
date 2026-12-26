@@ -1,10 +1,19 @@
+import { act } from 'react'
 import { beforeEach, describe, expect, it } from 'bun:test'
+import { ready } from '../state/slices'
 import { resetAppStore, useAppStore } from '../state/store'
 import { seedRankedStore } from '../state/testkit'
 import type { CropId } from '../types/ids'
 import type { SuggestionRefusal } from '../types/polyculture'
+import { squareMeters } from '../types/units'
 import { PlantsPanel } from './PlantsPanel'
-import { groupRefusals, plainWhy, refusalCause, suggestionHeadline } from './polyculture'
+import {
+  folkloreNote,
+  groupRefusals,
+  plainWhy,
+  refusalCause,
+  suggestionHeadline,
+} from './polyculture'
 import { mount, type Harness } from './testkit'
 
 /**
@@ -158,6 +167,38 @@ describe("a traditional rule is credited where it's applied", () => {
   })
 })
 
+describe('the combinations once feet are chosen', () => {
+  // the seeded bed is 12 m²
+  it('gives the bed, each plant area and the shortfall in square feet', async () => {
+    useAppStore.getState().setLengthUnit('ft')
+    const harness = await open()
+    await anchorOnBlueberry(harness)
+    expect(harness.get('readout-polyculture-headline-0').textContent).toContain(
+      'fits your 129 sq ft bed',
+    )
+    const plants = harness.get('list-polyculture-plants-0').textContent ?? ''
+    expect(plants).toMatch(/ over [\d.]+ sq ft at /)
+    expect(plants).not.toContain('m²')
+    expect(harness.get('readout-polyculture-space-0').textContent).toMatch(
+      /^One plant of each needs [\d.]+ sq ft of the 129 sq ft bed, and /,
+    )
+    const set = useAppStore.getState().suggestions
+    if (set.status !== 'ready') throw new Error('no combinations')
+    const [first, ...rest] = set.value.suggestions
+    if (first === undefined) throw new Error('no combination')
+    await act(async () => {
+      const space = { ...first.space, shortfallM2: squareMeters(2) }
+      useAppStore.setState({
+        suggestions: ready({ ...set.value, suggestions: [{ ...first, space }, ...rest] }),
+      })
+    })
+    expect(harness.get('readout-polyculture-space-0').textContent).toContain(
+      ', which is 21.5 sq ft more than there is',
+    )
+    await harness.unmount()
+  })
+})
+
 describe('the suggestion results read as advice first', () => {
   it('leads with crops, plant counts and whether it fits, and never a point yield', async () => {
     const harness = await open()
@@ -171,6 +212,11 @@ describe('the suggestion results read as advice first', () => {
     expect(harness.get('readout-polyculture-ler-basis-0').textContent).toContain('interval')
     expect(harness.get('badge-polyculture-confidence-0').dataset.band).toBeDefined()
     expect(harness.get('readout-polyculture-tiers-0').textContent).toContain('canopy tier')
+    // each count is said in its own number, so no "(s)" is left on the page
+    const page = harness.container.textContent ?? ''
+    expect(page).not.toMatch(/\w\(s\)/)
+    expect(page).toContain('How the pair scored, factor by factor')
+    expect(page).toMatch(/\d canopy tiers, the height layers these plants fill: /)
     expect(harness.get('readout-polyculture-space-0').textContent).toContain('m² bed')
     await harness.unmount()
   })
@@ -204,9 +250,16 @@ describe('the suggestion results read as advice first', () => {
     expect(grades.length).toBeGreaterThan(0)
     expect(grades).not.toContain('D')
     expect(grades).not.toContain('E')
-    for (const node of harness.container.querySelectorAll<HTMLElement>('.term-folklore')) {
+    const counted = [...harness.container.querySelectorAll<HTMLElement>('.term-folklore')]
+    expect(counted.length).toBeGreaterThan(0)
+    for (const node of counted) {
       expect(node.textContent).toContain('Folklore panel')
+      // the count agrees with its verb
+      expect(node.textContent).toMatch(
+        /^(1 grade D or E claim exists about .+\. It's listed|\d+ grade D or E claims exist about .+\. They're listed)/,
+      )
     }
+    expect(harness.container.textContent).not.toContain('claim(s)')
     await harness.unmount()
   })
 
@@ -226,7 +279,7 @@ describe('refusals are the feature', () => {
     const group = harness.get('item-polyculture-refusal-group-soil-ph')
     expect(Number(group.dataset.count)).toBeGreaterThan(1)
     expect(harness.get('readout-polyculture-refusal-count').textContent).toMatch(
-      /\d+ crop\(s\) were refused/,
+      /\d+ crops were refused/,
     )
     const rows = group.querySelectorAll<HTMLElement>('[data-testid^="item-polyculture-refusal-"]')
     expect(rows.length).toBeGreaterThan(0)
@@ -323,16 +376,20 @@ describe('the combinations follow the preferences without a press', () => {
  * to watch, so it's named
  */
 describe('the plain case for a combination', () => {
+  // the third figure is how far each lets the soil dry before it stresses: clover's is far from
+  // the other two, which match
   const crops = [
-    ['tomato', 1.8],
-    ['clover', 0.3],
+    ['tomato', 1.8, 0.4],
+    ['clover', 0.3, 0.6],
+    ['basil', 0.6, 0.4],
   ] as const
   const catalog = crops.map(
-    ([id, heightM]) =>
+    ([id, heightM, depletionFraction]) =>
       ({
         id,
         taxonomy: { commonNames: [id] },
         footprint: { heightM: { typicalM: heightM } },
+        roots: { depletionFraction },
       }) as unknown as Parameters<typeof plainWhy>[0][number],
   )
   const term = (
@@ -372,6 +429,70 @@ describe('the plain case for a combination', () => {
         ]),
       ),
     ).toBe('Nothing in the evidence speaks against growing these together.')
+  })
+
+  // one pair's good mark used to speak for the whole mix while another pair cautioned on the same kind
+  it('lets a kind speak for the mix only when no pair cautions on it, folklore aside', () => {
+    const why = plainWhy(catalog, {
+      pairs: [
+        {
+          cropIds: ['tomato', 'clover'],
+          terms: [term('soil-ph', 'benefit'), term('water-regime', 'benefit')],
+        },
+        {
+          cropIds: ['tomato', 'basil'],
+          terms: [term('soil-ph', 'caution', false, 'C'), term('canopy-tier', 'benefit')],
+        },
+        {
+          cropIds: ['clover', 'basil'],
+          terms: [term('water-regime', 'conflict'), term('canopy-tier', 'caution', true, 'D')],
+        },
+      ],
+    } as unknown as Parameters<typeof plainWhy>[1])
+    expect(why).toBe(
+      'What speaks for it: they stand at different heights, so they share the light. To watch: tomato and basil want different soil and clover and basil want different watering.',
+    )
+  })
+
+  // the watering term also cautions a pair whose needs match, where one of them runs short of
+  // water in an unwatered bed. That pair doesn't want different watering
+  it('says two plants want different watering only where their needs differ', () => {
+    const why = plainWhy(catalog, {
+      pairs: [
+        {
+          cropIds: ['tomato', 'basil'],
+          terms: [term('water-regime', 'caution'), term('canopy-tier', 'benefit')],
+        },
+        { cropIds: ['tomato', 'clover'], terms: [term('water-regime', 'caution')] },
+      ],
+    } as unknown as Parameters<typeof plainWhy>[1])
+    expect(why).toBe(
+      'What speaks for it: they stand at different heights, so they share the light. To watch: tomato and clover want different watering.',
+    )
+  })
+
+  // heights have no line under "To watch", so a caution there contradicts nothing in the paragraph
+  it('keeps the heights line beside a caution on heights', () => {
+    const why = plainWhy(catalog, {
+      pairs: [
+        { cropIds: ['tomato', 'clover'], terms: [term('canopy-tier', 'benefit')] },
+        { cropIds: ['tomato', 'basil'], terms: [term('canopy-tier', 'caution', false, 'C')] },
+      ],
+    } as unknown as Parameters<typeof plainWhy>[1])
+    expect(why).toBe(
+      'What speaks for it: they stand at different heights, so they share the light.',
+    )
+  })
+})
+
+describe('the claims a card leaves out', () => {
+  it('counts one in the singular and more in the plural', () => {
+    expect(folkloreNote(1, 'tomato with basil')).toBe(
+      "1 grade D or E claim exists about tomato with basil. It's listed in the Folklore panel on the last step. It has no effect on this suggestion",
+    )
+    expect(folkloreNote(2, 'tomato with basil')).toBe(
+      "2 grade D or E claims exist about tomato with basil. They're listed in the Folklore panel on the last step. They have no effect on this suggestion",
+    )
   })
 })
 
@@ -422,5 +543,19 @@ describe('the headline is prose, a sentence a reader can scan', () => {
         space: { bedAreaM2: 2, allocations: [], shortfallM2: 14.4 },
       } as unknown as Parameters<typeof suggestionHeadline>[1]),
     ).toBe('apple, needs 14.4 m² more than your 2.0 m² bed')
+  })
+
+  it('states the shortfall in square feet once feet are chosen', () => {
+    expect(
+      suggestionHeadline(
+        catalogFixture,
+        {
+          cropIds: ['apple'],
+          fits: false,
+          space: { bedAreaM2: 2, allocations: [], shortfallM2: 14.4 },
+        } as unknown as Parameters<typeof suggestionHeadline>[1],
+        'ft',
+      ),
+    ).toBe('apple, needs 155 sq ft more than your 21.5 sq ft bed')
   })
 })

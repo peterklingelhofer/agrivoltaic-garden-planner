@@ -6,7 +6,13 @@ import { surroundingsShare } from '../recommend/surroundings'
 import { siteFixture, tmyFixture } from '../recommend/testkit'
 import type { GardenPlot } from '../types/garden'
 import { epochMillis, meters } from '../types/units'
-import { DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL, makeHouse, makePlot } from './defaults'
+import {
+  DEFAULT_LOCATION,
+  DEFAULT_LOCATION_LABEL,
+  makeArray,
+  makeHouse,
+  makePlot,
+} from './defaults'
 import { DESIGN_UNAVAILABLE, normalizeSet, type DesignInputs } from './design-bridge'
 import { extentOf, polygonAreaM2, polygonOf, rectangleOf, rectangleRing, vec2 } from './geom'
 import {
@@ -278,6 +284,17 @@ describe('applying a scenario goes through the actions the editor already has', 
     const plot = getAppState().plot
     expect(plot?.arrays.length).toBe(1)
     expect(plot?.arrays[0]?.geometry.pitchM).toBe(candidateFor('energy-first').geometry.pitchM)
+  })
+
+  it("lays the garden's own wider panel in the room the search's row had", () => {
+    const candidate = candidateFor('balanced')
+    const base = makeArray(1)
+    const wide = { ...base, module: { ...base.module, widthM: meters(1.303) } }
+    const { modulesPerRow } = arrayFromCandidate(candidate, wide).geometry
+    expect(modulesPerRow * 1.303).toBeLessThanOrEqual(candidate.geometry.rowLengthM)
+    expect((modulesPerRow + 1) * 1.303).toBeGreaterThan(candidate.geometry.rowLengthM)
+    // and the search's own panel keeps its count
+    expect(arrayFromCandidate(candidate, base).geometry).toEqual(candidate.geometry)
   })
 
   it('keeps the existing array identity when there already is one', () => {
