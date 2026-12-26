@@ -21,6 +21,7 @@ import { copyFile, mkdir, readdir, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { fetchWithRetry } from './lib/fetch-retry.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const OUT = join(HERE, '..', 'models', 'Xenova', 'all-MiniLM-L6-v2')
@@ -35,7 +36,7 @@ const FILES = [
 ]
 
 const get = async (name) => {
-  const response = await fetch(`${BASE}/${name}`)
+  const response = await fetchWithRetry(`${BASE}/${name}`)
   if (!response.ok) throw new Error(`${name}: ${String(response.status)} ${response.statusText}`)
   return Buffer.from(await response.arrayBuffer())
 }
