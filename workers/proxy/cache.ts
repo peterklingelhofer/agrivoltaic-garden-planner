@@ -5,10 +5,10 @@ export const COORDINATE_DECIMALS = 2
 export const TTL_TMY_SECONDS = 31_536_000
 export const TTL_ERROR_SECONDS = 60
 /**
- * A 5xx, which is an upstream down or one that outran `UPSTREAM_TIMEOUT_MS`, held for less than the
- * minute a 4xx gets. The client's own retries a quarter of a second apart still land on it, and so
- * does a room asking at once. Its scheduled retry a minute later gets a fresh attempt at the
- * upstream
+ * A 5xx, which is an upstream down, one that outran `UPSTREAM_TIMEOUT_MS` or one that answered with
+ * a web page, held for less than the minute a 4xx gets. The client's own retries a quarter of a
+ * second apart still land on it, and so does a room asking at once. Its scheduled retry a minute
+ * later gets a fresh attempt at the upstream
  */
 export const TTL_OUTAGE_SECONDS = 10
 
@@ -142,6 +142,15 @@ const openCache = async (): Promise<Cache> => {
 }
 
 /**
+ * Whether a content type names a web page. No route here asks for one, so an upstream that sends
+ * one has failed to answer. PVGIS in maintenance does: it redirects to a notice page, which `fetch`
+ * follows to a 200. A header sent twice reads as its values with a comma between, and one value
+ * that names a page is enough
+ */
+export const isWebPage = (contentType: string | null): boolean =>
+  /(^|,)\s*(text\/html|application\/xhtml\+xml)\s*([;,]|$)/i.test(contentType ?? '')
+
+/**
  * Everything the upstream sent is dropped except the content type. Two reasons, both
  * load-bearing: `cache.put` rejects any response carrying `Set-Cookie` (PVGIS sends two),
  * which silently emptied this whole cache, and `/api/proxy` is same-origin with the app,
@@ -185,7 +194,8 @@ const contentTypeOf = (metadata: unknown): string | null => {
 
 /**
  * The global tier, read. A failure is logged and treated as a miss, because a KV outage or a
- * spent read allowance must cost one upstream call, and the request still gets its answer
+ * spent read allowance must cost one upstream call, and the request still gets its answer. A held
+ * web page is a miss too
  */
 const fromStore = async (
   store: KVStore,
@@ -194,8 +204,9 @@ const fromStore = async (
 ): Promise<Response | null> => {
   try {
     const { value, metadata } = await store.getWithMetadata(key, 'arrayBuffer')
-    if (value === null) return null
-    return new Response(value, { headers: forwardHeaders(contentTypeOf(metadata), ttlSeconds) })
+    const contentType = contentTypeOf(metadata)
+    if (value === null || isWebPage(contentType)) return null
+    return new Response(value, { headers: forwardHeaders(contentType, ttlSeconds) })
   } catch (error) {
     console.error(`proxy kv read failed for ${key}: ${String(error)}`)
     return null
@@ -243,7 +254,8 @@ export const withCache: (
   }
 
   const hit = await cache.match(request)
-  if (hit) return hit
+  // a held web page is a miss, here and in `fromStore`
+  if (hit && !isWebPage(hit.headers.get('Content-Type'))) return hit
 
   const held = options.store === undefined ? null : await fromStore(options.store, key, ttlSeconds)
   if (held !== null) {

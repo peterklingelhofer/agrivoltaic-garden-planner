@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { vi } from '../../test/vi'
-import type { ExecutionContextLike, ProxyEnv } from './env'
+import type { ExecutionContextLike, KVStore, ProxyEnv } from './env'
 import {
   coordinatesOf,
   corsHeaders,
@@ -52,10 +52,14 @@ const captureFetch = (response = new Response('upstream body')): { url: () => st
   return { url: () => requested }
 }
 
-const call = (path: string, env: ProxyEnv = ENV): Promise<Response> => {
+const call = (
+  path: string,
+  env: ProxyEnv = ENV,
+  context: ExecutionContextLike = ctx,
+): Promise<Response> => {
   const route = matchRoute(new URL(`https://host${path}`).pathname)
   if (route === null) throw new Error(`no route for ${path}`)
-  return handleRoute(route, { request: new Request(`https://host${path}`), env, ctx })
+  return handleRoute(route, { request: new Request(`https://host${path}`), env, ctx: context })
 }
 
 afterEach(() => {
@@ -636,6 +640,57 @@ describe('handleRoute error paths', () => {
     vi.stubGlobal('fetch', () => Promise.reject(new Error('ECONNREFUSED')))
     const response = await call(`${PVGIS_PATH}?lat=42.37&lon=-71.06`)
     expect(response.status).toBe(502)
+  })
+})
+
+/**
+ * PVGIS in maintenance answers 302 to a notice page, which `fetch` follows to a 200. Every route
+ * here answers with data, so a page is an outage
+ */
+describe('an upstream that answers with a web page', () => {
+  /** One PVGIS ask with a body of this type from upstream, and the keys the global tier was given */
+  const ask = async (contentType: string) => {
+    passthroughCaches()
+    captureFetch(new Response('body', { headers: { 'Content-Type': contentType } }))
+    const written: string[] = []
+    const store: KVStore = {
+      getWithMetadata: () => Promise.resolve({ value: null, metadata: null }),
+      put: (key) => {
+        written.push(key)
+        return Promise.resolve()
+      },
+    }
+    const waited: Promise<unknown>[] = []
+    const response = await call(
+      `${PVGIS_PATH}?lat=42.37&lon=-71.06`,
+      { ...ENV, WEATHER_CACHE: store },
+      {
+        waitUntil: (promise) => {
+          waited.push(promise)
+        },
+      },
+    )
+    await Promise.all(waited)
+    return { response, written }
+  }
+
+  it('502s a page for the outage time and keeps it out of KV, and passes JSON and CSV through', async () => {
+    for (const type of ['text/html; charset=utf-8', 'Text/HTML']) {
+      const { response, written } = await ask(type)
+      expect(response.status, type).toBe(502)
+      expect(response.headers.get('Cache-Control')).toBe(
+        `public, max-age=${String(TTL_OUTAGE_SECONDS)}`,
+      )
+      expect(await response.json()).toEqual({ error: 'upstream answered with a web page' })
+      expect(written).toEqual([])
+    }
+    for (const type of ['application/json', 'text/csv']) {
+      const { response, written } = await ask(type)
+      expect(response.status, type).toBe(200)
+      expect(response.headers.get('Content-Type')).toBe(type)
+      expect(await response.text()).toBe('body')
+      expect(written).toHaveLength(1)
+    }
   })
 })
 

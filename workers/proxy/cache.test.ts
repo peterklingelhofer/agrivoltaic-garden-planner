@@ -3,6 +3,7 @@ import { vi } from '../../test/vi'
 import {
   buildCacheKey,
   cacheRequestUrl,
+  isWebPage,
   KV_BODY_LIMIT_BYTES,
   quantizeCoordinate,
   TTL_ERROR_SECONDS,
@@ -363,6 +364,76 @@ describe('withCache, the global tier', () => {
     await Promise.all(waited)
     expect(logged).toHaveBeenCalledTimes(2)
     logged.mockRestore()
+  })
+})
+
+describe('isWebPage', () => {
+  it('tells a web page from data by the content type, in any case and with parameters', () => {
+    for (const type of [
+      'text/html',
+      'text/html; charset=utf-8',
+      'TEXT/HTML',
+      'application/xhtml+xml',
+      // what `Headers.get` gives for a header sent twice
+      'text/html, text/html; charset=UTF-8',
+      'application/json, text/html',
+    ]) {
+      expect(isWebPage(type), type).toBe(true)
+    }
+    for (const type of ['application/json', 'text/csv', 'text/plain', 'text/htmlx', null]) {
+      expect(isWebPage(type), String(type)).toBe(false)
+    }
+  })
+})
+
+/**
+ * PVGIS in maintenance redirects to a notice page, which `fetch` follows to a 200, and a tier
+ * holding that page would hand it out for the whole ttl
+ */
+describe('withCache, a web page already held', () => {
+  const NOTICE = '<!doctype html><title>Maintenance</title>'
+  const PAGE_TYPE = 'text/html; charset=utf-8'
+  const ANSWER = '{"outputs":{}}'
+  const answering = () =>
+    vi.fn(() =>
+      Promise.resolve(new Response(ANSWER, { headers: { 'Content-Type': 'application/json' } })),
+    )
+
+  it('asks again when the edge holds a page, and puts the answer over it', async () => {
+    const { waited, store } = stubCaches()
+    store.set(
+      cacheRequestUrl('page'),
+      new Response(NOTICE, { headers: { 'Content-Type': PAGE_TYPE } }),
+    )
+    const produce = answering()
+
+    const response = await withCache('page', TTL_TMY_SECONDS, contextWith(waited), produce)
+    expect(await response.text()).toBe(ANSWER)
+    expect(produce).toHaveBeenCalledTimes(1)
+    await Promise.all(waited)
+    expect(await store.get(cacheRequestUrl('page'))?.text()).toBe(ANSWER)
+  })
+
+  it('asks again when the global tier holds a page, and puts the answer in both tiers', async () => {
+    const { waited, store } = stubCaches()
+    const global = fakeStore()
+    global.entries.set('page', {
+      value: await new Response(NOTICE).arrayBuffer(),
+      metadata: { contentType: PAGE_TYPE },
+      expirationTtl: TTL_TMY_SECONDS,
+    })
+    const produce = answering()
+
+    const response = await withCache('page', TTL_TMY_SECONDS, contextWith(waited), produce, {
+      store: global.store,
+    })
+    expect(await response.text()).toBe(ANSWER)
+    expect(produce).toHaveBeenCalledTimes(1)
+    await Promise.all(waited)
+    expect(await store.get(cacheRequestUrl('page'))?.text()).toBe(ANSWER)
+    const held = global.entries.get('page')
+    expect(new TextDecoder().decode(held?.value)).toBe(ANSWER)
+    expect(held?.metadata).toEqual({ contentType: 'application/json' })
   })
 })
 

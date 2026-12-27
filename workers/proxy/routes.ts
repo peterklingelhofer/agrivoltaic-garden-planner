@@ -2,6 +2,7 @@ import {
   buildCacheKey,
   buildQueryCacheKey,
   type CachedUpstream,
+  isWebPage,
   TTL_GEOCODE_SECONDS,
   TTL_SOIL_SECONDS,
   TTL_TMY_SECONDS,
@@ -381,7 +382,10 @@ const reasonOf = async (response: Response, key: string | undefined): Promise<st
  * rejected key and a genuine outage indistinguishable from outside.
  *
  * A 4xx is the caller's to act on and is forwarded as it stands. A 5xx stays a 502, because a
- * caller must not be told that THIS service failed when its dependency did
+ * caller must not be told that THIS service failed when its dependency did.
+ *
+ * A 2xx that carries a web page is a 502 too, which `withCache` holds for the outage time and
+ * keeps out of KV
  */
 const fetchUpstream = async (
   url: string,
@@ -393,7 +397,11 @@ const fetchUpstream = async (
       headers,
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     })
-    if (response.ok) return response
+    if (response.ok) {
+      if (!isWebPage(response.headers.get('Content-Type'))) return response
+      await response.body?.cancel()
+      return jsonError(502, 'upstream answered with a web page')
+    }
     const status = response.status >= 400 && response.status < 500 ? response.status : 502
     return jsonError(
       status,

@@ -462,16 +462,18 @@ TTLs: `TTL_TMY_SECONDS` is one year (a TMY for a fixed point doesn't change), an
 `TTL_SOIL_SECONDS` (a release of the soil map doesn't change). `TTL_ERROR_SECONDS` is 60 for a 4xx
 and `TTL_OUTAGE_SECONDS` is 10 for a 5xx, so an upstream outage isn't pinned for a year, or for the
 minute the client waits before it asks again. Held for a minute, a 502 would answer the client's
-first scheduled retry with the failure it had already read. A 429 is forwarded and held
-for the full 60 s, which turns a stampede into one upstream request a minute. `withRetry` in
-`src/data/http.ts` correspondingly does **not** retry a 429, because the backoff there is a quarter
-of a second and a retry spends two more of the requests the limit is counting. The client's deadline
-for the response headers is `RESPONSE_DEADLINE_MS` (12 s) on an upstream it reaches itself and
-`PROXIED_DEADLINE_MS` (20 s) through the Worker. The Worker bounds its own wait for an upstream at
-`UPSTREAM_TIMEOUT_MS` (15 s) and answers 504 past it, so the client outlasts it and reads either the
-upstream's answer or the 504. The client's retries, a quarter of a second and then half a second
-behind a 504, land on the held failure and read it at once, so a stalled upstream costs the browser
-the Worker's 15 s once.
+first scheduled retry with the failure it had already read. A 200 that carries a web page is a
+failed answer: a service in maintenance can redirect to a notice page. The Worker answers 502 in its
+place and keeps it out of both tiers, and a page that a tier already holds reads as a miss. A 429 is
+forwarded and held for the full 60 s, which turns a stampede into one upstream request a minute.
+`withRetry` in `src/data/http.ts` correspondingly does **not** retry a 429, because the backoff
+there is a quarter of a second and a retry spends two more of the requests the limit is counting.
+The client's deadline for the response headers is `RESPONSE_DEADLINE_MS` (12 s) on an upstream it
+reaches itself and `PROXIED_DEADLINE_MS` (20 s) through the Worker. The Worker bounds its own wait
+for an upstream at `UPSTREAM_TIMEOUT_MS` (15 s) and answers 504 past it, so the client outlasts it
+and reads either the upstream's answer or the 504. The client's retries, a quarter of a second and
+then half a second behind a 504, land on the held failure and read it at once, so a stalled upstream
+costs the browser the Worker's 15 s once.
 
 `bun run dev` has no Worker behind it, so `dev-proxy.ts` sends `/api/proxy/open-meteo/*`,
 `/api/proxy/soilgrids/*` and the two geocoders straight to their upstreams. PVGIS and NSRDB can fall
