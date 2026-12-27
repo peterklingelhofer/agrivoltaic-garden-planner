@@ -10,17 +10,22 @@ import { setTimeout as pause } from 'node:timers/promises'
  * seconds left in the window, so one wait of that length is the remedy
  */
 
-/** The longest wait in seconds, a little past Hugging Face's five-minute window */
+/**
+ * The longest wait in seconds, a little past Hugging Face's five-minute window. Cloudflare stops a
+ * build at 20 minutes and this one takes up to 12, so it can afford one such wait
+ */
 export const MAX_WAIT_S = 305
 
 /**
- * Seconds to wait before the second try: one more than the answer asks for where it names a wait
- * (`Retry-After` in seconds, or the `t=` of a `RateLimit` header), and 5 where it names none
+ * Seconds to wait before the second try: one more than the answer asks for where it names a wait,
+ * and 5 where it names none. `Retry-After` in seconds names one on any answer. The `t=` of a
+ * `RateLimit` header names one on a 429 only: Hugging Face sends that header with every answer, and
+ * `t` is the time left in the window, which a server error has no reason to sit through
  */
-export const waitSeconds = (headers) => {
+export const waitSeconds = ({ status, headers }) => {
   const asked = [
     headers.get('retry-after'),
-    /;\s*t=(\d+)/.exec(headers.get('ratelimit') ?? '')?.[1],
+    status === 429 ? /;\s*t=(\d+)/.exec(headers.get('ratelimit') ?? '')?.[1] : undefined,
   ]
     .map(Number)
     .find((seconds) => seconds > 0)
@@ -40,7 +45,7 @@ export const fetchWithRetry = async (
 ) => {
   const first = await send(url)
   if (!worthAnotherTry(first.status)) return first
-  const seconds = waitSeconds(first.headers)
+  const seconds = waitSeconds(first)
   log(
     `${url}: ${String(first.status)} ${first.statusText}, waiting ${String(seconds)} s before a second try`,
   )
