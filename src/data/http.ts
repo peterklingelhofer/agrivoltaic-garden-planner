@@ -98,6 +98,11 @@ export interface FetchOptions {
    * upstream, was locked out of the weather for the rest of the hour after a handful of them
    */
   readonly remember: boolean
+  /**
+   * Called once when the request has a response: a kept answer was found, or the headers of a good
+   * status arrived, with the body still to be read. A refusal never calls it
+   */
+  readonly onResponse?: () => void
 }
 
 export const DEFAULT_FETCH_OPTIONS: FetchOptions = {
@@ -335,15 +340,30 @@ const delay = (ms: number): Promise<void> =>
     setTimeout(resolve, ms)
   })
 
+/** How far apart a service's requests are kept: its own figure, or the caller's where longer */
+const intervalFor = (upstream: UpstreamId, minIntervalMs: number): number =>
+  Math.max(minIntervalMs, MIN_INTERVAL_MS[upstream])
+
 const throttle = async (upstream: UpstreamId, minIntervalMs: number): Promise<void> => {
-  const interval = Math.max(minIntervalMs, MIN_INTERVAL_MS[upstream])
+  const interval = intervalFor(upstream, minIntervalMs)
   if (interval <= 0) return
   const wait = (lastRequestAt.get(upstream) ?? 0) + interval - Date.now()
   if (wait > 0) await delay(wait)
   lastRequestAt.set(upstream, Date.now())
 }
 
-const serialize = <T>(upstream: UpstreamId, work: () => Promise<T>): Promise<T> => {
+/**
+ * Requests to one service wait in one line, so `throttle` can space them and a second ask for the
+ * same thing starts once the first has ended. Open-Meteo with no interval to keep is the
+ * exception: a place lookup asks it for the thirty years and for the hours together, and the
+ * second request's head start would pass in the line behind a slow first one
+ */
+const serialize = <T>(
+  upstream: UpstreamId,
+  minIntervalMs: number,
+  work: () => Promise<T>,
+): Promise<T> => {
+  if (upstream === 'open-meteo' && intervalFor(upstream, minIntervalMs) <= 0) return work()
   const next = (tail.get(upstream) ?? Promise.resolve()).catch(() => undefined).then(work)
   tail.set(
     upstream,
@@ -461,7 +481,7 @@ const withRetry = async <T>(
 /**
  * The response for a URL: served from memory when the caller set `remember` and one is held,
  * fetched otherwise, and remembered on the way past when asked. The clone is taken before the body
- * is read, because a body is a stream and reads once
+ * is read, because a body is a stream and reads once. `onResponse` is told once there is one
  */
 const respond = async (
   upstream: UpstreamId,
@@ -470,12 +490,15 @@ const respond = async (
   accept: string,
 ): Promise<Response> => {
   const kept = options.remember ? await recall(url) : null
-  if (kept !== null) return kept
-  return withRetry(upstream, options, async () => {
-    const response = await guard(upstream, url, options, accept)
-    if (options.remember) void remember(url, response.clone())
-    return response
-  })
+  const response =
+    kept ??
+    (await withRetry(upstream, options, async () => {
+      const fresh = await guard(upstream, url, options, accept)
+      if (options.remember) void remember(url, fresh.clone())
+      return fresh
+    }))
+  options.onResponse?.()
+  return response
 }
 
 export const fetchJson = <T>(
@@ -484,7 +507,7 @@ export const fetchJson = <T>(
   query: URLSearchParams,
   options: FetchOptions,
 ): Promise<T> =>
-  serialize(upstream, async () => {
+  serialize(upstream, options.minIntervalMs, async () => {
     const response = await respond(
       upstream,
       requestUrl(upstream, path, query),
@@ -500,7 +523,7 @@ export const fetchText = (
   query: URLSearchParams,
   options: FetchOptions,
 ): Promise<string> =>
-  serialize(upstream, async () => {
+  serialize(upstream, options.minIntervalMs, async () => {
     const response = await respond(upstream, requestUrl(upstream, path, query), options, 'text/csv')
     return await response.text()
   })

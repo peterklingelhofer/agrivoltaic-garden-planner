@@ -267,7 +267,12 @@ export const withCache: (
   const refusal = (await options.admit?.()) ?? null
   if (refusal !== null) return refusal
 
-  const upstream = await produce()
+  // an asker who leaves ends the Worker's pending work unless `waitUntil` holds it, and the app
+  // leaves a slow Open-Meteo for the next source. Held, the answer still reaches both tiers, so
+  // the next asker finds it. The writes below are handed over before the hold lets go
+  const pending = produce()
+  ctx.waitUntil(pending.catch(() => undefined))
+  const upstream = await pending
   const response = new Response(upstream.body, {
     status: upstream.status,
     statusText: upstream.statusText,

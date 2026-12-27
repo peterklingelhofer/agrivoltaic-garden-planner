@@ -262,9 +262,45 @@ describe('withCache', () => {
     await withCache('deferred', TTL_TMY_SECONDS, contextWith(waited), () =>
       Promise.resolve(new Response('body')),
     )
-    expect(waited).toHaveLength(1)
+    // the upstream's answer, then the write
+    expect(waited).toHaveLength(2)
     await Promise.all(waited)
     expect(store.has(cacheRequestUrl('deferred'))).toBe(true)
+  })
+
+  it("holds the upstream's answer while it's on its way, so both tiers get it though the asker has left", async () => {
+    const { waited, store } = stubCaches()
+    const global = fakeStore()
+    const turn = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+    let arrive: (response: Response) => void = () => undefined
+    // never awaited: the asker is gone, and only what `waitUntil` holds still runs
+    void withCache(
+      'left',
+      TTL_TMY_SECONDS,
+      contextWith(waited),
+      () =>
+        new Promise<Response>((resolve) => {
+          arrive = resolve
+        }),
+      { store: global.store },
+    )
+    await turn()
+    expect(waited).toHaveLength(1)
+    const hold = waited[0]
+    let holding = true
+    void hold?.then(() => {
+      holding = false
+    })
+    await turn()
+    expect(holding).toBe(true)
+
+    arrive(new Response('body'))
+    await hold
+    // both writes were handed over before the hold let go
+    expect(waited).toHaveLength(3)
+    await Promise.all(waited)
+    expect(store.has(cacheRequestUrl('left'))).toBe(true)
+    expect(global.entries.has('left')).toBe(true)
   })
 })
 

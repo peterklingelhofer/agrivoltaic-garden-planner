@@ -137,11 +137,14 @@ RSR (relative shade ratio) and "shade fraction" are the same quantity. The canon
 and `src/sim/units.ts#relativeShadeRatio` is the single definition.
 
 Hop 2, `fetchWeather`, asks four sources in turn: Open-Meteo's ten-year hourly archive, then PVGIS,
-then NASA POWER, then NSRDB. PVGIS comes second because it answers its whole typical year in about 4
-s where POWER's hourly endpoint is five sequential two-year chunks at up to 12 s each. The cost is
-that PVGIS gives a typical year with no measured years behind it, and the season simulation tells
-the user so. The weather's dataset label carries the radiation database PVGIS chose for the place
-(`PVGIS-ERA5` at Amherst, `PVGIS-SARAH3` on the Meteosat disk). A source whose year can't have
+then NASA POWER, then NSRDB. Open-Meteo has 8 s to start answering. Past that, the sources behind it
+are asked in the same order while its request stays out, and the first whole year wins (`hedged` in
+`src/data/hedged.ts`). Once its response has started to arrive it's waited for, so a slow connection
+still gets the ten measured years. PVGIS comes second because it answers its whole typical year in
+about 4 s where POWER's hourly endpoint is five sequential two-year chunks at up to 12 s each. The
+cost is that PVGIS gives a typical year with no measured years behind it, and the season simulation
+tells the user so. The weather's dataset label carries the radiation database PVGIS chose for the
+place (`PVGIS-ERA5` at Amherst, `PVGIS-SARAH3` on the Meteosat disk). A source whose year can't have
 happened (`implausibleWeather`) counts as failed and the chain moves on.
 
 ### Hop 23: what owns the pointer in Move mode, and why `dragging` exists
@@ -473,7 +476,10 @@ reaches itself and `PROXIED_DEADLINE_MS` (20 s) through the Worker. The Worker b
 for an upstream at `UPSTREAM_TIMEOUT_MS` (15 s) and answers 504 past it, so the client outlasts it
 and reads either the upstream's answer or the 504. The client's retries, a quarter of a second and
 then half a second behind a 504, land on the held failure and read it at once, so a stalled upstream
-costs the browser the Worker's 15 s once.
+costs the browser the Worker's 15 s once. For the weather, `hedged` asks the next source before
+those 15 s are up: after 5 s for the daily normals, after 8 s for the hourly record. The browser
+then hangs up on Open-Meteo, and the Worker holds that request in `waitUntil`, so the answer still
+reaches both tiers for the next visitor.
 
 `bun run dev` has no Worker behind it, so `dev-proxy.ts` sends `/api/proxy/open-meteo/*`,
 `/api/proxy/soilgrids/*` and the two geocoders straight to their upstreams. PVGIS and NSRDB can fall

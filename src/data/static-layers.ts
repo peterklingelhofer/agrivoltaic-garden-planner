@@ -17,14 +17,9 @@ import {
 } from '../types/units'
 import type { ClimateNormals, WeatherSourceId } from '../types/weather'
 import { frostExceedanceCurve, FROST_THRESHOLDS_C } from './agronomy'
+import { hedged } from './hedged'
 import { cacheKeyFor, DEFAULT_FETCH_OPTIONS, fetchJson } from './http'
-import {
-  mergedPowerBody,
-  OPEN_METEO_ATTRIBUTION,
-  POWER_FILL,
-  type PowerBody,
-  powerSpans,
-} from './tmy'
+import { OPEN_METEO_ATTRIBUTION, POWER_FILL, type PowerBody } from './tmy'
 import {
   at,
   DAYS_PER_YEAR,
@@ -385,7 +380,11 @@ const readDailyNormals = (
   return normals
 }
 
-const fetchOpenMeteoDailyNormals = async (location: LatLon): Promise<DailyNormals> =>
+const fetchOpenMeteoDailyNormals = async (
+  location: LatLon,
+  signal: AbortSignal,
+  onResponse: () => void,
+): Promise<DailyNormals> =>
   readDailyNormals(
     await fetchJson<DailyBody>(
       'open-meteo',
@@ -400,7 +399,7 @@ const fetchOpenMeteoDailyNormals = async (location: LatLon): Promise<DailyNormal
         // zone it used
         timezone: 'auto',
       }),
-      { ...DEFAULT_FETCH_OPTIONS, remember: true },
+      { ...DEFAULT_FETCH_OPTIONS, signal, onResponse, remember: true },
     ),
     'Open-Meteo',
     'open-meteo',
@@ -429,45 +428,56 @@ const dailyBodyFromPower = (body: PowerBody): DailyBody => {
   }
 }
 
-const fetchPowerDailyNormals = async (location: LatLon): Promise<DailyNormals> => {
-  const bodies: PowerBody[] = []
-  // sequential, and in the spans POWER's JSON encoding carries, as the hourly leg is fetched
-  for (const [firstYear, lastYear] of powerSpans(NORMALS_START_YEAR, NORMALS_END_YEAR)) {
-    bodies.push(
+/**
+ * All thirty years in one request, which POWER's daily product answers as JSON in 0.8 to 1.1 s
+ * (measured). The two-year spans in `tmy.ts` are for its hourly product
+ */
+const fetchPowerDailyNormals = async (
+  location: LatLon,
+  signal: AbortSignal,
+): Promise<DailyNormals> =>
+  readDailyNormals(
+    dailyBodyFromPower(
       await fetchJson<PowerBody>(
         'nasa-power',
         '/api/temporal/daily/point',
         new URLSearchParams({
           latitude: String(location.latitudeDeg),
           longitude: String(location.longitudeDeg),
-          start: `${String(firstYear)}0101`,
-          end: `${String(lastYear)}1231`,
+          start: `${String(NORMALS_START_YEAR)}0101`,
+          end: `${String(NORMALS_END_YEAR)}1231`,
           community: 'RE',
           parameters: POWER_DAILY_PARAMETERS,
           format: 'JSON',
         }),
-        { ...DEFAULT_FETCH_OPTIONS, remember: true },
+        { ...DEFAULT_FETCH_OPTIONS, signal, remember: true },
       ),
-    )
-  }
-  return readDailyNormals(dailyBodyFromPower(mergedPowerBody(bodies)), 'NASA POWER', 'nasa-power')
-}
+    ),
+    'NASA POWER',
+    'nasa-power',
+  )
+
+/**
+ * How long Open-Meteo has to start answering the thirty years before NASA POWER is asked as well.
+ * Measured over one morning: whole answers in 1.1 to 1.4 s for three towns it had been asked about
+ * before. Of nine places it hadn't, one started after 4.9 s and eight took 16 to 44 s, past the
+ * 15 s the proxy allows. POWER answered the same thirty years in about 1 s each time
+ */
+const DAILY_HEAD_START_MS = 5_000
 
 /**
  * Open-Meteo first and NASA POWER when it refuses, the way the hourly leg falls through, so one 429
- * from a free service can't fail the whole site once the hourly weather has arrived. When both
- * refuse, the first refusal is the one raised, because it carries the wait the store schedules its
- * retry on
+ * from a free service can't fail the whole site once the hourly weather has arrived. POWER is also
+ * asked where Open-Meteo hasn't started to answer after `DAILY_HEAD_START_MS`, and the first
+ * complete answer wins. When both refuse, the Open-Meteo refusal is the one raised, because it
+ * carries the wait the store schedules its retry on
  */
-const fetchDailyNormals = async (location: LatLon): Promise<DailyNormals> => {
-  try {
-    return await fetchOpenMeteoDailyNormals(location)
-  } catch (error) {
-    return fetchPowerDailyNormals(location).catch(() => {
-      throw error
-    })
-  }
-}
+const fetchDailyNormals = (location: LatLon): Promise<DailyNormals> =>
+  hedged(
+    (signal, answering) => fetchOpenMeteoDailyNormals(location, signal, answering),
+    (signal) => fetchPowerDailyNormals(location, signal),
+    { afterMs: DAILY_HEAD_START_MS },
+  )
 
 export const dailyNormalsAt = (location: LatLon): Promise<DailyNormals> => {
   const key = cacheKeyFor('open-meteo', location, 'daily-normals')

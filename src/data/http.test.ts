@@ -5,6 +5,7 @@ import {
   BROWSER_DIRECT,
   DEFAULT_FETCH_OPTIONS,
   fetchJson,
+  MIN_INTERVAL_MS,
   plainUpstreamMessage,
   rateLimitWindow,
   REMEMBERED_CACHE,
@@ -416,6 +417,19 @@ describe('an answer asked to be remembered', () => {
     expect(held.size).toBe(0)
   })
 
+  it('tells `onResponse` of a kept answer as it does of a fresh one', async () => {
+    vi.stubGlobal('caches', { open: () => Promise.resolve(cache) })
+    const stub = answering()
+    globalThis.fetch = stub as unknown as typeof fetch
+    const onResponse = vi.fn()
+    const options = { ...OPTIONS, remember: true, onResponse }
+    const query = new URLSearchParams({ q: 'kept' })
+    await fetchJson('open-meteo', '/v1/archive', query, options)
+    await fetchJson('open-meteo', '/v1/archive', query, options)
+    expect(stub).toHaveBeenCalledTimes(1)
+    expect(onResponse).toHaveBeenCalledTimes(2)
+  })
+
   it('fetches as it always did where the platform has no Cache Storage', async () => {
     vi.stubGlobal('caches', undefined)
     const stub = answering()
@@ -424,5 +438,161 @@ describe('an answer asked to be remembered', () => {
     await fetchJson('open-meteo', '/v1/archive', new URLSearchParams({ q: '3' }), options)
     await fetchJson('open-meteo', '/v1/archive', new URLSearchParams({ q: '3' }), options)
     expect(stub).toHaveBeenCalledTimes(2)
+  })
+})
+
+/**
+ * Holds every request until the test lets its headers arrive, and its body until the test finishes
+ * it, so what has been sent can be read at each step. `release` lets everything go, what is sent
+ * afterwards too, so a failed check leaves no request waiting in a line
+ */
+const heldFetch = () => {
+  const sent: { readonly arrive: () => void; readonly finish: () => void }[] = []
+  let released = false
+  globalThis.fetch = vi.fn(
+    () =>
+      new Promise((respond) => {
+        let finish: () => void = () => undefined
+        const body = new Promise<void>((resolve) => {
+          finish = resolve
+        })
+        const arrive = (): void => {
+          respond({
+            ok: true,
+            status: 200,
+            json: () => body.then(() => ({})),
+            text: () => body.then(() => ''),
+          })
+        }
+        sent.push({ arrive, finish })
+        if (released) {
+          arrive()
+          finish()
+        }
+      }),
+  ) as unknown as typeof fetch
+  const release = (): void => {
+    released = true
+    for (const request of sent) {
+      request.arrive()
+      request.finish()
+    }
+  }
+  return { sent, release }
+}
+
+const pause = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+
+const query = (q: string): URLSearchParams => new URLSearchParams({ q })
+
+describe('two requests to one service', () => {
+  it('are both out at once for Open-Meteo', async () => {
+    const { sent, release } = heldFetch()
+    const outcomes = [
+      fetchJson('open-meteo', '/v1/archive', query('1'), OPTIONS),
+      fetchJson('open-meteo', '/v1/archive', query('2'), OPTIONS),
+    ]
+    try {
+      await pause(0)
+      expect(sent).toHaveLength(2)
+    } finally {
+      release()
+      await Promise.all(outcomes)
+    }
+  })
+
+  /** Sends two, and reads that the second stays unsent until the first has its whole body */
+  const takeTurns = async (
+    upstream: 'nasa-power' | 'open-meteo' | 'soilgrids',
+    minIntervalMs: number,
+  ): Promise<void> => {
+    const { sent, release } = heldFetch()
+    const options = { ...OPTIONS, deadlineMs: 5_000, minIntervalMs }
+    const outcomes = [
+      fetchJson(upstream, '/x', query('1'), options),
+      fetchJson(upstream, '/x', query('2'), options),
+    ]
+    const longer = Math.max(minIntervalMs, MIN_INTERVAL_MS[upstream]) + 50
+    try {
+      await vi.waitFor(() => expect(sent).toHaveLength(1))
+      sent[0]?.arrive()
+      await pause(longer)
+      expect(sent).toHaveLength(1)
+      sent[0]?.finish()
+      await vi.waitFor(() => expect(sent).toHaveLength(2))
+    } finally {
+      release()
+      await Promise.all(outcomes)
+    }
+  }
+
+  it('take turns where the service has an interval', async () => {
+    await takeTurns('nasa-power', 0)
+  })
+
+  it('take turns for another service with no interval', async () => {
+    await takeTurns('soilgrids', 0)
+  })
+
+  it('take turns where the caller asks for an interval of its own', async () => {
+    await takeTurns('open-meteo', 40)
+  })
+})
+
+describe('a caller waiting to hear that its request has started to be answered', () => {
+  it('is told when the headers arrive, with the body still to be read', async () => {
+    const { sent, release } = heldFetch()
+    const onResponse = vi.fn()
+    let read = false
+    const outcome = fetchJson('open-meteo', '/v1/archive', query('1'), {
+      ...OPTIONS,
+      onResponse,
+    }).then(() => {
+      read = true
+    })
+    try {
+      await pause(0)
+      expect(onResponse).not.toHaveBeenCalled()
+      sent[0]?.arrive()
+      await pause(0)
+      expect(onResponse).toHaveBeenCalledTimes(1)
+      expect(read).toBe(false)
+    } finally {
+      release()
+      await outcome
+    }
+    expect(onResponse).toHaveBeenCalledTimes(1)
+  })
+
+  it('is told once for a request that took a retry', async () => {
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({}),
+      }) as unknown as typeof fetch
+    const onResponse = vi.fn()
+    await fetchJson('open-meteo', '/v1/archive', query('1'), { ...OPTIONS, onResponse })
+    expect(onResponse).toHaveBeenCalledTimes(1)
+  })
+
+  it('is never told of a refusal', async () => {
+    const onResponse = vi.fn()
+    for (const status of [429, 404]) {
+      globalThis.fetch = vi.fn().mockResolvedValue({ ok: false, status }) as unknown as typeof fetch
+      await expect(
+        fetchJson('open-meteo', '/v1/archive', query('1'), { ...OPTIONS, retries: 0, onResponse }),
+      ).rejects.toBeInstanceOf(UpstreamError)
+    }
+    globalThis.fetch = silent()
+    await expect(
+      fetchJson('nasa-power', '/x', query('1'), { ...OPTIONS, onResponse }),
+    ).rejects.toBeInstanceOf(UpstreamTimeout)
+    expect(onResponse).not.toHaveBeenCalled()
   })
 })

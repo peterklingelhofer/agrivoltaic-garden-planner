@@ -1,18 +1,26 @@
-import { beforeEach, describe, expect, it, mock } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
 import { vi } from '../../test/vi'
+import type { FetchOptions, UpstreamId } from './http'
 
 const fetchJson = vi.fn()
+const fetchText = vi.fn()
 
 /* captured before the mock is installed, so the spread carries the real module */
 const actualHttp = await import('./http')
-mock.module('./http', () => ({ ...actualHttp, fetchJson }))
+mock.module('./http', () => ({ ...actualHttp, fetchJson, fetchText }))
 
 const { climateNormalsAt, dailyNormalsAt, hardinessAt, koppenAt, resetStaticLayerCache } =
   await import('./static-layers')
 const { geocode, reverseGeocode } = await import('./geocode')
 const { resolveSite } = await import('./site')
-const { fetchNasaPowerTmy, normalizeTmy, parseCsvColumns, TMY_END_YEAR, TMY_YEAR_COUNT } =
-  await import('./tmy')
+const {
+  fetchNasaPowerTmy,
+  fetchWeather,
+  normalizeTmy,
+  parseCsvColumns,
+  TMY_END_YEAR,
+  TMY_YEAR_COUNT,
+} = await import('./tmy')
 
 const LOCATION = { latitudeDeg: 42.37, longitudeDeg: -72.52 } as Parameters<typeof koppenAt>[0]
 
@@ -47,6 +55,7 @@ const dailyBody = (fill: number | null, count = YEARS * DAYS_PER_YEAR): unknown 
 
 beforeEach(() => {
   fetchJson.mockReset()
+  fetchText.mockReset()
   resetStaticLayerCache()
   // the bundled rasters are absent in the test environment, so the loader derives
   globalThis.fetch = vi.fn().mockResolvedValue({ ok: false }) as unknown as typeof fetch
@@ -224,26 +233,19 @@ describe('the daily normals fall back to NASA POWER', () => {
     expect(Math.max(...normals.monthlyMeanTempC)).toBeCloseTo(12, 1)
   })
 
-  it('asks POWER for the five daily variables, browser-direct, in spans its JSON will carry', async () => {
+  it('asks POWER for the five daily variables, browser-direct, all thirty years at once', async () => {
     fetchJson.mockImplementation(powerAnswers(12))
     await climateNormalsAt(LOCATION)
     const power = fetchJson.mock.calls.filter(([upstream]) => upstream === 'nasa-power')
-    expect(power.length).toBeGreaterThan(1)
-    const spans = power.map(([, path, params]) => {
-      const search = params as URLSearchParams
-      expect(path).toBe('/api/temporal/daily/point')
-      expect(search.get('community')).toBe('RE')
-      expect(search.get('parameters')).toBe('T2M_MIN,T2M_MAX,T2M,PRECTOTCORR,ALLSKY_SFC_SW_DWN')
-      expect(search.get('format')).toBe('JSON')
-      return yearsOf(search)
-    })
-    for (const [first, last] of spans) expect(last - first + 1).toBeLessThanOrEqual(4)
-    const covered = spans.flatMap(([first, last]) =>
-      Array.from({ length: last - first + 1 }, (_unused, index) => first + index),
-    )
-    expect(covered.slice().sort((a, b) => a - b)).toEqual(
-      Array.from({ length: 30 }, (_unused, index) => 1991 + index),
-    )
+    expect(power).toHaveLength(1)
+    const [, path, params] = power[0] ?? []
+    const search = params as URLSearchParams
+    expect(path).toBe('/api/temporal/daily/point')
+    expect(search.get('community')).toBe('RE')
+    expect(search.get('parameters')).toBe('T2M_MIN,T2M_MAX,T2M,PRECTOTCORR,ALLSKY_SFC_SW_DWN')
+    expect(search.get('format')).toBe('JSON')
+    expect(search.get('start')).toBe('19910101')
+    expect(search.get('end')).toBe('20201231')
   })
 
   it('reads POWER daily irradiance as kWh/m², which Open-Meteo sums in MJ/m²', async () => {
@@ -274,6 +276,99 @@ describe('the daily normals fall back to NASA POWER', () => {
     await expect(climateNormalsAt(LOCATION)).rejects.toThrow()
     fetchJson.mockResolvedValue(dailyBody(12))
     await expect(climateNormalsAt(LOCATION)).resolves.toBeDefined()
+  })
+})
+
+/** A request the test answers or refuses when it chooses */
+const pending = () => {
+  let resolve: (value: unknown) => void = () => undefined
+  let reject: (error: unknown) => void = () => undefined
+  const promise = new Promise<unknown>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+type Answer = (params: URLSearchParams, options: FetchOptions) => Promise<unknown>
+
+/** Answers each service as told. One with no answer here says nothing at all */
+const serve = (answers: Partial<Record<UpstreamId, Answer>>): void => {
+  fetchJson.mockImplementation(
+    (upstream: UpstreamId, _path: string, params: URLSearchParams, options: FetchOptions) =>
+      answers[upstream]?.(params, options) ?? pending().promise,
+  )
+}
+
+/** The services asked, each named once, in the order they were first asked */
+const asked = (): readonly unknown[] => [
+  ...new Set(fetchJson.mock.calls.map(([upstream]) => upstream)),
+]
+
+const optionsOf = (upstream: UpstreamId): FetchOptions | undefined =>
+  fetchJson.mock.calls.find(([id]) => id === upstream)?.[3] as FetchOptions | undefined
+
+/** Lets a chain of refusals run on while the clock is faked */
+const drain = async (): Promise<void> => {
+  for (let turn = 0; turn < 200; turn += 1) await Promise.resolve()
+}
+
+/**
+ * Open-Meteo's archive has slow spells where it doesn't start to answer. The clock is faked, so the
+ * head start passes exactly when the test says
+ */
+describe('NASA POWER is asked beside an Open-Meteo that is slow to start', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const power: Answer = (params) => Promise.resolve(powerDailyBody(...yearsOf(params), 12))
+
+  it('is never asked where Open-Meteo answers inside the head start', async () => {
+    const openMeteo = pending()
+    serve({ 'open-meteo': () => openMeteo.promise, 'nasa-power': power })
+    const normals = dailyNormalsAt(LOCATION)
+    await vi.advanceTimersByTimeAsync(4_000)
+    openMeteo.resolve(dailyBody(12))
+    expect((await normals).source).toBe('open-meteo')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(asked()).toEqual(['open-meteo'])
+  })
+
+  it('is asked once Open-Meteo has been silent for the head start, and answers', async () => {
+    serve({ 'nasa-power': power })
+    const normals = dailyNormalsAt(LOCATION)
+    await vi.advanceTimersByTimeAsync(4_999)
+    expect(asked()).toEqual(['open-meteo'])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(asked()).toEqual(['open-meteo', 'nasa-power'])
+    expect((await normals).source).toBe('nasa-power')
+    expect(optionsOf('open-meteo')?.signal?.aborted).toBe(true)
+  })
+
+  it('is left alone once Open-Meteo has started to answer, however slow the rest is', async () => {
+    const openMeteo = pending()
+    serve({ 'open-meteo': () => openMeteo.promise, 'nasa-power': power })
+    const normals = dailyNormalsAt(LOCATION)
+    await vi.advanceTimersByTimeAsync(4_000)
+    optionsOf('open-meteo')?.onResponse?.()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(asked()).toEqual(['open-meteo'])
+    openMeteo.resolve(dailyBody(12))
+    expect((await normals).source).toBe('open-meteo')
+  })
+
+  it('is canceled when Open-Meteo answers first after all', async () => {
+    const openMeteo = pending()
+    serve({ 'open-meteo': () => openMeteo.promise })
+    const normals = dailyNormalsAt(LOCATION)
+    await vi.advanceTimersByTimeAsync(5_000)
+    openMeteo.resolve(dailyBody(12))
+    expect((await normals).source).toBe('open-meteo')
+    expect(optionsOf('nasa-power')?.signal?.aborted).toBe(true)
   })
 })
 
@@ -467,5 +562,166 @@ describe('the NASA POWER window is fetched in spans its own JSON encoding will c
     }
     const merged = payload.body as { properties: { parameter: { T2M: Record<string, number> } } }
     expect(Object.keys(merged.properties.parameter.T2M)).toHaveLength(fetchJson.mock.calls.length)
+  })
+})
+
+/** A PVGIS typical year with the same sun, in W/m², and the same air in every hour */
+const pvgisBody = (ghi: number): unknown => ({
+  outputs: { tmy_hourly: Array.from({ length: HOURS }, () => ({ 'G(h)': ghi, T2m: 12 })) },
+})
+
+/** POWER's hourly answer for the first year of the span asked, keyed the way POWER keys hours */
+const powerHourlyBody = (year: number): unknown => {
+  const keys = Array.from({ length: HOURS }, (_, hour) =>
+    new Date(Date.UTC(year, 0, 1) + hour * 3_600_000)
+      .toISOString()
+      .slice(0, 13)
+      .replace(/[-T]/g, ''),
+  )
+  const series = (value: number): Record<string, number> =>
+    Object.fromEntries(keys.map((key) => [key, value]))
+  return { properties: { parameter: { ALLSKY_SFC_SW_DWN: series(200), T2M: series(12) } } }
+}
+
+/**
+ * The hourly weather gives Open-Meteo a head start too. What starts after it is the whole rest of
+ * the chain: PVGIS, then NASA POWER, then NSRDB, each asked when the one before it refuses
+ */
+describe('the rest of the weather chain starts beside an Open-Meteo that is slow to start', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const pvgis: Answer = () => Promise.resolve(pvgisBody(200))
+  const power: Answer = (params) => Promise.resolve(powerHourlyBody(yearsOf(params)[0]))
+  const down = (name: string) => (): Promise<never> => Promise.reject(new Error(`${name} is down`))
+  const weatherFrom = (source: 'open-meteo' | 'nasa-power', signal: AbortSignal | null = null) =>
+    fetchWeather({ location: LOCATION, source, signal })
+
+  it('asks PVGIS once Open-Meteo has been silent for the head start, and takes its year', async () => {
+    serve({ pvgis })
+    const record = weatherFrom('open-meteo')
+    await vi.advanceTimersByTimeAsync(7_999)
+    expect(asked()).toEqual(['open-meteo'])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(asked()).toEqual(['open-meteo', 'pvgis'])
+    expect((await record).typical.source).toBe('pvgis-sarah3')
+    expect(optionsOf('open-meteo')?.signal?.aborted).toBe(true)
+  })
+
+  it('moves on to NASA POWER when PVGIS refuses, with Open-Meteo still out', async () => {
+    serve({ pvgis: down('PVGIS'), 'nasa-power': power })
+    const record = weatherFrom('open-meteo')
+    await vi.advanceTimersByTimeAsync(8_000)
+    await drain()
+    expect(asked()).toEqual(['open-meteo', 'pvgis', 'nasa-power'])
+    expect((await record).typical.source).toBe('nasa-power')
+  })
+
+  it('asks PVGIS at once when Open-Meteo refuses', async () => {
+    serve({ 'open-meteo': openMeteoRefuses, pvgis })
+    const record = weatherFrom('open-meteo')
+    await drain()
+    expect(asked()).toEqual(['open-meteo', 'pvgis'])
+    expect((await record).typical.source).toBe('pvgis-sarah3')
+  })
+
+  it("raises the last source's error when every source fails", async () => {
+    const last = new Error('NSRDB is down')
+    serve({ 'open-meteo': openMeteoRefuses, pvgis: down('PVGIS'), 'nasa-power': down('POWER') })
+    fetchText.mockImplementation(() => Promise.reject(last))
+    expect(await weatherFrom('open-meteo').catch((error: unknown) => error)).toBe(last)
+  })
+
+  it("raises the last source's error when Open-Meteo is the last to refuse", async () => {
+    const openMeteo = pending()
+    const last = new Error('NSRDB is down')
+    serve({
+      'open-meteo': () => openMeteo.promise,
+      pvgis: down('PVGIS'),
+      'nasa-power': down('POWER'),
+    })
+    fetchText.mockImplementation(() => Promise.reject(last))
+    const refusal = weatherFrom('open-meteo').catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(8_000)
+    await drain()
+    expect(fetchText).toHaveBeenCalledTimes(1)
+    openMeteo.reject(new Error('the proxy gave up'))
+    expect(await refusal).toBe(last)
+  })
+
+  it('asks nobody else once Open-Meteo has started to answer', async () => {
+    const openMeteo = pending()
+    serve({ 'open-meteo': () => openMeteo.promise, pvgis })
+    const record = weatherFrom('open-meteo')
+    await vi.advanceTimersByTimeAsync(7_000)
+    optionsOf('open-meteo')?.onResponse?.()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(asked()).toEqual(['open-meteo'])
+    openMeteo.resolve(hourlyBody(12, 200))
+    expect((await record).typical.source).toBe('open-meteo')
+  })
+
+  it("passes over a year that can't have happened, and stops once Open-Meteo answers", async () => {
+    const openMeteo = pending()
+    const powerRequest = pending()
+    serve({
+      'open-meteo': () => openMeteo.promise,
+      // 17 kWh/m² of sun in the year, the mark of a wrong unit
+      pvgis: () => Promise.resolve(pvgisBody(2)),
+      'nasa-power': () => powerRequest.promise,
+    })
+    const record = weatherFrom('open-meteo')
+    await vi.advanceTimersByTimeAsync(8_000)
+    await drain()
+    expect(asked()).toEqual(['open-meteo', 'pvgis', 'nasa-power'])
+    openMeteo.resolve(hourlyBody(12, 200))
+    expect((await record).typical.source).toBe('open-meteo')
+    expect(optionsOf('nasa-power')?.signal?.aborted).toBe(true)
+    // the canceled request then refuses, as a canceled fetch does, and NSRDB is left alone
+    powerRequest.reject(optionsOf('nasa-power')?.signal?.reason)
+    await drain()
+    expect(fetchText).not.toHaveBeenCalled()
+  })
+
+  it('ends where the caller gives the place up, with nothing further asked', async () => {
+    const untilCanceled: Answer = (_params, { signal }) =>
+      new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason))
+      })
+    const reason = new Error('another place')
+
+    serve({ 'open-meteo': untilCanceled, pvgis: untilCanceled })
+    const early = new AbortController()
+    const before = weatherFrom('open-meteo', early.signal).catch((error: unknown) => error)
+    early.abort(reason)
+    expect(await before).toBe(reason)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(asked()).toEqual(['open-meteo'])
+
+    fetchJson.mockClear()
+    const late = new AbortController()
+    const after = weatherFrom('open-meteo', late.signal).catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(8_000)
+    late.abort(reason)
+    expect(await after).toBe(reason)
+    await drain()
+    expect(asked()).toEqual(['open-meteo', 'pvgis'])
+    expect(optionsOf('open-meteo')?.signal?.aborted).toBe(true)
+    expect(optionsOf('pvgis')?.signal?.aborted).toBe(true)
+  })
+
+  it('keeps the plain chain where another source is preferred', async () => {
+    const powerRequest = pending()
+    serve({ 'nasa-power': () => powerRequest.promise, pvgis })
+    const record = weatherFrom('nasa-power')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(asked()).toEqual(['nasa-power'])
+    powerRequest.reject(new Error('POWER is down'))
+    expect((await record).typical.source).toBe('pvgis-sarah3')
+    expect(asked()).toEqual(['nasa-power', 'pvgis'])
   })
 })

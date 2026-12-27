@@ -1436,15 +1436,16 @@ map pH never refuses a crop: it lowers the soil term through the same trapezoid,
 soil-ph limiting factor that says so, and the place step says what the map read. A pH the visitor
 typed keeps the refusals, the hard envelope (blueberry's) and the zero membership both.
 
-**Normals fall back and the cache is global.** Where the daily normals fail, they fall to NASA POWER
-daily data from the visitor's own browser, named as the source, so a successful hourly leg is kept.
-Open-Meteo's allowance is pooled across every visitor behind the Worker: about 600 weighted calls
-per fresh place, against 10,000 a day. An edge cache is per data center, so a KV namespace
-(`WEATHER_CACHE`) is the second tier, written only on a 2xx that reached the upstream. One town then
-costs the allowance once for the whole deployment. The NSRDB upstream needs an email the client
-never sends, so the Worker injects `NSRDB_EMAIL` the way it injects the key. The proxy refuses more
-than 120 requests a minute from one address, and four security headers ride every response and
-`public/_headers`.
+**Normals fall back and the cache is global.** Where Open-Meteo refuses the daily normals, or hasn't
+started to answer them after 5 s, NASA POWER's daily data is asked for from the visitor's own
+browser, all thirty years in one request. The first whole answer is used and named as the source, so
+a successful hourly leg is kept. Open-Meteo's allowance is pooled across every visitor behind the
+Worker: about 600 weighted calls per fresh place, against 10,000 a day. An edge cache is per data
+center, so a KV namespace (`WEATHER_CACHE`) is the second tier, written only on a 2xx that reached
+the upstream. One town then costs the allowance once for the whole deployment. The NSRDB upstream
+needs an email the client never sends, so the Worker injects `NSRDB_EMAIL` the way it injects the
+key. The proxy refuses more than 120 requests a minute from one address, and four security headers
+ride every response and `public/_headers`.
 
 **The picture is the plot.** The bake's extent takes in the whole plot ring, and the overlay is the
 plot's own shape with UVs into the raster, discarded where the raster has nothing, so the map covers

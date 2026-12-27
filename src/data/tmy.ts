@@ -11,6 +11,7 @@ import type {
 } from '../types/weather'
 import { HOURS_PER_TMY } from '../types/weather'
 import { utcOffsetHoursFor } from './geocode'
+import { hedged } from './hedged'
 import { DEFAULT_FETCH_OPTIONS, fetchJson, fetchText } from './http'
 import {
   at,
@@ -26,6 +27,8 @@ export interface TmyRequest {
   readonly location: LatLon
   readonly source: WeatherSourceId
   readonly signal: AbortSignal | null
+  /** Told once Open-Meteo has started to answer (`FetchOptions.onResponse`) */
+  readonly onResponse?: () => void
 }
 
 export interface RawTmyPayload {
@@ -85,7 +88,12 @@ export const fetchOpenMeteoTmy = async (request: TmyRequest): Promise<RawTmyPayl
       windspeed_unit: 'ms',
       timezone: 'UTC',
     }),
-    { ...DEFAULT_FETCH_OPTIONS, signal: request.signal, remember: true },
+    {
+      ...DEFAULT_FETCH_OPTIONS,
+      signal: request.signal,
+      onResponse: request.onResponse,
+      remember: true,
+    },
   )
   return { source: 'open-meteo', body }
 }
@@ -1055,6 +1063,14 @@ export const MIN_ANNUAL_GHI_KWH_M2 = 250
 export const MAX_ANNUAL_GHI_KWH_M2 = 3000
 export const MAX_ANNUAL_RAIN_MM = 13_000
 
+/**
+ * How long Open-Meteo has to start answering the ten years of hours before the sources behind it
+ * are asked as well. In its slow spells it hasn't started when the proxy gives up at 15 s. PVGIS,
+ * the next in line, answers its typical year in about 4 s, with no measured years behind it and no
+ * rain. NASA POWER, behind PVGIS, answers ten measured years in about 10 s (measured)
+ */
+const HOURLY_HEAD_START_MS = 8_000
+
 export const fetchWeather = async (request: TmyRequest): Promise<WeatherRecord> => {
   const fetchers: Readonly<Record<WeatherSourceId, (r: TmyRequest) => Promise<RawTmyPayload>>> = {
     'open-meteo': fetchOpenMeteoTmy,
@@ -1062,6 +1078,31 @@ export const fetchWeather = async (request: TmyRequest): Promise<WeatherRecord> 
     'pvgis-sarah3': fetchPvgisTmy,
     'nsrdb-psm3': fetchNsrdbTmy,
     'user-upload': () => Promise.reject(new Error('user-upload requires parseUploadedTmy')),
+  }
+  /** One source's answer, read and checked: a whole record, or a refusal that says why not */
+  const recordFrom = async (asked: TmyRequest): Promise<WeatherRecord> => {
+    const record = normalizeWeather(await fetchers[asked.source](asked), asked.location)
+    const why = implausibleWeather(record)
+    if (why !== null)
+      throw new Error(`${asked.source} answered a year that can't have happened (${why})`)
+    return record
+  }
+  /** The sources one after another until one gives a record, or the last one's refusal */
+  const inTurn = async (
+    sources: readonly WeatherSourceId[],
+    signal: AbortSignal | null,
+  ): Promise<WeatherRecord> => {
+    let lastError: unknown = null
+    for (const source of sources) {
+      if (source === 'user-upload') continue
+      try {
+        return await recordFrom({ ...request, source, signal })
+      } catch (error) {
+        if (signal?.aborted === true) throw error
+        lastError = error
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error('no TMY source available')
   }
   /*
     PVGIS ahead of NASA POWER, measured: PVGIS answers its whole typical year in about 4 s
@@ -1073,24 +1114,26 @@ export const fetchWeather = async (request: TmyRequest): Promise<WeatherRecord> 
   const order = [
     ...new Set<WeatherSourceId>([request.source, 'pvgis-sarah3', 'nasa-power', 'nsrdb-psm3']),
   ]
-  let lastError: unknown = null
-  for (const source of order) {
-    if (source === 'user-upload') continue
-    try {
-      const record = normalizeWeather(
-        await fetchers[source]({ ...request, source }),
-        request.location,
-      )
-      const why = implausibleWeather(record)
-      if (why !== null)
-        throw new Error(`${source} answered a year that can't have happened (${why})`)
-      return record
-    } catch (error) {
-      if (request.signal?.aborted === true) throw error
-      lastError = error
-    }
+  if (request.source !== 'open-meteo') return inTurn(order, request.signal)
+
+  // Open-Meteo leads `order`. The rest of it starts beside Open-Meteo after the head start, or at
+  // once where Open-Meteo refuses, and the first whole record wins
+  let restError: unknown = null
+  try {
+    return await hedged(
+      (signal, onResponse) => recordFrom({ ...request, signal, onResponse }),
+      (signal) =>
+        inTurn(order.slice(1), signal).catch((error: unknown) => {
+          restError = error
+          throw error
+        }),
+      { afterMs: HOURLY_HEAD_START_MS, signal: request.signal },
+    )
+  } catch (error) {
+    if (request.signal?.aborted === true) throw error
+    // `hedged` raises the Open-Meteo refusal. Where every source refused, the last one's is raised
+    throw restError ?? error
   }
-  throw lastError instanceof Error ? lastError : new Error('no TMY source available')
 }
 
 export const fetchTmy = async (request: TmyRequest): Promise<TmySeries> =>

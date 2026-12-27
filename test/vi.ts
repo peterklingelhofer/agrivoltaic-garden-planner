@@ -90,9 +90,8 @@ export const vi = {
    * Poll until the callback stops throwing. Vitest's version defaults to a 1 s timeout at 50 ms
    * intervals and this keeps those numbers, because the suites calling it were written against them
    *
-   * This polls on a timer, so it can't make progress under fake timers. Neither of the two files
-   * that call it installs any, and a caller that did would hang here. Failing quietly isn't
-   * what happens
+   * This polls on a timer, so it can't make progress under fake timers. No test calls it with fake
+   * timers installed, and one that did would hang here. Failing quietly isn't what happens
    */
   waitFor: async <T>(
     check: () => T | Promise<T>,
