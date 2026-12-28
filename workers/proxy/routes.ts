@@ -43,14 +43,6 @@ export interface Route {
    */
   readonly email?: (env: ProxyEnv) => string | undefined
   /**
-   * What tells two answers from this route's dataset apart, when the path alone can't.
-   *
-   * Only open-meteo and soilgrids need it. The climate normals and the hourly typical year are the
-   * same path and differ by query, and so are a soil reading's properties, depth and statistic.
-   * Everything else keeps the year-range default, which is what its own answers vary by
-   */
-  readonly variant?: (params: URLSearchParams) => string
-  /**
    * How many decimal places of the point the cache key keeps, for a route whose upstream resolves
    * finer than the default of two (about 1.1 km). `cache.ts` says why soilgrids asks for three
    */
@@ -61,11 +53,11 @@ export interface Route {
    */
   readonly ttlSeconds?: number
   /**
-   * What the answer is ABOUT, and so what its cache key is built from. Most of these answer
-   * about a point on the ground. A geocode search answers about the words somebody typed: it has
-   * no coordinates at all, being the question that produces them
+   * The parameters that say what a request is about, by the names this upstream reads them from:
+   * a point, or the words of a search. Each must be sent once. The cache key holds these rounded
+   * or normalized, and every other parameter as it was sent
    */
-  readonly subject?: 'location' | 'query'
+  readonly about: readonly string[]
   /**
    * Headers this route must send upstream.
    *
@@ -106,26 +98,24 @@ export const identifyingUserAgent = (env: ProxyEnv): string => {
 export const QUERY_LIMIT = 200
 
 /**
- * Every query parameter except the location, in a stable order.
- *
- * The location is deliberately excluded because it's already in the key, quantized: folding the
- * raw coordinates back in here would undo that and give every visitor their own cache entry,
- * which is the entire thing this is for. Sorted because `URLSearchParams` preserves insertion
- * order and two callers writing the same request in a different order must not miss each other
+ * A name or a value as the key holds it. The edge reads a key as a URL, where a `/../`, a `#` or a
+ * newline would move a request onto another key, and a bare `&` or `=` would pass for the joins
+ * below. Commas stay bare, so the answers already held keep their keys
  */
-const LOCATION_PARAMS: readonly string[] = [
-  'latitude',
-  'longitude',
-  'lat',
-  'lon',
-  'locations',
-  'wkt',
-]
+const keyPart = (text: string): string => encodeURIComponent(text).replaceAll('%2C', ',')
 
-export const queryVariant = (params: URLSearchParams): string =>
+/**
+ * Every query parameter but the ones the request is about, in a stable order. Those are in the key
+ * already, and folding the raw coordinates back in here would give every visitor an entry of their
+ * own, where a shared entry is the entire thing this is for. Sorted because `URLSearchParams`
+ * preserves insertion order and two callers writing the same request in a different order must not
+ * miss each other. The order of a repeated name is lost with it: the app repeats only SoilGrids'
+ * `property`, where the order says nothing
+ */
+export const queryVariant = (params: URLSearchParams, about: readonly string[]): string =>
   [...params.entries()]
-    .filter(([name]) => !LOCATION_PARAMS.includes(name))
-    .map(([name, value]) => `${name}=${value}`)
+    .filter(([name]) => !about.includes(name))
+    .map(([name, value]) => `${keyPart(name)}=${keyPart(value)}`)
     .sort()
     .join('&')
 
@@ -162,6 +152,7 @@ export const ROUTES: readonly Route[] = [
     upstream: 'pvgis',
     path: '/api/v5_3/tmy',
     dataset: 'tmy',
+    about: ['lat', 'lon'],
     host: (env) => env.PVGIS_HOST,
   },
   /**
@@ -182,6 +173,7 @@ export const ROUTES: readonly Route[] = [
     upstream: 'nsrdb',
     path: '/api/nsrdb/v2/solar/nsrdb-GOES-tmy-v4-0-0-download.csv',
     dataset: 'goes-tmy-v4',
+    about: ['wkt'],
     host: (env) => env.NSRDB_HOST,
     apiKey: (env) => env.NSRDB_API_KEY,
     email: (env) => env.NSRDB_EMAIL,
@@ -190,6 +182,7 @@ export const ROUTES: readonly Route[] = [
     upstream: 'nsrdb',
     path: '/api/nsrdb/v2/solar/nsrdb-GOES-aggregated-v4-0-0-download.csv',
     dataset: 'goes-aggregated-v4',
+    about: ['wkt'],
     host: (env) => env.NSRDB_HOST,
     apiKey: (env) => env.NSRDB_API_KEY,
     email: (env) => env.NSRDB_EMAIL,
@@ -215,13 +208,13 @@ export const ROUTES: readonly Route[] = [
     upstream: 'open-meteo',
     path: '/v1/archive',
     dataset: 'era5-archive',
+    about: ['latitude', 'longitude'],
     host: (env) =>
       openMeteoKey(env) === undefined ? OPEN_METEO_HOST : `customer-${OPEN_METEO_HOST}`,
     apiKey: openMeteoKey,
     apiKeyParam: 'apikey',
     apiKeyOptional: true,
     freeHost: OPEN_METEO_HOST,
-    variant: queryVariant,
   },
   /**
    * The soil map, here for the weather's reason and two of its own.
@@ -243,8 +236,8 @@ export const ROUTES: readonly Route[] = [
     upstream: 'soilgrids',
     path: '/soilgrids/v2.0/properties/query',
     dataset: 'properties',
+    about: ['lat', 'lon'],
     host: () => 'rest.isric.org',
-    variant: queryVariant,
     ttlSeconds: TTL_SOIL_SECONDS,
     coordinateDecimals: 3,
   },
@@ -257,16 +250,19 @@ export const ROUTES: readonly Route[] = [
    * looking up the same town were thirty requests, where here they are one. And its own throttle
    * was per tab, which isn't what a rate limit means.
    *
-   * Keyed on the query, because a search has no location. The reverse
-   * lookup below is the same upstream on the other side of that line: it's given a point and
-   * asked what is there, so it keys like everything else in this file
+   * Keyed on the words, because a search has no location, and on everything sent with them. The
+   * app sends the current place as a bias (Nominatim's `viewbox`, Photon's `lat` and `lon`),
+   * coarsened to a tenth of a degree so that a town shares one entry. A bias makes it a different
+   * question: "Amherst" asked from Virginia mustn't get the list held for Massachusetts. The
+   * reverse lookup below is the same upstream on the other side of that line: it's given a point
+   * and asked what is there, so it keys like everything else in this file
    */
   {
     upstream: 'nominatim',
     path: '/search',
     dataset: 'search',
+    about: ['q'],
     host: () => 'nominatim.openstreetmap.org',
-    subject: 'query',
     ttlSeconds: TTL_GEOCODE_SECONDS,
     headers: (env) => ({ 'User-Agent': identifyingUserAgent(env), 'Accept-Language': 'en' }),
   },
@@ -274,6 +270,7 @@ export const ROUTES: readonly Route[] = [
     upstream: 'nominatim',
     path: '/reverse',
     dataset: 'reverse',
+    about: ['lat', 'lon'],
     host: () => 'nominatim.openstreetmap.org',
     ttlSeconds: TTL_GEOCODE_SECONDS,
     headers: (env) => ({ 'User-Agent': identifyingUserAgent(env), 'Accept-Language': 'en' }),
@@ -287,8 +284,8 @@ export const ROUTES: readonly Route[] = [
     upstream: 'photon',
     path: '/api',
     dataset: 'search',
+    about: ['q'],
     host: () => 'photon.komoot.io',
-    subject: 'query',
     ttlSeconds: TTL_GEOCODE_SECONDS,
     headers: (env) => ({ 'User-Agent': identifyingUserAgent(env) }),
   },
@@ -315,7 +312,16 @@ export interface Coordinates {
   readonly longitudeDeg: number
 }
 
-const WKT_POINT = /^\s*POINT\s*\(\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*\)\s*$/i
+const WKT_POINT = /^POINT\((\S+) (\S+)\)$/
+
+/**
+ * A number in the one form the app writes it, and otherwise none. The upstream gets the caller's
+ * own text, and where it refused `42.37%20` its refusal would sit under the key `42.37` reads
+ */
+const plain = (text: string | undefined): number => {
+  const value = Number(text)
+  return String(value) === text ? value : Number.NaN
+}
 
 const inRange = (latitudeDeg: number, longitudeDeg: number): Coordinates | null =>
   Number.isFinite(latitudeDeg) &&
@@ -326,33 +332,27 @@ const inRange = (latitudeDeg: number, longitudeDeg: number): Coordinates | null 
     : null
 
 /**
- * Three upstreams, three ways of writing down one point, one cache key.
- *
- * PVGIS takes `lat`/`lon`, NSRDB takes `wkt=POINT(lon lat)`, and open-meteo spells them out as
- * `latitude`/`longitude`. None of that is a difference the cache is entitled to see
+ * A parameter sent exactly once, and otherwise nothing. Every copy of a repeated name goes
+ * upstream, which may read another one than the key would
  */
-export const coordinatesOf = (params: URLSearchParams): Coordinates | null => {
-  const wkt = params.get('wkt')
-  if (wkt !== null) {
-    const match = WKT_POINT.exec(wkt)
-    return match === null ? null : inRange(Number(match[2]), Number(match[1]))
-  }
-  // a `locations=lat,lon` parameter spells one point out in one value, and a batch of them
-  // spells out several: a key built from the first of a batch would claim to answer for all of them
-  const locations = params.get('locations')?.trim()
-  if (locations !== undefined && locations !== '') {
-    if (locations.includes('|')) return null
-    const [lat, lon] = locations.split(',').map((entry) => entry.trim())
-    return lat === undefined || lat === '' || lon === undefined || lon === ''
-      ? null
-      : inRange(Number(lat), Number(lon))
-  }
-  // `Number('')` is 0, so an empty parameter would otherwise resolve to Null Island
-  const lat = (params.get('lat') ?? params.get('latitude'))?.trim()
-  const lon = (params.get('lon') ?? params.get('longitude'))?.trim()
-  return lat === undefined || lat === '' || lon === undefined || lon === ''
-    ? null
-    : inRange(Number(lat), Number(lon))
+const sole = (params: URLSearchParams, name: string): string => {
+  const [value = '', ...more] = params.getAll(name)
+  return more.length === 0 ? value : ''
+}
+
+/**
+ * The point a request is about, read from the names in `about`, which are the ones its upstream
+ * reads: `lat` and `lon`, `latitude` and `longitude`, or NSRDB's `wkt=POINT(lon lat)`. Read from
+ * any other name, the key could hold one place and the upstream answer about another
+ */
+export const coordinatesOf = (
+  params: URLSearchParams,
+  about: readonly string[],
+): Coordinates | null => {
+  const [first = '', second] = about.map((name) => sole(params, name))
+  if (about[0] !== 'wkt') return inRange(plain(first), plain(second))
+  const [, lon, lat] = WKT_POINT.exec(first) ?? []
+  return inRange(plain(lat), plain(lon))
 }
 
 /**
@@ -426,10 +426,7 @@ const upstreamUrl = (
 ): string => {
   const url = new URL(`https://${host}${route.path}`)
   url.search = params.toString()
-  // the key only ever exists on the edge: strip any client-supplied variant first
-  for (const name of ['api_key', 'api-key', 'apikey']) url.searchParams.delete(name)
   if (key !== undefined) url.searchParams.set(route.apiKeyParam ?? 'api_key', key)
-  // the same for the address: `set` replaces every value a caller sent under that name
   if (email !== undefined) url.searchParams.set('email', email)
   return url.toString()
 }
@@ -480,52 +477,30 @@ const fetchRoute = async (
  * anything. Two shapes because there are two kinds of question: where is this point, and where
  * is this place called
  */
-/**
- * The words, and where they were asked from. A search sent with a bias (Nominatim's `viewbox`,
- * Photon's `lat` and `lon`: the app sends the current place, coarsened to a tenth of a degree, so
- * "Amherst" typed in Massachusetts lists the one in Massachusetts first) is a different question
- * from the same words asked with none, and a key on the words alone would hand the first asker's
- * list to everyone for a week
- */
-export const searchKeyQuery = (query: string, params: URLSearchParams): string => {
-  const bias = ['viewbox', 'lat', 'lon']
-    .map((name) => [name, params.get(name)?.trim() ?? ''] as const)
-    .filter(([, value]) => value !== '')
-    .map(([name, value]) => `${name}=${value}`)
-    .join('&')
-  return bias === '' ? query : `${query} |${bias}`
-}
-
 const subjectKeyFor = (route: Route, params: URLSearchParams): string | Response => {
-  if (route.subject === 'query') {
-    const query = params.get('q')?.trim() ?? ''
+  const parts = {
+    upstream: route.upstream,
+    dataset: route.dataset,
+    variant: queryVariant(params, route.about),
+    schemaVersion: CACHE_SCHEMA_VERSION,
+  }
+  if (route.about[0] === 'q') {
+    const query = sole(params, 'q').trim()
     if (query === '') return jsonError(400, 'a query is required: q=<place name or address>')
     if (query.length > QUERY_LIMIT) {
       return jsonError(400, `a query may be at most ${String(QUERY_LIMIT)} characters`)
     }
-    return buildQueryCacheKey({
-      upstream: route.upstream,
-      query: searchKeyQuery(query, params),
-      dataset: route.dataset,
-      schemaVersion: CACHE_SCHEMA_VERSION,
-    })
+    return buildQueryCacheKey({ ...parts, query })
   }
-  const coordinates = coordinatesOf(params)
+  const coordinates = coordinatesOf(params, route.about)
   if (coordinates === null) {
+    const form = route.about[0] === 'wkt' ? 'wkt=POINT(lon lat)' : route.about.join(' and ')
     return jsonError(
       400,
-      'a location is required: lat and lon within [-90,90] / [-180,180], or wkt=POINT(lon lat)',
+      `a location is required: ${form}, sent once, in plain degrees within [-90,90] / [-180,180]`,
     )
   }
-  return buildCacheKey({
-    upstream: route.upstream,
-    latitudeDeg: coordinates.latitudeDeg,
-    longitudeDeg: coordinates.longitudeDeg,
-    coordinateDecimals: route.coordinateDecimals,
-    dataset: route.dataset,
-    variant: route.variant?.(params) ?? params.get('startyear') ?? params.get('names') ?? 'default',
-    schemaVersion: CACHE_SCHEMA_VERSION,
-  })
+  return buildCacheKey({ ...parts, ...coordinates, coordinateDecimals: route.coordinateDecimals })
 }
 
 const unconfigured = (route: Route, binding: 'API_KEY' | 'EMAIL'): Response => {
@@ -555,6 +530,9 @@ const admitCaller = async (context: RouteContext): Promise<Response | null> => {
 
 export const handleRoute = async (route: Route, context: RouteContext): Promise<Response> => {
   const { searchParams } = new URL(context.request.url)
+  // the key and the address only ever exist on the edge: one a caller sends reaches neither the
+  // upstream nor the cache key, which KV keeps as a name
+  for (const name of ['api_key', 'api-key', 'apikey', 'email']) searchParams.delete(name)
   const cacheKey = subjectKeyFor(route, searchParams)
   if (typeof cacheKey !== 'string') return cacheKey
 

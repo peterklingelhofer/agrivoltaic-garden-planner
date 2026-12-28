@@ -447,14 +447,16 @@ v{schemaVersion}/{upstream}/{lat}/{lon}/{dataset}/{variant}
   first. At ~1.1 km that answer would go to every garden in the square. A route that sets nothing
   keeps the two-decimal key it always had.
 - `dataset` distinguishes e.g. `tmy` from `seriescalc`, `upstream` is one of the ones above.
-- `variant` is what tells two answers from one dataset apart. For PVGIS and NSRDB it holds a year
-  range, which is all they vary by. **Open-Meteo serves the 1991-2020 climate normals and the
+- `variant` is every other parameter of the query, sorted and encoded, so an option the app never
+  sends gets an entry of its own. **Open-Meteo serves the 1991-2020 climate normals and the
   2015-2024 hourly record from one path**, `/v1/archive`, distinguished only by the `daily=` or
   `hourly=` parameter, so a key built from path and location alone would answer a request for 8,760
-  hourly records with thirty years of daily means, and nothing would catch the mistake.
-  `Route.variant` folds the query in, **excluding the location**: the coordinates are already in the
-  key, quantized, and folding the raw pair back in would give every visitor an entry of their own
-  and cache nothing.
+  hourly records with thirty years of daily means, and nothing would catch the mistake. The location
+  stays out of it: the coordinates are already in the key, quantized, and folding the raw pair back
+  in would give every visitor an entry of their own and cache nothing.
+- `Route.about` names the parameters that say what a request is about: the point, by the names its
+  upstream reads, or the words of a search. A request has to carry each of them once. The key is
+  read from the same names, so an answer is filed under the place it's about.
 - `schemaVersion` is the manual cache-bust. Bump it when a normalizer changes meaning.
 - The client's URL and the Worker's allowlist are checked against each other in
   `src/data/http.test.ts`, with no hardcoded copy on either side. A path that drifted on either side

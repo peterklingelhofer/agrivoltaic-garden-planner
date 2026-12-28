@@ -11,7 +11,6 @@ import {
   QUERY_LIMIT,
   queryVariant,
   ROUTES,
-  searchKeyQuery,
   UPSTREAM_TIMEOUT_MS,
 } from './routes'
 import {
@@ -38,6 +37,10 @@ const PAID_ENV: ProxyEnv = { ...ENV, OPEN_METEO_API_KEY: PAID_KEY }
 
 const ctx: ExecutionContextLike = { waitUntil: () => undefined }
 
+/** the names the upstreams read a point from, apart from NSRDB's `wkt` */
+const LAT_LON = ['lat', 'lon']
+const LATITUDE_LONGITUDE = ['latitude', 'longitude']
+
 const passthroughCaches = (): void => {
   const cache = { match: () => Promise.resolve(undefined), put: () => Promise.resolve() }
   vi.stubGlobal('caches', { default: cache, open: () => Promise.resolve(cache) })
@@ -50,6 +53,29 @@ const captureFetch = (response = new Response('upstream body')): { url: () => st
     return Promise.resolve(response)
   })
   return { url: () => requested }
+}
+
+/** A cache that keeps what it is given by request URL and never expires it */
+const holdingCaches = (): Map<string, Response> => {
+  const held = new Map<string, Response>()
+  // the edge matches a URL without its fragment
+  const url = (request: Request): string => request.url.replace(/#.*/, '')
+  const cache = {
+    match: (request: Request) => Promise.resolve(held.get(url(request))?.clone()),
+    put: (request: Request, response: Response) => {
+      held.set(url(request), response)
+      return Promise.resolve()
+    },
+  }
+  vi.stubGlobal('caches', { default: cache, open: () => Promise.resolve(cache) })
+  return held
+}
+
+/** a fresh body per call, since a Response body can be read once */
+const answering = (): ReturnType<typeof vi.fn> => {
+  const upstream = vi.fn(() => Promise.resolve(new Response('{"properties":{"layers":[]}}')))
+  vi.stubGlobal('fetch', upstream)
+  return upstream
 }
 
 const call = (
@@ -68,6 +94,7 @@ afterEach(() => {
 
 const PVGIS_PATH = `${PROXY_PREFIX}/pvgis/api/v5_3/tmy`
 const NSRDB_PATH = `${PROXY_PREFIX}/nsrdb/api/nsrdb/v2/solar/nsrdb-GOES-tmy-v4-0-0-download.csv`
+const AGGREGATED_PATH = NSRDB_PATH.replace('GOES-tmy', 'GOES-aggregated')
 const METEO_PATH = `${PROXY_PREFIX}/open-meteo/v1/archive`
 const SEARCH_PATH = `${PROXY_PREFIX}/nominatim/search`
 const REVERSE_PATH = `${PROXY_PREFIX}/nominatim/reverse`
@@ -115,24 +142,24 @@ describe('matchRoute', () => {
 
 describe('coordinatesOf', () => {
   it('reads pvgis lat/lon and nsrdb wkt to the same point', () => {
-    const fromParams = coordinatesOf(new URLSearchParams({ lat: '42.37', lon: '-71.06' }))
-    const fromWkt = coordinatesOf(new URLSearchParams({ wkt: 'POINT(-71.06 42.37)' }))
+    const fromParams = coordinatesOf(new URLSearchParams({ lat: '42.37', lon: '-71.06' }), LAT_LON)
+    const fromWkt = coordinatesOf(new URLSearchParams({ wkt: 'POINT(-71.06 42.37)' }), ['wkt'])
     expect(fromParams).toEqual({ latitudeDeg: 42.37, longitudeDeg: -71.06 })
     expect(fromWkt).toEqual(fromParams)
   })
 
   it('rejects out-of-range, absent, malformed and non-numeric locations', () => {
-    expect(coordinatesOf(new URLSearchParams({ lat: '91', lon: '0' }))).toBeNull()
-    expect(coordinatesOf(new URLSearchParams({ lat: '0', lon: '181' }))).toBeNull()
-    expect(coordinatesOf(new URLSearchParams({ lat: '42.37' }))).toBeNull()
-    expect(coordinatesOf(new URLSearchParams())).toBeNull()
-    expect(coordinatesOf(new URLSearchParams({ lat: 'NaN', lon: '0' }))).toBeNull()
-    expect(coordinatesOf(new URLSearchParams({ wkt: 'POLYGON((0 0))' }))).toBeNull()
-    expect(coordinatesOf(new URLSearchParams({ wkt: 'POINT(-71.06)' }))).toBeNull()
+    expect(coordinatesOf(new URLSearchParams({ lat: '91', lon: '0' }), LAT_LON)).toBeNull()
+    expect(coordinatesOf(new URLSearchParams({ lat: '0', lon: '181' }), LAT_LON)).toBeNull()
+    expect(coordinatesOf(new URLSearchParams({ lat: '42.37' }), LAT_LON)).toBeNull()
+    expect(coordinatesOf(new URLSearchParams(), LAT_LON)).toBeNull()
+    expect(coordinatesOf(new URLSearchParams({ lat: 'NaN', lon: '0' }), LAT_LON)).toBeNull()
+    expect(coordinatesOf(new URLSearchParams({ wkt: 'POLYGON((0 0))' }), ['wkt'])).toBeNull()
+    expect(coordinatesOf(new URLSearchParams({ wkt: 'POINT(-71.06)' }), ['wkt'])).toBeNull()
   })
 
   it("doesn't silently read a missing coordinate as zero", () => {
-    expect(coordinatesOf(new URLSearchParams({ lat: '', lon: '' }))).toBeNull()
+    expect(coordinatesOf(new URLSearchParams({ lat: '', lon: '' }), LAT_LON)).toBeNull()
   })
 })
 
@@ -304,13 +331,11 @@ describe('the weather, cached at the edge', () => {
 
   it('reads a location however the upstream spells it', () => {
     const point = { latitudeDeg: 42.37, longitudeDeg: -71.06 }
-    expect(coordinatesOf(new URLSearchParams('latitude=42.37&longitude=-71.06'))).toEqual(point)
-    expect(coordinatesOf(new URLSearchParams('locations=42.37,-71.06'))).toEqual(point)
+    const read = (query: string) => coordinatesOf(new URLSearchParams(query), LATITUDE_LONGITUDE)
+    expect(read('latitude=42.37&longitude=-71.06')).toEqual(point)
     // a batch of points would give one key that claimed to answer for all of them
-    expect(coordinatesOf(new URLSearchParams('locations=42.37,-71.06|10,10'))).toBeNull()
-    expect(coordinatesOf(new URLSearchParams('locations='))).toBeNull()
-    expect(coordinatesOf(new URLSearchParams('latitude=42.37'))).toBeNull()
-    expect(coordinatesOf(new URLSearchParams('locations=42.37,notanumber'))).toBeNull()
+    expect(read('latitude=42.37,10&longitude=-71.06,10')).toBeNull()
+    expect(read('latitude=42.37')).toBeNull()
   })
 
   /**
@@ -322,14 +347,16 @@ describe('the weather, cached at the edge', () => {
   it('never lets the climate normals and the hourly record share a cache key', () => {
     const normals = new URLSearchParams(NORMALS_QUERY)
     const hourly = new URLSearchParams(HOURLY_QUERY)
-    expect(queryVariant(normals)).not.toBe(queryVariant(hourly))
+    expect(queryVariant(normals, LATITUDE_LONGITUDE)).not.toBe(
+      queryVariant(hourly, LATITUDE_LONGITUDE),
+    )
     const keyFor = (params: URLSearchParams): string =>
       buildCacheKey({
         upstream: 'open-meteo',
         latitudeDeg: 42.3736,
         longitudeDeg: -72.5199,
         dataset: 'era5-archive',
-        variant: queryVariant(params),
+        variant: queryVariant(params, LATITUDE_LONGITUDE),
         schemaVersion: 1,
       })
     expect(keyFor(normals)).not.toBe(keyFor(hourly))
@@ -341,13 +368,14 @@ describe('the weather, cached at the edge', () => {
    * give every visitor an entry of their own and cache nothing
    */
   it("leaves the location out of the variant, and doesn't mind the order of the rest", () => {
-    expect(queryVariant(new URLSearchParams(HOURLY_QUERY))).not.toContain('42.3736')
-    expect(
-      queryVariant(new URLSearchParams('latitude=1&longitude=2&locations=3,4&lat=5&lon=6&wkt=x')),
-    ).toBe('')
-    expect(queryVariant(new URLSearchParams('b=2&a=1'))).toBe(
-      queryVariant(new URLSearchParams('a=1&b=2')),
-    )
+    const variant = (query: string): string =>
+      queryVariant(new URLSearchParams(query), LATITUDE_LONGITUDE)
+    expect(variant(HOURLY_QUERY)).not.toContain('42.3736')
+    // a point spelled any other way is an option like the rest
+    expect(variant('latitude=1&longitude=2&lat=5')).toBe('lat=5')
+    expect(variant('b=2&a=1')).toBe(variant('a=1&b=2'))
+    // the answers already held sit under keys with bare commas
+    expect(variant('hourly=a,b')).toBe('hourly=a,b')
   })
 
   /**
@@ -367,27 +395,6 @@ describe('the weather, cached at the edge', () => {
  * an uptime guarantee and the page loads that asked it again. It holds no credential
  */
 describe('the soil map, cached at the edge', () => {
-  /** A cache that keeps what it is given by request URL and never expires it */
-  const holdingCaches = (): Map<string, Response> => {
-    const held = new Map<string, Response>()
-    const cache = {
-      match: (request: Request) => Promise.resolve(held.get(request.url)?.clone()),
-      put: (request: Request, response: Response) => {
-        held.set(request.url, response)
-        return Promise.resolve()
-      },
-    }
-    vi.stubGlobal('caches', { default: cache, open: () => Promise.resolve(cache) })
-    return held
-  }
-
-  /** a fresh body per call, since a Response body can be read once */
-  const answering = (): ReturnType<typeof vi.fn> => {
-    const upstream = vi.fn(() => Promise.resolve(new Response('{"properties":{"layers":[]}}')))
-    vi.stubGlobal('fetch', upstream)
-    return upstream
-  }
-
   it('routes the path src/data actually builds, and nothing else on that host', () => {
     expect(matchRoute(SOIL_PATH)?.upstream).toBe('soilgrids')
     expect(matchRoute(`${PROXY_PREFIX}/soilgrids/soilgrids/v2.0/classification/query`)).toBeNull()
@@ -493,13 +500,14 @@ describe('handleRoute upstream construction', () => {
   })
 
   it('injects the nsrdb key server-side and never trusts a client-supplied one', async () => {
-    passthroughCaches()
+    const held = holdingCaches()
     const fetched = captureFetch()
     await call(`${NSRDB_PATH}?wkt=POINT(-71.06+42.37)&names=tmy&api_key=attacker&apikey=attacker`)
     const url = new URL(fetched.url())
     expect(url.host).toBe('developer.nlr.gov')
     expect(url.searchParams.getAll('api_key')).toEqual(['secret-key'])
     expect(url.searchParams.has('apikey')).toBe(false)
+    expect([...held.keys()].join()).not.toContain('attacker')
   })
 
   /**
@@ -508,14 +516,112 @@ describe('handleRoute upstream construction', () => {
    * caller's own `email` is overwritten entirely
    */
   it('injects the nsrdb email server-side and never trusts a client-supplied one', async () => {
-    passthroughCaches()
+    const held = holdingCaches()
     const fetched = captureFetch()
     await call(`${NSRDB_PATH}?wkt=POINT(-71.06+42.37)&names=tmy&email=attacker%40evil.example`)
     expect(new URL(fetched.url()).searchParams.getAll('email')).toEqual(['grower@example.org'])
+    expect([...held.keys()].join()).not.toContain('attacker')
   })
 
   it('applies a bounded upstream timeout', () => {
     expect(UPSTREAM_TIMEOUT_MS).toBe(15_000)
+  })
+})
+
+/**
+ * An answer is held for up to a year, so a request that asks something else must never be filed
+ * where the app's own request looks. Points that round to the same coordinates share a key on
+ * purpose, and so do words that differ only in case or spacing
+ */
+describe('different questions, different keys', () => {
+  /** What `src/data` sends */
+  const PVGIS = `${PVGIS_PATH}?lat=42.3736&lon=-72.5199&outputformat=json`
+  const HOURLY = `${METEO_PATH}?${HOURLY_QUERY}`
+  const SEARCH = `${SEARCH_PATH}?q=amherst&format=jsonv2&limit=8&addressdetails=1`
+  const REVERSE = `${REVERSE_PATH}?lat=42.3736&lon=-72.5199&format=jsonv2&addressdetails=1`
+  const PHOTON = `${PHOTON_PATH}?q=amherst&limit=8`
+
+  /** A request per route, as `src/data` builds it, and an option the app never sends */
+  const ASKED: readonly (readonly [string, string])[] = [
+    [PVGIS, 'usehorizon=0'],
+    [`${NSRDB_PATH}?wkt=POINT(-72.5199+42.3736)&names=tmy&interval=60&utc=true`, 'leap_day=true'],
+    // the one route the app never calls, asked the way it calls the other NSRDB one
+    [`${AGGREGATED_PATH}?wkt=POINT(-72.5199+42.3736)&names=2022&utc=true`, 'leap_day=true'],
+    [HOURLY, 'temperature_unit=fahrenheit'],
+    [`${METEO_PATH}?${NORMALS_QUERY}`, 'temperature_unit=fahrenheit'],
+    [`${SOIL_PATH}?${soilQuery(42.3736, -72.5199)}`, 'property=silt'],
+    [SEARCH, 'countrycodes=de'],
+    [REVERSE, 'zoom=3'],
+    [`${PHOTON}&lat=42.4&lon=-72.5`, 'lang=de'],
+  ]
+
+  /** the path of the key the app's PVGIS request is filed under, reached by climbing */
+  const CLIMB = '/../../../../42.37/-72.52/tmy/outputformat=json'
+
+  /** The app's request, and one written to be filed where the app's would look */
+  const AIMED: readonly (readonly [string, string])[] = [
+    [PVGIS, `${PVGIS.replace('42.3736&lon=-72.5199', '10&lon=20')}&z=${CLIMB}`],
+    // a fragment and a newline, which a URL drops
+    [PVGIS, `${PVGIS}%23`],
+    [PVGIS, `${PVGIS}%0A`],
+    // one name that reads as two parameters
+    [REVERSE, `${REVERSE_PATH}?lat=42.3736&lon=-72.5199&addressdetails%3D1%26format=jsonv2`],
+    // words that spell out the rest, as a suffix and as a path
+    [SEARCH, `${SEARCH_PATH}?q=amherst+|addressdetails=1%26format=jsonv2%26limit=8`],
+    [SEARCH, `${SEARCH_PATH}?q=amherst/search/addressdetails=1%26format=jsonv2%26limit=8%23`],
+    // names in capitals, which the upstream doesn't know
+    [SEARCH, `${SEARCH_PATH}?q=amherst&ADDRESSDETAILS=1&FORMAT=jsonv2&LIMIT=8`],
+    // `lat` and `lon` at the app's point, beside another point in the names Open-Meteo reads
+    [
+      HOURLY,
+      `${HOURLY.replace('42.3736&longitude=-72.5199', '10&longitude=20')}&lat=42.3736&lon=-72.5199`,
+    ],
+    // another town's bias, for each geocoder
+    [`${SEARCH}&viewbox=-75.5,39.4,-69.5,45.4`, `${SEARCH}&viewbox=-82.1,34.6,-76.1,40.6`],
+    [PHOTON, `${PHOTON}&lat=42.4&lon=-72.5`],
+  ]
+
+  it("never answers the app with what another caller's request fetched", async () => {
+    // a route added later has to join the table
+    const covered = ASKED.map(([asked]) => matchRoute(new URL(asked, 'https://host').pathname))
+    expect(new Set(covered)).toEqual(new Set(ROUTES))
+    const optioned = ASKED.map(([asked, option]) => [asked, `${asked}&${option}`] as const)
+    for (const [asked, other] of [...optioned, ...AIMED]) {
+      holdingCaches()
+      const upstream = answering()
+      await call(other)
+      await call(asked)
+      // the repeat has to come from the cache, or a proxy that held nothing would pass
+      await call(asked)
+      expect(upstream, `${asked} after ${other}`).toHaveBeenCalledTimes(2)
+    }
+  })
+
+  it('refuses a doubled or unreadable place or query, and asks no upstream', async () => {
+    passthroughCaches()
+    const upstream = answering()
+    const place = 'a location is required'
+    const words = 'a query is required'
+    for (const [refused, reason] of [
+      // a name sent twice
+      [`${HOURLY}&longitude=20`, place],
+      [`${PVGIS_PATH}?lat=42.37&lon=-72.52&lat=10`, place],
+      [`${NSRDB_PATH}?wkt=POINT(-72.52+42.37)&wkt=POINT(20+10)`, place],
+      [`${SEARCH_PATH}?q=amherst&q=boston`, words],
+      // a number the app wouldn't write, which an upstream might refuse or read another way
+      [`${PVGIS_PATH}?lat=42.37%20&lon=-72.52`, place],
+      [`${PVGIS_PATH}?lat=4.237e1&lon=-72.52`, place],
+      [`${NSRDB_PATH}?wkt=POINT(-72.52+42.37)%0A`, place],
+      // a place spelled only in a way this upstream can't read
+      [`${PVGIS_PATH}?wkt=POINT(-72.52+42.37)`, place],
+      [`${METEO_PATH}?lat=42.37&lon=-72.52`, place],
+      [`${NSRDB_PATH}?lat=42.37&lon=-72.52`, place],
+    ] as const) {
+      const response = await call(refused)
+      expect(response.status, refused).toBe(400)
+      expect(await response.text(), refused).toContain(reason)
+    }
+    expect(upstream).not.toHaveBeenCalled()
   })
 })
 
@@ -871,7 +977,13 @@ describe('the geocoders, which have a policy rather than a rate limit', () => {
    */
   it('treats the same question written three ways as one question', () => {
     const key = (query: string): string =>
-      buildQueryCacheKey({ upstream: 'nominatim', query, dataset: 'search', schemaVersion: 1 })
+      buildQueryCacheKey({
+        upstream: 'nominatim',
+        query,
+        dataset: 'search',
+        variant: '',
+        schemaVersion: 1,
+      })
     expect(key('Amherst, MA')).toBe(key(' amherst,  ma '))
     expect(key('AMHERST, MA')).toBe(key('Amherst, MA'))
     expect(normalizeQuery('  Two   Words ')).toBe('two words')
@@ -884,6 +996,7 @@ describe('the geocoders, which have a policy rather than a rate limit', () => {
       upstream: 'nominatim',
       query: 'amherst',
       dataset: 'search',
+      variant: '',
       schemaVersion: 1,
     })
     expect(key).toContain('/q/')
@@ -894,33 +1007,10 @@ describe('the geocoders, which have a policy rather than a rate limit', () => {
         upstream: 'nominatim',
         query: 'a/b c',
         dataset: 'search',
+        variant: '',
         schemaVersion: 1,
       }),
     ).not.toContain('a/b')
-  })
-
-  /**
-   * A biased search is a different question. The app sends the current place with the words
-   * (Nominatim's `viewbox`, Photon's `lat` and `lon`), coarsened so a town shares one entry.
-   * Keyed on the words alone, "Amherst" asked from Virginia would be answered with the list a
-   * visitor in Massachusetts had cached
-   */
-  it('keys a biased search apart from the same words asked from nowhere', () => {
-    const plain = searchKeyQuery('amherst', new URLSearchParams('q=amherst'))
-    const massachusetts = searchKeyQuery(
-      'amherst',
-      new URLSearchParams('q=amherst&viewbox=-75.5,39.4,-69.5,45.4'),
-    )
-    const virginia = searchKeyQuery(
-      'amherst',
-      new URLSearchParams('q=amherst&viewbox=-82.1,34.6,-76.1,40.6'),
-    )
-    expect(plain).toBe('amherst')
-    expect(massachusetts).not.toBe(plain)
-    expect(massachusetts).not.toBe(virginia)
-    expect(
-      searchKeyQuery('amherst', new URLSearchParams('q=amherst&lat=42.4&lon=-72.5')),
-    ).toContain('lat=42.4')
   })
 
   it('refuses a search with nothing in it, rather than asking the upstream for nothing', async () => {

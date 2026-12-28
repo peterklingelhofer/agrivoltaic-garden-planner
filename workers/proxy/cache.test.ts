@@ -94,7 +94,7 @@ describe('buildCacheKey', () => {
     schemaVersion: 1,
   } as const
 
-  it('renders the documented v{n}/{upstream}/{lat}/{lon}/{dataset}/{years} scheme', () => {
+  it('renders the documented v{n}/{upstream}/{lat}/{lon}/{dataset}/{variant} scheme', () => {
     expect(buildCacheKey(parts)).toBe('v1/pvgis/42.37/-71.06/tmy/default')
   })
 
@@ -102,7 +102,7 @@ describe('buildCacheKey', () => {
     expect(buildCacheKey({ ...parts, latitudeDeg: 42.3701 })).toBe(buildCacheKey(parts))
   })
 
-  it('separates upstreams, datasets, year ranges and schema versions', () => {
+  it('separates upstreams, datasets, variants and schema versions', () => {
     const keys = new Set([
       buildCacheKey(parts),
       buildCacheKey({ ...parts, upstream: 'nsrdb' }),

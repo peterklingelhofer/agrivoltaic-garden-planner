@@ -78,12 +78,8 @@ export interface CacheKeyParts {
   readonly coordinateDecimals?: number
   readonly dataset: string
   /**
-   * What tells two answers from the same dataset apart.
-   *
-   * For PVGIS and NSRDB it is a year range, which is all they vary by. open-meteo serves the
-   * climate normals and the hourly typical year from ONE path and tells them apart by query alone,
-   * so a key that ignored the query would have served thirty years of daily means to a caller
-   * asking for 8,760 hourly records, from a cache that thought it had the right answer
+   * Every parameter the rest of the key doesn't hold, from `queryVariant`. An option left out of
+   * it would hand one caller's answer to a request that never sent that option
    */
   readonly variant: string
   readonly schemaVersion: number
@@ -121,6 +117,7 @@ export interface QueryCacheKeyParts {
   readonly upstream: CachedUpstream
   readonly query: string
   readonly dataset: string
+  readonly variant: string
   readonly schemaVersion: number
 }
 
@@ -132,6 +129,8 @@ export const buildQueryCacheKey = (parts: QueryCacheKeyParts): string =>
     // encoded, because a cache key is a URL path and a query can hold a slash, a hash or a space
     encodeURIComponent(normalizeQuery(parts.query)),
     parts.dataset,
+    // encoded already and never normalized: an upstream may read `LIMIT` and `limit` apart
+    parts.variant,
   ].join('/')
 
 export const cacheRequestUrl = (key: string): string => `https://cache.invalid/${key}`
