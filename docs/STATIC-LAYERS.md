@@ -1,7 +1,7 @@
 # Bundled climate grids
 
-Köppen class and USDA hardiness zone are the primary climate gate. Both can be derived from
-Open-Meteo normals, and sampling the published rasters is a fidelity upgrade if it fits the data
+Köppen class and USDA hardiness zone are the primary climate gate. Both can be derived from thirty
+years of daily weather, and sampling the published rasters is a fidelity upgrade if it fits the data
 budget: the whole crop catalog is under 15 kB gzipped and a few hundred kB is the ceiling for
 bundled data.
 
@@ -73,12 +73,12 @@ points:
 
 The 1.46 % is concentrated in mountains, where a 9.3 km cell can't hold a 1 km climate boundary.
 
-ERA5-Land is about 9 km too, but this grid still beats the Open-Meteo derivation, for two reasons
-that have nothing to do with resolution. Beck's inputs are station-interpolated climatologies
-(WorldClim, CHELSA, CHPclim), where the derivation reads reanalysis. And reanalysis precipitation
-bias falls directly on the aridity threshold and the s/w/f seasonality letter, which is where a
-derived Köppen code is most likely to be wrong. Beck's grid is also the classification a user will
-find if they look their site up anywhere else.
+This grid beats the derivation from daily weather for three reasons. NASA POWER's temperatures stand
+for a cell about 50 km across. Beck's inputs are station-interpolated climatologies (WorldClim,
+CHELSA, CHPclim), where the derivation reads reanalysis. And reanalysis precipitation bias falls
+directly on the aridity threshold and the s/w/f seasonality letter, which is where a derived Köppen
+code is most likely to be wrong. Beck's grid is also the classification a user will find if they
+look their site up anywhere else.
 
 ## 4. Hardiness: the 2023 PRISM grid
 
@@ -164,7 +164,8 @@ Both ratings, neither derived from the other:
    the daily minima of Open-Meteo's archive, which are ERA5-Land's up to 2016 and ECMWF's 9 km
    model's from 2017. It's the same physical quantity PRISM measures, computed from modeled weather
    with no crosswalk from another scheme. This code computes it everywhere the PRISM grid has no
-   coverage, which includes all of Canada. It's the rating `climateGate` reads.
+   coverage, which includes all of Canada. It's the rating `climateGate` reads. NASA POWER's minima
+   stand in where Open-Meteo has no answer within 10 s.
 2. the **NRCan zone** from `nrcanZoneAt`, carried verbatim. It's displayed and gates nothing:
    `siteExtremeMinC` iterates only ratings that pass `isTemperatureHardiness`, so an index zone has
    no temperature for the gate to find.
@@ -295,10 +296,10 @@ could drift out of step with the asset itself.
 `loadGrid` returns null on a 404, a network failure, a truncated body, a wrong magic number, a
 version it doesn't know, a class table that overruns its section, or a run-length stream that
 doesn't fill the grid exactly. Every one of those paths returns null and never throws, and
-`koppenAt` and `hardinessAt` then fall back to the Open-Meteo derivation, with the same labeling.
-Offline, or deployed without `public/data`, the app keeps working on the lower-fidelity derivation.
-`src/data/static-layers.test.ts` covers absence, truncation, junk bytes and single-byte header
-corruption.
+`koppenAt` and `hardinessAt` then derive the class and the zone from daily weather, with the same
+labeling. Offline, or deployed without `public/data`, the app keeps working on the lower-fidelity
+derivation. `src/data/static-layers.test.ts` covers absence, truncation, junk bytes and single-byte
+header corruption.
 
 A Canadian site with no NRCan asset keeps its derived temperature rating and simply loses the zone
 it can't read: nothing invents a zone, and the climate gate is unaffected because the zone was

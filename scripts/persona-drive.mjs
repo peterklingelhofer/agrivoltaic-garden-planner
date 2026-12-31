@@ -41,8 +41,8 @@ if (dirIndex === -1) {
 }
 const dir = argv[dirIndex + 1]
 /*
-  `--weather <dir>` answers the two Open-Meteo archive requests from <dir>/hourly.json and
-  <dir>/daily.json, so no request reaches the upstream. One site lookup weighs about 600 of
+  `--weather <dir>` answers the Open-Meteo archive requests from <dir>/hourly.json and
+  <dir>/daily.json, so no request reaches the upstream. One site lookup weighs about 300 of
   Open-Meteo's calls against 600 a minute and 5,000 an hour from one address, and every fresh
   context here is a fresh lookup, so the rate limit is easy to hit. Capture the bodies once with
   curl (the URLs are in src/data/tmy.ts and src/data/static-layers.ts) and every browser gets the
@@ -116,6 +116,10 @@ const fresh = async () => {
       const body = url.includes('daily=') ? served('daily.json') : served('hourly.json')
       return route.fulfill({ status: 200, contentType: 'application/json', body })
     })
+    // NASA POWER is asked first for thirty years. An empty answer sends the app to daily.json
+    await context.route(/power\.larc\.nasa\.gov/, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }),
+    )
   }
   page = await context.newPage()
   page.on('console', (m) => {

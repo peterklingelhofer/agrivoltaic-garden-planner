@@ -1,7 +1,7 @@
 import type { LatLon } from './geo'
 import type { SiteId } from './ids'
 import type { WaterLimitation } from './water'
-import type { ClimateNormals } from './weather'
+import type { ClimateNormals, WeatherSourceId } from './weather'
 import type {
   Celsius,
   ChillHours,
@@ -62,6 +62,8 @@ export interface TemperatureHardinessRating {
    * provenance, and the label on screen says which
    */
   readonly basis?: 'grid' | 'weather-record'
+  /** Which weather record the minima are from, where `basis` is 'weather-record' */
+  readonly source?: WeatherSourceId
 }
 
 /**

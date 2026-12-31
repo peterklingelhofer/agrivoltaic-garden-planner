@@ -673,7 +673,7 @@ const runPreciseBake = async (set: Setter, get: () => AppState): Promise<void> =
  *
  * A minute first, then twice as long twice, then nothing: a service that is down for seven
  * minutes is down, and a page that keeps asking is the load it is asking to be spared. When the
- * upstream said when it will answer again, that is the pause instead: Open-Meteo refusing for
+ * upstream said when it will answer again, that is the pause instead: a service that refuses for
  * the hour clears its counter in the first minute after the hour, and three retries inside the
  * hour were three more requests against a full counter, each one restarting the sentence that
  * told the reader to wait a minute. A manual press at any point is a fresh lookup and cancels

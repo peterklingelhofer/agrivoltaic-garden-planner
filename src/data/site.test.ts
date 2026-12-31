@@ -90,7 +90,7 @@ const stamps = (): readonly string[] => {
   return out
 }
 
-/** The exact shape Open-Meteo returns for the daily normals, with or without a named zone */
+/** The exact shape Open-Meteo returns for the daily normals */
 const dailyBody = (fill: number): unknown => {
   const time = stamps()
   const series = Array.from({ length: NORMALS_YEARS * DAYS_PER_YEAR }, () => fill)
@@ -130,27 +130,31 @@ beforeEach(() => {
 })
 
 /**
+ * Open-Meteo's requests, told apart by what they ask for and over which days: the hours, the one
+ * day the zone is read off, and thirty years of daily values. No other service is answered
+ */
+const openMeteoNaming =
+  (zone: object) =>
+  (upstream: unknown, _path: unknown, params: URLSearchParams): Promise<unknown> => {
+    if (upstream !== 'open-meteo') {
+      return Promise.reject(new Error(`${String(upstream)} isn't answered here`))
+    }
+    if (!params.has('daily')) return Promise.resolve(hourlyBody(12, 200))
+    const oneDay = params.get('start_date') === params.get('end_date')
+    return Promise.resolve(oneDay ? zone : dailyBody(12))
+  }
+
+/**
  * `resolveSite` marks which zone it got and how it got there: `timezoneBasis` reads 'upstream'
- * where the daily normals named one and 'nearest-zone' where nothing did and the nearest
- * zone.tab city stood in. Amherst MA answers to `America/New_York` either way, so the two tests
- * below share a result and differ only in how it was reached
+ * where Open-Meteo named one and 'nearest-zone' where nothing did and the nearest zone.tab city
+ * stood in. Amherst MA answers to `America/New_York` either way, so the two tests below share a
+ * result and differ only in how it was reached
  */
 describe('resolveSite marks whether the zone came from the weather service or the nearest zone.tab city', () => {
-  it('marks upstream when the daily normals name a zone', async () => {
-    fetchJson.mockImplementation((upstream: unknown, _path: unknown, params: URLSearchParams) => {
-      if (upstream === 'open-meteo') {
-        return Promise.resolve(
-          params.has('daily')
-            ? {
-                ...(dailyBody(12) as object),
-                timezone: 'America/New_York',
-                utc_offset_seconds: -18000,
-              }
-            : hourlyBody(12, 200),
-        )
-      }
-      return Promise.reject(new Error(`${String(upstream)} isn't answered here`))
-    })
+  it('marks upstream when Open-Meteo names a zone', async () => {
+    fetchJson.mockImplementation(
+      openMeteoNaming({ timezone: 'America/New_York', utc_offset_seconds: -18000 }),
+    )
     const { site } = await resolveSite(LOCATION, 'Amherst', null)
     expect(site.timezone).toBe('America/New_York')
     expect(site.timezoneBasis).toBe('upstream')
@@ -159,12 +163,7 @@ describe('resolveSite marks whether the zone came from the weather service or th
   })
 
   it('marks nearest-zone when no upstream names one', async () => {
-    fetchJson.mockImplementation((upstream: unknown, _path: unknown, params: URLSearchParams) => {
-      if (upstream === 'open-meteo') {
-        return Promise.resolve(params.has('daily') ? dailyBody(12) : hourlyBody(12, 200))
-      }
-      return Promise.reject(new Error(`${String(upstream)} isn't answered here`))
-    })
+    fetchJson.mockImplementation(openMeteoNaming({}))
     const { site } = await resolveSite(LOCATION, 'Amherst', null)
     expect(site.timezone).toBe('America/New_York')
     expect(site.timezoneBasis).toBe('nearest-zone')

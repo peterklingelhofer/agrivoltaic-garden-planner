@@ -455,7 +455,7 @@ mod stage_1_hard_climate_gate {
         let short = site_with(vec![json!({
             "seasonGdd": { "base4C": 400, "base10C": 200, "percentile": 20 },
         })]);
-        let outcome = season_gdd_gate(need("watermelon"), &short, P20);
+        let outcome = season_gdd_gate(need("watermelon"), &short);
         assert!(!outcome.passed);
         assert_eq!(
             outcome.limiting.map(|limiting| limiting.cause),

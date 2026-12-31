@@ -55,10 +55,10 @@ const json = (route: Route, body: unknown): Promise<void> =>
  */
 export const stubUpstreams = async (page: Page, over: Upstreams = {}): Promise<void> => {
   await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/i, (route) => route.abort())
-  // NASA POWER is the daily normals' fallback, reached from the browser when Open-Meteo has no
-  // answer: answered with an empty body the reader refuses. An abort or an error status would
-  // make Chromium print a console error, and the specs assert none.
-  // A spec that serves bad normals on purpose then sees the Open-Meteo refusal it asked for
+  // NASA POWER is asked first for the daily normals, from the browser. It's answered with an empty
+  // body, which the reader refuses, so every spec reads the Open-Meteo fixture. An abort or an
+  // error status would make Chromium print a console error, and the specs assert none.
+  // A spec that serves bad normals on purpose then sees NASA POWER's refusal
   await page.route(/power\.larc\.nasa\.gov/, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }),
   )
@@ -107,8 +107,8 @@ export const stubUpstreams = async (page: Page, over: Upstreams = {}): Promise<v
   await page.route('**/api/proxy/soilgrids/**', soil)
   /*
    * The place-name lookup, on both legs. It went behind `/api/proxy` for the User-Agent the OSM
-   * policy asks for and a browser may not set, which puts it inside the blanket abort above: the
-   * proxy patterns are registered here, after it, because Playwright gives the request to the
+   * policy asks for and Chrome won't send for a page, which puts it inside the blanket abort above.
+   * The proxy patterns are registered here, after it, because Playwright gives the request to the
    * most recently registered matching route. The host patterns stay because `bun run dev` forwards
    * these two straight to their upstreams and a spec run against that build would otherwise get
    * an unstubbed geocoder

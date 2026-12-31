@@ -49,8 +49,8 @@ export const TTL_SOIL_SECONDS = 31_536_000
  *
  * The two geocoders are here for a third reason again, and it's the one that can't be worked
  * around in a browser at all: the OSM Nominatim usage policy asks for a User-Agent that
- * identifies the application, and a browser isn't permitted to set one. Every request this app
- * made to Nominatim therefore arrived anonymous, at the rate of one per browser, uncached.
+ * identifies the application, and Chrome drops the one a page sets. Its requests to Nominatim
+ * would arrive anonymous, at the rate of one per browser, uncached.
  *
  * `soilgrids` is here for `open-meteo`'s reason with two of its own: ISRIC publishes a fair-use
  * limit of 5 calls a minute for the API and calls it a beta with no uptime guarantee. A lookup
@@ -217,8 +217,9 @@ const fromStore = async (
  *
  * The free tier is 1,000 writes a day, 100,000 reads a day and 25 MiB a value. A write happens
  * only when both tiers missed AND the upstream answered 2xx, so a day's writes is a day's new
- * places times what each one asks for, up to seven: two weather answers, and the soil at the point
- * and at a ring of four around it. A rate-limited upstream or a bad parameter costs no write at all
+ * places times what each one asks for. That's up to nine: the ten years of hours, three more weather
+ * answers where the browser's own requests for them fail, and the soil at the point and at a ring of
+ * four around it. A rate-limited upstream or a bad parameter costs no write at all
  */
 const toStore = async (
   store: KVStore,

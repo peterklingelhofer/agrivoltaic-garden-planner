@@ -338,29 +338,36 @@ pub fn season_gdd_available(crop: &Crop, site: &Site) -> f64 {
 /// A crop's need is counted over its own base, and the supply can be counted over a cooler one,
 /// where the same day holds more. So the need is carried to the supply's base first, by the gap
 /// between the two for each of the crop's days to maturity. Okra needs 432 over 12.8 C in 60 days,
-/// which is 600 over 10 C, and Bergen's season holds 579. That's exact where the crop finishes in
-/// its catalog days and each of them is warmer than its base. A cooler place takes it more days,
-/// each with a gap of its own, so the need there is higher and the gate errs toward letting a crop
-/// in
-pub fn season_gdd_gate(
-    crop: &Crop,
-    site: &Site,
-    frost_percentile: ExceedancePercentile,
-) -> GateOutcome {
-    if crop.thermal.is_none() {
+/// which is 600 over 10 C, and Bergen's season holds 559 on NASA POWER's record. That's exact where
+/// the crop finishes in its catalog days and each of them is warmer than its base. A cooler place
+/// takes it more days, each with a gap of its own, so the need there is higher and the gate errs
+/// toward letting a crop in.
+///
+/// A crop with a sow window of its own is in the ground through months the frost-free season
+/// leaves out. So it's given the season's warmth a day for its own days to maturity, and a season
+/// as long as the crop or longer is counted as it is
+pub fn season_gdd_gate(crop: &Crop, site: &Site) -> GateOutcome {
+    let Some(thermal) = crop.thermal else {
         return PASSED;
-    }
+    };
+    // the risk level the site's degree-days were counted at
+    let risk = site.season_gdd.percentile;
     let available = season_supply(crop, site).1;
     let needed = season_gdd_needed(crop);
-    if available >= needed {
+    let counted = if crop.sow_window.is_some() {
+        available * (thermal.days_to_maturity / season_length_days(site, risk).max(1.0)).max(1.0)
+    } else {
+        available
+    };
+    if counted >= needed {
         return PASSED;
     }
     fail(
         LimitingFactorKind::SeasonGdd,
-        (available / needed.max(1.0)).max(0.0),
+        (counted / needed.max(1.0)).max(0.0),
         format!(
             "The frost-free season at the {} percent risk level supplies about {} degree-days (each day's warmth above a base temperature, added up), fewer than the {} this crop needs to reach maturity",
-            u8::from(frost_percentile),
+            u8::from(risk),
             js_number(math_round(available)),
             js_number(needed),
         ),
@@ -489,7 +496,7 @@ pub fn climate_gate(
     for outcome in [
         hardiness_gate(crop, site),
         chill_gate(crop, site),
-        season_gdd_gate(crop, site, frost_percentile),
+        season_gdd_gate(crop, site),
         photoperiod_gate(crop, site, frost_percentile),
         ecocrop_gate(crop, site, frost_percentile, true),
         cold_winter_gate(crop, site),

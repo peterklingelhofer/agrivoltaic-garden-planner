@@ -717,13 +717,26 @@ establish, so each such criterion is labeled as requiring field agronomy.
 
 ## 9. Data chain
 
-Open-Meteo is the primary weather source, the one global, keyless, CC BY 4.0 source returning GHI,
-DNI and DHI. The Worker proxies it, with PVGIS v5.3 (which forbids AJAX by written policy), NREL
-NSRDB (for key secrecy, at `developer.nlr.gov` as GOES TMY v4.0.0), Nominatim, Photon and
-SoilGrids (ISRIC's fair-use limit is 5 calls a minute and the API is a beta with no uptime
+Open-Meteo is the first source for hourly weather, the one global, keyless, CC BY 4.0 source
+returning GHI, DNI and DHI. The Worker proxies it, with PVGIS v5.3 (which forbids AJAX by written
+policy), NREL NSRDB (for key secrecy, at `developer.nlr.gov` as GOES TMY v4.0.0), Nominatim, Photon
+and SoilGrids (ISRIC's fair-use limit is 5 calls a minute and the API is a beta with no uptime
 guarantee). It caches weather by latitude and longitude rounded to 0.01 deg, and soil to
 0.001 deg because the soil map's pixels are 250 m across. NASA POWER and Overpass stay
 browser-direct, CORS verified.
+
+NASA POWER is the first source for a place's thirty years of daily weather, 1991 to 2020, which the
+frost dates, the monthly temperatures and the rain come from. At nine US towns that freeze nearly
+every year, its last spring frost is 8 days from the weather station's on average and its first fall
+frost 10 days. Open-Meteo's are 15 and 19 days away. NASA POWER's temperatures stand for a cell
+about 50 km across, so it can miss by more in the mountains: in Logan, Utah and Fort Collins,
+Colorado, Open-Meteo is closer. It's closer in Phoenix too, which rarely freezes.
+
+Open-Meteo supplies the time zone, which NASA POWER doesn't name, and the winter minimum where the
+USDA grid has no coverage. Compared with that grid at 41 US points, its coldest nights are a full
+zone or more too mild at 4 and NASA POWER's at 11. Both requests go straight from the browser first.
+Open-Meteo serves a caller one request at a time, and behind the Worker all visitors are one caller,
+so there they'd wait for the ten years of hours. Where a direct request fails, the Worker is asked.
 
 Open-Meteo's archive answers from ERA5 up to 2016, with the air temperature from ERA5-Land, and from
 ECMWF's 9 km IFS model from 2017, so a typical year drawn from 2015 to 2024 can hold months of both.
@@ -1230,10 +1243,11 @@ corn gathered 9.2 to 15.5 degree-days a day over bases of 11.1 to 4.4 °C, each 
 6.7 °C.
 
 **Limits.** The heat is averaged over the whole frost-free season, so a crop that grows in its warm
-middle still reads a little late in a cool-summer place: Amherst's tomato takes 88 days for the
-catalog's 80. A harvest can't come before the catalog's days. The season gate holds a hot crop's
-need against heat counted over 10 °C, with the gap between the two bases added for each of the
-crop's days.
+middle can read a little late in a cool-summer place. A harvest can't come before the catalog's
+days. The season gate holds a hot crop's need against heat counted over 10 °C, with the gap between
+the two bases added for each of the crop's days. Garlic is planted in October and lifted in July,
+through months the frost-free season leaves out, so the gate holds it to that season's warmth a day
+over garlic's own 270 days.
 
 Known limits: every cool-season crop shares the archetype's spring offset, so an April in a cold
 climate has a dozen jobs on one day. The succession schedule sows peas into June.
@@ -1416,13 +1430,15 @@ frost to first autumn frost at the chosen exceedance percentile, wrapping the ye
 the whole year where the record holds no frost, the three warmest months where no frost-free stretch
 exists. Regimes with statutory months (Massachusetts, March to October) keep their own, and a fixed
 April to September (`SIM_GROWING_WINDOW`) is the fallback only before a site resolves, since a fixed
-northern window would summarize a Melbourne garden over its winter. The daily normals request asks
-Open-Meteo for `timezone=auto`, which also aggregates daily minima by local day, and the IANA name
-it answers with is the site's zone. `utcOffsetMinutesAt` reads the offset for each instant through
-`Intl`, cached per day, in the water balance, the skydome windows and the compliance clock. A
-longitude rounded to whole hours is half an hour out in India and an hour or more across Spain,
-France and western China, so it stands only where no zone is known. The Rust decomposition takes one
-standard offset at its boundary.
+northern window would summarize a Melbourne garden over its winter. A one-day request to Open-Meteo
+with `timezone=auto` names the site's IANA zone. Where it has no answer within 10 s, the zone of the
+nearest city in the time zone database stands in, which is an hour out in 20 of 52 US towns, and the
+place step says so. NASA POWER counts its days in local solar time, so a night's minimum is one
+reading on one date. `utcOffsetMinutesAt` reads the offset for each instant through `Intl`, cached
+per day, in the water balance, the skydome windows and the compliance clock. A longitude rounded to
+whole hours is half an hour out in India and an hour or more across Spain, France and western China,
+so it stands only where no zone is known. The Rust decomposition takes one standard offset at its
+boundary.
 
 **A default says it is one.** A failed SoilGrids lookup returns pH 6.5 loam whose source is
 `'default'`, and the bed panel reads "Assumed pH 6.5 loam: the soil map has no answer for this place
@@ -1436,16 +1452,16 @@ map pH never refuses a crop: it lowers the soil term through the same trapezoid,
 soil-ph limiting factor that says so, and the place step says what the map read. A pH the visitor
 typed keeps the refusals, the hard envelope (blueberry's) and the zero membership both.
 
-**Normals fall back and the cache is global.** Where Open-Meteo refuses the daily normals, or hasn't
-started to answer them after 5 s, NASA POWER's daily data is asked for from the visitor's own
-browser, all thirty years in one request. The first whole answer is used and named as the source, so
-a successful hourly leg is kept. Open-Meteo's allowance is pooled across every visitor behind the
-Worker: about 600 weighted calls per fresh place, against 10,000 a day. An edge cache is per data
-center, so a KV namespace (`WEATHER_CACHE`) is the second tier, written only on a 2xx that reached
-the upstream. One town then costs the allowance once for the whole deployment. The NSRDB upstream
-needs an email the client never sends, so the Worker injects `NSRDB_EMAIL` the way it injects the
-key. The proxy refuses more than 120 requests a minute from one address, and four security headers
-ride every response and `public/_headers`.
+**Normals fall back and the cache is global.** The visitor's own browser asks NASA POWER for the
+daily normals, all thirty years in one request. Where NASA POWER refuses, or hasn't started to
+answer after 5 s, Open-Meteo is asked for them as well. The first whole answer is used and named as
+the source, so a successful hourly leg is kept. Open-Meteo's allowance is pooled across every
+visitor behind the Worker: about 235 weighted calls per fresh place, against 10,000 a day. An edge
+cache is per data center, so a KV namespace (`WEATHER_CACHE`) is the second tier, written only on a
+2xx that reached the upstream. One town then costs the allowance once for the whole deployment. The
+NSRDB upstream needs an email the client never sends, so the Worker injects `NSRDB_EMAIL` the way it
+injects the key. The proxy refuses more than 120 requests a minute from one address, and four
+security headers ride every response and `public/_headers`.
 
 **The picture is the plot.** The bake's extent takes in the whole plot ring, and the overlay is the
 plot's own shape with UVs into the raster, discarded where the raster has nothing, so the map covers

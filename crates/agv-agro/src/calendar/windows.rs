@@ -13,7 +13,7 @@ use crate::clock::{
     wrap_day_of_year, SeasonAnchors, MIN_SEASON_GDD_PER_DAY, MONTH_LENGTH_DAYS, MONTH_START_DAY,
 };
 use crate::stages::{growing_window_for, season_gdd_available, short_days_from};
-use crate::types::{BedLight, Crop, ExceedancePercentile, PerennialHarvest, Site};
+use crate::types::{BedLight, Crop, ExceedancePercentile, PerennialHarvest, Site, WeatherSourceId};
 
 /// The bed's mean DLI in a month numbered 1 to 12, and 0 for any other number
 pub(super) fn month_dli(light: &BedLight, month: u32) -> f64 {
@@ -121,12 +121,15 @@ pub fn succession_days(crop: &Crop, from: f64, to: f64) -> Vec<f64> {
     days
 }
 
-/// The work the frost dates rest on, the daily climate normals they're computed from
-const FROST_CITATION: &str = "open-meteo";
-
-/// `FROST_CITATIONS` of the TypeScript, as an owned list
-pub(super) fn frost_citations() -> Vec<String> {
-    vec![FROST_CITATION.to_owned()]
+/// The work the frost dates rest on, the daily climate normals they're computed from, credited to
+/// the service that answered with them: NASA POWER, or Open-Meteo for every other source.
+/// `frostCitations` of the TypeScript, as an owned list
+pub(super) fn frost_citations(source: WeatherSourceId) -> Vec<String> {
+    let id = match source {
+        WeatherSourceId::NasaPower => "nasa-power",
+        _ => "open-meteo",
+    };
+    vec![id.to_owned()]
 }
 
 /// The citations of either kind of extension harvest calendar
@@ -138,22 +141,22 @@ fn harvest_citations(harvest: &PerennialHarvest) -> &[String] {
 }
 
 /// The citation ids behind a basis, in the TypeScript's order. A frost, soil-temperature or
-/// days-to-maturity date rests on the climate normals, a light window on the crop's DLI floor, a
-/// harvest calendar on its extension source and then the normals, and a day-length date on the
-/// works behind the crop's critical length and its days to a harvest. A catalog window cites
-/// nothing
-pub fn citations_for(basis: &CalendarBasis, crop: &Crop) -> Vec<String> {
+/// days-to-maturity date rests on the climate normals from `source`, a light window on the crop's
+/// DLI floor, a harvest calendar on its extension source and then the normals, and a day-length
+/// date on the works behind the crop's critical length and its days to a harvest. A catalog window
+/// cites nothing
+pub fn citations_for(basis: &CalendarBasis, crop: &Crop, source: WeatherSourceId) -> Vec<String> {
     match basis {
         CalendarBasis::FrostOffset { .. }
         | CalendarBasis::SoilTemperature { .. }
-        | CalendarBasis::DaysToMaturity { .. } => frost_citations(),
+        | CalendarBasis::DaysToMaturity { .. } => frost_citations(source),
         CalendarBasis::LightWindow { .. } => crop.light.dli_min_mol_m2_day.citations().to_vec(),
         CalendarBasis::HarvestCalendar { .. } => {
             let mut citations = crop
                 .perennial_harvest
                 .as_ref()
                 .map_or_else(Vec::new, |harvest| harvest_citations(harvest).to_vec());
-            citations.extend(frost_citations());
+            citations.extend(frost_citations(source));
             citations
         }
         CalendarBasis::DayLength { .. } => {
@@ -220,6 +223,7 @@ pub(super) fn planting_window(
     method: PlantingMethod,
     floor: &DatedBasis,
     latest: f64,
+    source: WeatherSourceId,
 ) -> PlantingWindow {
     PlantingWindow {
         method,
@@ -227,7 +231,7 @@ pub(super) fn planting_window(
         recommended: floor.day,
         latest,
         basis: floor.basis.clone(),
-        citations: citations_for(&floor.basis, crop),
+        citations: citations_for(&floor.basis, crop, source),
     }
 }
 

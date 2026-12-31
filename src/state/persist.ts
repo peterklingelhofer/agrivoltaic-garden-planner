@@ -153,13 +153,12 @@ export const sameDesign = (a: PersistedDesign, b: PersistedDesign): boolean =>
 export const STORAGE_UNAVAILABLE =
   "This browser won't let the page store anything locally (private browsing modes do this), so the design can't be kept between visits"
 
-export const STORAGE_IDLE =
-  'Kept in this browser only, and never uploaded. Edits save automatically a moment after you stop'
+export const STORAGE_IDLE = 'Kept in this browser. Edits save automatically a moment after you stop'
 
 export const STORAGE_RESTORED =
   'Restored the design saved in this browser. No result was stored with it, so the light and energy runs start from idle'
 
-export const STORAGE_SAVED = 'Saved in this browser. Nothing left the browser'
+export const STORAGE_SAVED = 'Saved in this browser'
 
 export const STORAGE_CLEARED =
   'Removed the saved design from this browser and started again from the default design'

@@ -21,11 +21,11 @@ import { cacheKeyFor } from './http'
 import {
   botanicalAreaAt,
   climateNormalsAt,
-  dailyNormalsAt,
   frostNormalsAt,
   hardinessAt,
   koppenAt,
   soilAt,
+  zoneAt,
 } from './static-layers'
 import { standardOffsetHours } from '../sim/timezone'
 import { fetchWeather, preferredSourceFor } from './tmy'
@@ -73,8 +73,8 @@ export const siteCacheKey = (location: LatLon): string =>
 /**
  * The waits a reader tells apart, in the order they're named: the weather record, the soil map,
  * and the frost dates. The last covers every request that reads the daily normals or sits beside
- * them (the frost curves, the climate figures, the hardiness zone, the climate class and the
- * botanical area), so it lands when the slowest of those has
+ * them (the frost curves, the climate figures, the hardiness zone, the climate class, the
+ * botanical area and the time zone), so it lands when the slowest of those has
  */
 export const SITE_PARTS = ['weather', 'soil', 'frost'] as const
 export type SitePart = (typeof SITE_PARTS)[number]
@@ -95,7 +95,7 @@ export const resolveSite = async (
     onPart?.(part)
     return value
   }
-  const [[koppenCode, botanicalArea, hardiness, frost, normals, daily], soil, record] =
+  const [[koppenCode, botanicalArea, hardiness, frost, normals, zone], soil, record] =
     await Promise.all([
       landed(
         'frost',
@@ -105,8 +105,8 @@ export const resolveSite = async (
           hardinessAt(location),
           frostNormalsAt(location),
           climateNormalsAt(location),
-          // the same cached answer the normals above read, for the zone it names
-          dailyNormalsAt(location),
+          // a request of its own, since NASA POWER's normals name no zone
+          zoneAt(location),
         ]),
       ),
       landed('soil', soilAt(location)),
@@ -126,18 +126,19 @@ export const resolveSite = async (
    * where the weather body named none, and the sun then works from sea level
    */
   const elevationM = record.elevationM as Meters | null
-  // the zone the daily normals were aggregated in, and the nearest zone from `timezoneFor` only
-  // where no upstream named one. The hourly series stays in UTC and carries the zone for its
-  // readers. An answer of plain GMT for a place an hour or more off it is a request that asked for
-  // UTC (an older cached body, or a stub), so `timezoneFor` is the better guess there
-  const answered = daily.timezone ?? null
+  // the zone Open-Meteo names for the place, and the nearest zone from `timezoneFor` only where
+  // none was named. The hourly series stays in UTC and carries the zone for its readers. Plain GMT
+  // for a place an hour or more off it is no zone of the place's own, so `timezoneFor` is the
+  // better guess there
+  const answered = zone?.timezone ?? null
   const plainGmt = answered === 'GMT' || answered === 'UTC' || answered === 'Etc/UTC'
   const noAnswer = answered === null || (plainGmt && Math.abs(utcOffsetHoursFor(location)) >= 1)
   const timezone = noAnswer ? timezoneFor(location, countryCode) : answered
   const timezoneBasis: Site['timezoneBasis'] = noAnswer ? 'nearest-zone' : 'upstream'
+  const offsetSeconds = zone?.utcOffsetSeconds ?? null
   const utcOffsetHours = standardOffsetHours(
     timezone,
-    daily.utcOffsetSeconds === null ? utcOffsetHoursFor(location) : daily.utcOffsetSeconds / 3600,
+    offsetSeconds === null ? utcOffsetHoursFor(location) : offsetSeconds / 3600,
   )
   const inZone = (series: TmySeries): TmySeries => ({ ...series, timezone, utcOffsetHours })
   const weather = inZone(record.typical)

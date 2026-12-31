@@ -4,7 +4,7 @@ import { siteFixture, tmyFixture } from '../recommend/testkit'
 import type { LatLon } from '../types/geo'
 import type { WeatherRecord } from '../types/weather'
 import type { SitePart } from './site'
-import type { DailyNormals } from './static-layers'
+import type { PlaceZone } from './static-layers'
 
 /**
  * The lookup tells its caller as each group of requests lands, so a notice can name the one still
@@ -21,7 +21,7 @@ const real = {
   hardinessAt: actualLayers.hardinessAt,
   frostNormalsAt: actualLayers.frostNormalsAt,
   climateNormalsAt: actualLayers.climateNormalsAt,
-  dailyNormalsAt: actualLayers.dailyNormalsAt,
+  zoneAt: actualLayers.zoneAt,
   soilAt: actualLayers.soilAt,
   fetchWeather: actualTmy.fetchWeather,
 }
@@ -36,7 +36,7 @@ const botanicalAreaAt = vi.fn(real.botanicalAreaAt)
 const hardinessAt = vi.fn(real.hardinessAt)
 const frostNormalsAt = vi.fn(real.frostNormalsAt)
 const climateNormalsAt = vi.fn(real.climateNormalsAt)
-const dailyNormalsAt = vi.fn(real.dailyNormalsAt)
+const zoneAt = vi.fn(real.zoneAt)
 const soilAt = vi.fn(real.soilAt)
 const fetchWeather = vi.fn(real.fetchWeather)
 
@@ -47,7 +47,7 @@ mock.module('./static-layers', () => ({
   hardinessAt,
   frostNormalsAt,
   climateNormalsAt,
-  dailyNormalsAt,
+  zoneAt,
   soilAt,
 }))
 mock.module('./tmy', () => ({ ...actualTmy, fetchWeather }))
@@ -58,17 +58,7 @@ const LOCATION = { latitudeDeg: 42.37, longitudeDeg: -72.52 } as LatLon
 
 const fixture = siteFixture()
 
-const DAILY: DailyNormals = {
-  minC: [],
-  maxC: [],
-  meanC: [],
-  precipMm: [],
-  shortwaveMjM2: [],
-  startYear: 1991,
-  source: 'open-meteo',
-  timezone: 'America/New_York',
-  utcOffsetSeconds: -18_000,
-}
+const ZONE: PlaceZone = { timezone: 'America/New_York', utcOffsetSeconds: -18_000 }
 
 const WEATHER: WeatherRecord = { typical: tmyFixture(), years: [], elevationM: 50 }
 
@@ -94,7 +84,7 @@ const makeRequests = () => ({
   hardiness: held<typeof fixture.hardiness>(),
   frostNormals: held<typeof fixture.frost>(),
   climateNormals: held<typeof fixture.normals>(),
-  daily: held<DailyNormals>(),
+  zone: held<PlaceZone | null>(),
   soil: held<typeof fixture.soil>(),
   weather: held<WeatherRecord>(),
 })
@@ -110,7 +100,7 @@ const FROST: readonly RequestName[] = [
   'hardiness',
   'frostNormals',
   'climateNormals',
-  'daily',
+  'zone',
 ]
 
 const answer: Readonly<Record<RequestName, () => void>> = {
@@ -119,7 +109,7 @@ const answer: Readonly<Record<RequestName, () => void>> = {
   hardiness: () => requests.hardiness.resolve(fixture.hardiness),
   frostNormals: () => requests.frostNormals.resolve(fixture.frost),
   climateNormals: () => requests.climateNormals.resolve(fixture.normals),
-  daily: () => requests.daily.resolve(DAILY),
+  zone: () => requests.zone.resolve(ZONE),
   soil: () => requests.soil.resolve(fixture.soil),
   weather: () => requests.weather.resolve(WEATHER),
 }
@@ -143,7 +133,7 @@ const holdRequests = (holding: boolean): void => {
   climateNormalsAt.mockImplementation(
     holding ? () => requests.climateNormals.promise : real.climateNormalsAt,
   )
-  dailyNormalsAt.mockImplementation(holding ? () => requests.daily.promise : real.dailyNormalsAt)
+  zoneAt.mockImplementation(holding ? () => requests.zone.promise : real.zoneAt)
   soilAt.mockImplementation(holding ? () => requests.soil.promise : real.soilAt)
   fetchWeather.mockImplementation(holding ? () => requests.weather.promise : real.fetchWeather)
 }
@@ -171,7 +161,7 @@ describe('resolveSite tells its caller as each part lands', () => {
     // five of the six frost requests are in, and the part waits on the sixth
     await release(...FROST.slice(0, 5))
     expect(reported).toEqual(['weather'])
-    await release('daily')
+    await release('zone')
     expect(reported).toEqual(['weather', 'frost'])
 
     await release('soil')

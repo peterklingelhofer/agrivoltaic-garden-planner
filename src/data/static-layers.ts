@@ -18,7 +18,7 @@ import {
 import type { ClimateNormals, WeatherSourceId } from '../types/weather'
 import { frostExceedanceCurve, FROST_THRESHOLDS_C } from './agronomy'
 import { hedged } from './hedged'
-import { cacheKeyFor, DEFAULT_FETCH_OPTIONS, fetchJson } from './http'
+import { cacheKeyFor, DEFAULT_FETCH_OPTIONS, fetchJson, type FetchOptions } from './http'
 import { OPEN_METEO_ATTRIBUTION, POWER_FILL, type PowerBody } from './tmy'
 import {
   at,
@@ -79,9 +79,8 @@ export const WGSRPD_GRID_PATH = '/data/wgsrpd-level3.grid'
 
 /**
  * What `scripts/fetch-static-layers.mjs` builds into `public/data/`, and what the loader falls back
- * to when a file is absent, truncated or corrupt. The fallback is a real derivation from CC BY 4.0
- * reanalysis, so a deploy without the assets is degraded and still
- * correct. See docs/STATIC-LAYERS.md
+ * to when a file is absent, truncated or corrupt. The fallback is a real derivation from reanalysis
+ * weather, so a deploy without the assets is degraded and still correct. See docs/STATIC-LAYERS.md
  */
 export interface StaticLayerRequirement {
   readonly path: string
@@ -276,14 +275,12 @@ export interface DailyNormals {
   readonly startYear: number
   /** Which upstream answered, since either may */
   readonly source: WeatherSourceId
-  /** The IANA zone the days were aggregated in, where the upstream named one */
-  readonly timezone: string | null
-  /** The offset Open-Meteo applied when it answered. POWER names none */
-  readonly utcOffsetSeconds: number | null
 }
 
 const NORMALS_START_YEAR = 1991
 const NORMALS_END_YEAR = 2020
+const NORMALS_START = `${String(NORMALS_START_YEAR)}-01-01`
+const NORMALS_END = `${String(NORMALS_END_YEAR)}-12-31`
 
 const normalsCache = new Map<string, Promise<DailyNormals>>()
 
@@ -303,6 +300,9 @@ interface DailyBody {
 const DAILY_VARIABLES =
   'temperature_2m_min,temperature_2m_max,temperature_2m_mean,precipitation_sum,shortwave_radiation_sum'
 
+/** How many series `DAILY_VARIABLES` names */
+const NORMAL_SERIES_COUNT = 5
+
 /** The same five in POWER's names. Its daily irradiance is kWh/m²/day under the RE community */
 const POWER_DAILY_PARAMETERS = 'T2M_MIN,T2M_MAX,T2M,PRECTOTCORR,ALLSKY_SFC_SW_DWN'
 const MJ_PER_KWH = 3.6
@@ -311,6 +311,7 @@ const readDailyNormals = (
   body: DailyBody,
   upstream: string,
   source: WeatherSourceId,
+  seriesCount = NORMAL_SERIES_COUNT,
 ): DailyNormals => {
   const daily = body.daily ?? {}
   const time = daily.time ?? []
@@ -325,16 +326,10 @@ const readDailyNormals = (
     shortwaveMjM2: make(),
     startYear: NORMALS_START_YEAR,
     source,
-    timezone: typeof body.timezone === 'string' && body.timezone.length > 0 ? body.timezone : null,
-    utcOffsetSeconds:
-      typeof body.utc_offset_seconds === 'number' && Number.isFinite(body.utc_offset_seconds)
-        ? body.utc_offset_seconds
-        : null,
   }
   // Open-Meteo sends null for a missing day, and `?? 0` would turn that into a real 0 C / 0 mm
   // reading, which would produce a site simultaneously classified Koppen EF and USDA 10a with zero
   // crops recommended and no notice anywhere
-  const NORMAL_SERIES_COUNT = 5
   let written = 0
   let days = 0
   const cursor = new Int32Array(count)
@@ -375,32 +370,42 @@ const readDailyNormals = (
     cadence: 'daily',
     subject: 'climate normals need',
     present: written,
-    expected: days * NORMAL_SERIES_COUNT,
+    expected: days * seriesCount,
   })
   return normals
 }
 
+/**
+ * One request to Open-Meteo's daily archive, from `startDate` to the end of the thirty years. It
+ * asks for local days, so a night's minimum is one reading on one date, and the answer names the
+ * zone it used
+ */
+const openMeteoDays = (
+  location: LatLon,
+  startDate: string,
+  variables: string,
+  options: Partial<FetchOptions>,
+): Promise<DailyBody> =>
+  fetchJson<DailyBody>(
+    'open-meteo',
+    '/v1/archive',
+    new URLSearchParams({
+      latitude: String(location.latitudeDeg),
+      longitude: String(location.longitudeDeg),
+      start_date: startDate,
+      end_date: NORMALS_END,
+      daily: variables,
+      timezone: 'auto',
+    }),
+    { ...DEFAULT_FETCH_OPTIONS, remember: true, ...options },
+  )
+
 const fetchOpenMeteoDailyNormals = async (
   location: LatLon,
   signal: AbortSignal,
-  onResponse: () => void,
 ): Promise<DailyNormals> =>
   readDailyNormals(
-    await fetchJson<DailyBody>(
-      'open-meteo',
-      '/v1/archive',
-      new URLSearchParams({
-        latitude: String(location.latitudeDeg),
-        longitude: String(location.longitudeDeg),
-        start_date: `${String(NORMALS_START_YEAR)}-01-01`,
-        end_date: `${String(NORMALS_END_YEAR)}-12-31`,
-        daily: DAILY_VARIABLES,
-        // local days, so a night's minimum is one reading on one date, and the answer names the
-        // zone it used
-        timezone: 'auto',
-      }),
-      { ...DEFAULT_FETCH_OPTIONS, signal, onResponse, remember: true },
-    ),
+    await openMeteoDays(location, NORMALS_START, DAILY_VARIABLES, { signal }),
     'Open-Meteo',
     'open-meteo',
   )
@@ -429,12 +434,13 @@ const dailyBodyFromPower = (body: PowerBody): DailyBody => {
 }
 
 /**
- * All thirty years in one request, which POWER's daily product answers as JSON in 0.8 to 1.1 s
- * (measured). The two-year spans in `tmy.ts` are for its hourly product
+ * All thirty years in one request, which POWER's daily product answers as JSON in about a second.
+ * The two-year spans in `tmy.ts` are for its hourly product
  */
 const fetchPowerDailyNormals = async (
   location: LatLon,
   signal: AbortSignal,
+  onResponse: () => void,
 ): Promise<DailyNormals> =>
   readDailyNormals(
     dailyBodyFromPower(
@@ -450,7 +456,7 @@ const fetchPowerDailyNormals = async (
           parameters: POWER_DAILY_PARAMETERS,
           format: 'JSON',
         }),
-        { ...DEFAULT_FETCH_OPTIONS, signal, remember: true },
+        { ...DEFAULT_FETCH_OPTIONS, signal, onResponse, remember: true },
       ),
     ),
     'NASA POWER',
@@ -458,24 +464,26 @@ const fetchPowerDailyNormals = async (
   )
 
 /**
- * How long Open-Meteo has to start answering the thirty years before NASA POWER is asked as well.
- * Measured over one morning: whole answers in 1.1 to 1.4 s for three towns it had been asked about
- * before. Of nine places it hadn't, one started after 4.9 s and eight took 16 to 44 s, past the
- * 15 s the proxy allows. POWER answered the same thirty years in about 1 s each time
+ * How long NASA POWER has to start answering the thirty years before Open-Meteo is asked as well.
+ * It started after 0.9 to 1.4 s at six places nobody had asked it about
  */
 const DAILY_HEAD_START_MS = 5_000
 
 /**
- * Open-Meteo first and NASA POWER when it refuses, the way the hourly leg falls through, so one 429
- * from a free service can't fail the whole site once the hourly weather has arrived. POWER is also
- * asked where Open-Meteo hasn't started to answer after `DAILY_HEAD_START_MS`, and the first
- * complete answer wins. When both refuse, the Open-Meteo refusal is the one raised, because it
- * carries the wait the store schedules its retry on
+ * NASA POWER first. Open-Meteo is asked too when NASA POWER refuses, or hasn't started to answer
+ * after `DAILY_HEAD_START_MS`, so one service's bad spell can't fail the whole site, and the first
+ * whole answer wins. When both refuse, NASA POWER's refusal is the one raised, and the store asks
+ * again after a minute.
+ *
+ * NASA POWER is first because its frost dates are 8 to 10 days off the weather stations' on average
+ * across nine US towns that freeze nearly every year, where Open-Meteo's are 15 to 19 days off. Each
+ * visitor's browser asks it directly too, so the Worker's shared Open-Meteo allowance is spared. In
+ * Phoenix, which rarely freezes, Open-Meteo's dates are the closer ones
  */
 const fetchDailyNormals = (location: LatLon): Promise<DailyNormals> =>
   hedged(
-    (signal, answering) => fetchOpenMeteoDailyNormals(location, signal, answering),
-    (signal) => fetchPowerDailyNormals(location, signal),
+    (signal, answering) => fetchPowerDailyNormals(location, signal, answering),
+    (signal) => fetchOpenMeteoDailyNormals(location, signal),
     { afterMs: DAILY_HEAD_START_MS },
   )
 
@@ -490,6 +498,54 @@ export const dailyNormalsAt = (location: LatLon): Promise<DailyNormals> => {
   created.catch(() => normalsCache.delete(key))
   return created
 }
+
+/** How long the lookup waits for either small answer, since it has a stand-in for both */
+const SMALL_ANSWER_MS = 10_000
+
+/**
+ * One of the two small requests to Open-Meteo, the day the time zone is read off or the thirty years
+ * of nights. It goes straight from the browser, because Open-Meteo serves a caller one request at a
+ * time and behind the Worker all visitors are one caller. There it would wait for the ten years of
+ * hours, which took 5 to 46 s to start at places it hadn't been asked about. At 60 such places the
+ * slowest start of the nights was 5.6 s.
+ *
+ * The Worker is asked where that fails. A classroom behind one address spends the address's
+ * allowance on about eight lookups a minute, and the Worker's cache then answers the rest of the
+ * room. At a town nobody has looked up, the room's own requests for the hours fill the Worker's
+ * line first, and the stand-ins serve
+ */
+const smallAnswer = (location: LatLon, startDate: string): Promise<DailyBody> => {
+  const signal = AbortSignal.timeout(SMALL_ANSWER_MS)
+  const ask = (direct: boolean): Promise<DailyBody> =>
+    openMeteoDays(location, startDate, 'temperature_2m_min', { direct, retries: 0, signal })
+  return ask(true).catch(() => ask(false))
+}
+
+export interface PlaceZone {
+  readonly timezone: string
+  readonly utcOffsetSeconds: number | null
+}
+
+/**
+ * The time zone a place keeps, read off one day of Open-Meteo's archive, since NASA POWER names
+ * none. Null on any failure, and where the answer names no zone
+ */
+export const zoneAt = async (location: LatLon): Promise<PlaceZone | null> => {
+  try {
+    const { timezone, utc_offset_seconds: offset } = await smallAnswer(location, NORMALS_END)
+    if (typeof timezone !== 'string' || timezone.length === 0) return null
+    return {
+      timezone,
+      utcOffsetSeconds: typeof offset === 'number' && Number.isFinite(offset) ? offset : null,
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Thirty years of Open-Meteo's nights alone, through the reader the normals go through */
+const openMeteoNights = async (location: LatLon): Promise<Pick<DailyNormals, 'minC' | 'source'>> =>
+  readDailyNormals(await smallAnswer(location, NORMALS_START), 'Open-Meteo', 'open-meteo', 1)
 
 const monthlyMean = (years: readonly Float32Array[], month: number): number => {
   const start = at(MONTH_START_DAY, month)
@@ -620,16 +676,23 @@ export const meanAnnualExtremeMinC = (yearlyDailyMin: readonly Float32Array[]): 
   mean(yearlyDailyMin.map((year) => Math.min(...Array.from(year))))
 
 /**
- * Mean annual extreme minimum from thirty years of the weather archive's daily minima. This is the
+ * Mean annual extreme minimum from thirty years of a weather record's daily minima. This is the
  * same physical quantity the PRISM grid maps, here read from modeled weather, which is why it can
- * stand in for the grid outside its coverage. It's never a conversion of some other scheme's zone
+ * stand in for the grid outside its coverage. It's never a conversion of some other scheme's zone.
+ *
+ * The record is Open-Meteo's, which stands closer to the map: at 41 US points on the USDA grid NASA
+ * POWER is too mild by a full zone or more at 11, and Open-Meteo at 4. Where Open-Meteo refuses the
+ * nights, the thirty-year normals stand in, and the rating names whose record it read
  */
 const derivedHardiness = async (location: LatLon): Promise<TemperatureHardinessRating> => {
-  const normals = await dailyNormalsAt(location)
-  const extreme = meanAnnualExtremeMinC(normals.minC)
+  // held from the start, so nights that fail after the lookup has ended ask for nothing more
+  const normals = dailyNormalsAt(location)
+  const { minC, source } = await openMeteoNights(location).catch(() => normals)
+  const extreme = meanAnnualExtremeMinC(minC)
   return {
     scheme: 'usda-2023',
     basis: 'weather-record',
+    source,
     extremeMinTempC: extreme as Celsius,
     zoneLabel: usdaZoneLabel(extreme),
   }
@@ -654,11 +717,12 @@ const temperatureHardinessAt = async (
     zoneLabel,
   }
   const derived = await derivedHardiness(location).catch(() => null)
-  const apart =
-    derived === null
-      ? 0
-      : Math.abs((usdaHalfZoneIndex(derived.zoneLabel) ?? 0) - (usdaHalfZoneIndex(zoneLabel) ?? 0))
-  return derived !== null && apart > 1 ? [sampled, derived] : [sampled]
+  // NASA POWER's nights are too mild to question the map with
+  if (derived?.source !== 'open-meteo') return [sampled]
+  const apart = Math.abs(
+    (usdaHalfZoneIndex(derived.zoneLabel) ?? 0) - (usdaHalfZoneIndex(zoneLabel) ?? 0),
+  )
+  return apart > 1 ? [sampled, derived] : [sampled]
 }
 
 /**

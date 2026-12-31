@@ -20,16 +20,17 @@ export const BROWSER_DIRECT: readonly UpstreamId[] = ['nasa-power', 'overpass']
  * per IP unless the Worker holds its optional paid key, it's called on every single site resolve,
  * and a measured session earned a 429 from it after a handful of reloads by one person. Thirty
  * browsers in a lecture hall asking about one town is the case that matters, and behind the edge
- * cache that is one upstream request for all thirty. See `workers/proxy/cache.ts`.
+ * cache one answer serves all thirty. See `workers/proxy/cache.ts`. A caller can ask it straight
+ * from the browser with `direct`.
  *
  * The two geocoders are here for a reason a browser can't work around at all. The OSM Nominatim
- * usage policy asks for a User-Agent that identifies the application and `fetch` in a browser is
- * forbidden from setting one, so every search this app made arrived anonymous. The policy also
- * asks that results be cached, which a browser can only do for itself, and holds callers to one
- * request a second, which `MIN_INTERVAL_MS` below could only ever enforce per tab. All three are
- * things an edge in front of the upstream can actually do, and none of them are things a client
- * throttle was ever going to. `photon` follows it because a fallback that stayed browser-direct
- * would be the leg that runs precisely when the first one is refusing us.
+ * usage policy asks for a User-Agent that identifies the application and Chrome drops the one a
+ * page sets, so its searches would arrive anonymous. The policy also asks that results be cached,
+ * which a browser can only do for itself, and holds callers to one request a second, which
+ * `MIN_INTERVAL_MS` below could only ever enforce per tab. All three are things an edge in front of
+ * the upstream can actually do, and none of them are things a client throttle was ever going to.
+ * `photon` follows it because a fallback that stayed browser-direct would be the leg that runs
+ * precisely when the first one is refusing us.
  *
  * `soilgrids` is here for `open-meteo`'s reason with two of its own. ISRIC publishes a fair-use
  * limit of 5 calls a minute for this API and calls it a beta with no uptime guarantee, and a
@@ -48,8 +49,6 @@ export const WORKER_PROXIED: readonly UpstreamId[] = [
   'soilgrids',
 ]
 
-export const USER_AGENT = 'agrivoltaic-garden-designer'
-
 export const CACHE_SCHEMA_VERSION = 1
 
 export const WORKER_PROXY_BASE = '/api/proxy'
@@ -66,9 +65,9 @@ export const COORDINATE_DECIMALS = 2
  * no status line and no bytes after 90 s), a request with no deadline holds the guided setup on
  * "Working..." for as long as the browser will hold the socket, then twice more for the retries.
  * This deadline is what lets a read fail, so the fallback behind it can take over. SoilGrids sits
- * behind the Worker now, which bounds it twice over (see below), and NASA POWER and Overpass are
- * the upstreams the browser still reaches itself. Every browser-direct upstream here is a third
- * party that can do this at any time
+ * behind the Worker now, which bounds it twice over (see below), and NASA POWER, Overpass and the
+ * requests marked `direct` are what the browser still reaches itself. Every browser-direct
+ * upstream here is a third party that can do this at any time
  */
 export const RESPONSE_DEADLINE_MS = 12_000
 
@@ -91,13 +90,17 @@ export interface FetchOptions {
    *
    * For an answer that can't change: a decade of measured weather ending in 2024, thirty years
    * of normals ending in 2020. Open-Meteo weighs a request by its days and its variables (one
-   * call is two weeks of ten variables), so the two archive requests a site lookup makes weigh
-   * about 600 calls together, against a free allowance of 600 a minute, 5,000 an hour and
-   * 10,000 a day from one address. A reload was paying that again for the same town, and a
-   * person walking through the app on the dev server, where nothing sits in front of the
-   * upstream, was locked out of the weather for the rest of the hour after a handful of them
+   * call is two weeks of ten variables), so the three requests a site lookup makes to its archive
+   * where NASA POWER answers the normals (the hours, thirty years of daily minima, one day for the
+   * zone) weigh about 314 calls together (235, 78 and 1), against a free allowance of 600 a
+   * minute, 5,000 an hour and 10,000 a day from one address. A reload was paying that again for
+   * the same town, and a person walking through the app on the dev server, where nothing sits in
+   * front of the upstream, was locked out of the weather for the rest of the hour after a handful
+   * of them
    */
   readonly remember: boolean
+  /** Straight from the browser to a service the Worker otherwise carries */
+  readonly direct?: boolean
   /**
    * Called once when the request has a response: a kept answer was found, or the headers of a good
    * status arrived, with the body still to be read. A refusal never calls it
@@ -197,12 +200,17 @@ export const cacheKeyFor = (
     discriminator,
   ].join('/')
 
-export const requestUrl = (upstream: UpstreamId, path: string, query: URLSearchParams): string => {
+export const requestUrl = (
+  upstream: UpstreamId,
+  path: string,
+  query: URLSearchParams,
+  direct = !isProxied(upstream),
+): string => {
   const search = query.toString()
   const suffix = search.length > 0 ? `?${search}` : ''
-  return isProxied(upstream)
-    ? `${WORKER_PROXY_BASE}/${upstream}${path}${suffix}`
-    : `${upstreamOrigin(upstream)}${path}${suffix}`
+  return direct
+    ? `${upstreamOrigin(upstream)}${path}${suffix}`
+    : `${WORKER_PROXY_BASE}/${upstream}${path}${suffix}`
 }
 
 /**
@@ -355,8 +363,8 @@ const throttle = async (upstream: UpstreamId, minIntervalMs: number): Promise<vo
 /**
  * Requests to one service wait in one line, so `throttle` can space them and a second ask for the
  * same thing starts once the first has ended. Open-Meteo with no interval to keep is the
- * exception: a place lookup asks it for the thirty years and for the hours together, and the
- * second request's head start would pass in the line behind a slow first one
+ * exception: a place lookup asks it for the hours through the Worker and for the nights and the
+ * zone directly, and one in line behind another would lose its head start
  */
 const serialize = <T>(
   upstream: UpstreamId,
@@ -371,11 +379,6 @@ const serialize = <T>(
   )
   return next
 }
-
-const headers = (accept: string): Record<string, string> => ({
-  Accept: accept,
-  'User-Agent': USER_AGENT,
-})
 
 /** The first few hundred characters of a refusal, or nothing when even that can't be read */
 const bodyOf = async (response: Response): Promise<string> => {
@@ -397,7 +400,7 @@ const guard = async (
   options: FetchOptions,
   accept: string,
 ): Promise<Response> => {
-  const deadlineMs = isProxied(upstream)
+  const deadlineMs = url.startsWith(WORKER_PROXY_BASE)
     ? Math.max(options.deadlineMs, PROXIED_DEADLINE_MS)
     : options.deadlineMs
   const clock = new AbortController()
@@ -413,7 +416,9 @@ const guard = async (
   if (signal?.aborted === true) passOn()
   signal?.addEventListener('abort', passOn, { once: true })
   try {
-    const response = await fetch(url, { signal: clock.signal, headers: headers(accept) })
+    // no other header. Any outside the browser's short safe list makes Firefox and Safari ask a
+    // service's permission first, and NASA POWER answers that question with a 404
+    const response = await fetch(url, { signal: clock.signal, headers: { Accept: accept } })
     if (!response.ok) {
       // the body of a refusal is where the upstream says which allowance ran out, so it's
       // read for that one status and left unread for the rest
@@ -473,9 +478,10 @@ const withRetry = async <T>(
       if (attempt < options.retries) await delay(250 * 2 ** attempt)
     }
   }
-  throw lastError instanceof Error
+  // with no status to go by, a browser says "Failed to fetch", which a grower can't act on
+  throw lastError instanceof UpstreamError
     ? lastError
-    : new UpstreamError(upstream, 0, `${upstream} request failed`)
+    : new UpstreamError(upstream, 0, `${upstream} request failed: ${String(lastError)}`)
 }
 
 /**
@@ -510,7 +516,7 @@ export const fetchJson = <T>(
   serialize(upstream, options.minIntervalMs, async () => {
     const response = await respond(
       upstream,
-      requestUrl(upstream, path, query),
+      requestUrl(upstream, path, query, options.direct),
       options,
       'application/json',
     )
@@ -524,6 +530,11 @@ export const fetchText = (
   options: FetchOptions,
 ): Promise<string> =>
   serialize(upstream, options.minIntervalMs, async () => {
-    const response = await respond(upstream, requestUrl(upstream, path, query), options, 'text/csv')
+    const response = await respond(
+      upstream,
+      requestUrl(upstream, path, query, options.direct),
+      options,
+      'text/csv',
+    )
     return await response.text()
   })

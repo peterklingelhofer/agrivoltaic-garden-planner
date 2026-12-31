@@ -31,10 +31,10 @@ pub const fn indoor_raising_days(class: DliClass) -> f64 {
 }
 
 /// The first note of every calendar at a site with frost
-pub const CALENDAR_PROVENANCE_NOTE: &str = "Frost dates are computed from the daily climate normals for this place (Open-Meteo, or NASA POWER when Open-Meteo has no answer) at the chosen frost exceedance percentile, the share of years a frost falls outside the dates. The frost offset, the minimum soil temperature and the days-to-maturity figure are curated from land-grant Extension guidance. That guidance isn't in the Sources list, so those three have no citation of their own";
+pub const CALENDAR_PROVENANCE_NOTE: &str = "Frost dates are computed from the daily climate normals for this place (NASA POWER, or Open-Meteo when NASA POWER has no answer) at the chosen frost exceedance percentile, the share of years a frost falls outside the dates. The frost offset, the minimum soil temperature and the days-to-maturity figure are curated from land-grant Extension guidance. That guidance isn't in the Sources list, so those three have no citation of their own";
 
 /// The first note of every calendar where the record holds no frost at the chosen percentile
-pub const FROST_FREE_NOTE: &str = "The record has no frost at this risk setting, so every date is a soil-temperature date. The monthly mean air temperature for this place (Open-Meteo, or NASA POWER when Open-Meteo has no answer) stands in for soil temperature at seeding depth. The minimum soil temperature and the days-to-maturity figure are curated from land-grant Extension guidance. That guidance isn't in the Sources list, so they have no citation of their own";
+pub const FROST_FREE_NOTE: &str = "The record has no frost at this risk setting, so every date is a soil-temperature date. The monthly mean air temperature for this place (NASA POWER, or Open-Meteo when NASA POWER has no answer) stands in for soil temperature at seeding depth. The minimum soil temperature and the days-to-maturity figure are curated from land-grant Extension guidance. That guidance isn't in the Sources list, so they have no citation of their own";
 
 /// Added wherever the soil-temperature date set the planting floor
 pub const SOIL_PROXY_NOTE: &str = "The soil-temperature date uses the monthly mean air temperature as a proxy for soil temperature at seeding depth, so the date can come too early in a cold, wet spring";

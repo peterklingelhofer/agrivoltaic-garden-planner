@@ -72,6 +72,7 @@ const agendaOf = (
     calendars,
     catalog: crops,
     frostRiskPercentile: options.percentile ?? 20,
+    normalsSource: (options.site ?? siteFixture()).normals.source,
     today: today as DayOfYear,
   })
 }
@@ -220,6 +221,7 @@ describe('a day the grower typed', () => {
       calendars: plant([crop], { percentile }).calendars,
       catalog: [crop],
       frostRiskPercentile: percentile,
+      normalsSource: 'open-meteo',
       today: wrapDayOfYear(today),
     })
     return { items: flat(agenda), plantings }
@@ -325,6 +327,7 @@ describe('a day the grower typed', () => {
           calendars,
           catalog: [crop],
           frostRiskPercentile: 20,
+          normalsSource: 'open-meteo',
           today: wrapDayOfYear(today),
         }),
       )
@@ -429,6 +432,19 @@ describe('a support plant', () => {
   })
 })
 
+describe('the credit for the frost dates', () => {
+  it('names the service they came from on every row, the harvest included', async () => {
+    const site = siteFixture()
+    const onPower: Site = { ...site, normals: { ...site.normals, source: 'nasa-power' } }
+    const items = flat(agendaOf([await need('tomato')], 1, { site: onPower }))
+    expect(items.map((item) => item.action)).toContain('first-harvest')
+    for (const { citations } of items) {
+      expect(citations).toContain('nasa-power')
+      expect(citations).not.toContain('open-meteo')
+    }
+  })
+})
+
 describe('a short-day crop', () => {
   it('dates both harvest jobs from the short days and names their sources', async () => {
     const bean = await need('winged-bean')
@@ -513,6 +529,7 @@ describe('feasibility survives the translation', () => {
       calendars,
       catalog: [crop],
       frostRiskPercentile: 20,
+      normalsSource: 'open-meteo',
       today: 1 as DayOfYear,
     })
     expect(flat(agenda)).toEqual([])

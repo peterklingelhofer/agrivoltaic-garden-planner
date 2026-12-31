@@ -7461,7 +7461,7 @@ Hijmans, Robert J. (n.d.). *Recocrop: ECOCROP model parameters (inst/parameters/
 - Archived: <https://web.archive.org/web/20260820221908/https://power.larc.nasa.gov/docs/services/api/>
 - Verification: UNVERIFIED | Access: public-domain
 - Backs:
-  - decision 9: browser-direct fallback weather source, CORS verified against the live endpoint
+  - decision 9: the first source for a place's thirty years of daily weather, asked straight from the browser
 
 #### `nominatim-policy`
 
@@ -7494,7 +7494,7 @@ Hijmans, Robert J. (n.d.). *Recocrop: ECOCROP model parameters (inst/parameters/
 - Verification: URL-verified | Access: open-access
 - Backs:
   - decision 9: the only global, keyless, CORS-enabled, CC BY 4.0 commercial-use source returning GHI+DNI+DHI
-  - primary browser-direct weather source
+  - decision 9: the first source for hourly weather, through the Worker, and the source of the time zone and the winter minimum
   - attribution requirement: a visible 'Weather data by Open-Meteo.com' link
 - **Caveat:** Rate and tier limits appear on the pricing page and are absent from the license page. This entry doesn't record them.
 

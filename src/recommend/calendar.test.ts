@@ -103,6 +103,9 @@ describe('frost-anchored dates', () => {
     expect(basis?.kind).toBe('frost-offset')
     expect(basis?.kind === 'frost-offset' ? basis.percentile : null).toBe(20)
     expect(sowDay(calendarFor(pea))).toBe(anchors.lastSpringFreeze + pea.frostOffsetDays)
+    // the frost date is credited to the service that answered with the normals
+    const nasa = siteFixture({ normals: { ...siteFixture().normals, source: 'nasa-power' } })
+    expect(calendarFor(pea, 20, 0, nasa).plantings[0]?.citations).toEqual(['nasa-power'])
 
     const tomato = need(catalog, 'tomato')
     expect(tomato.frostOffsetDays).toBeGreaterThan(0)
@@ -484,20 +487,25 @@ describe('feasibility', () => {
 
   /**
    * Garlic goes in in October and comes out the next summer, so it's in the ground through months
-   * the frost-free season's heat leaves out. The season gate refuses it on a season of 1,406
-   * degree-days over 4.4 C, the calendar leaves its own sow window alone, and no note says it's short
-   * of heat
+   * the frost-free season's heat leaves out. The season gate refuses it on 900 degree-days over
+   * 4.4 C in 155 days, and the calendar leaves its own sow window alone. The note on maturity says
+   * how long the season's warmth a day stretches it, and no note says the season falls short
    */
   it('keeps the dates of a crop with its own sow window on a season short of its heat', async () => {
     const garlic = need(await catalogPromise, 'garlic')
     if (garlic.sowWindow === null) throw new Error('garlic lost its sow window')
     const { earliest, latest } = garlic.sowWindow
-    const cool = seasonOf(579)
+    const cool = siteFixture({
+      seasonGdd: { base4C: 900 as DegreeDaysC, base10C: 579 as DegreeDaysC, percentile: 20 },
+    })
     expect(climateGate(garlic, cool, 20).limiting?.cause.kind).toBe('season-gdd')
     const calendar = calendarFor(garlic, 20, 0, cool)
     expect(windowsOf(calendar)).toEqual([['direct-sow', earliest, latest]])
     expect(calendar.feasibility.kind).toBe('fits')
-    expect(calendar.notes).toEqual([CALENDAR_PROVENANCE_NOTE])
+    expect(calendar.notes).toEqual([
+      CALENDAR_PROVENANCE_NOTE,
+      "The heat supply here stretches maturity from the catalog's 270 days to about 419",
+    ])
   })
 
   it('closes the window under a bed that never reaches the crop minimum', async () => {
@@ -1092,12 +1100,12 @@ describe('a short-day crop', () => {
       latitudeDeg: 33.45,
       datedBy: 'short-days',
     })
-    expect(citationsFor(calendar.harvest.basis, bean)).toEqual([
+    expect(citationsFor(calendar.harvest.basis, bean, 'open-meteo')).toEqual([
       'tribhuvan2026-winged-bean-photoperiod',
       'nakamura1989-winged-bean-okinawa',
     ])
     // a crop with no day-length figures has none to cite
-    expect(citationsFor(calendar.harvest.basis, need(catalog, 'tomato'))).toEqual([])
+    expect(citationsFor(calendar.harvest.basis, need(catalog, 'tomato'), 'open-meteo')).toEqual([])
   })
 
   it('waits for the run of short days that a summer sowing meets at a frost-free site', async () => {
@@ -1273,7 +1281,7 @@ describe('a short-day crop', () => {
       end: 272,
       basis: { kind: 'days-to-maturity', backedOffDays: 80 },
     })
-    expect(citationsFor(calendar.harvest.basis, tomato)).toEqual(['open-meteo'])
+    expect(citationsFor(calendar.harvest.basis, tomato, 'open-meteo')).toEqual(['open-meteo'])
   })
 })
 

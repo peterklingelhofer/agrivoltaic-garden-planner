@@ -16,11 +16,12 @@ use crate::types::{ExceedancePercentile, Site, ThermalRequirement};
 /// span of season events. An origin between two of them cuts the season in half, and the later
 /// event reads as the earlier one.
 ///
-/// A fixed lead before the last spring freeze fails that at a hot site. Phoenix's last spring
-/// freeze is day 35, so a 120 day lead wraps the origin back to day 280, seven weeks into the
-/// season it's meant to precede. The midpoint of the frost gap fails too: Phoenix's 50th
-/// percentile pair is day 353 to day 9, a gap of 21 days, and every crop with a frost offset of
-/// -14 or -28 days starts before that midpoint. The coldest point of the year lies outside both.
+/// A fixed lead before the last spring freeze fails that at a hot site. On Open-Meteo's record
+/// Phoenix's last spring freeze is day 35, so a 120 day lead wraps the origin back to day 280, seven
+/// weeks into the season it's meant to precede. The midpoint of the frost gap fails too: that
+/// record's 50th percentile pair is day 353 to day 9, a gap of 21 days, and every crop with a frost
+/// offset of -14 or -28 days starts before that midpoint. The coldest point of the year lies outside
+/// both.
 /// It comes from the site's own normals, doesn't move with the risk percentile, and is defined in
 /// the southern hemisphere and the tropics for the reason it's defined anywhere: some month is the
 /// coldest one

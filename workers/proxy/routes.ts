@@ -62,8 +62,8 @@ export interface Route {
    * Headers this route must send upstream.
    *
    * The reason the geocoders are proxied at all. The OSM Nominatim usage policy asks for a
-   * User-Agent identifying the application, and a browser is forbidden from setting one, so a
-   * request sent straight from the browser arrives anonymous. A function of the environment, so the
+   * User-Agent identifying the application, and Chrome drops the one a page sets, so a request
+   * sent straight from the browser arrives anonymous. A function of the environment, so the
    * contact URL always matches wherever this is actually deployed: a hardcoded string would rot the
    * first time that changes
    */
@@ -74,9 +74,7 @@ export interface Route {
  * Who is asking, in the form the OSM policy asks for: a name and a way to reach whoever runs it.
  *
  * Built from `ALLOWED_ORIGINS` because that is already the list of places this proxy serves, so
- * the contact URL can't drift from the deployment the way a hardcoded one would. The name is
- * duplicated from `USER_AGENT` in `src/data/http.ts` for the same reason `CACHE_SCHEMA_VERSION`
- * is: the worker and the client are compiled separately and share no module
+ * the contact URL can't drift from the deployment the way a hardcoded one would
  */
 export const identifyingUserAgent = (env: ProxyEnv): string => {
   const first = env.ALLOWED_ORIGINS.split(',')
@@ -245,8 +243,8 @@ export const ROUTES: readonly Route[] = [
    * The place-name lookup.
    *
    * Three things it couldn't do from a browser and can do here. It couldn't identify itself:
-   * the OSM policy asks for a User-Agent naming the application, and a browser may not set one,
-   * so every search arrived anonymous. It couldn't share an answer: thirty people in a room
+   * the OSM policy asks for a User-Agent naming the application, and Chrome drops the one a page
+   * sets, so its searches arrived anonymous. It couldn't share an answer: thirty people in a room
    * looking up the same town were thirty requests, where here they are one. And its own throttle
    * was per tab, which isn't what a rate limit means.
    *

@@ -425,9 +425,15 @@ The site's height above sea level comes with the weather, from the archive body'
 field, so there's no elevation upstream to proxy. Decision Record 9b has the reason.
 
 The Worker does **not** proxy NASA POWER or Overpass. Those stay browser-direct (CORS verified).
-Nominatim and Photon are proxied and held for a week (`TTL_GEOCODE_SECONDS`): a place name is a
-text search against a live index, so its answer is good for days where a TMY's is good for a year.
-A place-name lookup carries its own key, separate from the coordinate key below.
+NASA POWER is asked first for a place's thirty years of daily weather. It answers a browser's
+preflight with a 404, so a direct request carries no header but `Accept`. Two small requests to
+Open-Meteo go straight from the browser first: the day that names the time zone and the thirty years
+of nightly lows. Open-Meteo serves a caller one request at a time, and behind the Worker all
+visitors are one caller, so there they'd wait for the ten years of hours. Where Open-Meteo refuses
+the browser, the Worker is asked, so a classroom that has spent its shared address's allowance reads
+the cache. Nominatim and Photon are proxied and held for a week (`TTL_GEOCODE_SECONDS`): a place
+name is a text search against a live index, so its answer is good for days where a TMY's is good for
+a year. A place-name lookup carries its own key, separate from the coordinate key below.
 
 It doesn't transform payloads. Normalization into `TmySeries` happens in
 `src/data/tmy.ts#normalizeTmy`, in the browser, where it's unit-testable.
@@ -478,10 +484,10 @@ reaches itself and `PROXIED_DEADLINE_MS` (20 s) through the Worker. The Worker b
 for an upstream at `UPSTREAM_TIMEOUT_MS` (15 s) and answers 504 past it, so the client outlasts it
 and reads either the upstream's answer or the 504. The client's retries, a quarter of a second and
 then half a second behind a 504, land on the held failure and read it at once, so a stalled upstream
-costs the browser the Worker's 15 s once. For the weather, `hedged` asks the next source before
-those 15 s are up: after 5 s for the daily normals, after 8 s for the hourly record. The browser
-then hangs up on Open-Meteo, and the Worker holds that request in `waitUntil`, so the answer still
-reaches both tiers for the next visitor.
+costs the browser the Worker's 15 s once. For the hourly record, `hedged` asks the next source after
+8 s, before those 15 s are up. The browser then hangs up on Open-Meteo, and the Worker holds that
+request in `waitUntil`, so the answer still reaches both tiers for the next visitor. For the daily
+normals NASA POWER is asked first, and Open-Meteo after 5 s.
 
 `bun run dev` has no Worker behind it, so `dev-proxy.ts` sends `/api/proxy/open-meteo/*`,
 `/api/proxy/soilgrids/*` and the two geocoders straight to their upstreams. PVGIS and NSRDB can fall

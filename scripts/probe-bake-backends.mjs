@@ -34,6 +34,10 @@ if (weatherDir !== null) {
       body: served(route.request().url().includes('daily=') ? 'daily.json' : 'hourly.json'),
     }),
   )
+  // NASA POWER is asked first for thirty years. An empty answer sends the app to daily.json
+  await context.route(/power\.larc\.nasa\.gov/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }),
+  )
   await context.route(/\/api\/v1\/lookup/, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: served('elevation.json') }),
   )

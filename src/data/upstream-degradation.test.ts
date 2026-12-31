@@ -9,8 +9,15 @@ const fetchText = vi.fn()
 const actualHttp = await import('./http')
 mock.module('./http', () => ({ ...actualHttp, fetchJson, fetchText }))
 
-const { climateNormalsAt, dailyNormalsAt, hardinessAt, koppenAt, resetStaticLayerCache } =
-  await import('./static-layers')
+const {
+  climateNormalsAt,
+  dailyNormalsAt,
+  hardinessAt,
+  koppenAt,
+  resetStaticLayerCache,
+  usdaZoneLabel,
+  zoneAt,
+} = await import('./static-layers')
 const { geocode, reverseGeocode } = await import('./geocode')
 const { resolveSite } = await import('./site')
 const {
@@ -214,23 +221,33 @@ const openMeteoRefuses = (): Promise<never> =>
     new actualHttp.UpstreamError('open-meteo', 429, 'open-meteo responded 429: hourly', 'hour'),
   )
 
+const powerRefuses = (): Promise<never> =>
+  Promise.reject(new actualHttp.UpstreamError('nasa-power', 503, 'nasa-power responded 503'))
+
 /**
- * The daily normals fall through to NASA POWER the same way the hourly leg does, so one 429 from
- * Open-Meteo alone can't fail the whole site resolve, and they say which service answered
+ * The daily normals come from NASA POWER, with Open-Meteo behind it the way the hourly leg falls
+ * through, so one service's refusal alone can't fail the whole site resolve, and they say which
+ * service answered
  */
-describe('the daily normals fall back to NASA POWER', () => {
+describe('the daily normals come from NASA POWER, with Open-Meteo behind it', () => {
   const powerAnswers =
     (fill: number) =>
     (upstream: unknown, _path: unknown, params: URLSearchParams): Promise<unknown> =>
-      upstream === 'open-meteo'
-        ? openMeteoRefuses()
-        : Promise.resolve(powerDailyBody(...yearsOf(params), fill))
+      upstream === 'nasa-power'
+        ? Promise.resolve(powerDailyBody(...yearsOf(params), fill))
+        : openMeteoRefuses()
 
-  it('answers from POWER when Open-Meteo refuses, and names the source', async () => {
+  const openMeteoAnswers =
+    (body: unknown) =>
+    (upstream: unknown): Promise<unknown> =>
+      upstream === 'open-meteo' ? Promise.resolve(body) : powerRefuses()
+
+  it('answers from POWER, names the source, and asks nobody else', async () => {
     fetchJson.mockImplementation(powerAnswers(12))
     const normals = await climateNormalsAt(LOCATION)
     expect(normals.source).toBe('nasa-power')
     expect(Math.max(...normals.monthlyMeanTempC)).toBeCloseTo(12, 1)
+    expect(fetchJson.mock.calls.map(([upstream]) => upstream)).toEqual(['nasa-power'])
   })
 
   it('asks POWER for the five daily variables, browser-direct, all thirty years at once', async () => {
@@ -248,8 +265,18 @@ describe('the daily normals fall back to NASA POWER', () => {
     expect(search.get('end')).toBe('20201231')
   })
 
+  it('answers from Open-Meteo when POWER refuses, and names the source', async () => {
+    fetchJson.mockImplementation(openMeteoAnswers(dailyBody(12)))
+    expect((await climateNormalsAt(LOCATION)).source).toBe('open-meteo')
+    // a browser finds a kept answer by its URL, so the parameters stay in this order
+    const params = fetchJson.mock.calls.find(([upstream]) => upstream === 'open-meteo')?.[2]
+    expect(String(params)).toBe(
+      'latitude=42.37&longitude=-72.52&start_date=1991-01-01&end_date=2020-12-31&daily=temperature_2m_min%2Ctemperature_2m_max%2Ctemperature_2m_mean%2Cprecipitation_sum%2Cshortwave_radiation_sum&timezone=auto',
+    )
+  })
+
   it('reads POWER daily irradiance as kWh/m², which Open-Meteo sums in MJ/m²', async () => {
-    fetchJson.mockResolvedValue(dailyBody(18))
+    fetchJson.mockImplementation(openMeteoAnswers(dailyBody(18)))
     const openMeteo = await climateNormalsAt(LOCATION)
     resetStaticLayerCache()
     // 5 kWh/m²/day is 18 MJ/m²/day, so the two answers read the same daily light
@@ -258,23 +285,19 @@ describe('the daily normals fall back to NASA POWER', () => {
     expect(power.monthlyMeanDliMolM2Day[6]).toBeCloseTo(openMeteo.monthlyMeanDliMolM2Day[6] ?? 0, 6)
   })
 
-  it('raises the Open-Meteo refusal itself when POWER fails as well', async () => {
+  it('raises the POWER refusal itself when Open-Meteo fails as well', async () => {
     fetchJson.mockImplementation((upstream: unknown) =>
-      upstream === 'open-meteo'
-        ? openMeteoRefuses()
-        : Promise.reject(
-            new actualHttp.UpstreamError('nasa-power', 503, 'nasa-power responded 503'),
-          ),
+      upstream === 'open-meteo' ? openMeteoRefuses() : powerRefuses(),
     )
     await expect(climateNormalsAt(LOCATION)).rejects.toThrow(
-      /answered as many requests as it allows from this connection this hour/,
+      /the weather service is having trouble at its end/,
     )
   })
 
   it('asks again after a refusal', async () => {
-    fetchJson.mockImplementation(() => openMeteoRefuses())
+    fetchJson.mockImplementation(() => powerRefuses())
     await expect(climateNormalsAt(LOCATION)).rejects.toThrow()
-    fetchJson.mockResolvedValue(dailyBody(12))
+    fetchJson.mockImplementation(powerAnswers(12))
     await expect(climateNormalsAt(LOCATION)).resolves.toBeDefined()
   })
 })
@@ -314,10 +337,10 @@ const drain = async (): Promise<void> => {
 }
 
 /**
- * Open-Meteo's archive has slow spells where it doesn't start to answer. The clock is faked, so the
- * head start passes exactly when the test says
+ * NASA POWER gets a head start before Open-Meteo is asked too. The clock is faked, so the head start
+ * passes exactly when the test says
  */
-describe('NASA POWER is asked beside an Open-Meteo that is slow to start', () => {
+describe('Open-Meteo is asked beside a NASA POWER that is slow to start', () => {
   beforeEach(() => {
     vi.useFakeTimers()
   })
@@ -325,73 +348,159 @@ describe('NASA POWER is asked beside an Open-Meteo that is slow to start', () =>
     vi.useRealTimers()
   })
 
-  const power: Answer = (params) => Promise.resolve(powerDailyBody(...yearsOf(params), 12))
+  const openMeteo: Answer = () => Promise.resolve(dailyBody(12))
+  const thirtyYears = powerDailyBody(1991, 2020, 12)
 
-  it('is never asked where Open-Meteo answers inside the head start', async () => {
-    const openMeteo = pending()
-    serve({ 'open-meteo': () => openMeteo.promise, 'nasa-power': power })
+  it('is never asked where NASA POWER answers inside the head start', async () => {
+    const power = pending()
+    serve({ 'nasa-power': () => power.promise, 'open-meteo': openMeteo })
     const normals = dailyNormalsAt(LOCATION)
     await vi.advanceTimersByTimeAsync(4_000)
-    openMeteo.resolve(dailyBody(12))
-    expect((await normals).source).toBe('open-meteo')
+    power.resolve(thirtyYears)
+    expect((await normals).source).toBe('nasa-power')
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(asked()).toEqual(['open-meteo'])
+    expect(asked()).toEqual(['nasa-power'])
   })
 
-  it('is asked once Open-Meteo has been silent for the head start, and answers', async () => {
-    serve({ 'nasa-power': power })
+  it('is asked once NASA POWER has been silent for the head start, and answers', async () => {
+    serve({ 'open-meteo': openMeteo })
     const normals = dailyNormalsAt(LOCATION)
     await vi.advanceTimersByTimeAsync(4_999)
-    expect(asked()).toEqual(['open-meteo'])
+    expect(asked()).toEqual(['nasa-power'])
     await vi.advanceTimersByTimeAsync(1)
-    expect(asked()).toEqual(['open-meteo', 'nasa-power'])
-    expect((await normals).source).toBe('nasa-power')
-    expect(optionsOf('open-meteo')?.signal?.aborted).toBe(true)
-  })
-
-  it('is left alone once Open-Meteo has started to answer, however slow the rest is', async () => {
-    const openMeteo = pending()
-    serve({ 'open-meteo': () => openMeteo.promise, 'nasa-power': power })
-    const normals = dailyNormalsAt(LOCATION)
-    await vi.advanceTimersByTimeAsync(4_000)
-    optionsOf('open-meteo')?.onResponse?.()
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(asked()).toEqual(['open-meteo'])
-    openMeteo.resolve(dailyBody(12))
-    expect((await normals).source).toBe('open-meteo')
-  })
-
-  it('is canceled when Open-Meteo answers first after all', async () => {
-    const openMeteo = pending()
-    serve({ 'open-meteo': () => openMeteo.promise })
-    const normals = dailyNormalsAt(LOCATION)
-    await vi.advanceTimersByTimeAsync(5_000)
-    openMeteo.resolve(dailyBody(12))
+    expect(asked()).toEqual(['nasa-power', 'open-meteo'])
     expect((await normals).source).toBe('open-meteo')
     expect(optionsOf('nasa-power')?.signal?.aborted).toBe(true)
   })
-})
 
-describe('the daily normals are aggregated on local days and name their zone', () => {
-  it('asks Open-Meteo for the zone and keeps what it names', async () => {
-    fetchJson.mockResolvedValue({
-      ...(dailyBody(12) as object),
-      timezone: 'America/New_York',
-      utc_offset_seconds: -18000,
-    })
-    const daily = await dailyNormalsAt(LOCATION)
-    expect(daily.timezone).toBe('America/New_York')
-    expect(daily.utcOffsetSeconds).toBe(-18000)
-    expect(daily.source).toBe('open-meteo')
-    const params = fetchJson.mock.calls[0]?.[2] as URLSearchParams
-    expect(params.get('timezone')).toBe('auto')
+  it('is left alone once NASA POWER has started to answer, however slow the rest is', async () => {
+    const power = pending()
+    serve({ 'nasa-power': () => power.promise, 'open-meteo': openMeteo })
+    const normals = dailyNormalsAt(LOCATION)
+    await vi.advanceTimersByTimeAsync(4_000)
+    optionsOf('nasa-power')?.onResponse?.()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(asked()).toEqual(['nasa-power'])
+    power.resolve(thirtyYears)
+    expect((await normals).source).toBe('nasa-power')
   })
 
-  it('names no zone where the answer carries none', async () => {
+  it('is canceled when NASA POWER answers first after all', async () => {
+    const power = pending()
+    serve({ 'nasa-power': () => power.promise })
+    const normals = dailyNormalsAt(LOCATION)
+    await vi.advanceTimersByTimeAsync(5_000)
+    power.resolve(thirtyYears)
+    expect((await normals).source).toBe('nasa-power')
+    expect(optionsOf('open-meteo')?.signal?.aborted).toBe(true)
+  })
+})
+
+/** Which way each request to Open-Meteo went, true straight from the browser */
+const wentDirect = (): readonly boolean[] =>
+  fetchJson.mock.calls
+    .filter(([upstream]) => upstream === 'open-meteo')
+    .map(([, , , options]) => (options as FetchOptions).direct === true)
+
+describe("a place's zone is read off one day of Open-Meteo's archive", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('asks once for a single day and names the zone, and gives null where none comes back', async () => {
+    fetchJson.mockResolvedValue({ timezone: 'America/New_York', utc_offset_seconds: -18000 })
+    await expect(zoneAt(LOCATION)).resolves.toEqual({
+      timezone: 'America/New_York',
+      utcOffsetSeconds: -18000,
+    })
+    const [, , params, options] = fetchJson.mock.calls[0] ?? []
+    const search = params as URLSearchParams
+    expect(search.get('start_date')).toBe('2020-12-31')
+    expect(search.get('end_date')).toBe('2020-12-31')
+    expect(search.get('daily')).toBe('temperature_2m_min')
+    expect(search.get('timezone')).toBe('auto')
+    // straight from the browser: behind the Worker it would wait for the ten years of hours
+    expect(options).toMatchObject({ direct: true, retries: 0 })
+    // a body that names no zone, then a refusal, which the Worker is asked behind
     fetchJson.mockResolvedValue(dailyBody(12))
-    const daily = await dailyNormalsAt(LOCATION)
-    expect(daily.timezone).toBeNull()
-    expect(daily.utcOffsetSeconds).toBeNull()
+    await expect(zoneAt(LOCATION)).resolves.toBeNull()
+    fetchJson.mockReset()
+    fetchJson.mockImplementation(openMeteoRefuses)
+    await expect(zoneAt(LOCATION)).resolves.toBeNull()
+    expect(wentDirect()).toEqual([true, false])
+  })
+
+  it('has ten seconds for both ways together, so an answer that stalls halfway holds nothing up', async () => {
+    const limit = new AbortController().signal
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit)
+    fetchJson.mockImplementation(openMeteoRefuses)
+    await zoneAt(LOCATION)
+    expect(timeout.mock.calls).toEqual([[10_000]])
+    const signals = fetchJson.mock.calls.map(([, , , options]) => (options as FetchOptions).signal)
+    expect(signals.map((signal) => signal === limit)).toEqual([true, true])
+  })
+})
+
+describe("hardiness off the US grid is read off Open-Meteo's nights", () => {
+  /** NASA POWER answers the normals at -20 C, and Open-Meteo answers for the nights as told */
+  const withNights =
+    (nights: (options: FetchOptions) => Promise<unknown>) =>
+    (
+      upstream: unknown,
+      _path: unknown,
+      params: URLSearchParams,
+      options: FetchOptions,
+    ): Promise<unknown> => {
+      if (upstream === 'nasa-power') {
+        return Promise.resolve(powerDailyBody(...yearsOf(params), -20))
+      }
+      const thirtyYearsOfNights =
+        params.get('daily') === 'temperature_2m_min' && params.get('start_date') === '1991-01-01'
+      return thirtyYearsOfNights ? nights(options) : openMeteoRefuses()
+    }
+
+  it('asks through the Worker where the browser is refused, and takes the normals where both are', async () => {
+    // the one variable asked for and nothing beside it, as the service answers
+    const nights = {
+      daily: {
+        time: stamps(),
+        temperature_2m_min: Array.from({ length: YEARS * DAYS_PER_YEAR }, () => -30),
+      },
+    }
+    fetchJson.mockImplementation(
+      withNights(({ direct }) => (direct === true ? openMeteoRefuses() : Promise.resolve(nights))),
+    )
+    const [rating] = await hardinessAt(LOCATION)
+    expect(wentDirect()).toEqual([true, false])
+    expect(rating).toMatchObject({
+      basis: 'weather-record',
+      source: 'open-meteo',
+      zoneLabel: usdaZoneLabel(-30),
+    })
+    fetchJson.mockImplementation(withNights(openMeteoRefuses))
+    const [fallback] = await hardinessAt(LOCATION)
+    expect(fallback).toMatchObject({
+      basis: 'weather-record',
+      source: 'nasa-power',
+      zoneLabel: usdaZoneLabel(-20),
+    })
+  })
+
+  it('sends nothing more where the nights are refused after the normals were', async () => {
+    const power = pending()
+    const nights = pending()
+    fetchJson.mockImplementation((upstream: unknown, _path: unknown, params: URLSearchParams) => {
+      if (upstream === 'nasa-power') return power.promise
+      return params.get('daily') === 'temperature_2m_min' ? nights.promise : openMeteoRefuses()
+    })
+    const frost = dailyNormalsAt(LOCATION).catch(() => null)
+    const hardiness = hardinessAt(LOCATION).catch(() => null)
+    await drain()
+    power.reject(new Error('refused'))
+    await expect(frost).resolves.toBeNull()
+    nights.reject(new Error('refused'))
+    await expect(hardiness).resolves.toBeNull()
+    expect(fetchJson.mock.calls.filter(([upstream]) => upstream === 'nasa-power')).toHaveLength(1)
   })
 })
 
@@ -400,22 +509,29 @@ describe('the daily normals are aggregated on local days and name their zone', (
  * so the readers that split hours into local days read that zone at each instant, stamped over the
  * whole-hour guess from the longitude
  */
-describe('a resolved site keeps the zone its normals were aggregated in', () => {
-  it('stamps the IANA zone on the site and on every weather series, at standard time', async () => {
-    fetchJson.mockImplementation((upstream: unknown, _path: unknown, params: URLSearchParams) => {
-      if (upstream === 'open-meteo') {
-        return Promise.resolve(
-          params.has('daily')
-            ? {
-                ...(dailyBody(12) as object),
-                timezone: 'America/New_York',
-                utc_offset_seconds: -14400,
-              }
-            : hourlyBody(12, 200),
-        )
+describe('a resolved site keeps the zone Open-Meteo names', () => {
+  /**
+   * NASA POWER answers the normals. Open-Meteo's requests are told apart by what they ask for and
+   * over which days: the hours, the one day the zone is read off, and thirty years of nights
+   */
+  const answeringWithZone =
+    (zone: object) =>
+    (upstream: unknown, _path: unknown, params: URLSearchParams): Promise<unknown> => {
+      if (upstream === 'nasa-power') {
+        return Promise.resolve(powerDailyBody(...yearsOf(params), 12))
       }
-      return Promise.reject(new Error(`${String(upstream)} isn't answered here`))
-    })
+      if (upstream !== 'open-meteo') {
+        return Promise.reject(new Error(`${String(upstream)} isn't answered here`))
+      }
+      if (!params.has('daily')) return Promise.resolve(hourlyBody(12, 200))
+      const oneDay = params.get('start_date') === params.get('end_date')
+      return Promise.resolve(oneDay ? zone : dailyBody(12))
+    }
+
+  it('stamps the IANA zone on the site and on every weather series, at standard time', async () => {
+    fetchJson.mockImplementation(
+      answeringWithZone({ timezone: 'America/New_York', utc_offset_seconds: -14400 }),
+    )
     const { site, weather, years } = await resolveSite(LOCATION, 'Amherst', null)
     expect(site.timezone).toBe('America/New_York')
     // the standard offset, whatever offset the answer happened to carry when it was made
@@ -426,18 +542,13 @@ describe('a resolved site keeps the zone its normals were aggregated in', () => 
     expect(years.every((measured) => measured.weather.timezone === 'America/New_York')).toBe(true)
     // the soil map wasn't answered, and the site says so
     expect(site.soil.sourceId).toBe('default')
-    expect(site.normals.source).toBe('open-meteo')
+    expect(site.normals.source).toBe('nasa-power')
   })
 
   // the nearest tzdb zone to the point, and the site says that is how it was found. The longitude
   // rule answers only when the zone table is empty
   it('falls back to the nearest time zone on record where no upstream names one', async () => {
-    fetchJson.mockImplementation((upstream: unknown, _path: unknown, params: URLSearchParams) => {
-      if (upstream === 'open-meteo') {
-        return Promise.resolve(params.has('daily') ? dailyBody(12) : hourlyBody(12, 200))
-      }
-      return Promise.reject(new Error(`${String(upstream)} isn't answered here`))
-    })
+    fetchJson.mockImplementation(answeringWithZone({}))
     const { site, weather } = await resolveSite(LOCATION, 'Amherst', null)
     expect(site.timezone).toBe('America/New_York')
     expect(site.timezoneBasis).toBe('nearest-zone')

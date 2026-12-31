@@ -135,7 +135,10 @@ test('elevation absent: the readout names the weather record and never reads 0.0
  * `MIN_COVERAGE`, the way `soilAt` rejects an implausible pH. Without that check, `series?.[index]
  * ?? 0` would turn an all-null Open-Meteo response into a real 0 C, 0 mm climate, presented at
  * 42.37 N as Koppen EF (ice cap) and USDA 10a (subtropical) in the same panel with no crop
- * recommended and nothing on screen to say why
+ * recommended and nothing on screen to say why.
+ *
+ * NASA POWER is asked first, and its empty stub is refused the same way. With the Open-Meteo body
+ * unusable too, the refusal on screen is NASA POWER's
  */
 const UNUSABLE: Readonly<Record<string, unknown>> = {
   'all null': nulledDailyNormalsBody(LAT, LON),
@@ -157,7 +160,7 @@ for (const [label, daily] of Object.entries(UNUSABLE)) {
     await expect(status).toHaveAttribute('data-state', 'error', { timeout: 120_000 })
     // the message must name the upstream and the shortfall
     await expect(status).toContainText(/coverage/i)
-    await expect(status).toContainText(/Open-Meteo/i)
+    await expect(status).toContainText(/NASA POWER/i)
 
     // no fabricated climate anywhere: an ice cap and a subtropical zone can't coexist
     const sidebar = (await page.getByTestId('panel-sidebar').textContent()) ?? ''

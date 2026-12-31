@@ -18,6 +18,7 @@ import { isSupportRole, type Bed, type Planting } from '../types/garden'
 import type { BedId, CropId } from '../types/ids'
 import type { ExceedancePercentile } from '../types/site'
 import type { DayOfYear, MonthIndex } from '../types/units'
+import type { WeatherSourceId } from '../types/weather'
 import { citationsFor, forwardDays, successionDays, wrapDayOfYear } from './calendar'
 import { calendarFor, calendarSowDay, plantingDensity } from './planting'
 
@@ -107,6 +108,8 @@ export interface AgendaInput {
   readonly calendars: readonly BedCalendar[]
   readonly catalog: readonly Crop[]
   readonly frostRiskPercentile: ExceedancePercentile
+  /** The service the site's climate normals came from, null while there's no site */
+  readonly normalsSource: WeatherSourceId | null
   /** The day the agenda is read from, which the app's own clock supplies */
   readonly today: DayOfYear
 }
@@ -176,7 +179,11 @@ const sharedNotes = (entries: readonly Entry[]): ReadonlySet<string> =>
     ),
   )
 
-const itemsFor = (entry: Entry, shared: ReadonlySet<string>): readonly AgendaItem[] => {
+const itemsFor = (
+  entry: Entry,
+  shared: ReadonlySet<string>,
+  normalsSource: WeatherSourceId | null,
+): readonly AgendaItem[] => {
   const { bed, crop, calendar, planting } = entry
   const notes = calendar.notes.filter((note) => !shared.has(note))
   const base = {
@@ -227,7 +234,7 @@ const itemsFor = (entry: Entry, shared: ReadonlySet<string>): readonly AgendaIte
           },
         ]
 
-  const harvestCitations = citationsFor(calendar.harvest.basis, crop)
+  const harvestCitations = citationsFor(calendar.harvest.basis, crop, normalsSource)
   const harvest: readonly AgendaItem[] = [
     {
       ...base,
@@ -384,8 +391,9 @@ const itemsAfterSowing = (
   entry: Entry,
   shared: ReadonlySet<string>,
   today: DayOfYear,
+  normalsSource: WeatherSourceId | null,
 ): readonly AgendaItem[] => {
-  const items = itemsFor(entry, shared)
+  const items = itemsFor(entry, shared, normalsSource)
   // a day the grower typed is a sowing made, so from that day to the end of its harvest the crop is
   // in the ground and its harvest is real, whatever the calendar's own window says
   const { planting, calendar } = entry
@@ -412,7 +420,7 @@ export const buildAgenda = (input: AgendaInput): Agenda => {
     referenceDay: input.today,
     frostRiskPercentile: input.frostRiskPercentile,
     groups: groupsOf(
-      dated.flatMap((entry) => itemsAfterSowing(entry, shared, input.today)),
+      dated.flatMap((entry) => itemsAfterSowing(entry, shared, input.today, input.normalsSource)),
       input.today,
     ),
     blocked,

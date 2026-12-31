@@ -1087,7 +1087,7 @@ fn is_the_reason_the_whole_climate_gate_gives_at_the_fixture_site_where_nothing_
     for outcome in [
         hardiness_gate(bean, &home),
         chill_gate(bean, &home),
-        season_gdd_gate(bean, &home, P50),
+        season_gdd_gate(bean, &home),
         ecocrop_gate(bean, &home, P50, true),
         cold_winter_gate(bean, &home),
     ] {
@@ -1120,9 +1120,9 @@ fn the_season_gate_reads_the_degree_days_on_the_base_nearer_the_crops_own() {
     })]);
     // leaf lettuce counts from 4.4 C and needs 405, winged bean from 12.8 C and needs 1078
     assert_eq!(season_gdd_available(need("lettuce-leaf"), &site), 500.0);
-    assert!(season_gdd_gate(need("lettuce-leaf"), &site, P20).passed);
+    assert!(season_gdd_gate(need("lettuce-leaf"), &site).passed);
     assert_eq!(season_gdd_available(need("winged-bean"), &site), 300.0);
-    assert!(!season_gdd_gate(need("winged-bean"), &site, P20).passed);
+    assert!(!season_gdd_gate(need("winged-bean"), &site).passed);
     let mut halfway = need("tomato").clone();
     halfway
         .thermal
@@ -1151,10 +1151,10 @@ fn the_season_gate_carries_a_need_to_the_base_its_supply_is_counted_on() {
         let site = site_with(&[json!({
             "seasonGdd": { "base4C": base_4c, "base10C": base_10c, "percentile": 20 },
         })]);
-        season_gdd_gate(&crop, &site, P20)
+        season_gdd_gate(&crop, &site)
     };
     let okra = [12.8, 432.0, 60.0];
-    // Bergen's season and a warmer one
+    // a season short of the 600 and a warmer one
     assert!(!gate(okra, [0.0, 579.0]).passed);
     assert!(gate(okra, [0.0, 620.0]).passed);
     for (crop, carried, counted_over_10c) in [
@@ -1184,11 +1184,12 @@ fn the_season_gate_carries_a_need_to_the_base_its_supply_is_counted_on() {
     }
 }
 
-/// A crop with a sow window of its own is held to the frost-free season's heat as every annual is,
-/// though the calendar keeps its dates. Garlic needs 2,430 degree-days over 4.4 C, its figures written
-/// out here, and Bergen's season holds 1,406
+/// A crop with a sow window of its own is given the frost-free season's warmth a day for its own
+/// days to maturity. Garlic's figures are written out here: 2,430 degree-days over 4.4 C in 270
+/// days, which is 9 a day. On NASA POWER's record Amherst's 150 days hold 2,382, which is 15.9 a
+/// day, and Bergen's 153 hold 1,332, which is 8.7
 #[test]
-fn the_season_gate_refuses_garlic_on_a_season_short_of_its_heat() {
+fn the_season_gate_holds_garlic_to_the_seasons_warmth_a_day() {
     let mut garlic = need("garlic").clone();
     assert!(garlic.sow_window.is_some());
     let thermal = garlic
@@ -1198,16 +1199,29 @@ fn the_season_gate_refuses_garlic_on_a_season_short_of_its_heat() {
     thermal.gdd_base_c = 4.4;
     thermal.gdd_to_maturity = 2430.0;
     thermal.days_to_maturity = 270.0;
-    let bergen = site_with(&[json!({
-        "seasonGdd": { "base4C": 1406, "base10C": 579, "percentile": 20 },
-    })]);
+    let season = |base_4c: f64, frost_free_days: f64| {
+        let mut site = site_with(&[json!({
+            "seasonGdd": { "base4C": base_4c, "base10C": 579, "percentile": 20 },
+        })]);
+        // the days at the level the degree-days were counted at, the second of the five
+        site.frost[0].frost_free_days =
+            by_percentile([365.0, frost_free_days, 365.0, 365.0, 365.0]);
+        site
+    };
+    assert!(season_gdd_gate(&garlic, &season(2382.0, 150.0)).passed);
     assert_factor(
-        &season_gdd_gate(&garlic, &bergen, P20).limiting,
+        &season_gdd_gate(&garlic, &season(1332.0, 153.0)).limiting,
         PipelineStage::ClimateGate,
         LimitingFactorKind::SeasonGdd,
-        1406.0 / 2430.0,
-        "The frost-free season at the 20 percent risk level supplies about 1406 degree-days (each day's warmth above a base temperature, added up), fewer than the 2430 this crop needs to reach maturity",
+        1332.0 * (270.0 / 153.0) / 2430.0,
+        "The frost-free season at the 20 percent risk level supplies about 1332 degree-days (each day's warmth above a base temperature, added up), fewer than the 2430 this crop needs to reach maturity",
     );
+    // a season longer than the crop's 270 days is counted as it is
+    assert!(season_gdd_gate(&garlic, &season(2500.0, 300.0)).passed);
+    // potato grows inside the season, so 60 days at 11 a day leave it short of its 900
+    let potato = need("potato");
+    assert!(potato.sow_window.is_none());
+    assert!(!season_gdd_gate(potato, &season(660.0, 60.0)).passed);
 }
 
 /// The brief's two dates, the TypeScript test's own, read as a gardener reads them. At the equator
@@ -1295,16 +1309,17 @@ fn each_climate_refusal_says_what_the_typescript_says() {
     );
 
     // winged bean's 1078 degree-days over 12.8 C, which its 77 days carry to 1294 over 10 C, against
-    // a 300 degree-day season, at the 50 percent level
+    // a 300 degree-day season counted at the 20 percent level. The sentence names that level while
+    // the gate is asked at 50
     let short = site_with(&[json!({
         "seasonGdd": { "base4C": 300, "base10C": 300, "percentile": 20 },
     })]);
     assert_factor(
-        &season_gdd_gate(need("winged-bean"), &short, P50).limiting,
+        &climate_gate(need("winged-bean"), &short, P50).limiting,
         climate,
         LimitingFactorKind::SeasonGdd,
         300.0 / 1294.0,
-        "The frost-free season at the 50 percent risk level supplies about 300 degree-days (each day's warmth above a base temperature, added up), fewer than the 1294 this crop needs to reach maturity",
+        "The frost-free season at the 20 percent risk level supplies about 300 degree-days (each day's warmth above a base temperature, added up), fewer than the 1294 this crop needs to reach maturity",
     );
 
     // winged bean at the fixture site, the frost sentence whole, and a storage organ's, whose verb

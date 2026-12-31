@@ -82,10 +82,10 @@ describe('every citekey the runtime hands to a renderer resolves', () => {
   }
 
   it('covers the modules that hold citekeys in code', () => {
-    // the compliance regime table and the frost citation list are module-private, so
-    // they're only reachable through the scan. This proves the scan saw those files
+    // the compliance regime table is module-private, so it's only reachable through the scan. This
+    // proves the scan saw the files that hold keys as literals
     const files = new Set(referencedInSource().map((reference) => reference.file))
-    for (const file of ['sim/compliance.ts', 'recommend/calendar.ts', 'data/companions.ts']) {
+    for (const file of ['sim/compliance.ts', 'data/companions.ts']) {
       expect(files, file).toContain(file)
     }
   })
@@ -118,9 +118,12 @@ describe('every citekey the runtime hands to a renderer resolves', () => {
       { kind: 'light-window', firstAdequateMonth: 4 },
       { kind: 'catalog-window' },
     ]
+    // a frost date's credit follows the weather service that answered, so each is asked for
     for (const basis of bases) {
-      for (const id of calendarCitationsFor(basis, crop)) {
-        expect(CORPUS.has(id), `${basis.kind} cites ${id}`).toBe(true)
+      for (const source of ['nasa-power', 'open-meteo'] as const) {
+        for (const id of calendarCitationsFor(basis, crop, source)) {
+          expect(CORPUS.has(id), `${basis.kind} cites ${id}`).toBe(true)
+        }
       }
     }
 
@@ -148,7 +151,7 @@ describe('every citekey the runtime hands to a renderer resolves', () => {
       ],
     ]
     for (const [owner, basis] of ownSources) {
-      const cited = calendarCitationsFor(basis, owner)
+      const cited = calendarCitationsFor(basis, owner, 'nasa-power')
       expect(cited.length, `${basis.kind} cites nothing for ${owner.id}`).toBeGreaterThan(0)
       for (const id of cited) {
         expect(CORPUS.has(id), `${basis.kind} cites ${id}`).toBe(true)

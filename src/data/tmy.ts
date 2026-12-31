@@ -47,6 +47,7 @@ export const TMY_END_YEAR = 2024
 export const OPEN_METEO_ATTRIBUTION =
   'Open-Meteo historical weather (ECMWF IFS and ERA5), CC BY 4.0'
 export const NASA_POWER_ATTRIBUTION = 'NASA POWER, NASA Langley Research Center'
+export const NASA_POWER_LICENSE = 'Public domain (US Government work)'
 export const PVGIS_ATTRIBUTION = 'PVGIS v5.3, European Commission Joint Research Centre'
 export const NSRDB_ATTRIBUTION = 'NREL NSRDB'
 
@@ -730,7 +731,7 @@ const provenanceFor = (
     'nasa-power': {
       label: 'NASA POWER hourly typical meteorological year',
       measured: 'NASA POWER hourly record, the calendar year',
-      license: 'Public domain (US Government work)',
+      license: NASA_POWER_LICENSE,
       attribution: NASA_POWER_ATTRIBUTION,
     },
     'pvgis-sarah3': {
@@ -938,7 +939,7 @@ const NSRDB_NEAR_ZERO_WIND_NOTE =
  * list, which the simulation says out loud
  */
 export const normalizeWeather = (payload: RawTmyPayload, location: LatLon): WeatherRecord => {
-  // the longitude's whole-hour guess. `resolveSite` stamps the zone the normals name over it
+  // the longitude's whole-hour guess. `resolveSite` stamps the site's zone over it
   const utcOffsetHours = utcOffsetHoursFor(location)
   const elevationM = elevationOfPayload(payload)
   if (payload.source === 'open-meteo' || payload.source === 'nasa-power') {

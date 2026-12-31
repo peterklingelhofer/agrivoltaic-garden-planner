@@ -15,15 +15,19 @@ describe('storage panel', () => {
   it("states what is kept, where it's kept and what isn't kept", async () => {
     const harness = await mount(<StoragePanel />)
     const panel = harness.get('panel-storage').textContent ?? ''
-    expect(panel).toContain('kept in this browser alone')
     /*
       The transcript is one of the things kept, and it's made of somebody's own sentences. A
       panel whose whole job is to say what is kept, listing everything except that, is the
       disclosure failing at the only thing it does. Asserted under the flag because it's only
       true of a build that carries the agent, and a deployed build doesn't
     */
-    if (__AGENT_ENABLED__) expect(panel).toContain('said to the agent')
-    expect(panel).toContain('None of it is uploaded or shared')
+    if (__AGENT_ENABLED__) {
+      expect(panel).toContain('said to the agent')
+      expect(panel).toContain('what you type to the agent goes to the model that reads it')
+    } else {
+      expect(panel).toContain('kept in this browser. Only the location leaves it')
+      expect(panel).toContain('sends it to map, weather and soil services')
+    }
     expect(harness.get('readout-storage-scope').textContent).toContain('No simulation result')
     await harness.unmount()
   })

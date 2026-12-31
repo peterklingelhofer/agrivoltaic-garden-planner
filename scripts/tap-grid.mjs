@@ -7,7 +7,7 @@
 // looks up Amherst when the design has no beds yet, switches to the garden, and taps a 15 x 24
 // grid over the canvas, reading the selected-bed prompt after each tap. Then, for every bed the
 // grid found, forty taps scattered within 20 px of its center, which is about the reach of a
-// fingertip, and the share of them that selected that bed. `--weather <wdir>` answers the two
+// fingertip, and the share of them that selected that bed. `--weather <wdir>` answers the
 // Open-Meteo archive requests and the elevation lookup from <wdir>/{hourly,daily,elevation}.json
 // the way the persona driver does. Needs a `vite preview --port 4173` of the build to measure.
 // Writes <dir>/garden.png, <dir>/result.json and prints the hit map
@@ -55,6 +55,10 @@ if (weatherDir !== null) {
       body: u.includes('daily=') ? served('daily.json') : served('hourly.json'),
     })
   })
+  // NASA POWER is asked first for thirty years. An empty answer sends the app to daily.json
+  await context.route(/power\.larc\.nasa\.gov/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }),
+  )
   if (existsSync(join(weatherDir, 'elevation.json'))) {
     await context.route(/\/api\/v1\/lookup/, (route) =>
       route.fulfill({

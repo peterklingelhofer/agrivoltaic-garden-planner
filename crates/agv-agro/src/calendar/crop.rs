@@ -70,7 +70,7 @@ fn held_to_season_heat(
     };
     if calendar.plantings.is_empty()
         || crop.sow_window.is_some()
-        || season_gdd_gate(crop, site, percentile).passed
+        || season_gdd_gate(crop, site).passed
     {
         return calendar;
     }
@@ -356,7 +356,7 @@ fn annual_calendar(
             // inherits whatever set that floor. A frost basis written here would claim frost
             // provenance for dates the frost anchor never set
             basis: floor.basis.clone(),
-            citations: citations_for(&floor.basis, crop),
+            citations: citations_for(&floor.basis, crop, site.normals.source),
         });
     }
     let method = if raising_days > 0.0 {
@@ -364,7 +364,13 @@ fn annual_calendar(
     } else {
         PlantingMethod::DirectSow
     };
-    plantings.push(planting_window(crop, method, &floor, ceiling.day));
+    plantings.push(planting_window(
+        crop,
+        method,
+        &floor,
+        ceiling.day,
+        site.normals.source,
+    ));
 
     // a second, autumn-maturing sowing, late enough that a full first cycle has finished. For a
     // fall crop the autumn sowing is the first and only one
@@ -375,7 +381,7 @@ fn annual_calendar(
             recommended: fall_sow,
             latest: ceiling.day,
             basis: fall_basis,
-            citations: frost_citations(),
+            citations: frost_citations(site.normals.source),
         });
     }
 
@@ -503,6 +509,7 @@ fn perennial_calendar(mut input: DatedInput<'_>) -> CropCalendar {
             PlantingMethod::TransplantOut,
             &floor,
             anchors.first_fall_freeze,
+            site.normals.source,
         )],
         successions: Vec::new(),
         harvest: perennial_harvest_window(crop, site, &anchors, percentile),
@@ -666,6 +673,7 @@ fn frost_free_calendar(
                             basis: basis_of(run),
                         },
                         f64::from(run.end),
+                        site.normals.source,
                     )
                 })
                 .collect(),
@@ -723,7 +731,7 @@ fn frost_free_calendar(
                 day: f64::from(run.start),
                 basis: basis_of(run),
             };
-            let out = planting_window(crop, method, &floor, latest_in(run));
+            let out = planting_window(crop, method, &floor, latest_in(run), site.normals.source);
             if raising_days == 0.0 {
                 return vec![out];
             }
@@ -735,7 +743,7 @@ fn frost_free_calendar(
                     recommended: indoors,
                     latest: wrap_day_of_year(latest_in(run) - raising_days),
                     basis: floor.basis.clone(),
-                    citations: citations_for(&floor.basis, crop),
+                    citations: citations_for(&floor.basis, crop, site.normals.source),
                 },
                 out,
             ]

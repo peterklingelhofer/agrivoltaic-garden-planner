@@ -360,6 +360,23 @@ describe('a sampled band the reanalysis disagrees with', () => {
     ).toBeCloseTo(-40, 6)
   })
 
+  it("keeps the map's band alone where NASA POWER's nights stand in for Open-Meteo's", async () => {
+    const { time } = (dailyBody(-40) as { daily: { time: string[] } }).daily
+    const byDay = Object.fromEntries(time.map((day) => [day.replaceAll('-', ''), -40]))
+    const names = ['T2M_MIN', 'T2M_MAX', 'T2M', 'PRECTOTCORR', 'ALLSKY_SFC_SW_DWN']
+    const parameter = Object.fromEntries(names.map((name) => [name, byDay]))
+    fetchJson.mockImplementation((upstream: unknown) =>
+      upstream === 'nasa-power'
+        ? Promise.resolve({ properties: { parameter } })
+        : Promise.reject(new Error('refused')),
+    )
+    // off the grid the stand-in is the only reading there is
+    const [berlin] = await hardinessAt(SITES.berlin)
+    expect(berlin?.zoneLabel).toBe('3a')
+    const ratings = await hardinessAt(SITES.amherst)
+    expect(ratings.map((rating) => rating.zoneLabel)).toEqual(['6a'])
+  })
+
   it('reports one rating when the two land in the same band', async () => {
     fetchJson.mockResolvedValue(dailyBody((-8 - 32) / 1.8))
     const ratings = await hardinessAt(SITES.amherst)

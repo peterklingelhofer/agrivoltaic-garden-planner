@@ -245,6 +245,7 @@ export const AgendaPanel = (): ReactElement => {
         calendars: calendars.status === 'ready' ? calendars.value : EMPTY_LIST,
         catalog: catalog.status === 'ready' ? catalog.value : EMPTY_LIST,
         frostRiskPercentile: frostPercentile,
+        normalsSource: site?.normals.source ?? null,
         today: dayOfYearAt(todayUtcMillis, site),
       }),
     [plot, calendars, catalog, frostPercentile, todayUtcMillis, site],

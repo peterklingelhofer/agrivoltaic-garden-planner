@@ -17,6 +17,7 @@ import {
   sampleClassGrid,
   staticLayerLicenses,
 } from './static-layers'
+import { NASA_POWER_ATTRIBUTION, NASA_POWER_LICENSE } from './tmy'
 
 /** A `TmySeries` as the crate's `WeatherYear`: the boundary's own columns and the three it adds */
 export interface WeatherYearFile {
@@ -112,7 +113,8 @@ export const placeFiles = async (
 ): Promise<PlaceFiles> => {
   /*
     The license and attribution of each source, as the attribution panel shows them: the weather's
-    from its own series, everything else from `staticLayerLicenses`, which credits Open-Meteo under
+    from its own series, NASA POWER's from `tmy.ts`, since its normals can sit beside another
+    source's hours, and everything else from `staticLayerLicenses`, which credits Open-Meteo under
     the id `open-meteo-era5`
   */
   const credits = new Map<string, { license: string; attribution: string } | undefined>(
@@ -122,6 +124,7 @@ export const placeFiles = async (
     ]),
   )
   credits.set('open-meteo', credits.get('open-meteo-era5'))
+  credits.set('nasa-power', { license: NASA_POWER_LICENSE, attribution: NASA_POWER_ATTRIBUTION })
   credits.set(weather.source, {
     license: weather.provenance.license,
     attribution: weather.provenance.attribution,
@@ -136,13 +139,13 @@ export const placeFiles = async (
 
   const koppenGrid = decodeClassGrid(await (await fetch(KOPPEN_GRID_PATH)).arrayBuffer())
   const koppenFromGrid = koppenGrid !== null && sampleClassGrid(koppenGrid, site.location) !== null
-  // a temperature rating is the PRISM grid's or the daily normals' own, and NRCan's is its grid's
+  // a temperature rating is the PRISM grid's or a weather record's, and NRCan's is its grid's
   const hardinessSource = (rating: HardinessRating): string =>
     rating.scheme === 'nrcan'
       ? 'nrcan-hardiness'
       : rating.basis === 'grid'
         ? 'usda-phzm-2023'
-        : site.normals.source
+        : (rating.source ?? site.normals.source)
 
   const provenance: PlaceProvenance = {
     slug,

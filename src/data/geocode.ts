@@ -197,7 +197,7 @@ export const reverseGeocode = async (
  * India, so without the country the nearest point to Mumbai is Karachi's. `utcOffsetHoursFor` gives
  * whole hours from the longitude, with no zone name and no daylight saving, and is kept only as the
  * last resort below and for the callers that read a fixed offset directly. `resolveSite` replaces
- * both with the IANA zone the daily normals name. These stand only where no zone is known
+ * both with the IANA zone Open-Meteo names. These stand only where no zone is known
  */
 export const utcOffsetHoursFor = (location: LatLon): number =>
   Math.round(location.longitudeDeg / 15)

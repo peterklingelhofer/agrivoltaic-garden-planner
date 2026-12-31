@@ -105,7 +105,7 @@ const SOIL_PATH = `${PROXY_PREFIX}/soilgrids/soilgrids/v2.0/properties/query`
 const soilQuery = (lat: number, lon: number): string =>
   `lat=${String(lat)}&lon=${String(lon)}&property=phh2o&property=clay&property=sand&property=soc&depth=0-5cm&value=mean`
 
-/** the two open-meteo requests `src/data` actually builds, in their own words */
+/** the open-meteo requests of `src/data` in their two shapes, days and hours */
 const NORMALS_QUERY =
   'latitude=42.3736&longitude=-72.5199&start_date=1991-01-01&end_date=2020-12-31&daily=temperature_2m_min&timezone=UTC'
 const HOURLY_QUERY =

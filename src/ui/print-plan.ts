@@ -194,6 +194,7 @@ export const buildPrintSheet = (input: PrintInputs): PrintSheet => {
     calendars: input.calendars,
     catalog: input.catalog,
     frostRiskPercentile: input.frostPercentile,
+    normalsSource: input.site?.normals.source ?? null,
     today: input.today as never,
   })
   const jobs = agenda.groups.map((group) => ({

@@ -26,6 +26,7 @@ import type { Crop, DliClass, ThermalRequirement } from '../types/crop'
 import type { BedLight } from '../types/light'
 import type { ExceedancePercentile, Site } from '../types/site'
 import type { DayOfYear, Days } from '../types/units'
+import type { WeatherSourceId } from '../types/weather'
 import { photoperiodGate, seasonGddAvailable, shortDaysFrom } from './stages/climate-gate'
 
 /**
@@ -52,16 +53,16 @@ const MONTH_MID_DAY: readonly number[] = MONTH_START_DAY.map(
  * that lands between two of them cuts the season in half and the later event reads as the
  * earlier one.
  *
- * A fixed lead before the last spring freeze doesn't do that, and at a hot site it fails hard.
- * Phoenix's last spring freeze is day 35, so a 120 day lead would wrap the origin back to day 280,
- * seven weeks INTO the season it is meant to precede. A cucumber sown day 285 to beat a day 340
- * freeze would then sit 5 days after the origin and its day 121 floor 206 days after it, so a 164
- * day planting window would come out negative and the crop would be refused `season-too-short` by
- * 201 days at a site with a 305 day frost-free season. The same wrap would start the
- * soil-temperature search in October and have it answer with the first day it looked at.
+ * A fixed lead before the last spring freeze doesn't do that, and at a hot site it fails hard. On
+ * Open-Meteo's record Phoenix's last spring freeze is day 35, so a 120 day lead would wrap the
+ * origin back to day 280, seven weeks INTO the season it is meant to precede. A cucumber sown day
+ * 285 to beat a day 340 freeze would then sit 5 days after the origin and its day 121 floor 206 days
+ * after it, so a 164 day planting window would come out negative and the crop would be refused
+ * `season-too-short` by 201 days at a site with a 305 day frost-free season. The same wrap would
+ * start the soil-temperature search in October and have it answer with the first day it looked at.
  *
  * The midpoint of the FROST gap isn't the fix either, and here's why, so nobody
- * tries it again: at Phoenix's 50th percentile the freeze pair is day 353 to day 9, a gap of 21
+ * tries it again: at that record's 50th percentile the freeze pair is day 353 to day 9, a gap of 21
  * days, and every crop with a frost offset of -14 or -28 days starts before its midpoint.
  *
  * The coldest point of the year is outside both. It's where a garden's year actually turns
@@ -146,10 +147,10 @@ export const INDOOR_RAISING_DAYS: Readonly<Record<DliClass, number>> = {
 }
 
 export const CALENDAR_PROVENANCE_NOTE =
-  "Frost dates are computed from the daily climate normals for this place (Open-Meteo, or NASA POWER when Open-Meteo has no answer) at the chosen frost exceedance percentile, the share of years a frost falls outside the dates. The frost offset, the minimum soil temperature and the days-to-maturity figure are curated from land-grant Extension guidance. That guidance isn't in the Sources list, so those three have no citation of their own"
+  "Frost dates are computed from the daily climate normals for this place (NASA POWER, or Open-Meteo when NASA POWER has no answer) at the chosen frost exceedance percentile, the share of years a frost falls outside the dates. The frost offset, the minimum soil temperature and the days-to-maturity figure are curated from land-grant Extension guidance. That guidance isn't in the Sources list, so those three have no citation of their own"
 
 export const FROST_FREE_NOTE =
-  "The record has no frost at this risk setting, so every date is a soil-temperature date. The monthly mean air temperature for this place (Open-Meteo, or NASA POWER when Open-Meteo has no answer) stands in for soil temperature at seeding depth. The minimum soil temperature and the days-to-maturity figure are curated from land-grant Extension guidance. That guidance isn't in the Sources list, so they have no citation of their own"
+  "The record has no frost at this risk setting, so every date is a soil-temperature date. The monthly mean air temperature for this place (NASA POWER, or Open-Meteo when NASA POWER has no answer) stands in for soil temperature at seeding depth. The minimum soil temperature and the days-to-maturity figure are curated from land-grant Extension guidance. That guidance isn't in the Sources list, so they have no citation of their own"
 
 export const SOIL_PROXY_NOTE =
   'The soil-temperature date uses the monthly mean air temperature as a proxy for soil temperature at seeding depth, so the date can come too early in a cold, wet spring'
@@ -222,18 +223,30 @@ const withWetSeason = (site: Site, first: string): string[] => {
 export const FALL_HARVEST_NO_ROOM_NOTE =
   'This crop is usually sown late to mature into autumn, but the season here has no room for a late sowing, so the spring dates stand'
 
-const FROST_CITATIONS: readonly CitationId[] = ['open-meteo']
+/**
+ * The frost dates rest on the daily climate normals, credited to the service that answered with
+ * them. Nothing is credited while there's no site: before a place is looked up, while a lookup is
+ * out and after one fails
+ */
+const frostCitations = (source: WeatherSourceId | null): readonly CitationId[] => {
+  if (source === null) return []
+  return [source === 'nasa-power' ? 'nasa-power' : 'open-meteo']
+}
 
-export const citationsFor = (basis: CalendarBasis, crop: Crop): readonly CitationId[] => {
+export const citationsFor = (
+  basis: CalendarBasis,
+  crop: Crop,
+  source: WeatherSourceId | null,
+): readonly CitationId[] => {
   switch (basis.kind) {
     case 'frost-offset':
     case 'soil-temperature':
     case 'days-to-maturity':
-      return FROST_CITATIONS
+      return frostCitations(source)
     case 'light-window':
       return crop.light.dliMinMolM2Day.citations
     case 'harvest-calendar':
-      return [...(crop.perennialHarvest?.citations ?? []), ...FROST_CITATIONS]
+      return [...(crop.perennialHarvest?.citations ?? []), ...frostCitations(source)]
     case 'day-length':
       return [
         ...(crop.photoperiod?.criticalCitations ?? []),
@@ -401,6 +414,7 @@ const plantingWindow = (
   method: PlantingMethod,
   floor: DatedBasis,
   latest: DayOfYear,
+  source: WeatherSourceId,
 ): PlantingWindow => ({
   method,
   earliest: floor.day,
@@ -408,7 +422,7 @@ const plantingWindow = (
   recommended: floor.day,
   latest,
   basis: floor.basis,
-  citations: citationsFor(floor.basis, crop),
+  citations: citationsFor(floor.basis, crop, source),
 })
 
 const barren = (
@@ -834,11 +848,11 @@ const annualCalendar = (input: AnnualInput): CropCalendar => {
       // whatever constraint set that floor. Hardcoding a frost basis here would claim frost
       // provenance for dates the frost anchor never determined
       basis: floor.basis,
-      citations: citationsFor(floor.basis, crop),
+      citations: citationsFor(floor.basis, crop, site.normals.source),
     })
   }
   const method: PlantingMethod = raisingDays > 0 ? 'transplant-out' : 'direct-sow'
-  plantings.push(plantingWindow(crop, method, floor, ceiling.day))
+  plantings.push(plantingWindow(crop, method, floor, ceiling.day, site.normals.source))
 
   // a second, autumn-maturing sowing, late enough that a full first cycle has finished. For a
   // fall crop it is the first and only one
@@ -852,7 +866,7 @@ const annualCalendar = (input: AnnualInput): CropCalendar => {
         kind: 'days-to-maturity',
         backedOffDays: (fieldDays + crop.harvestDurationDays) as Days,
       },
-      citations: FROST_CITATIONS,
+      citations: frostCitations(site.normals.source),
     })
   }
 
@@ -964,7 +978,9 @@ const perennialCalendar = (input: DatedInput): CropCalendar => {
   const floor = plantingFloor(input)
   return {
     cropId: crop.id,
-    plantings: [plantingWindow(crop, 'transplant-out', floor, anchors.firstFallFreeze)],
+    plantings: [
+      plantingWindow(crop, 'transplant-out', floor, anchors.firstFallFreeze, site.normals.source),
+    ],
     successions: [],
     harvest: perennialHarvestWindow(crop, site, anchors, percentile),
     feasibility: { kind: 'no-thermal-data' },
@@ -1169,7 +1185,13 @@ const frostFreeCalendar = (input: CalendarInput, anchors: SeasonAnchors): CropCa
     return {
       cropId: crop.id,
       plantings: runs.map((run) =>
-        plantingWindow(crop, 'transplant-out', { day: run.start, basis: basisOf(run) }, run.end),
+        plantingWindow(
+          crop,
+          'transplant-out',
+          { day: run.start, basis: basisOf(run) },
+          run.end,
+          site.normals.source,
+        ),
       ),
       successions: [],
       harvest,
@@ -1196,7 +1218,7 @@ const frostFreeCalendar = (input: CalendarInput, anchors: SeasonAnchors): CropCa
   const method: PlantingMethod = raisingDays > 0 ? 'transplant-out' : 'direct-sow'
   const plantings = usable.flatMap((run): PlantingWindow[] => {
     const floor: DatedBasis = { day: run.start, basis: basisOf(run) }
-    const out = plantingWindow(crop, method, floor, latestIn(run))
+    const out = plantingWindow(crop, method, floor, latestIn(run), site.normals.source)
     if (raisingDays === 0) return [out]
     const indoors = wrapDayOfYear(run.start - raisingDays)
     return [
@@ -1206,7 +1228,7 @@ const frostFreeCalendar = (input: CalendarInput, anchors: SeasonAnchors): CropCa
         recommended: indoors,
         latest: wrapDayOfYear(latestIn(run) - raisingDays),
         basis: floor.basis,
-        citations: citationsFor(floor.basis, crop),
+        citations: citationsFor(floor.basis, crop, site.normals.source),
       },
       out,
     ]

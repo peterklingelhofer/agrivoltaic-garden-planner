@@ -276,7 +276,9 @@ if (years.length === 0) {
 console.log(
   `normals from ${site.normals.source}, soil ${site.soil.sourceId}${
     site.soil.unreachable === true ? ' (SoilGrids unreachable)' : ''
-  }, Koppen ${site.koppenCode}, elevation ${String(site.elevationM)} m, zone ${site.timezone}`,
+  }, Koppen ${site.koppenCode}, elevation ${String(site.elevationM)} m, zone ${site.timezone} (${
+    site.timezoneBasis
+  }), hardiness ${site.hardiness.map((r) => `${r.zoneLabel} (${r.source ?? r.scheme})`).join(', ')}`,
 )
 console.log(`game/assets/places/${slug}/ written:`)
 for (const name of written) {

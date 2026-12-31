@@ -28,6 +28,7 @@ use agv_agro::types::ExceedancePercentile::{P10, P20, P50};
 use agv_agro::types::{
     BedLight, BedLightAtHeight, Crop, DtmReference, ExceedancePercentile, GrowingWindow,
     LightHomogeneity, PerennialHarvest, PhotoperiodTrigger, RasterQuality, Site, SkySubdivision,
+    WeatherSourceId,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -885,7 +886,7 @@ fn gives_no_dates_to_a_crop_the_season_gate_refuses_on_heat() {
     assert_eq!(kind(&raised.feasibility), "needs-indoor-start");
     // and the same for every crop the calendar dates by itself
     for crop in catalog().iter().filter(|crop| crop.sow_window.is_none()) {
-        if !season_gdd_gate(crop, &cool, P20).passed {
+        if !season_gdd_gate(crop, &cool).passed {
             let calendar = calendar_for(crop, P20, 0.0, &cool);
             assert!(calendar.plantings.is_empty(), "{}", crop.id);
         }
@@ -921,8 +922,9 @@ fn dates_the_same_crop_once_the_season_holds_its_need() {
 }
 
 /// Garlic goes in in October and comes out the next summer, so it's in the ground through months the
-/// frost-free season's heat leaves out. The season gate refuses it on a season of 1,406 degree-days
-/// over 4.4 C, the calendar leaves its own sow window alone, and no note says it's short of heat
+/// frost-free season's heat leaves out. The season gate refuses it on 900 degree-days over 4.4 C in
+/// 155 days, and the calendar leaves its own sow window alone. The note on maturity says how long
+/// the season's warmth a day stretches it, and no note says the season falls short
 #[test]
 fn keeps_the_dates_of_a_crop_with_its_own_sow_window_on_a_season_short_of_its_heat() {
     let garlic = need("garlic");
@@ -930,15 +932,23 @@ fn keeps_the_dates_of_a_crop_with_its_own_sow_window_on_a_season_short_of_its_he
         .sow_window
         .as_ref()
         .expect("garlic carries a sow window");
-    let cool = season_of(579);
-    assert!(!season_gdd_gate(garlic, &cool, P20).passed);
+    let cool = site_with(vec![json!({
+        "seasonGdd": { "base4C": 900, "base10C": 579, "percentile": 20 },
+    })]);
+    assert!(!season_gdd_gate(garlic, &cool).passed);
     let calendar = calendar_for(garlic, P20, 0.0, &cool);
     assert_eq!(
         windows_of(&calendar),
         [(PlantingMethod::DirectSow, window.earliest, window.latest)]
     );
     assert_eq!(kind(&calendar.feasibility), "fits");
-    assert_eq!(calendar.notes, [CALENDAR_PROVENANCE_NOTE]);
+    assert_eq!(
+        calendar.notes,
+        [
+            CALENDAR_PROVENANCE_NOTE,
+            "The heat supply here stretches maturity from the catalog's 270 days to about 419",
+        ]
+    );
 }
 
 #[test]
@@ -1360,7 +1370,7 @@ fn gives_no_dates_without_frost_to_a_crop_the_season_gate_refuses_on_heat() {
         ]
     );
     for crop in catalog().iter().filter(|crop| crop.sow_window.is_none()) {
-        if !season_gdd_gate(crop, &cool, P20).passed {
+        if !season_gdd_gate(crop, &cool).passed {
             assert!(at(crop, &cool).plantings.is_empty(), "{}", crop.id);
         }
     }
@@ -1691,14 +1701,19 @@ fn is_picked_from_the_first_short_days_at_a_site_with_frost_that_the_gate_admits
         }
     );
     assert_eq!(
-        citations_for(&calendar.harvest.basis, bean),
+        citations_for(&calendar.harvest.basis, bean, WeatherSourceId::OpenMeteo),
         [
             "tribhuvan2026-winged-bean-photoperiod",
             "nakamura1989-winged-bean-okinawa",
         ]
     );
     // a crop with no day-length figures has none to cite
-    assert!(citations_for(&calendar.harvest.basis, need("tomato")).is_empty());
+    assert!(citations_for(
+        &calendar.harvest.basis,
+        need("tomato"),
+        WeatherSourceId::OpenMeteo
+    )
+    .is_empty());
 }
 
 #[test]
@@ -1941,7 +1956,7 @@ fn keeps_the_days_to_maturity_of_a_crop_with_no_day_length_figures() {
         }
     );
     assert_eq!(
-        citations_for(&calendar.harvest.basis, tomato),
+        citations_for(&calendar.harvest.basis, tomato, WeatherSourceId::OpenMeteo),
         ["open-meteo"]
     );
 }
@@ -1965,6 +1980,12 @@ fn never_attaches_a_citation_the_basis_doesnt_support() {
             }
         }
     }
+    // a place whose normals came from NASA POWER credits it for the frost date
+    let mut nasa = site_fixture();
+    nasa.normals.source = WeatherSourceId::NasaPower;
+    let pea = crop_calendar(need("pea-garden"), &nasa, &light, P20);
+    assert_eq!(kind(&pea.plantings[0].basis), "frost-offset");
+    assert_eq!(pea.plantings[0].citations, ["nasa-power"]);
 }
 
 // determinism
@@ -2570,7 +2591,11 @@ fn sows_the_last_succession_on_the_ceiling_where_the_interval_lands_on_it() {
 fn cites_a_harvest_calendar_source_before_the_climate_normals() {
     let strawberry = need("strawberry");
     assert_eq!(
-        citations_for(&default_calendar(strawberry).harvest.basis, strawberry),
+        citations_for(
+            &default_calendar(strawberry).harvest.basis,
+            strawberry,
+            WeatherSourceId::OpenMeteo
+        ),
         [
             "umn-extension-2024-strawberries",
             "noaa-ncei-2021-climate-normals-1991-2020",

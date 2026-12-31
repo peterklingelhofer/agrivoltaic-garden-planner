@@ -757,15 +757,14 @@ const agendaOf = (state: AppState): Agenda | null => {
   if (plot === null || state.calendars.status !== 'ready' || state.catalog.status !== 'ready') {
     return null
   }
+  const site = state.site.status === 'ready' ? state.site.value : null
   return buildAgenda({
     beds: plot.beds,
     calendars: state.calendars.value,
     catalog: state.catalog.value,
     frostRiskPercentile: state.frostPercentile,
-    today: dayOfYearAt(
-      state.todayUtcMillis,
-      state.site.status === 'ready' ? state.site.value : null,
-    ),
+    normalsSource: site?.normals.source ?? null,
+    today: dayOfYearAt(state.todayUtcMillis, site),
   })
 }
 

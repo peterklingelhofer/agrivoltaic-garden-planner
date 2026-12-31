@@ -67,7 +67,7 @@ export const capitalizeSentence = (sentence: string): string =>
 
 /**
  * A wait, in the unit a reader would use for it. Seconds while a minute is in sight, minutes
- * for the rest of an hour, hours and minutes beyond that: Open-Meteo refusing for the day comes
+ * for the rest of an hour, hours and minutes beyond that: a service that refuses for the day comes
  * back after midnight UTC, and "Trying again in 31,260 s" is a number nobody can read as a time
  */
 export const waitLabel = (seconds: number): string => {

@@ -123,6 +123,34 @@ describe('an upstream that never answers', () => {
   })
 })
 
+describe('a request straight to a service', () => {
+  /**
+   * Firefox and Safari ask a service's permission before they send it a header outside the browser's
+   * short safe list, and NASA POWER answers that question with a 404, so the request fails there
+   */
+  it('carries no header a browser asks permission for', async () => {
+    const stub = slowBody(0)
+    globalThis.fetch = stub
+    await callDirect()
+    expect(stub).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ headers: { Accept: 'application/json' } }),
+    )
+  })
+
+  it('passes the Worker by where the caller asks, and is given only its own deadline', async () => {
+    const stub = silent()
+    globalThis.fetch = stub
+    const options = { ...OPTIONS, direct: true }
+    const request = fetchJson('open-meteo', '/v1/archive', new URLSearchParams({ q: '1' }), options)
+    await expect(request).rejects.toThrow(UpstreamTimeout)
+    expect(stub).toHaveBeenCalledWith(
+      'https://archive-api.open-meteo.com/v1/archive?q=1',
+      expect.anything(),
+    )
+  })
+})
+
 describe('an upstream whose body is slower than the deadline', () => {
   it('is read to the end, because the deadline is on the headers and nothing else', async () => {
     globalThis.fetch = slowBody(OPTIONS.deadlineMs * 3)
@@ -264,6 +292,16 @@ describe('an upstream that answers with an error status', () => {
     expect(upstream.status).toBe(503)
   })
 
+  it('says in words that a service could not be reached', async () => {
+    globalThis.fetch = vi.fn(() =>
+      Promise.reject(new TypeError('Failed to fetch')),
+    ) as unknown as typeof fetch
+    const error = await callDirect().catch((reason: unknown) => reason)
+    expect(error).toBeInstanceOf(UpstreamError)
+    expect((error as UpstreamError).message).toBe(plainUpstreamMessage('nasa-power', 0))
+    expect((error as UpstreamError).detail).toContain('Failed to fetch')
+  })
+
   it('never names a hostname to a grower, whatever the failure was', () => {
     for (const status of [0, 404, 429, 500, 503, 403]) {
       expect(plainUpstreamMessage('open-meteo', status)).not.toMatch(/open-meteo|http|[0-9]{3}/)
@@ -324,9 +362,9 @@ describe('the client and the allowlist agree on every proxied path', () => {
     // A loop over the list would still pass if the list were emptied
     expect(WORKER_PROXIED).toContain('open-meteo')
     /**
-     * And the place-name lookup, named here because a browser may not set a User-Agent: every
-     * Nominatim search sent from the browser would arrive anonymous against a policy that asks
-     * callers to identify themselves, and nothing in the client can fix that
+     * And the place-name lookup, named here because Chrome drops the User-Agent a page sets: its
+     * Nominatim searches would arrive anonymous against a policy that asks callers to identify
+     * themselves, and nothing in the client can fix that
      */
     expect(WORKER_PROXIED).toContain('nominatim')
     expect(WORKER_PROXIED).toContain('photon')
@@ -341,8 +379,8 @@ describe('the client and the allowlist agree on every proxied path', () => {
     expect(requestUrl('soilgrids', '/soilgrids/v2.0/properties/query', new URLSearchParams())).toBe(
       `${PROXY_PREFIX}/soilgrids/soilgrids/v2.0/properties/query`,
     )
-    // what stays browser-direct stays browser-direct: these have no key, no policy and no
-    // per-visit call, so putting them behind an edge would buy nothing and cost a hop
+    // what stays browser-direct stays browser-direct: these have no key and no policy, so putting
+    // them behind an edge would buy nothing and cost a hop
     for (const upstream of BROWSER_DIRECT) {
       expect(requestUrl(upstream, '/x', new URLSearchParams()), upstream).not.toContain(
         PROXY_PREFIX,
@@ -353,7 +391,7 @@ describe('the client and the allowlist agree on every proxied path', () => {
 
 /**
  * A decade of measured weather ending in 2024 can't change, and a lookup that fetched it again on
- * every reload would pay about 600 of Open-Meteo's weighted calls each time, against an allowance
+ * every reload would pay about 314 of Open-Meteo's weighted calls each time, against an allowance
  * of 600 a minute and 5,000 an hour from one address. What is held is the response itself, in the
  * browser's own Cache Storage under the request URL. What is asserted is that the second ask never
  * reaches `fetch`, that the first is stored, and that nothing is stored for a request that didn't

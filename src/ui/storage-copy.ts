@@ -23,8 +23,8 @@ const TRANSCRIPT = 'anything you have said to the agent'
  * is the disclosure failing at the only thing it does
  */
 export const KEPT = __AGENT_ENABLED__
-  ? `Your location, plot, arrays, beds, plantings and preferences, and ${TRANSCRIPT}, are kept in this browser alone. None of it is uploaded or shared`
-  : 'Your location, plot, arrays, beds, plantings and preferences are kept in this browser alone. None of it is uploaded or shared'
+  ? `Your location, plot, arrays, beds, plantings and preferences, and ${TRANSCRIPT}, are kept in this browser. Two things leave it: looking up a place sends the location to map, weather and soil services, and what you type to the agent goes to the model that reads it`
+  : 'Your location, plot, arrays, beds, plantings and preferences are kept in this browser. Only the location leaves it: looking up a place sends it to map, weather and soil services'
 
 /**
  * What "Forget saved design" actually costs, said before it's paid.
