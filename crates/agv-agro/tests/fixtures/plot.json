@@ -72,42 +72,42 @@
       "waterHarvesting": [],
       "plantings": [
         {
-          "id": "bed-1:tomato:88",
+          "id": "bed-1:tomato:93",
           "bedId": "bed-1",
           "cropId": "tomato",
           "cultivarId": null,
           "role": "target-crop",
           "tier": "shrub",
-          "sowDay": 88,
+          "sowDay": 93,
           "sowTyped": false,
-          "harvestStartDay": 224,
-          "harvestEndDay": 284,
+          "harvestStartDay": 225,
+          "harvestEndDay": 285,
           "plantCount": 10
         },
         {
-          "id": "bed-1:lablab:130",
+          "id": "bed-1:lablab:135",
           "bedId": "bed-1",
           "cropId": "lablab",
           "cultivarId": null,
           "role": "target-crop",
           "tier": "overstory",
-          "sowDay": 130,
+          "sowDay": 135,
           "sowTyped": false,
           "harvestStartDay": 236,
           "harvestEndDay": 281,
           "plantCount": 12
         },
         {
-          "id": "bed-1:napa-cabbage:93",
+          "id": "bed-1:napa-cabbage:105",
           "bedId": "bed-1",
           "cropId": "napa-cabbage",
           "cultivarId": null,
           "role": "target-crop",
           "tier": "herb-ground",
-          "sowDay": 93,
+          "sowDay": 105,
           "sowTyped": false,
-          "harvestStartDay": 163,
-          "harvestEndDay": 177,
+          "harvestStartDay": 175,
+          "harvestEndDay": 189,
           "plantCount": 27
         }
       ]
@@ -155,42 +155,42 @@
       "waterHarvesting": [],
       "plantings": [
         {
-          "id": "bed-2:tomato:88",
+          "id": "bed-2:tomato:93",
           "bedId": "bed-2",
           "cropId": "tomato",
           "cultivarId": null,
           "role": "target-crop",
           "tier": "shrub",
-          "sowDay": 88,
+          "sowDay": 93,
           "sowTyped": false,
-          "harvestStartDay": 224,
-          "harvestEndDay": 284,
+          "harvestStartDay": 225,
+          "harvestEndDay": 285,
           "plantCount": 10
         },
         {
-          "id": "bed-2:lablab:130",
+          "id": "bed-2:lablab:135",
           "bedId": "bed-2",
           "cropId": "lablab",
           "cultivarId": null,
           "role": "target-crop",
           "tier": "overstory",
-          "sowDay": 130,
+          "sowDay": 135,
           "sowTyped": false,
           "harvestStartDay": 236,
           "harvestEndDay": 281,
           "plantCount": 12
         },
         {
-          "id": "bed-2:napa-cabbage:93",
+          "id": "bed-2:napa-cabbage:105",
           "bedId": "bed-2",
           "cropId": "napa-cabbage",
           "cultivarId": null,
           "role": "target-crop",
           "tier": "herb-ground",
-          "sowDay": 93,
+          "sowDay": 105,
           "sowTyped": false,
-          "harvestStartDay": 163,
-          "harvestEndDay": 177,
+          "harvestStartDay": 175,
+          "harvestEndDay": 189,
           "plantCount": 27
         }
       ]
@@ -238,30 +238,30 @@
       "waterHarvesting": [],
       "plantings": [
         {
-          "id": "bed-3:cilantro:93",
+          "id": "bed-3:good-king-henry:94",
           "bedId": "bed-3",
-          "cropId": "cilantro",
+          "cropId": "good-king-henry",
           "cultivarId": null,
           "role": "target-crop",
           "tier": "herb-ground",
-          "sowDay": 93,
+          "sowDay": 94,
           "sowTyped": false,
-          "harvestStartDay": 138,
-          "harvestEndDay": 152,
-          "plantCount": 225
+          "harvestStartDay": 244,
+          "harvestEndDay": 274,
+          "plantCount": 32
         },
         {
-          "id": "bed-3:lovage:91",
+          "id": "bed-3:lovage:94",
           "bedId": "bed-3",
           "cropId": "lovage",
           "cultivarId": null,
           "role": "target-crop",
           "tier": "shrub",
-          "sowDay": 91,
+          "sowDay": 94,
           "sowTyped": false,
-          "harvestStartDay": 107,
-          "harvestEndDay": 303,
-          "plantCount": 15
+          "harvestStartDay": 119,
+          "harvestEndDay": 291,
+          "plantCount": 14
         }
       ]
     },
@@ -308,42 +308,42 @@
       "waterHarvesting": [],
       "plantings": [
         {
-          "id": "bed-4:tomato:88",
+          "id": "bed-4:tomato:93",
           "bedId": "bed-4",
           "cropId": "tomato",
           "cultivarId": null,
           "role": "target-crop",
           "tier": "shrub",
-          "sowDay": 88,
+          "sowDay": 93,
           "sowTyped": false,
-          "harvestStartDay": 224,
-          "harvestEndDay": 284,
+          "harvestStartDay": 225,
+          "harvestEndDay": 285,
           "plantCount": 10
         },
         {
-          "id": "bed-4:lablab:130",
+          "id": "bed-4:lablab:135",
           "bedId": "bed-4",
           "cropId": "lablab",
           "cultivarId": null,
           "role": "target-crop",
           "tier": "overstory",
-          "sowDay": 130,
+          "sowDay": 135,
           "sowTyped": false,
           "harvestStartDay": 236,
           "harvestEndDay": 281,
           "plantCount": 12
         },
         {
-          "id": "bed-4:napa-cabbage:93",
+          "id": "bed-4:napa-cabbage:105",
           "bedId": "bed-4",
           "cropId": "napa-cabbage",
           "cultivarId": null,
           "role": "target-crop",
           "tier": "herb-ground",
-          "sowDay": 93,
+          "sowDay": 105,
           "sowTyped": false,
-          "harvestStartDay": 163,
-          "harvestEndDay": 177,
+          "harvestStartDay": 175,
+          "harvestEndDay": 189,
           "plantCount": 27
         }
       ]

@@ -1,16 +1,16 @@
 {
   "version": 7,
-  "savedAtUtcMillis": 1798271714255,
+  "savedAtUtcMillis": 1798678359599,
   "sceneTimeUtcMillis": 1723491000000,
   "example": {
     "label": "Example agrivoltaic garden, Phoenix, Arizona",
-    "generatedAtUtc": "2026-12-26T07:55:14.255Z",
+    "generatedAtUtc": "2026-12-31T00:52:39.599Z",
     "generator": "scripts/bake-example-garden.mjs",
     "siteLabel": "Phoenix, Arizona",
     "weather": "open-meteo typical meteorological year, 8760 hours",
     "backend": "tregenza-mf1",
     "targetCellSizeM": 0.4,
-    "bakeElapsedMs": 2041,
+    "bakeElapsedMs": 582,
     "quantizationErrorMolM2Day": 0.007293701171875,
     "notes": [
       "70 x 90 cells at 0.4 m, baked on the CPU reference backend",
@@ -99,17 +99,17 @@
           "waterHarvesting": [],
           "plantings": [
             {
-              "id": "bed-1:pigeon-pea:152",
+              "id": "bed-1:winged-bean:152",
               "bedId": "bed-1",
-              "cropId": "pigeon-pea",
+              "cropId": "winged-bean",
               "cultivarId": null,
               "role": "target-crop",
-              "tier": "shrub",
+              "tier": "overstory",
               "sowDay": 152,
               "sowTyped": false,
-              "harvestStartDay": 309,
-              "harvestEndDay": 339,
-              "plantCount": 10
+              "harvestStartDay": 316,
+              "harvestEndDay": 347,
+              "plantCount": 14
             },
             {
               "id": "bed-1:napa-cabbage:60",
@@ -125,17 +125,17 @@
               "plantCount": 27
             },
             {
-              "id": "bed-1:winged-bean:152",
+              "id": "bed-1:tomato:79",
               "bedId": "bed-1",
-              "cropId": "winged-bean",
+              "cropId": "tomato",
               "cultivarId": null,
               "role": "target-crop",
-              "tier": "overstory",
-              "sowDay": 152,
+              "tier": "shrub",
+              "sowDay": 79,
               "sowTyped": false,
-              "harvestStartDay": 316,
-              "harvestEndDay": 353,
-              "plantCount": 14
+              "harvestStartDay": 201,
+              "harvestEndDay": 261,
+              "plantCount": 10
             }
           ]
         },
@@ -191,7 +191,7 @@
               "sowDay": 152,
               "sowTyped": false,
               "harvestStartDay": 316,
-              "harvestEndDay": 353,
+              "harvestEndDay": 347,
               "plantCount": 14
             },
             {
@@ -273,8 +273,8 @@
               "tier": "herb-ground",
               "sowDay": 110,
               "sowTyped": false,
-              "harvestStartDay": 274,
-              "harvestEndDay": 353,
+              "harvestStartDay": 267,
+              "harvestEndDay": 347,
               "plantCount": 267
             },
             {
@@ -286,8 +286,8 @@
               "tier": "mid-canopy",
               "sowDay": 152,
               "sowTyped": false,
-              "harvestStartDay": 239,
-              "harvestEndDay": 253,
+              "harvestStartDay": 234,
+              "harvestEndDay": 248,
               "plantCount": 233
             }
           ]
@@ -344,7 +344,7 @@
               "sowDay": 152,
               "sowTyped": false,
               "harvestStartDay": 316,
-              "harvestEndDay": 353,
+              "harvestEndDay": 347,
               "plantCount": 14
             },
             {
