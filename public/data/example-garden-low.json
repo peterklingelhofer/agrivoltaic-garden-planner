@@ -1,16 +1,16 @@
 {
   "version": 7,
-  "savedAtUtcMillis": 1798678359599,
+  "savedAtUtcMillis": 1798848112935,
   "sceneTimeUtcMillis": 1723491000000,
   "example": {
     "label": "Example agrivoltaic garden, Phoenix, Arizona",
-    "generatedAtUtc": "2026-12-31T00:52:39.599Z",
+    "generatedAtUtc": "2027-01-02T00:01:52.935Z",
     "generator": "scripts/bake-example-garden.mjs",
     "siteLabel": "Phoenix, Arizona",
     "weather": "open-meteo typical meteorological year, 8760 hours",
     "backend": "tregenza-mf1",
     "targetCellSizeM": 0.4,
-    "bakeElapsedMs": 582,
+    "bakeElapsedMs": 575,
     "quantizationErrorMolM2Day": 0.007293701171875,
     "notes": [
       "70 x 90 cells at 0.4 m, baked on the CPU reference backend",
@@ -273,7 +273,7 @@
               "tier": "herb-ground",
               "sowDay": 110,
               "sowTyped": false,
-              "harvestStartDay": 267,
+              "harvestStartDay": 262,
               "harvestEndDay": 347,
               "plantCount": 267
             },
@@ -286,8 +286,8 @@
               "tier": "mid-canopy",
               "sowDay": 152,
               "sowTyped": false,
-              "harvestStartDay": 234,
-              "harvestEndDay": 248,
+              "harvestStartDay": 231,
+              "harvestEndDay": 245,
               "plantCount": 233
             }
           ]

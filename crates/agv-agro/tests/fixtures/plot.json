@@ -80,8 +80,8 @@
           "tier": "shrub",
           "sowDay": 93,
           "sowTyped": false,
-          "harvestStartDay": 225,
-          "harvestEndDay": 285,
+          "harvestStartDay": 220,
+          "harvestEndDay": 280,
           "plantCount": 10
         },
         {
@@ -93,8 +93,8 @@
           "tier": "overstory",
           "sowDay": 135,
           "sowTyped": false,
-          "harvestStartDay": 236,
-          "harvestEndDay": 281,
+          "harvestStartDay": 231,
+          "harvestEndDay": 276,
           "plantCount": 12
         },
         {
@@ -163,8 +163,8 @@
           "tier": "shrub",
           "sowDay": 93,
           "sowTyped": false,
-          "harvestStartDay": 225,
-          "harvestEndDay": 285,
+          "harvestStartDay": 220,
+          "harvestEndDay": 280,
           "plantCount": 10
         },
         {
@@ -176,8 +176,8 @@
           "tier": "overstory",
           "sowDay": 135,
           "sowTyped": false,
-          "harvestStartDay": 236,
-          "harvestEndDay": 281,
+          "harvestStartDay": 231,
+          "harvestEndDay": 276,
           "plantCount": 12
         },
         {
@@ -316,8 +316,8 @@
           "tier": "shrub",
           "sowDay": 93,
           "sowTyped": false,
-          "harvestStartDay": 225,
-          "harvestEndDay": 285,
+          "harvestStartDay": 220,
+          "harvestEndDay": 280,
           "plantCount": 10
         },
         {
@@ -329,8 +329,8 @@
           "tier": "overstory",
           "sowDay": 135,
           "sowTyped": false,
-          "harvestStartDay": 236,
-          "harvestEndDay": 281,
+          "harvestStartDay": 231,
+          "harvestEndDay": 276,
           "plantCount": 12
         },
         {

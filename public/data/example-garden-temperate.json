@@ -1,16 +1,16 @@
 {
   "version": 7,
-  "savedAtUtcMillis": 1798678359552,
+  "savedAtUtcMillis": 1798848112859,
   "sceneTimeUtcMillis": 1723491000000,
   "example": {
     "label": "Example agrivoltaic garden, Amherst, Massachusetts",
-    "generatedAtUtc": "2026-12-31T00:52:39.552Z",
+    "generatedAtUtc": "2027-01-02T00:01:52.859Z",
     "generator": "scripts/bake-example-garden.mjs",
     "siteLabel": "Amherst, Massachusetts",
     "weather": "open-meteo typical meteorological year, 8760 hours",
     "backend": "tregenza-mf1",
     "targetCellSizeM": 0.4,
-    "bakeElapsedMs": 544,
+    "bakeElapsedMs": 540,
     "quantizationErrorMolM2Day": 0.0054759979248046875,
     "notes": [
       "70 x 90 cells at 0.4 m, baked on the CPU reference backend",
@@ -107,8 +107,8 @@
               "tier": "shrub",
               "sowDay": 93,
               "sowTyped": false,
-              "harvestStartDay": 225,
-              "harvestEndDay": 285,
+              "harvestStartDay": 220,
+              "harvestEndDay": 280,
               "plantCount": 10
             },
             {
@@ -120,8 +120,8 @@
               "tier": "overstory",
               "sowDay": 135,
               "sowTyped": false,
-              "harvestStartDay": 236,
-              "harvestEndDay": 281,
+              "harvestStartDay": 231,
+              "harvestEndDay": 276,
               "plantCount": 12
             },
             {
@@ -190,8 +190,8 @@
               "tier": "shrub",
               "sowDay": 93,
               "sowTyped": false,
-              "harvestStartDay": 225,
-              "harvestEndDay": 285,
+              "harvestStartDay": 220,
+              "harvestEndDay": 280,
               "plantCount": 10
             },
             {
@@ -203,8 +203,8 @@
               "tier": "overstory",
               "sowDay": 135,
               "sowTyped": false,
-              "harvestStartDay": 236,
-              "harvestEndDay": 281,
+              "harvestStartDay": 231,
+              "harvestEndDay": 276,
               "plantCount": 12
             },
             {
@@ -343,8 +343,8 @@
               "tier": "shrub",
               "sowDay": 93,
               "sowTyped": false,
-              "harvestStartDay": 225,
-              "harvestEndDay": 285,
+              "harvestStartDay": 220,
+              "harvestEndDay": 280,
               "plantCount": 10
             },
             {
@@ -356,8 +356,8 @@
               "tier": "overstory",
               "sowDay": 135,
               "sowTyped": false,
-              "harvestStartDay": 236,
-              "harvestEndDay": 281,
+              "harvestStartDay": 231,
+              "harvestEndDay": 276,
               "plantCount": 12
             },
             {
