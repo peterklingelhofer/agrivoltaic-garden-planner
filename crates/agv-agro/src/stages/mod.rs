@@ -20,8 +20,8 @@ pub use climate::{
     chill_gate, chill_metric_label, climate_fit, climate_gate, cold_winter_gate, ecocrop_gate,
     ecocrop_score, growing_season_mean_temp_c, growing_window_for, hardiness_gate, is_perennial,
     mirror_growing_window, photoperiod_gate, season_gdd_available, season_gdd_gate,
-    season_gdd_needed, season_length_days, short_days_from, site_extreme_min_c, GateOutcome,
-    CHILL_CEILING_C, PASSED,
+    season_gdd_needed, season_length_days, season_risk, short_days_from, site_extreme_min_c,
+    GateOutcome, CHILL_CEILING_C, PASSED,
 };
 pub use interactions::{
     grade_weight, interactions_stage, rotation_violation, rule_applies_in_context, rule_effect,

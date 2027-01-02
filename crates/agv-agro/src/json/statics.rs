@@ -299,13 +299,6 @@ struct CropRequest {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct CropSiteRequest {
-    crop: CropRef,
-    site: Site,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CropClimateRequest {
     crop: CropRef,
     site: Site,
@@ -407,10 +400,11 @@ pub(super) fn fine(name: &str, input: &str) -> String {
                 request.frost_percentile,
             ))
         }),
-        "season_gdd_available" => checked(name, input, |statics, request: CropSiteRequest| {
+        "season_gdd_available" => checked(name, input, |statics, request: CropClimateRequest| {
             Ok(stages::season_gdd_available(
                 request.crop.resolve(statics)?,
                 &request.site,
+                request.frost_percentile,
             ))
         }),
         "light_gate" => checked(name, input, |statics, request: CropLightRequest| {
@@ -953,8 +947,11 @@ mod tests {
                     "{id}"
                 );
                 assert_eq!(
-                    fine("season_gdd_available", with(json!({ "site": site })))?,
-                    json!(stages::season_gdd_available(crop, &site)),
+                    fine(
+                        "season_gdd_available",
+                        with(json!({ "site": site, "frostPercentile": 50 }))
+                    )?,
+                    json!(stages::season_gdd_available(crop, &site, p50)),
                     "{id}"
                 );
                 let lit = json!({ "light": light, "site": site, "frostPercentile": 50 });

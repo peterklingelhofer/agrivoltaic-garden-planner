@@ -21,8 +21,9 @@ use crate::water::{
     WaterLimitation, WaterLimitationInput,
 };
 
-/// The percentile a site's season is read at. At 20 percent, about one year in five has a later
-/// last spring frost than the curve names, and about one in five an earlier first fall frost
+/// The percentile a site's season is read at where no grower's setting applies. At 20 percent,
+/// about one year in five has a later last spring frost than the curve names, and about one in five
+/// an earlier first fall frost
 pub const DEFAULT_FROST_PERCENTILE: ExceedancePercentile = ExceedancePercentile::P20;
 
 /// The site water-limitation index, from a FAO-56 daily balance over the year. An index can
@@ -126,7 +127,7 @@ pub fn normals_of_year(
 /// curve of a single year is its own two dates at every percentile, which is what an exceedance
 /// curve degenerates to with one sample, and is exactly what a season wants: the frost there was.
 /// The year carries one curve per threshold of `FROST_THRESHOLDS_C`, read rotated south of the
-/// equator, and its season's degree-days read the first curve at `DEFAULT_FROST_PERCENTILE`
+/// equator, and its season's degree-days read the first curve at every percentile
 pub fn site_for_year(site: &Site, year: u32, weather: &WeatherYear) -> Site {
     let daily = daily_temperature(weather);
     let southern = site.location.latitude_deg < 0.0;
@@ -147,7 +148,7 @@ pub fn site_for_year(site: &Site, year: u32, weather: &WeatherYear) -> Site {
         normals,
         chill: chill_accumulation(weather),
         frost: frost.to_vec(),
-        season_gdd: season_gdd(weather, &frost[0], DEFAULT_FROST_PERCENTILE),
+        season_gdd: season_gdd(weather, &frost[0]),
         water_limitation,
         ..site.clone()
     }

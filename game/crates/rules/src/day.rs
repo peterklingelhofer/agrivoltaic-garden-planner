@@ -395,8 +395,7 @@ fn heat_is_in(garden: &Garden, crop: &Crop, planting: &GamePlanting, day: u32) -
         Some(thermal) => planting.gdd >= thermal.gdd_to_maturity,
         None => {
             let days = day.saturating_sub(clock_from(crop, planting));
-            let needed =
-                site_maturity_days(crop, &garden.year.site, garden.anchors().frost_free_days);
+            let needed = site_maturity_days(crop, &garden.year.site, DEFAULT_FROST_PERCENTILE);
             f64::from(days) >= needed
         }
     }
@@ -1117,13 +1116,25 @@ mod tests {
     use agv_agro::simulation::{
         SeasonInput, SeasonResult, default_economy_inputs, simulate_season,
     };
-    use agv_agro::types::{BedLight, HardinessRating, SeasonRecord};
+    use agv_agro::types::{BedLight, ByPercentile, HardinessRating, SeasonGdd, SeasonRecord};
 
     use crate::boundary::SeasonBoundary;
     use crate::verbs::{Verb, apply, legal_verbs};
 
     fn garden() -> Garden {
         Garden::amherst().expect("Amherst and the shipped tables load")
+    }
+
+    /// The same season at every frost risk, for a test that doesn't turn on one
+    fn season_at_every_level(base_4c: f64, base_10c: f64) -> ByPercentile<SeasonGdd> {
+        let season = SeasonGdd { base_4c, base_10c };
+        ByPercentile {
+            p10: season,
+            p20: season,
+            p30: season,
+            p40: season,
+            p50: season,
+        }
     }
 
     /// The ranking's offer of a crop for a bed, wherever the plan's draw put the crop
@@ -1430,7 +1441,8 @@ mod tests {
         // against a typical year with far more heat, the pests' pressure falls under the 0.05
         // above which the season says what they took, so only the water shortage is said, with
         // its own note
-        garden.place.site.season_gdd.base_10c = 1.0e6;
+        let base_4c = garden.place.site.season_gdd.p20.base_4c;
+        garden.place.site.season_gdd = season_at_every_level(base_4c, 1.0e6);
         let water = harvest(&garden, 0, Picked::ByHand);
         assert!(water.pest_pressure <= PESTS_SAID_ABOVE);
         assert!(
@@ -1538,8 +1550,7 @@ mod tests {
     #[test]
     fn a_year_too_cool_for_a_crop_refuses_its_sowing() {
         let mut garden = garden();
-        garden.year.site.season_gdd.base_4c = 10.0;
-        garden.year.site.season_gdd.base_10c = 10.0;
+        garden.year.site.season_gdd = season_at_every_level(10.0, 10.0);
         let basil = offer(&garden, 0, "basil");
         match sow(&garden, 0, &basil, 130) {
             Ok(Sowing::Refused(_, outcome)) => assert_eq!(outcome.kind, OutcomeKind::Climate),

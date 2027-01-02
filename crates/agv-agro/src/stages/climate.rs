@@ -21,6 +21,7 @@ use crate::clock::{
     day_label, day_length_hours, forward_days, math_round, months_in_window, wrap_day,
     DAYS_PER_YEAR,
 };
+use crate::site::DEFAULT_FROST_PERCENTILE;
 use crate::text::{js_number, to_fixed};
 use crate::types::{
     ChillMetric, Crop, ExceedancePercentile, GrowingWindow, HardinessRating, LifeCycle,
@@ -306,16 +307,6 @@ fn supply_base(crop: &Crop) -> f64 {
     }
 }
 
-/// That base and the degree-days the season supplies over it
-fn season_supply(crop: &Crop, site: &Site) -> (f64, f64) {
-    let base = supply_base(crop);
-    if base == 10.0 {
-        (base, site.season_gdd.base_10c)
-    } else {
-        (base, site.season_gdd.base_4c)
-    }
-}
-
 /// A crop's degree-days to maturity carried to the base its supply is counted on: the need over
 /// its own base, plus the gap between the two bases for each of its days to maturity, rounded so
 /// a sentence prints the figure that was compared. 0 for a crop with no thermal figures
@@ -326,10 +317,30 @@ pub fn season_gdd_needed(crop: &Crop) -> f64 {
     })
 }
 
-/// The degree-days the site's season supplies on whichever of its two bases, 10 C or 4.4 C, sits
-/// nearer the crop's own, a tie going to 10 C. A crop with no thermal figures reads base 10 C
-pub fn season_gdd_available(crop: &Crop, site: &Site) -> f64 {
-    season_supply(crop, site).1
+/// The degree-days the site's season at this frost risk supplies on whichever of its two bases,
+/// 10 C or 4.4 C, sits nearer the crop's own, a tie going to 10 C. A crop with no thermal figures
+/// reads base 10 C
+pub fn season_gdd_available(
+    crop: &Crop,
+    site: &Site,
+    frost_percentile: ExceedancePercentile,
+) -> f64 {
+    let season = site.season_gdd.at(frost_percentile);
+    if supply_base(crop) == 10.0 {
+        season.base_10c
+    } else {
+        season.base_4c
+    }
+}
+
+/// The frost risk a crop's season is read at: the grower's own, and the default for a crop with a
+/// sow window of its own, which is planted and ripens on its own days whatever risk the grower takes
+pub fn season_risk(crop: &Crop, frost_percentile: ExceedancePercentile) -> ExceedancePercentile {
+    if crop.sow_window.is_some() {
+        DEFAULT_FROST_PERCENTILE
+    } else {
+        frost_percentile
+    }
 }
 
 /// The filter that decides whether an annual can finish, and the one most garden apps omit:
@@ -338,24 +349,28 @@ pub fn season_gdd_available(crop: &Crop, site: &Site) -> f64 {
 /// A crop's need is counted over its own base, and the supply can be counted over a cooler one,
 /// where the same day holds more. So the need is carried to the supply's base first, by the gap
 /// between the two for each of the crop's days to maturity. Okra needs 432 over 12.8 C in 60 days,
-/// which is 600 over 10 C, and Bergen's season holds 559 on NASA POWER's record. That's exact where
-/// the crop finishes in its catalog days and each of them is warmer than its base. A cooler place
-/// takes it more days, each with a gap of its own, so the need there is higher and the gate errs
-/// toward letting a crop in.
+/// which is 600 over 10 C, and Bergen's season holds 559 on NASA POWER's record at the default
+/// risk. That's exact where the crop finishes in its catalog days and each of them is warmer than
+/// its base. A cooler place takes it more days, each with a gap of its own, so the need there is
+/// higher and the gate errs toward letting a crop in.
 ///
 /// A crop with a sow window of its own is in the ground through months the frost-free season
 /// leaves out. So it's given the season's warmth a day for its own days to maturity, and a season
 /// as long as the crop or longer is counted as it is
-pub fn season_gdd_gate(crop: &Crop, site: &Site) -> GateOutcome {
+pub fn season_gdd_gate(
+    crop: &Crop,
+    site: &Site,
+    frost_percentile: ExceedancePercentile,
+) -> GateOutcome {
     let Some(thermal) = crop.thermal else {
         return PASSED;
     };
-    // the risk level the site's degree-days were counted at
-    let risk = site.season_gdd.percentile;
-    let available = season_supply(crop, site).1;
+    let frost_percentile = season_risk(crop, frost_percentile);
+    let available = season_gdd_available(crop, site, frost_percentile);
     let needed = season_gdd_needed(crop);
     let counted = if crop.sow_window.is_some() {
-        available * (thermal.days_to_maturity / season_length_days(site, risk).max(1.0)).max(1.0)
+        let season_days = season_length_days(site, frost_percentile);
+        available * (thermal.days_to_maturity / season_days.max(1.0)).max(1.0)
     } else {
         available
     };
@@ -367,7 +382,7 @@ pub fn season_gdd_gate(crop: &Crop, site: &Site) -> GateOutcome {
         (counted / needed.max(1.0)).max(0.0),
         format!(
             "The frost-free season at the {} percent risk level supplies about {} degree-days (each day's warmth above a base temperature, added up), fewer than the {} this crop needs to reach maturity",
-            u8::from(risk),
+            u8::from(frost_percentile),
             js_number(math_round(available)),
             js_number(needed),
         ),
@@ -496,7 +511,7 @@ pub fn climate_gate(
     for outcome in [
         hardiness_gate(crop, site),
         chill_gate(crop, site),
-        season_gdd_gate(crop, site),
+        season_gdd_gate(crop, site, frost_percentile),
         photoperiod_gate(crop, site, frost_percentile),
         ecocrop_gate(crop, site, frost_percentile, true),
         cold_winter_gate(crop, site),

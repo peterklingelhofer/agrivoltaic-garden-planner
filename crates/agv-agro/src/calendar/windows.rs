@@ -9,10 +9,10 @@ use super::types::{
     CalendarBasis, DatedBy, FrostAnchor, HarvestWindow, PlantingMethod, PlantingWindow,
 };
 use crate::clock::{
-    at, first_day_at_or_above, first_day_of_month, forward_days, months_in_window,
+    at, first_day_at_or_above, first_day_of_month, forward_days, months_in_window, season_anchors,
     wrap_day_of_year, SeasonAnchors, MIN_SEASON_GDD_PER_DAY, MONTH_LENGTH_DAYS, MONTH_START_DAY,
 };
-use crate::stages::{growing_window_for, season_gdd_available, short_days_from};
+use crate::stages::{growing_window_for, season_gdd_available, season_risk, short_days_from};
 use crate::types::{BedLight, Crop, ExceedancePercentile, PerennialHarvest, Site, WeatherSourceId};
 
 /// The bed's mean DLI in a month numbered 1 to 12, and 0 for any other number
@@ -77,16 +77,19 @@ pub fn brightest_month(crop: &Crop, site: &Site, light: &BedLight) -> u32 {
     best
 }
 
-/// Days from the crop's own days-to-maturity reference point to maturity at this site. GDD
-/// transfers across latitudes and DTM doesn't, so the slower of the two is taken: a catalog figure
-/// measured in a warmer trial region must not promise a harvest the local heat supply can't
-/// deliver. 0 for a crop with no thermal requirement
-pub fn site_maturity_days(crop: &Crop, site: &Site, frost_free_days: f64) -> f64 {
+/// Days from the crop's own days-to-maturity reference point to maturity at this site, in the
+/// frost-free season at this frost risk. GDD transfers across latitudes and DTM doesn't, so the
+/// slower of the two is taken: a catalog figure measured in a warmer trial region must not promise
+/// a harvest the local heat supply can't deliver. 0 for a crop with no thermal requirement
+pub fn site_maturity_days(crop: &Crop, site: &Site, frost_percentile: ExceedancePercentile) -> f64 {
     let Some(thermal) = crop.thermal else {
         return 0.0;
     };
-    let gdd_per_day =
-        (season_gdd_available(crop, site) / frost_free_days.max(1.0)).max(MIN_SEASON_GDD_PER_DAY);
+    let frost_percentile = season_risk(crop, frost_percentile);
+    let frost_free_days = season_anchors(site, frost_percentile).frost_free_days;
+    let gdd_per_day = (season_gdd_available(crop, site, frost_percentile)
+        / frost_free_days.max(1.0))
+    .max(MIN_SEASON_GDD_PER_DAY);
     thermal
         .days_to_maturity
         .max((thermal.gdd_to_maturity / gdd_per_day).ceil())

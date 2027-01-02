@@ -104,6 +104,12 @@ export const bedLightFixture = (
   }
 }
 
+/** `seasonGdd` with the same degree-days at every frost risk, for a test that doesn't turn on one */
+export const seasonAtEveryLevel = (base4C: number, base10C: number): Site['seasonGdd'] => {
+  const season = { base4C: base4C as DegreeDaysC, base10C: base10C as DegreeDaysC }
+  return { 10: season, 20: season, 30: season, 40: season, 50: season }
+}
+
 /** A record that frosts every year, which is what every hand-written curve in the tests is */
 export const FROST_EVERY_YEAR: Pick<FrostExceedanceCurve, 'frostFree' | 'frostYears'> = {
   frostFree: { 10: false, 20: false, 30: false, 40: false, 50: false },
@@ -170,7 +176,15 @@ export const siteFixture = (overrides: Partial<Site> = {}): Site => ({
   normals: normals(),
   chill: chill(),
   frost: [frostCurve()],
-  seasonGdd: { base4C: 2600 as DegreeDaysC, base10C: 1600 as DegreeDaysC, percentile: 20 },
+  // a longer season holds more heat and less of it a day, so a reader at another level than it means
+  // to work at shows
+  seasonGdd: {
+    10: { base4C: 2500 as DegreeDaysC, base10C: 1540 as DegreeDaysC },
+    20: { base4C: 2600 as DegreeDaysC, base10C: 1600 as DegreeDaysC },
+    30: { base4C: 2690 as DegreeDaysC, base10C: 1650 as DegreeDaysC },
+    40: { base4C: 2770 as DegreeDaysC, base10C: 1700 as DegreeDaysC },
+    50: { base4C: 2840 as DegreeDaysC, base10C: 1740 as DegreeDaysC },
+  },
   soil: {
     phUnits: 6.5,
     textureClass: 'loam',
@@ -258,7 +272,7 @@ export const hotDesertSiteFixture = (overrides: Partial<Site> = {}): Site =>
         },
       },
     ],
-    seasonGdd: { base4C: 6800 as DegreeDaysC, base10C: 5200 as DegreeDaysC, percentile: 20 },
+    seasonGdd: seasonAtEveryLevel(6800, 5200),
     waterLimitation: {
       index: 0.9 as Fraction,
       band: banded(
@@ -338,7 +352,7 @@ export const frostFreeSiteFixture = (overrides: Partial<Site> = {}): Site =>
       seasonEnd: 59 as DayOfYear,
     },
     frost: [frostExceedanceCurve(dailyMinimaFixture(16, 8, false), 0 as Celsius)],
-    seasonGdd: { base4C: 7500 as DegreeDaysC, base10C: 5300 as DegreeDaysC, percentile: 20 },
+    seasonGdd: seasonAtEveryLevel(7500, 5300),
     waterLimitation: {
       index: 0.5 as Fraction,
       band: banded(

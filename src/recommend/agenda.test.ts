@@ -6,7 +6,7 @@ import type { Crop } from '../types/crop'
 import type { Bed, Planting } from '../types/garden'
 import { plantingId } from '../types/ids'
 import type { ExceedancePercentile, Site } from '../types/site'
-import type { Celsius, DayOfYear, DegreeDaysC, DegreesLatitude, SquareMeters } from '../types/units'
+import type { Celsius, DayOfYear, DegreesLatitude, SquareMeters } from '../types/units'
 import { buildAgenda, fieldWindow, supplyKind, WEEK_DAYS } from './agenda'
 import { bedCalendar, forwardDays, wrapDayOfYear } from './calendar'
 import { calendarFor, calendarSowDay, derivePlanting, plantingDensity } from './planting'
@@ -15,6 +15,7 @@ import {
   bedLightFixture,
   FROST_EVERY_YEAR,
   hotDesertSiteFixture,
+  seasonAtEveryLevel,
   siteFixture,
 } from './testkit'
 
@@ -91,7 +92,7 @@ const SHORT_SEASON = (): Site =>
         frostFreeDays: { 10: 56, 20: 60, 30: 64, 40: 68, 50: 72 } as never,
       },
     ],
-    seasonGdd: { base4C: 900 as DegreeDaysC, base10C: 600 as DegreeDaysC, percentile: 20 },
+    seasonGdd: seasonAtEveryLevel(900, 600),
   })
 
 const SOUTHERN = (): Site =>
@@ -547,7 +548,7 @@ describe('feasibility survives the translation', () => {
     // refused by the season gate and dated by nothing
     const site: Site = {
       ...SHORT_SEASON(),
-      seasonGdd: { base4C: 1350 as DegreeDaysC, base10C: 900 as DegreeDaysC, percentile: 20 },
+      seasonGdd: seasonAtEveryLevel(1350, 900),
     }
     const agenda = agendaOf([crop], 1, { site })
     const indoors = flat(agenda).find((item) => item.action === 'start-indoors')

@@ -1,4 +1,5 @@
 import { growingWindowFor } from '../data/crops'
+import { DEFAULT_FROST_PERCENTILE } from '../data/site'
 import {
   at,
   DAYS_PER_YEAR,
@@ -335,15 +336,24 @@ export const brightestMonth = (crop: Crop, site: Site, light: BedLight): number 
 
 /**
  * Days from the crop's own days-to-maturity reference point to maturity at this
- * site. GDD transfers across latitudes and DTM doesn't, so the slower of the
- * two is taken: a catalog figure measured in a warmer trial region must not
- * promise a harvest the local heat supply can't deliver
+ * site, in the frost-free season at this frost risk. GDD transfers across
+ * latitudes and DTM doesn't, so the slower of the two is taken: a catalog figure
+ * measured in a warmer trial region must not promise a harvest the local heat
+ * supply can't deliver
  */
-export const siteMaturityDays = (crop: Crop, site: Site, frostFreeDays: number): number => {
+export const siteMaturityDays = (
+  crop: Crop,
+  site: Site,
+  percentile: ExceedancePercentile,
+): number => {
   const thermal = crop.thermal
   if (thermal === null) return 0
+  // a crop with a sow window of its own is planted and ripens on its own days, whatever frost risk
+  // the grower takes, so its heat is read at the default (`season_risk`)
+  const risk = crop.sowWindow === null ? percentile : DEFAULT_FROST_PERCENTILE
+  const { frostFreeDays } = seasonAnchors(site, risk)
   const gddPerDay = Math.max(
-    seasonGddAvailable(crop, site) / Math.max(frostFreeDays, 1),
+    seasonGddAvailable(crop, site, risk) / Math.max(frostFreeDays, 1),
     MIN_SEASON_GDD_PER_DAY,
   )
   return Math.max(thermal.daysToMaturity, Math.ceil(thermal.gddToMaturity / gddPerDay))
@@ -478,7 +488,7 @@ const heldToSeasonHeat = (
   const { thermal } = crop
   if (thermal === null || crop.sowWindow !== null || calendar.plantings.length === 0)
     return calendar
-  const supply = seasonGddAvailable(crop, site)
+  const supply = seasonGddAvailable(crop, site, percentile)
   const needed = seasonGddNeeded(thermal)
   if (supply >= needed) return calendar
   const perDay = Math.max(supply / Math.max(anchors.frostFreeDays, 1), MIN_SEASON_GDD_PER_DAY)
@@ -517,7 +527,7 @@ export const cropCalendar = (input: CalendarInput): CropCalendar => {
   const notes: string[] = withWetSeason(site, CALENDAR_PROVENANCE_NOTE)
   const thermal = crop.thermal
   const raisingDays = INDOOR_RAISING_DAYS[crop.dliClass]
-  const reference = siteMaturityDays(crop, site, anchors.frostFreeDays)
+  const reference = siteMaturityDays(crop, site, percentile)
   const unlit = (): CropCalendar =>
     barren(
       crop,
@@ -542,7 +552,7 @@ export const cropCalendar = (input: CalendarInput): CropCalendar => {
     // for a crop the calendar dates automatically and the wrong one for a crop sown, by its own
     // catalog window, to spend the frozen months in the ground on purpose: see the garlic row
     if (shortfall > 0 && crop.sowWindow === null) {
-      const gddSupply = seasonGddAvailable(crop, site)
+      const gddSupply = seasonGddAvailable(crop, site, percentile)
       const gddNeeded = seasonGddNeeded(thermal)
       if (gddSupply < gddNeeded) notes.push(seasonGddNote(gddSupply, gddNeeded))
       return barren(

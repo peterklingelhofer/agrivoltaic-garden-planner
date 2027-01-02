@@ -1233,21 +1233,23 @@ melons and pumpkins keep the catalog's default two weeks: they're cut once.
 
 **Heat and days to maturity.** A crop's days to maturity are the catalog's, and a site cooler than
 the trials those days come from stretches them. The crop's need is its catalog days times the heat
-one such day holds, and the site divides that need by the heat of its own average frost-free day. A
-warm crop's catalog day is a day at 20 °C: in the trials behind Oregon State's degree-day models
-(`andrews2021-osu-em9305-gdd`, Tables 2 to 6) tomato, sweet pepper, cucumber, snap bean and sweet
-corn gathered 9.2 to 15.5 degree-days a day over bases of 11.1 to 4.4 °C, each a day at 20.0 to 20.3
-°C. Eggplant, okra, melon, watermelon and sweet potato are read the same way over their own base of
-12.8 °C. The other hot crops keep 14 degree-days a day, a day at 26.8 °C, and the cool crops 9 over
-4.4 °C: no trial here measured either. Sweet corn carries its trial figure, 1,030 degree-days over
-6.7 °C.
+one such day holds, and the site divides that need by the heat of its own average frost-free day.
+The frost-free days run between the frost dates at the risk the grower sets, and the season gate
+reads the heat of the same days. A warm crop's catalog day is a day at 20 °C: in the trials behind
+Oregon State's degree-day models (`andrews2021-osu-em9305-gdd`, Tables 2 to 6) tomato, sweet pepper,
+cucumber, snap bean and sweet corn gathered 9.2 to 15.5 degree-days a day over bases of 11.1 to 4.4
+°C, each a day at 20.0 to 20.3 °C. Eggplant, okra, melon, watermelon and sweet potato are read the
+same way over their own base of 12.8 °C. The other hot crops keep 14 degree-days a day, a day at
+26.8 °C, and the cool crops 9 over 4.4 °C: no trial here measured either. Sweet corn carries its
+trial figure, 1,030 degree-days over 6.7 °C.
 
 **Limits.** The heat is averaged over the whole frost-free season, so a crop that grows in its warm
 middle can read a little late in a cool-summer place. A harvest can't come before the catalog's
 days. The season gate holds a hot crop's need against heat counted over 10 °C, with the gap between
 the two bases added for each of the crop's days. Garlic is planted in October and lifted in July,
 through months the frost-free season leaves out, so the gate holds it to that season's warmth a day
-over garlic's own 270 days.
+over garlic's own 270 days. The grower's frost risk moves neither date, so garlic's season is always
+read at the default 20 percent.
 
 Known limits: every cool-season crop shares the archetype's spring offset, so an April in a cold
 climate has a dozen jobs on one day. The succession schedule sows peas into June.

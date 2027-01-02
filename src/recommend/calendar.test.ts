@@ -40,6 +40,7 @@ import {
   frostFreeSiteFixture,
   hotDesertSiteFixture,
   monthly,
+  seasonAtEveryLevel,
   siteFixture,
 } from './testkit'
 
@@ -167,7 +168,7 @@ describe('the season origin', () => {
           frostFreeDays: { 10: 294, 20: 305, 30: 324, 40: 334, 50: 344 } as never,
         },
       ],
-      seasonGdd: { base4C: 6609 as never, base10C: 4170 as never, percentile: 20 },
+      seasonGdd: seasonAtEveryLevel(6609, 4170),
     })
 
   it('sits at the coldest point of the year, with no fixed lead into it', () => {
@@ -234,7 +235,7 @@ describe('a mild-winter site where the frost offset reaches past the origin', ()
           frostFreeDays: { 10: 348, 20: 348, 30: 348, 40: 348, 50: 348 } as never,
         },
       ],
-      seasonGdd: { base4C: 5500 as DegreeDaysC, base10C: 3400 as DegreeDaysC, percentile: 20 },
+      seasonGdd: seasonAtEveryLevel(5500, 3400),
     })
   const light = bedLightFixture('bed-1', 0, 40, [18, 24, 32, 40, 46, 50, 50, 45, 37, 27, 20, 16])
 
@@ -268,7 +269,7 @@ describe('dtmReference', () => {
 
     // same crop, same site: the reference point alone moves seed to harvest by the raising period
     expect(seedToHarvestDays(fromTransplant) - seedToHarvestDays(fromSow)).toBe(raising)
-    expect(seedToHarvestDays(fromSow)).toBe(siteMaturityDays(base, siteFixture(), 155))
+    expect(seedToHarvestDays(fromSow)).toBe(siteMaturityDays(base, siteFixture(), 20))
   })
 
   it('starts a transplant-referenced crop indoors ahead of the transplant date', async () => {
@@ -290,7 +291,7 @@ describe('dtmReference', () => {
     expect(calendar.plantings.some((planting) => planting.method === 'start-indoors')).toBe(false)
     expect(
       calendar.harvest.basis.kind === 'days-to-maturity' ? calendar.harvest.basis.backedOffDays : 0,
-    ).toBe(siteMaturityDays(crop, siteFixture(), 155))
+    ).toBe(siteMaturityDays(crop, siteFixture(), 20))
   })
 
   it('picks a tomato sooner than at the old heat need, never before its catalog days', async () => {
@@ -317,7 +318,7 @@ describe('feasibility', () => {
           frostFreeDays: { 10: 70, 20: 74, 30: 78, 40: 82, 50: 86 } as never,
         },
       ],
-      seasonGdd: { base4C: 900 as DegreeDaysC, base10C: 600 as DegreeDaysC, percentile: 20 },
+      seasonGdd: seasonAtEveryLevel(900, 600),
     })
     const calendar = cropCalendar({
       crop,
@@ -358,7 +359,7 @@ describe('feasibility', () => {
     }
     expect(calendar.plantings[0]?.method).toBe('start-indoors')
     // the DTM already runs from sowing, so raising indoors must not extend it
-    expect(seedToHarvestDays(calendar)).toBe(siteMaturityDays(crop, site, 60))
+    expect(seedToHarvestDays(calendar)).toBe(siteMaturityDays(crop, site, 20))
   })
 
   /**
@@ -382,7 +383,7 @@ describe('feasibility', () => {
         ...siteFixture().normals,
         monthlyMeanTempC: [-4, -2, 2, 7, 11, 15, 18, 17, 13, 8, 3, -2].map((v) => v as Celsius),
       },
-      seasonGdd: { base4C: 1800 as DegreeDaysC, base10C: supply as DegreeDaysC, percentile: 20 },
+      seasonGdd: seasonAtEveryLevel(1800, supply),
     })
     return calendarFor(crop, 20, 0, site)
   }
@@ -434,7 +435,7 @@ describe('feasibility', () => {
   /** The test site's 155-day season with this many degree-days over 10 C */
   const seasonOf = (supply: number) =>
     siteFixture({
-      seasonGdd: { base4C: 1406 as DegreeDaysC, base10C: supply as DegreeDaysC, percentile: 20 },
+      seasonGdd: seasonAtEveryLevel(1406, supply),
     })
 
   it('gives no dates to a crop the season gate refuses on heat', async () => {
@@ -496,7 +497,7 @@ describe('feasibility', () => {
     if (garlic.sowWindow === null) throw new Error('garlic lost its sow window')
     const { earliest, latest } = garlic.sowWindow
     const cool = siteFixture({
-      seasonGdd: { base4C: 900 as DegreeDaysC, base10C: 579 as DegreeDaysC, percentile: 20 },
+      seasonGdd: seasonAtEveryLevel(900, 579),
     })
     expect(climateGate(garlic, cool, 20).limiting?.cause.kind).toBe('season-gdd')
     const calendar = calendarFor(garlic, 20, 0, cool)
@@ -506,6 +507,82 @@ describe('feasibility', () => {
       CALENDAR_PROVENANCE_NOTE,
       "The heat supply here stretches maturity from the catalog's 270 days to about 419",
     ])
+  })
+
+  it("counts days to maturity in the season at the grower's own frost risk", async () => {
+    // Amherst's saved weather holds 1,534 degree-days over 10 C in its 150 frost-free days at the 20
+    // percent level, and 1,625 in 172 days at 50 percent
+    const crop = withThermal(need(await catalogPromise, 'tomato'), {
+      gddBaseC: 10 as Celsius,
+      gddToMaturity: 800 as DegreeDaysC,
+      daysToMaturity: 80 as Days,
+    })
+    const site = siteFixture({
+      frost: [
+        {
+          ...FROST_EVERY_YEAR,
+          thresholdC: 0 as Celsius,
+          lastSpringFreeze: { 10: 135, 20: 130, 30: 126, 40: 122, 50: 118 } as never,
+          firstFallFreeze: { 10: 275, 20: 280, 30: 284, 40: 287, 50: 290 } as never,
+          frostFreeDays: { 10: 140, 20: 150, 30: 158, 40: 165, 50: 172 } as never,
+        },
+      ],
+      seasonGdd: {
+        ...seasonAtEveryLevel(2300, 1534),
+        50: { base4C: 2400 as DegreeDaysC, base10C: 1625 as DegreeDaysC },
+      },
+    })
+    expect(siteMaturityDays(crop, site, 20)).toBe(80)
+    expect(siteMaturityDays(crop, site, 50)).toBe(85)
+    // garlic is planted in October and ripens in July whatever that risk is. On Bergen's 1,332
+    // degree-days over 4.4 C in 153 days its 2,430 take 280, where the 50 percent season's take 298
+    const garlic = need(await catalogPromise, 'garlic')
+    const cool = siteFixture({
+      frost: [
+        {
+          ...FROST_EVERY_YEAR,
+          thresholdC: 0 as Celsius,
+          lastSpringFreeze: { 10: 117, 20: 112, 30: 108, 40: 104, 50: 98 } as never,
+          firstFallFreeze: { 10: 260, 20: 265, 30: 267, 40: 269, 50: 271 } as never,
+          frostFreeDays: { 10: 143, 20: 153, 30: 159, 40: 165, 50: 173 } as never,
+        },
+      ],
+      seasonGdd: {
+        ...seasonAtEveryLevel(1332, 559),
+        50: { base4C: 1412 as DegreeDaysC, base10C: 578 as DegreeDaysC },
+      },
+    })
+    expect(siteMaturityDays(garlic, cool, 20)).toBe(280)
+    expect(siteMaturityDays(garlic, cool, 50)).toBe(280)
+  })
+
+  it("holds a crop to the heat of the season at the grower's own frost risk", async () => {
+    // okra needs 600 over 10 C
+    const site = siteFixture({
+      seasonGdd: {
+        ...seasonAtEveryLevel(1406, 579),
+        50: { base4C: 1406 as DegreeDaysC, base10C: 620 as DegreeDaysC },
+      },
+    })
+    expect(calendarFor(await okra(), 20, 0, site).feasibility.kind).toBe('season-too-short')
+    expect(calendarFor(await okra(), 50, 0, site).feasibility.kind).toBe('fits')
+    // a season too short for the crop's days says what it holds at that risk as well
+    const short = siteFixture({
+      frost: [
+        {
+          ...FROST_EVERY_YEAR,
+          thresholdC: 0 as Celsius,
+          lastSpringFreeze: { 10: 150, 20: 150, 30: 150, 40: 150, 50: 150 } as never,
+          firstFallFreeze: { 10: 170, 20: 170, 30: 170, 40: 170, 50: 170 } as never,
+          frostFreeDays: { 10: 20, 20: 20, 30: 20, 40: 20, 50: 20 } as never,
+        },
+      ],
+      seasonGdd: {
+        ...seasonAtEveryLevel(900, 40),
+        50: { base4C: 900 as DegreeDaysC, base10C: 60 as DegreeDaysC },
+      },
+    })
+    expect(calendarFor(await okra(), 50, 0, short).notes.at(-1)).toContain('about 60 degree-days')
   })
 
   it('closes the window under a bed that never reaches the crop minimum', async () => {
@@ -799,7 +876,7 @@ describe('a site with no frost in the record', () => {
           monthlyMeanTempC: Array.from({ length: 12 }, () => 14 as Celsius),
           monthlyPrecipMm: Array.from({ length: 12 }, () => 60 as Millimeters),
         },
-        seasonGdd: { base4C: 3329 as DegreeDaysC, base10C: supply as DegreeDaysC, percentile: 20 },
+        seasonGdd: seasonAtEveryLevel(3329, supply),
       })
     const dates = (crop: Crop, site: Site) =>
       cropCalendar({ crop, site, light: ownLight(), percentile: 20 })
@@ -980,7 +1057,7 @@ describe('a southern site with frost in some years', () => {
       monthlyMeanTempC: MEANS.map((v) => v as Celsius),
       monthlyMeanDliMolM2Day: OPEN_SKY,
     },
-    seasonGdd: { base4C: 3400 as DegreeDaysC, base10C: 1700 as DegreeDaysC, percentile: 20 },
+    seasonGdd: seasonAtEveryLevel(3400, 1700),
   })
   const light = bedLightFixture('bed-a', 0, 36, OPEN_SKY)
 
@@ -1232,7 +1309,7 @@ describe('a short-day crop', () => {
         monthlyMeanTempC: [24, 23, 21, 17, 13, 10, 9, 10, 12, 15, 18, 22].map((v) => v as Celsius),
         monthlyMeanDliMolM2Day: openSky,
       },
-      seasonGdd: { base4C: 5000 as DegreeDaysC, base10C: 3400 as DegreeDaysC, percentile: 20 },
+      seasonGdd: seasonAtEveryLevel(5000, 3400),
     })
     const light = bedLightFixture('bed-a', 0, 36, openSky)
     // the days at 37.8 S shorten on March 3, so the pod comes on day 133 (May 13), after the new

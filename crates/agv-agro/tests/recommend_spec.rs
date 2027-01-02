@@ -178,6 +178,12 @@ fn site_fixture() -> Site {
     site_with(Vec::new())
 }
 
+/// `seasonAtEveryLevel(base4C, base10C)` of the testkit: the same degree-days at every frost risk
+fn season_at_every_level(base_4c: impl Into<f64>, base_10c: impl Into<f64>) -> Value {
+    let season = json!({ "base4C": base_4c.into(), "base10C": base_10c.into() });
+    json!({ "10": season, "20": season, "30": season, "40": season, "50": season })
+}
+
 /// `{ ...siteFixture().waterLimitation, index, limited: true }`
 fn water_limited(index: f64) -> Value {
     spread(
@@ -453,9 +459,9 @@ mod stage_1_hard_climate_gate {
     #[test]
     fn gates_annuals_on_season_degree_days() {
         let short = site_with(vec![json!({
-            "seasonGdd": { "base4C": 400, "base10C": 200, "percentile": 20 },
+            "seasonGdd": season_at_every_level(400, 200),
         })]);
-        let outcome = season_gdd_gate(need("watermelon"), &short);
+        let outcome = season_gdd_gate(need("watermelon"), &short, P20);
         assert!(!outcome.passed);
         assert_eq!(
             outcome.limiting.map(|limiting| limiting.cause),
@@ -466,7 +472,7 @@ mod stage_1_hard_climate_gate {
     #[test]
     fn always_attaches_a_limiting_factor_to_a_failure() {
         let hostile = site_with(vec![json!({
-            "seasonGdd": { "base4C": 10, "base10C": 10, "percentile": 20 },
+            "seasonGdd": season_at_every_level(10, 10),
         })]);
         for crop in catalog() {
             let outcome = climate_gate(crop, &hostile, P20);

@@ -20,7 +20,8 @@ use agv_agro::site::{
     DEFAULT_FROST_PERCENTILE, EXCEEDANCE_PERCENTILES, FROST_THRESHOLDS_C,
 };
 use agv_agro::types::{
-    ByPercentile, ExceedancePercentile, FrostExceedanceCurve, Site, WeatherSourceId, WeatherYear,
+    ByPercentile, ExceedancePercentile, FrostExceedanceCurve, SeasonGdd, Site, WeatherSourceId,
+    WeatherYear,
 };
 use agv_agro::water::{
     daily_weather_from_tmy, reference_et, water_limitation_of, Et0Method, HourlySeries,
@@ -66,6 +67,11 @@ fn frost_between(last_spring_freeze: f64, first_fall_freeze: f64) -> FrostExceed
     curve.last_spring_freeze = every(last_spring_freeze);
     curve.first_fall_freeze = every(first_fall_freeze);
     curve
+}
+
+/// The season at the default percentile, for a curve whose five percentiles are one
+fn season_at_default(weather: &WeatherYear, frost: &FrostExceedanceCurve) -> SeasonGdd {
+    *season_gdd(weather, frost).at(DEFAULT_FROST_PERCENTILE)
 }
 
 /// The options of `syntheticYear`, with its defaults
@@ -443,7 +449,7 @@ fn a_year_accumulates_the_heat_it_had() {
         mean_c: 7.0,
         ..Synthetic::default()
     });
-    assert!(hot.season_gdd.base_10c > cool.season_gdd.base_10c);
+    assert!(hot.season_gdd.p20.base_10c > cool.season_gdd.p20.base_10c);
     assert!(hot.heat_days_above_30c > cool.heat_days_above_30c);
     assert_eq!(hot.normals.normals_period, "2021");
     assert!(hot.normals.monthly_mean_temp_c[6] > hot.normals.monthly_mean_temp_c[0]);
@@ -792,11 +798,9 @@ fn site_for_year_recomputes_what_the_year_decides_and_keeps_the_rest() {
         assert_eq!(curve.frost_years, 1);
     }
     assert_eq!(year.normals.normals_period, "2021");
-    assert_eq!(year.season_gdd.percentile, ExceedancePercentile::P20);
-    assert_eq!(
-        year.season_gdd,
-        season_gdd(&weather, &year.frost[0], DEFAULT_FROST_PERCENTILE)
-    );
+    // one year has one pair of dates, so its season is the same at all five percentiles
+    assert_eq!(values(&year.season_gdd), [year.season_gdd.p20; 5]);
+    assert_eq!(year.season_gdd, season_gdd(&weather, &year.frost[0]));
     assert_eq!(year.chill, chill_accumulation(&weather));
 
     // the equator reads north, and south of it the same minima are read turned by half a year
@@ -875,18 +879,40 @@ fn season_degree_days_read_the_stored_curve_both_ways_around_the_year() {
     let curve = accumulated_gdd_curve(&hot, 4.4, None);
     let stored = |day: usize| f64::from(curve[day - 1]);
 
-    let north = season_gdd(&hot, &frost_between(100.0, 300.0), DEFAULT_FROST_PERCENTILE);
+    let north = season_at_default(&hot, &frost_between(100.0, 300.0));
     assert_eq!(north.base_10c, 4500.0);
     assert_eq!(north.base_4c, stored(300) - stored(100));
     assert_close(north.base_4c, 30.6 * 200.0, 0.01);
 
-    let south = season_gdd(&hot, &frost_between(280.0, 100.0), DEFAULT_FROST_PERCENTILE);
+    let south = season_at_default(&hot, &frost_between(280.0, 100.0));
     assert_eq!(south.base_10c, 4162.5);
     assert_eq!(south.base_4c, stored(365) - stored(280) + stored(100));
-    assert_eq!(south.percentile, DEFAULT_FROST_PERCENTILE);
 
-    let one_day = season_gdd(&hot, &frost_between(100.0, 100.0), DEFAULT_FROST_PERCENTILE);
+    let one_day = season_at_default(&hot, &frost_between(100.0, 100.0));
     assert_eq!((one_day.base_4c, one_day.base_10c), (0.0, 0.0));
+}
+
+/// The fixture curve's dates differ at each percentile: last spring freezes on days 130, 125, 120,
+/// 115 and 110 and first fall freezes on 275, 280, 285, 290 and 295, so the seasons run 145 to 185
+/// days. At a constant 35 C the 10 C base adds 22.5 a day
+#[test]
+fn each_percentile_counts_its_season_between_its_own_two_dates() {
+    let hot = steady_year(35.0);
+    let frost = fixture_site().frost[0];
+    let seasons = season_gdd(&hot, &frost);
+    assert_eq!(
+        values(&seasons).map(|season| season.base_10c),
+        [145.0, 155.0, 165.0, 175.0, 185.0].map(|days| 22.5 * days)
+    );
+    let curve = accumulated_gdd_curve(&hot, 4.4, None);
+    let stored = |day: &f64| f64::from(curve[*day as usize - 1]);
+    for percentile in EXCEEDANCE_PERCENTILES {
+        assert_eq!(
+            seasons.at(percentile).base_4c,
+            stored(frost.first_fall_freeze.at(percentile))
+                - stored(frost.last_spring_freeze.at(percentile))
+        );
+    }
 }
 
 /// A year of 100 days leaves day indices 100 to 364 with no hours, so their minimum stays
@@ -900,19 +926,11 @@ fn a_short_year_reads_season_degree_days_as_the_typescript_does() {
     let curve = accumulated_gdd_curve(&short, 4.4, None);
     assert!(curve[99].is_finite());
     assert!(curve[100..].iter().all(|&total| total == f32::INFINITY));
-    let inside = season_gdd(
-        &short,
-        &frost_between(150.0, 250.0),
-        DEFAULT_FROST_PERCENTILE,
-    );
+    let inside = season_at_default(&short, &frost_between(150.0, 250.0));
     assert!(inside.base_4c.is_nan());
     let written = serde_json::to_value(inside).expect("a season's degree-days write");
     assert_eq!(written["base4C"], Value::Null);
-    let ending = season_gdd(
-        &short,
-        &frost_between(50.0, 200.0),
-        DEFAULT_FROST_PERCENTILE,
-    );
+    let ending = season_at_default(&short, &frost_between(50.0, 200.0));
     assert_eq!(ending.base_4c, f64::INFINITY);
 
     let none = frost_exceedance_curve(&[], 0.0, false);
@@ -921,7 +939,7 @@ fn a_short_year_reads_season_degree_days_as_the_typescript_does() {
     assert_eq!(values(&none.frost_free_days), [0.0; 5]);
     assert_eq!(values(&none.frost_free), [false; 5]);
     assert_eq!(none.frost_years, 0);
-    let season = season_gdd(&steady_year(20.0), &none, DEFAULT_FROST_PERCENTILE);
+    let season = season_at_default(&steady_year(20.0), &none);
     assert_eq!(season.base_4c, 0.0);
 }
 

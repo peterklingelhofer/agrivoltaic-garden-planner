@@ -19,7 +19,7 @@ describe('the years a season can be run on', () => {
 
   it('summarizes the typical year as no single year, off the site it was given', () => {
     expect(typical.summary.year).toBeNull()
-    expect(typical.summary.gddBase10C).toBe(site.seasonGdd.base10C)
+    expect(typical.summary.gddBase10C).toBe(site.seasonGdd[20].base10C)
     expect(typical.summary.waterLimited).toBe(site.waterLimitation.limited)
     expect(typical.summary.rainMeasured).toBe(false)
   })

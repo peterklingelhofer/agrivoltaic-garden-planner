@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::evidence::{hidden_truth, measured_effect_like};
 use crate::band::band_midpoint;
 use crate::cited::{unsourced_claim, Cited};
+use crate::site::DEFAULT_FROST_PERCENTILE;
 use crate::types::{
     CompanionRule, EffectMetric, GardenPlot, InteractionKind, ScorableCompanionRule, Site,
 };
@@ -97,9 +98,10 @@ pub fn crowding_of(
 /// the pests these companion rules are about. The site's own typical year is the reference, so
 /// nothing here says how many generations a season fits, only that a hotter year here fits more
 /// of them than a cooler one here. Between sites the crowding term alone speaks. A typical year
-/// with less than one degree-day is read as one
+/// with less than one degree-day is read as one. Both seasons are read at the default frost risk
 pub fn heat_ratio(year: &Site, typical: &Site) -> f64 {
-    year.season_gdd.base_10c / typical.season_gdd.base_10c.max(1.0)
+    let heat = |site: &Site| site.season_gdd.at(DEFAULT_FROST_PERCENTILE).base_10c;
+    heat(year) / heat(typical).max(1.0)
 }
 
 /// The pressure on a bed nothing treats: its crowding times the year's heat, at most 1

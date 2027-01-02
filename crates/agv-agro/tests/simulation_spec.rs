@@ -22,11 +22,11 @@ use agv_agro::simulation::{
     PEST_KINDS, TRIALS_TO_REVEAL,
 };
 use agv_agro::types::{
-    partition_companion_rules, Advice, CompanionRule, EconomyInputs, EffectMetric,
+    partition_companion_rules, Advice, ByPercentile, CompanionRule, EconomyInputs, EffectMetric,
     FolkloreCompanionRule, GardenPlot, InteractionKind, OutcomeKind, PartitionedCompanionRules,
     PaybackYears, PlantingOutcome, PriceInUse, ResolvedCompanions, ScorableCompanionRule,
-    ScorableGrade, SeasonEconomy, SeasonRecord, SeasonReport, SimulationState, Site, Valence,
-    YearChoice, YearSummary,
+    ScorableGrade, SeasonEconomy, SeasonGdd, SeasonRecord, SeasonReport, SimulationState, Site,
+    Valence, YearChoice, YearSummary,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -457,11 +457,28 @@ fn weights_a_mixed_bed_by_the_share_of_its_plantings_that_are_the_host() {
     );
 }
 
+/// `site` with this many degree-days over 10 C at every frost risk
+fn with_heat(site: &Site, base_10c: f64) -> Site {
+    let season = SeasonGdd {
+        base_10c,
+        ..site.season_gdd.p20
+    };
+    Site {
+        season_gdd: ByPercentile {
+            p10: season,
+            p20: season,
+            p30: season,
+            p40: season,
+            p50: season,
+        },
+        ..site.clone()
+    }
+}
+
 #[test]
 fn scales_with_the_heat_the_year_gives_the_pests_against_the_site_typical_year() {
     let typical: Site = serde_json::from_str(SITE).expect("site.json reads");
-    let mut hot = typical.clone();
-    hot.season_gdd.base_10c = typical.season_gdd.base_10c * 1.5;
+    let hot = with_heat(&typical, typical.season_gdd.p20.base_10c * 1.5);
     assert_close(heat_ratio(&hot, &typical), 1.5, 5);
     assert_close(heat_ratio(&typical, &typical), 1.0, 5);
     assert_close(untreated_pressure(0.5, 1.5), 0.75, 5);
@@ -820,11 +837,7 @@ fn a_claim_that_states_a_sign_borrows_only_from_rules_of_that_sign() {
 fn the_pest_terms_hold_where_the_shipped_rules_never_lead() {
     // a typical year with less than one degree-day above 10 C is read as one
     let site: Site = serde_json::from_str(SITE).expect("site.json reads");
-    let at = |base_10c: f64| {
-        let mut year = site.clone();
-        year.season_gdd.base_10c = base_10c;
-        year
-    };
+    let at = |base_10c: f64| with_heat(&site, base_10c);
     assert_eq!(heat_ratio(&at(30.0), &at(0.0)), 30.0);
     assert_eq!(heat_ratio(&at(30.0), &at(0.5)), 30.0);
 

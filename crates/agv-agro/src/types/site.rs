@@ -117,7 +117,6 @@ pub struct SeasonGdd {
     pub base_4c: f64,
     #[serde(rename = "base10C")]
     pub base_10c: f64,
-    pub percentile: ExceedancePercentile,
 }
 
 /// Where a temperature scheme's extreme minimum came from. Same statistic, different provenance,
@@ -311,7 +310,8 @@ pub struct Site {
     pub normals: ClimateNormals,
     pub chill: ChillAccumulation,
     pub frost: Vec<FrostExceedanceCurve>,
-    pub season_gdd: SeasonGdd,
+    /// One season at each frost risk, counted between that level's own two frost dates
+    pub season_gdd: ByPercentile<SeasonGdd>,
     pub soil: SoilProfile,
     /// Graded, from a FAO-56 soil-water balance. Its `limited` field is the boolean
     pub water_limitation: WaterLimitation,

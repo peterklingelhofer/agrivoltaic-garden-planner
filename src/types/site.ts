@@ -44,7 +44,6 @@ export interface FrostExceedanceCurve {
 export interface SeasonGdd {
   readonly base4C: DegreeDaysC
   readonly base10C: DegreeDaysC
-  readonly percentile: ExceedancePercentile
 }
 
 /**
@@ -162,7 +161,8 @@ export interface Site {
   readonly normals: ClimateNormals
   readonly chill: ChillAccumulation
   readonly frost: readonly FrostExceedanceCurve[]
-  readonly seasonGdd: SeasonGdd
+  /** One season at each frost risk, counted between that level's own two frost dates */
+  readonly seasonGdd: Readonly<Record<ExceedancePercentile, SeasonGdd>>
   readonly soil: SoilProfile
   /** Graded, from a FAO-56 soil-water balance. `waterLimitation.limited` is the boolean accessor */
   readonly waterLimitation: WaterLimitation

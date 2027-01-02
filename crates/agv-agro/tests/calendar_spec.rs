@@ -148,6 +148,12 @@ fn frost_every_year(
     }])
 }
 
+/// `seasonAtEveryLevel(base4C, base10C)` of the testkit: the same degree-days at every frost risk
+fn season_at_every_level(base_4c: impl Into<f64>, base_10c: impl Into<f64>) -> Value {
+    let season = json!({ "base4C": base_4c.into(), "base10C": base_10c.into() });
+    json!({ "10": season, "20": season, "30": season, "40": season, "50": season })
+}
+
 const PHOENIX_MEAN_TEMP_C: [f64; 12] = [
     13.0, 15.0, 18.0, 23.0, 28.0, 33.0, 35.0, 34.0, 31.0, 24.0, 17.0, 12.0,
 ];
@@ -194,7 +200,7 @@ fn phoenix() -> Value {
             "firstFallFreeze": { "10": 320, "20": 327, "30": 330, "40": 332, "50": 334 },
             "frostFreeDays": { "10": 275, "20": 287, "30": 292, "40": 296, "50": 299 },
         }],
-        "seasonGdd": { "base4C": 6800, "base10C": 5200, "percentile": 20 },
+        "seasonGdd": season_at_every_level(6800, 5200),
         "waterLimitation": {
             "index": 0.9,
             "band": {
@@ -266,7 +272,7 @@ fn pune() -> Value {
             "frostFree": { "10": true, "20": true, "30": true, "40": true, "50": true },
             "frostYears": 0,
         }],
-        "seasonGdd": { "base4C": 7500, "base10C": 5300, "percentile": 20 },
+        "seasonGdd": season_at_every_level(7500, 5300),
         "waterLimitation": {
             "index": 0.5,
             "band": {
@@ -530,7 +536,7 @@ fn origin_phoenix() -> Site {
             [334, 340, 347, 351, 353],
             [294, 305, 324, 334, 344],
         ),
-        "seasonGdd": { "base4C": 6609, "base10C": 4170, "percentile": 20 },
+        "seasonGdd": season_at_every_level(6609, 4170),
     })])
 }
 
@@ -594,7 +600,7 @@ fn seville() -> Site {
         // `{ ...siteFixture().frost[0], ... }`, whose other fields are a record that frosts every
         // year at 0 C
         "frost": frost_every_year([17; 5], [365; 5], [348; 5]),
-        "seasonGdd": { "base4C": 5500, "base10C": 3400, "percentile": 20 },
+        "seasonGdd": season_at_every_level(5500, 3400),
     })])
 }
 
@@ -640,7 +646,7 @@ fn adds_the_raising_period_to_a_direct_sow_only_when_the_dtm_starts_at_transplan
     );
     assert_eq!(
         seed_to_harvest_days(&from_sow),
-        site_maturity_days(base, &site_fixture(), 155.0)
+        site_maturity_days(base, &site_fixture(), P20)
     );
 }
 
@@ -675,7 +681,7 @@ fn never_double_counts_the_raising_period_on_a_sow_referenced_crop() {
         .any(|planting| planting.method == PlantingMethod::StartIndoors));
     assert_eq!(
         backed_off_days(&calendar.harvest.basis),
-        site_maturity_days(crop, &site_fixture(), 155.0)
+        site_maturity_days(crop, &site_fixture(), P20)
     );
 }
 
@@ -706,7 +712,7 @@ fn reports_season_too_short_with_a_shortfall_and_gives_no_optimistic_date() {
             [220, 222, 224, 226, 228],
             [70, 74, 78, 82, 86],
         ),
-        "seasonGdd": { "base4C": 900, "base10C": 600, "percentile": 20 },
+        "seasonGdd": season_at_every_level(900, 600),
     })]);
     let calendar = crop_calendar(
         crop,
@@ -749,7 +755,7 @@ fn asks_for_an_indoor_start_when_only_a_transplant_fits_the_season() {
     // the DTM already runs from sowing, so raising indoors must not extend it
     assert_eq!(
         seed_to_harvest_days(&calendar),
-        site_maturity_days(&crop, &site, 60.0)
+        site_maturity_days(&crop, &site, P20)
     );
 }
 
@@ -762,7 +768,7 @@ fn after_a_cold_spring(crop: &Crop, supply: u32) -> CropCalendar {
         "normals": normals_with(json!({
             "monthlyMeanTempC": [-4, -2, 2, 7, 11, 15, 18, 17, 13, 8, 3, -2],
         })),
-        "seasonGdd": { "base4C": 1800, "base10C": supply, "percentile": 20 },
+        "seasonGdd": season_at_every_level(1800, supply),
     })]);
     calendar_for(crop, P20, 0.0, &site)
 }
@@ -849,7 +855,7 @@ fn okra() -> Crop {
 /// The test site's 155-day season with this many degree-days over 10 C
 fn season_of(supply: u32) -> Site {
     site_with(vec![json!({
-        "seasonGdd": { "base4C": 1406, "base10C": supply, "percentile": 20 },
+        "seasonGdd": season_at_every_level(1406, supply),
     })])
 }
 
@@ -886,7 +892,7 @@ fn gives_no_dates_to_a_crop_the_season_gate_refuses_on_heat() {
     assert_eq!(kind(&raised.feasibility), "needs-indoor-start");
     // and the same for every crop the calendar dates by itself
     for crop in catalog().iter().filter(|crop| crop.sow_window.is_none()) {
-        if !season_gdd_gate(crop, &cool).passed {
+        if !season_gdd_gate(crop, &cool, P20).passed {
             let calendar = calendar_for(crop, P20, 0.0, &cool);
             assert!(calendar.plantings.is_empty(), "{}", crop.id);
         }
@@ -933,9 +939,9 @@ fn keeps_the_dates_of_a_crop_with_its_own_sow_window_on_a_season_short_of_its_he
         .as_ref()
         .expect("garlic carries a sow window");
     let cool = site_with(vec![json!({
-        "seasonGdd": { "base4C": 900, "base10C": 579, "percentile": 20 },
+        "seasonGdd": season_at_every_level(900, 579),
     })]);
-    assert!(!season_gdd_gate(garlic, &cool).passed);
+    assert!(!season_gdd_gate(garlic, &cool, P20).passed);
     let calendar = calendar_for(garlic, P20, 0.0, &cool);
     assert_eq!(
         windows_of(&calendar),
@@ -949,6 +955,77 @@ fn keeps_the_dates_of_a_crop_with_its_own_sow_window_on_a_season_short_of_its_he
             "The heat supply here stretches maturity from the catalog's 270 days to about 419",
         ]
     );
+}
+
+/// Amherst's saved weather holds 1,534 degree-days over 10 C in its 150 frost-free days at the 20
+/// percent level, and 1,625 in 172 days at 50 percent. A crop that needs 800 gathers them in 79 days
+/// at the first, under its own 80, and in 85 at the second
+#[test]
+fn counts_days_to_maturity_in_the_season_at_the_growers_own_frost_risk() {
+    let mut crop = need("tomato").clone();
+    let thermal = crop
+        .thermal
+        .as_mut()
+        .expect("tomato carries thermal figures");
+    thermal.gdd_base_c = 10.0;
+    thermal.gdd_to_maturity = 800.0;
+    thermal.days_to_maturity = 80.0;
+    let mut season = season_at_every_level(2300, 1534);
+    season["50"] = json!({ "base4C": 2400, "base10C": 1625 });
+    let site = site_with(vec![json!({
+        "frost": frost_every_year(
+            [135, 130, 126, 122, 118],
+            [275, 280, 284, 287, 290],
+            [140, 150, 158, 165, 172],
+        ),
+        "seasonGdd": season,
+    })]);
+    assert_eq!(site_maturity_days(&crop, &site, P20), 80.0);
+    assert_eq!(site_maturity_days(&crop, &site, P50), 85.0);
+    // garlic is planted in October and ripens in July whatever that risk is. On Bergen's 1,332
+    // degree-days over 4.4 C in 153 days its 2,430 take 280, where the 50 percent season's take 298
+    let mut season = season_at_every_level(1332, 559);
+    season["50"] = json!({ "base4C": 1412, "base10C": 578 });
+    let cool = site_with(vec![json!({
+        "frost": frost_every_year(
+            [117, 112, 108, 104, 98],
+            [260, 265, 267, 269, 271],
+            [143, 153, 159, 165, 173],
+        ),
+        "seasonGdd": season,
+    })]);
+    assert_eq!(site_maturity_days(need("garlic"), &cool, P20), 280.0);
+    assert_eq!(site_maturity_days(need("garlic"), &cool, P50), 280.0);
+}
+
+/// Okra needs 600 over 10 C, and this season holds 579 at the 20 percent level and 620 at 50
+#[test]
+fn holds_a_crop_to_the_heat_of_the_season_at_the_growers_own_frost_risk() {
+    let mut season = season_at_every_level(1406, 579);
+    season["10"] = json!({ "base4C": 1406, "base10C": 540 });
+    season["50"] = json!({ "base4C": 1406, "base10C": 620 });
+    let site = site_with(vec![json!({ "seasonGdd": season })]);
+    let refused = calendar_for(&okra(), P10, 0.0, &site);
+    let note = refused.notes.last().expect("the refusal is explained");
+    assert!(note.contains("about 540 degree-days"), "{note}");
+    assert_eq!(
+        kind(&calendar_for(&okra(), P20, 0.0, &site).feasibility),
+        "season-too-short"
+    );
+    assert_eq!(
+        kind(&calendar_for(&okra(), P50, 0.0, &site).feasibility),
+        "fits"
+    );
+    // a season too short for the crop's days says what it holds at that risk as well
+    let mut season = season_at_every_level(900, 40);
+    season["50"] = json!({ "base4C": 900, "base10C": 60 });
+    let short = site_with(vec![json!({
+        "frost": frost_every_year([150; 5], [170; 5], [20; 5]),
+        "seasonGdd": season,
+    })]);
+    let calendar = calendar_for(&okra(), P50, 0.0, &short);
+    let note = calendar.notes.last().expect("the shortfall is explained");
+    assert!(note.contains("about 60 degree-days"), "{note}");
 }
 
 #[test]
@@ -1346,7 +1423,7 @@ fn gives_no_dates_without_frost_to_a_crop_the_season_gate_refuses_on_heat() {
                 "monthlyMeanTempC": vec![14; 12],
                 "monthlyPrecipMm": vec![60; 12],
             })),
-            "seasonGdd": { "base4C": 3329, "base10C": supply, "percentile": 20 },
+            "seasonGdd": season_at_every_level(3329, supply),
         }))
     };
     let at = |crop: &Crop, site: &Site| crop_calendar(crop, site, &own_light(site, 0.0), P20);
@@ -1370,7 +1447,7 @@ fn gives_no_dates_without_frost_to_a_crop_the_season_gate_refuses_on_heat() {
         ]
     );
     for crop in catalog().iter().filter(|crop| crop.sow_window.is_none()) {
-        if !season_gdd_gate(crop, &cool).passed {
+        if !season_gdd_gate(crop, &cool, P20).passed {
             assert!(at(crop, &cool).plantings.is_empty(), "{}", crop.id);
         }
     }
@@ -1591,7 +1668,7 @@ fn melbourne() -> Site {
             "monthlyMeanTempC": MELBOURNE_MEANS,
             "monthlyMeanDliMolM2Day": MELBOURNE_OPEN_SKY,
         })),
-        "seasonGdd": { "base4C": 3400, "base10C": 1700, "percentile": 20 },
+        "seasonGdd": season_at_every_level(3400, 1700),
     })])
 }
 
@@ -1881,7 +1958,7 @@ fn measures_how_late_the_harvest_lands_forward_from_the_sowing_across_the_new_ye
             "monthlyMeanTempC": [24, 23, 21, 17, 13, 10, 9, 10, 12, 15, 18, 22],
             "monthlyMeanDliMolM2Day": open_sky,
         })),
-        "seasonGdd": { "base4C": 5000, "base10C": 3400, "percentile": 20 },
+        "seasonGdd": season_at_every_level(5000, 3400),
     })]);
     let light = bed_light_fixture("bed-a", 0.0, open_sky);
     // the days at 37.8 S shorten on March 3, so the pod comes on day 133 (May 13), after the new
@@ -2213,7 +2290,7 @@ fn writes_a_whole_calendar_with_its_keys_in_the_order_the_typescript_builds_them
             [220, 222, 224, 226, 228],
             [70, 74, 78, 82, 86],
         ),
-        "seasonGdd": { "base4C": 900, "base10C": 300, "percentile": 20 },
+        "seasonGdd": season_at_every_level(900, 300),
     })]);
     let light = bed_light_fixture("bed-a", 0.0, open_sky_dli(36.0));
     let calendar = crop_calendar(need("watermelon"), &short, &light, P20);

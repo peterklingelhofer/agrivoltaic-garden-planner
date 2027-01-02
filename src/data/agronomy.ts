@@ -83,19 +83,19 @@ const between = (curve: Float32Array, startDay: number, endDay: number): number 
 export const seasonGdd = (
   weather: TmySeries,
   frost: FrostExceedanceCurve,
-  percentile: ExceedancePercentile,
-): SeasonGdd => {
-  const start = frost.lastSpringFreeze[percentile]
-  const end = frost.firstFallFreeze[percentile]
-  return {
-    base4C: between(accumulatedGddCurve(weather, 4.4 as Celsius, null), start, end) as DegreeDaysC,
-    base10C: between(
-      accumulatedGddCurve(weather, 10 as Celsius, 30 as Celsius),
-      start,
-      end,
-    ) as DegreeDaysC,
-    percentile,
+): Record<ExceedancePercentile, SeasonGdd> => {
+  const curve4C = accumulatedGddCurve(weather, 4.4 as Celsius, null)
+  const curve10C = accumulatedGddCurve(weather, 10 as Celsius, 30 as Celsius)
+  const seasons = {} as Record<ExceedancePercentile, SeasonGdd>
+  for (const percentile of EXCEEDANCE_PERCENTILES) {
+    const start = frost.lastSpringFreeze[percentile]
+    const end = frost.firstFallFreeze[percentile]
+    seasons[percentile] = {
+      base4C: between(curve4C, start, end) as DegreeDaysC,
+      base10C: between(curve10C, start, end) as DegreeDaysC,
+    }
   }
+  return seasons
 }
 
 /**

@@ -245,7 +245,7 @@ fn each_measured_year_gives_a_site_with_finite_frost_dates_and_degree_days() {
         let fall = *freezing.first_fall_freeze.at(DEFAULT_FROST_PERCENTILE);
         assert!((59.0..181.0).contains(&spring), "{year}: {spring}");
         assert!((243.0..334.0).contains(&fall), "{year}: {fall}");
-        let gdd = site.season_gdd;
+        let gdd = *site.season_gdd.at(DEFAULT_FROST_PERCENTILE);
         assert!(
             gdd.base_4c.is_finite() && gdd.base_10c.is_finite(),
             "{year}"

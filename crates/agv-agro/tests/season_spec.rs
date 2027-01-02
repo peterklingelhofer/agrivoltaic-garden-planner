@@ -446,13 +446,14 @@ fn typed(per_kwh: Option<f64>, currency: &str, installed_cost: Option<f64>) -> E
 }
 
 /// What `run` overrides, at the test's defaults: the typical year, a tenth of shade on every
-/// bed, no history, season 1, seed 4, no price and nothing typed
+/// bed, no history, season 1, seed 4, the 20th frost percentile, no price and nothing typed
 struct Settings {
     year: &'static SeasonYear,
     bed_light: Option<Vec<BedLight>>,
     history: Vec<SeasonRecord>,
     season: u32,
     seed: u32,
+    frost_percentile: ExceedancePercentile,
     retail_price: Option<RetailPrice>,
     economy_inputs: EconomyInputs,
 }
@@ -465,13 +466,14 @@ impl Default for Settings {
             history: Vec::new(),
             season: 1,
             seed: 4,
+            frost_percentile: ExceedancePercentile::P20,
             retail_price: None,
             economy_inputs: default_economy_inputs(),
         }
     }
 }
 
-/// `run` from `season.test.ts`, at the 20th frost percentile
+/// `run` from `season.test.ts`
 fn run(plot: &GardenPlot, settings: Settings) -> SeasonResult {
     let bed_light = settings.bed_light.unwrap_or_else(|| {
         plot.beds
@@ -490,7 +492,7 @@ fn run(plot: &GardenPlot, settings: Settings) -> SeasonResult {
         history: &settings.history,
         season: settings.season,
         seed: settings.seed,
-        frost_percentile: ExceedancePercentile::P20,
+        frost_percentile: settings.frost_percentile,
         retail_price: settings.retail_price.as_ref(),
         economy_inputs: &settings.economy_inputs,
         functional_groups: &companions().functional_groups,
@@ -613,6 +615,20 @@ fn leaves_a_late_sowing_unripe_when_the_season_this_year_is_too_short_for_it() {
     );
     assert_eq!(outcome.kind, OutcomeKind::Unripe);
     assert!(outcome.explanation.contains("days to mature"));
+    // the 50 percent season holds 1,740 degree-days in 185 days, so tomato's 800 take 86 where the
+    // 20 percent season gives them in 80
+    let (_, outcome) = only(
+        &one_bed(vec![planting("a", "tomato", 240.0, 275.0, 279.0)]),
+        Settings {
+            frost_percentile: ExceedancePercentile::P50,
+            ..Settings::default()
+        },
+    );
+    assert!(
+        outcome.explanation.contains("about 86 days to mature"),
+        "{}",
+        outcome.explanation
+    );
 }
 
 #[test]
@@ -1115,7 +1131,7 @@ fn lists_each_job_once_in_the_words_of_the_rules_that_actually_applied() {
 fn summarizes_the_typical_year_as_no_single_year_off_the_site_it_was_given() {
     let summary = &typical().summary;
     assert_eq!(summary.year, None);
-    assert_eq!(summary.gdd_base_10c, site().season_gdd.base_10c);
+    assert_eq!(summary.gdd_base_10c, site().season_gdd.p20.base_10c);
     assert_eq!(summary.water_limited, site().water_limitation.limited);
     assert!(!summary.rain_measured);
 }

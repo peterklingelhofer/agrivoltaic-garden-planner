@@ -29,7 +29,7 @@ pub const YEAR_CHOICES: [YearChoice; 6] = [
     YearChoice::Random,
 ];
 
-/// The summary of a year, its frost dates read at the site's default percentile
+/// The summary of a year, its frost dates and its heat read at the site's default percentile
 fn summarize(site: &Site, weather: &WeatherYear, year: Option<u32>, label: String) -> YearSummary {
     let anchors = season_anchors(site, DEFAULT_FROST_PERCENTILE);
     YearSummary {
@@ -40,7 +40,7 @@ fn summarize(site: &Site, weather: &WeatherYear, year: Option<u32>, label: Strin
         reference_et_mm: site.water_limitation.reference_et_mm,
         water_index: site.water_limitation.index,
         water_limited: site.water_limitation.limited,
-        gdd_base_10c: site.season_gdd.base_10c,
+        gdd_base_10c: site.season_gdd.at(DEFAULT_FROST_PERCENTILE).base_10c,
         frost_free_days: anchors.frost_free_days,
         last_spring_freeze: anchors.last_spring_freeze,
         first_fall_freeze: anchors.first_fall_freeze,

@@ -162,7 +162,7 @@ export const resolveSite = async (
     normals,
     chill: chillAccumulation(weather),
     frost,
-    seasonGdd: seasonGdd(weather, freezing, DEFAULT_FROST_PERCENTILE),
+    seasonGdd: seasonGdd(weather, freezing),
     soil,
     waterLimitation: siteWaterLimitation(location, elevationM, soil, normals, weather),
   }
@@ -258,7 +258,7 @@ export const siteForYear = (site: Site, measured: MeasuredYear): Site => {
     normals,
     chill: chillAccumulation(weather),
     frost,
-    seasonGdd: seasonGdd(weather, freezing, DEFAULT_FROST_PERCENTILE),
+    seasonGdd: seasonGdd(weather, freezing),
     waterLimitation: siteWaterLimitation(
       site.location,
       site.elevationM,

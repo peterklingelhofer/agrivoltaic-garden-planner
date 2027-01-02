@@ -43,7 +43,7 @@ const summarize = (
     referenceEtMm: site.waterLimitation.referenceEtMm,
     waterIndex: site.waterLimitation.index,
     waterLimited: site.waterLimitation.limited,
-    gddBase10C: site.seasonGdd.base10C,
+    gddBase10C: site.seasonGdd[DEFAULT_FROST_PERCENTILE].base10C,
     frostFreeDays: anchors.frostFreeDays,
     lastSpringFreeze: anchors.lastSpringFreeze,
     firstFallFreeze: anchors.firstFallFreeze,

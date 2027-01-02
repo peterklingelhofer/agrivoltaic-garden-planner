@@ -829,8 +829,11 @@ export const rustPhotoperiodGate = (
   frostPercentile: ExceedancePercentile,
 ): GateOutcome => agroCall('photoperiod_gate', { crop: cropRef(crop), site, frostPercentile })
 
-export const rustSeasonGddAvailable = (crop: Crop, site: Site): number =>
-  agroCall('season_gdd_available', { crop: cropRef(crop), site })
+export const rustSeasonGddAvailable = (
+  crop: Crop,
+  site: Site,
+  frostPercentile: ExceedancePercentile,
+): number => agroCall('season_gdd_available', { crop: cropRef(crop), site, frostPercentile })
 
 export const rustShortDaysFrom = (
   trigger: PhotoperiodTrigger,

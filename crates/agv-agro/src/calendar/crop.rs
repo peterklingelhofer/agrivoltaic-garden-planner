@@ -70,11 +70,11 @@ fn held_to_season_heat(
     };
     if calendar.plantings.is_empty()
         || crop.sow_window.is_some()
-        || season_gdd_gate(crop, site).passed
+        || season_gdd_gate(crop, site, percentile).passed
     {
         return calendar;
     }
-    let supply = season_gdd_available(crop, site);
+    let supply = season_gdd_available(crop, site, percentile);
     let needed = season_gdd_needed(crop);
     let per_day = (supply / anchors.frost_free_days.max(1.0)).max(MIN_SEASON_GDD_PER_DAY);
     let days = thermal.days_to_maturity.max((needed / per_day).ceil());
@@ -119,7 +119,7 @@ pub fn crop_calendar(
     }
     let mut notes = with_wet_season(site, CALENDAR_PROVENANCE_NOTE);
     let raising_days = indoor_raising_days(crop.dli_class);
-    let reference = site_maturity_days(crop, site, anchors.frost_free_days);
+    let reference = site_maturity_days(crop, site, percentile);
     let unlit = |notes: Vec<String>| {
         barren(
             crop,
@@ -161,7 +161,7 @@ pub fn crop_calendar(
         // its own catalog window, to spend the frozen months in the ground on purpose, as garlic is
         if shortfall > 0.0 && crop.sow_window.is_none() {
             // the need as the season gate holds it, carried to the base the supply is counted on
-            let gdd_supply = season_gdd_available(crop, site);
+            let gdd_supply = season_gdd_available(crop, site, percentile);
             let gdd_needed = season_gdd_needed(crop);
             if gdd_supply < gdd_needed {
                 notes.push(season_gdd_note(gdd_supply, gdd_needed));

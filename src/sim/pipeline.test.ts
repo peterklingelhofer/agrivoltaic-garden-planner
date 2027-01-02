@@ -133,6 +133,9 @@ const weather = (): TmySeries => {
 
 const monthly = <T>(value: T): T[] => Array.from({ length: 12 }, () => value)
 
+// every frost risk the same, since nothing here reads a season
+const season = { base4C: 2600 as never, base10C: 1400 as never }
+
 const site: Site = {
   id: siteId('site-1'),
   label: 'Amherst MA',
@@ -163,7 +166,7 @@ const site: Site = {
     seasonEnd: 60 as never,
   },
   frost: [],
-  seasonGdd: { base4C: 2600 as never, base10C: 1400 as never, percentile: 50 },
+  seasonGdd: { 10: season, 20: season, 30: season, 40: season, 50: season },
   soil: {
     phUnits: 6.4,
     textureClass: 'loam',

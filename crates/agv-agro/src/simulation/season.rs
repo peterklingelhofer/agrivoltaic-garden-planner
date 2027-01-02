@@ -448,7 +448,7 @@ pub fn simulate_season(input: &SeasonInput) -> SeasonResult {
             } else {
                 planting.sow_day
             };
-            let maturity = site_maturity_days(crop, &year.site, anchors.frost_free_days);
+            let maturity = site_maturity_days(crop, &year.site, frost_percentile);
             let needed = if crop.photoperiod.is_none() {
                 maturity
             } else {

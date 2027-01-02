@@ -125,26 +125,21 @@ fn between(curve: &[f32], start_day: f64, end_day: f64) -> f64 {
     )
 }
 
-/// The degree-days of the season between the last spring freeze and the first fall freeze at one
+/// The degree-days of the season between the last spring freeze and the first fall freeze at each
 /// percentile, on two bases: 4.4 C with no cap, and 10 C with the maximum held to 30 C. The climate
 /// gate of Decision Record 10 holds an annual's degree-days to maturity against whichever base
 /// sits nearer the crop's own
-pub fn season_gdd(
-    weather: &WeatherYear,
-    frost: &FrostExceedanceCurve,
-    percentile: ExceedancePercentile,
-) -> SeasonGdd {
-    let start = *frost.last_spring_freeze.at(percentile);
-    let end = *frost.first_fall_freeze.at(percentile);
-    SeasonGdd {
-        base_4c: between(&accumulated_gdd_curve(weather, 4.4, None), start, end),
-        base_10c: between(
-            &accumulated_gdd_curve(weather, 10.0, Some(30.0)),
-            start,
-            end,
-        ),
-        percentile,
-    }
+pub fn season_gdd(weather: &WeatherYear, frost: &FrostExceedanceCurve) -> ByPercentile<SeasonGdd> {
+    let curve_4c = accumulated_gdd_curve(weather, 4.4, None);
+    let curve_10c = accumulated_gdd_curve(weather, 10.0, Some(30.0));
+    by_percentile(|percentile| {
+        let start = *frost.last_spring_freeze.at(percentile);
+        let end = *frost.first_fall_freeze.at(percentile);
+        SeasonGdd {
+            base_4c: between(&curve_4c, start, end),
+            base_10c: between(&curve_10c, start, end),
+        }
+    })
 }
 
 /// The hours inside the chilling band, from 0 C to `CHILL_CEILING_C` with both edges counted.

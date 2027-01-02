@@ -37,9 +37,15 @@ export const photoperiodGate = (
   frostPercentile: ExceedancePercentile,
 ): GateOutcome => rustPhotoperiodGate(crop, site, frostPercentile)
 
-/** The season's degree-days at the base nearer the crop's own, 10 or 4.4 C, `season_gdd_available` */
-export const seasonGddAvailable = (crop: Crop, site: Site): number =>
-  rustSeasonGddAvailable(crop, site)
+/**
+ * The degree-days of the season at this frost risk, at the base nearer the crop's own, 10 or 4.4 C,
+ * `season_gdd_available`
+ */
+export const seasonGddAvailable = (
+  crop: Crop,
+  site: Site,
+  frostPercentile: ExceedancePercentile,
+): number => rustSeasonGddAvailable(crop, site, frostPercentile)
 
 /**
  * The first day at or after `from` that starts a run of days shorter than the crop's critical

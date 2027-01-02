@@ -2,12 +2,15 @@ import { describe, expect, it } from 'bun:test'
 import {
   chillingHours,
   dynamicChillPortions,
+  EXCEEDANCE_PERCENTILES,
   frostExceedanceCurve,
   gddDay,
+  seasonGdd,
   utahChillUnits,
 } from './agronomy'
-import { dailyMinimaFixture } from '../recommend/testkit'
+import { dailyMinimaFixture, siteFixture } from '../recommend/testkit'
 import type { Celsius } from '../types/units'
+import type { TmySeries } from '../types/weather'
 
 const celsius = (value: number): Celsius => value as Celsius
 
@@ -27,6 +30,21 @@ describe('growing degree days', () => {
 
   it('never returns a negative accumulation', () => {
     expect(gddDay(celsius(-10), celsius(2), celsius(10), null)).toBe(0)
+  })
+})
+
+/**
+ * The fixture's frost dates differ at each risk, so the seasons between them run 145 to 185 days, and
+ * each day at a constant 35 C holds 22.5 degree-days over 10 C
+ */
+describe('the season at each frost risk', () => {
+  it("counts its heat between that risk's own two frost dates", () => {
+    const [frost] = siteFixture().frost
+    if (frost === undefined) throw new Error('the fixture carries a frost curve')
+    const seasons = seasonGdd({ dryBulbC: constant(35, 8760) } as TmySeries, frost)
+    expect(EXCEEDANCE_PERCENTILES.map((risk) => Number(seasons[risk].base10C))).toEqual(
+      [145, 155, 165, 175, 185].map((days) => days * 22.5),
+    )
   })
 })
 

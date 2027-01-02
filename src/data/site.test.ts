@@ -36,7 +36,9 @@ describe('the site as it was in one measured year', () => {
   it('accumulates the heat the year actually had', () => {
     const hot = siteForYear(base, measuredYearFixture({ meanC: 13 }))
     const cool = siteForYear(base, measuredYearFixture({ meanC: 7 }))
-    expect(hot.seasonGdd.base10C).toBeGreaterThan(cool.seasonGdd.base10C)
+    expect(hot.seasonGdd[DEFAULT_FROST_PERCENTILE].base10C).toBeGreaterThan(
+      cool.seasonGdd[DEFAULT_FROST_PERCENTILE].base10C,
+    )
     expect(hot.heatDaysAbove30C).toBeGreaterThan(cool.heatDaysAbove30C)
     expect(hot.normals.normalsPeriod).toBe('2021')
     expect(hot.normals.monthlyMeanTempC[6]).toBeGreaterThan(hot.normals.monthlyMeanTempC[0] ?? 0)
