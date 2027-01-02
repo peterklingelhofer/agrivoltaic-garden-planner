@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, mock } from 'bun:test'
 import { vi } from '../../test/vi'
 import { isTemperatureHardiness } from '../types/site'
+import type { FetchOptions } from './http'
 
 const fetchJson = vi.fn()
 
@@ -394,6 +395,51 @@ describe('a sampled band the reanalysis disagrees with', () => {
     const ratings = await hardinessAt(SITES.amherst)
     expect(ratings).toHaveLength(1)
     expect(ratings[0]?.zoneLabel).toBe('6a')
+  })
+})
+
+/** Lets a chain of reads run on while the clock is faked */
+const drain = async (): Promise<void> => {
+  for (let turn = 0; turn < 200; turn += 1) await Promise.resolve()
+}
+
+describe('the wait for thirty years of nights', () => {
+  /** The browser keeps a late answer for the next visit, and a script has nowhere to keep one */
+  it.each([
+    ['ends after 3 s on a page', true],
+    ['goes on in a script', false],
+  ])('%s where the map rates the place, and goes on off the map', async (_, page) => {
+    if (page) vi.stubGlobal('caches', {})
+    // no request ever answers, the nights included
+    fetchJson.mockImplementation(() => new Promise(() => undefined))
+    vi.useFakeTimers()
+    try {
+      const amherst = vi.fn()
+      const berlin = vi.fn()
+      void hardinessAt(SITES.amherst).then(amherst)
+      void hardinessAt(SITES.berlin).then(berlin)
+      // the grids are read and the requests sent before the clock moves
+      await drain()
+      await vi.advanceTimersByTimeAsync(2_999)
+      await drain()
+      expect(amherst).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      await drain()
+      const mapAlone = [[[expect.objectContaining({ basis: 'grid', zoneLabel: '6a' })]]]
+      expect(amherst.mock.calls).toEqual(page ? mapAlone : [])
+      expect(berlin).not.toHaveBeenCalled()
+      // both places' nights run on to their own ten seconds, and a late answer is still to be kept
+      const nights = fetchJson.mock.calls
+        .filter(([upstream]) => upstream === 'open-meteo')
+        .map(([, , , options]) => options as FetchOptions)
+      expect(nights.map(({ remember, signal }) => [remember, signal?.aborted])).toEqual([
+        [true, false],
+        [true, false],
+      ])
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
   })
 })
 

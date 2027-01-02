@@ -493,6 +493,8 @@ test.describe('a phone with a finger', () => {
     test.setTimeout(240_000)
     await openApp(page, { exampleGarden: true })
     await waitForCanvas(page)
+    // the example can land after the canvas is up, and its own beds would then join the count
+    await expect(page.getByTestId('panel-example')).toBeAttached({ timeout: 60_000 })
     const before = await countBeds(page)
     expect(before).toBeGreaterThan(0)
 

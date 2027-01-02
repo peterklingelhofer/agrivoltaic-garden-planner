@@ -18,7 +18,14 @@ import {
 import type { ClimateNormals, WeatherSourceId } from '../types/weather'
 import { frostExceedanceCurve, FROST_THRESHOLDS_C } from './agronomy'
 import { hedged } from './hedged'
-import { cacheKeyFor, DEFAULT_FETCH_OPTIONS, fetchJson, type FetchOptions } from './http'
+import {
+  cacheKeyFor,
+  DEFAULT_FETCH_OPTIONS,
+  delay,
+  fetchJson,
+  type FetchOptions,
+  keepsAnswers,
+} from './http'
 import { OPEN_METEO_ATTRIBUTION, POWER_FILL, type PowerBody } from './tmy'
 import {
   at,
@@ -499,8 +506,14 @@ export const dailyNormalsAt = (location: LatLon): Promise<DailyNormals> => {
   return created
 }
 
-/** How long the lookup waits for either small answer, since it has a stand-in for both */
+/** How long either small request has, since the lookup has a stand-in for both */
 const SMALL_ANSWER_MS = 10_000
+
+/**
+ * How long a page waits for the nights where the USDA map already rates the place. They're a second
+ * opinion there, and on a slow evening they took 8 to 10 s while everything else took 1.4 s
+ */
+const SECOND_OPINION_MS = 3_000
 
 /**
  * One of the two small requests to Open-Meteo, the day the time zone is read off or the thirty years
@@ -700,9 +713,9 @@ const derivedHardiness = async (location: LatLon): Promise<TemperatureHardinessR
 
 /**
  * The bundled grid answers first where it has coverage. The Open-Meteo derivation is what
- * every existing figure was built against, so where the two land more than one half-zone
- * apart both are returned: the climate gate
- * takes the coldest rating and the site panel lists them
+ * every existing figure was built against, so where it's in on time and the two land more than one
+ * half-zone apart both are returned: the climate gate takes the coldest rating and the site panel
+ * lists them
  */
 const temperatureHardinessAt = async (
   location: LatLon,
@@ -716,7 +729,12 @@ const temperatureHardinessAt = async (
     extremeMinTempC: lowerC as Celsius,
     zoneLabel,
   }
-  const derived = await derivedHardiness(location).catch(() => null)
+  const nights = derivedHardiness(location).catch(() => null)
+  // the map stands alone once the wait is up. The request runs on to its own limit, and the browser
+  // keeps a finished answer for the next visit. A script has nowhere to keep one, so it waits
+  const derived = await (keepsAnswers()
+    ? Promise.race([nights, delay(SECOND_OPINION_MS).then(() => null)])
+    : nights)
   // NASA POWER's nights are too mild to question the map with
   if (derived?.source !== 'open-meteo') return [sampled]
   const apart = Math.abs(

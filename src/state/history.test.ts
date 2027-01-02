@@ -15,7 +15,7 @@ import {
   useHistory,
   type HistoryState,
 } from './history'
-import { PERSISTED_KEYS, WRITE_DELAY_MS } from './persist'
+import { PERSISTED_KEYS, VIEW_KEYS, WRITE_DELAY_MS } from './persist'
 import { getAppState, resetAppStore } from './store'
 
 /*
@@ -50,14 +50,7 @@ const LEFT_OUT = [
   'location',
   'locationLabel',
   // what the grower is looking at, and how
-  'selectedBedId',
-  'selectedArrayId',
-  'sidebarStep',
-  'overlay',
-  'imageryEnabled',
-  'lighting',
-  'effects',
-  'lengthUnit',
+  ...VIEW_KEYS,
   // seasons that were run happened
   'simulation',
 ] as const

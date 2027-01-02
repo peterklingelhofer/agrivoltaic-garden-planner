@@ -33,14 +33,14 @@ describe('the store writes the design and only the design', () => {
   it('writes nothing until the edits stop, then writes once', () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem')
     for (let step = 0; step <= 20; step += 1) {
-      useAppStore.getState().setOverlay({ opacity: step / 20 })
+      useAppStore.getState().setPlantYear(step)
       vi.advanceTimersByTime(10)
     }
     expect(setItem).not.toHaveBeenCalled()
     vi.advanceTimersByTime(WRITE_DELAY_MS)
     expect(setItem).toHaveBeenCalledTimes(1)
     expect(useAppStore.getState().storage.outcome).toBe('saved')
-    expect((design().overlay as { opacity: number }).opacity).toBe(1)
+    expect(design().plantYear).toBe(20)
     setItem.mockRestore()
   })
 
@@ -76,6 +76,8 @@ describe('the store writes the design and only the design', () => {
    */
   it('saves the length unit with the design, for the reload that follows', () => {
     useAppStore.getState().setLengthUnit('ft')
+    // a unit alone isn't saved on a first visit, and the first edit of the garden takes it along
+    useAppStore.getState().setPlantYear(3)
     vi.advanceTimersByTime(WRITE_DELAY_MS)
     expect(design().lengthUnit).toBe('ft')
   })
@@ -129,6 +131,17 @@ describe('the store writes the design and only the design', () => {
     })
     vi.advanceTimersByTime(WRITE_DELAY_MS)
     expect(design().wildlife).toEqual({ favorNative: true, favorPollinators: true })
+  })
+
+  /** On a first visit a step alone isn't saved. Somebody with a garden of their own left it open */
+  it('saves the open step for a visitor who came back to a garden of their own', async () => {
+    useAppStore.getState().saveDesign()
+    // the saved design is read once, as the store loads, and a query string loads it afresh
+    const path = './store?returning-step'
+    const { useAppStore: returning } = (await import(path)) as typeof import('./store')
+    returning.getState().setSidebarStep('plants')
+    vi.advanceTimersByTime(WRITE_DELAY_MS)
+    expect(design().sidebarStep).toBe('plants')
   })
 
   it('surfaces a quota failure on the status the panel reads', () => {

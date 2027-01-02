@@ -111,6 +111,7 @@ import {
   removeDesign,
   sameDesign,
   snapshotDesign,
+  viewOf,
   writeDesign,
   WRITE_DELAY_MS,
   type PersistedDesign,
@@ -1141,19 +1142,23 @@ export const useAppStore = create<AppState>()(
           })
           return
         }
-        // an edit made while the asset was in flight is the visitor's, and outranks the example
-        if (!sameDesign(snapshotDesign(get()), startingDesign)) {
+        // an edit made while the asset was in flight is the visitor's, and outranks the example. A
+        // copy they saved does too, and so does work they have under way
+        const now = get()
+        if (!untouched(snapshotDesign(now)) || now.storage.outcome === 'saved' || underWay(now)) {
           set((s) => {
             s.example = 'absent'
           })
           return
         }
-        // a light run and a layout search at work are for the starting garden, and the lookup made
-        // at startup is for its town, where two of the three examples aren't. Its site goes ahead of
-        // `lastSeen`, or the writer would take that for an edit and save the example
+        // a light run at work is for the starting garden, and the lookup made at startup is for its
+        // town, where two of the three examples aren't. Its site goes ahead of `lastSeen`, or the
+        // writer would take that for an edit and save the example
         endRuns()
         dropSiteElsewhere(example.design.location, set)
-        lastSeen = example.design
+        // what the visitor is looking at, and how, stays
+        const design = { ...example.design, ...viewOf(get()) }
+        lastSeen = design
         examplePlot = example.design.plot
         resolvedPlace = example.design.location
         clockPlace = resolvedPlace
@@ -1163,7 +1168,7 @@ export const useAppStore = create<AppState>()(
             ? []
             : complianceOf(example.design.plot, example.raster, get())
         set((s) => {
-          Object.assign(s, example.design)
+          Object.assign(s, design)
           clearRuns(s)
           s.raster = ready(example.raster)
           s.bedLight = example.bedLight
@@ -1177,6 +1182,8 @@ export const useAppStore = create<AppState>()(
           s.timeUtcMillis = example.sceneTimeUtcMillis
           s.example = 'showing'
           s.exampleProvenance = example.provenance
+          // worked out over the starting garden, it would stand under the example
+          s.energy = idle()
         })
       },
 
@@ -1191,7 +1198,11 @@ export const useAppStore = create<AppState>()(
 
       clearExample: () => {
         scheduleWrite.cancel()
-        const fresh = defaultDesign()
+        // the unit and how the picture is drawn stay with the visitor, whichever garden is on screen.
+        // The selection named the example's beds, and the questions start over
+        const start = defaultDesign()
+        const { selectedBedId, selectedArrayId, sidebarStep } = start
+        const fresh = { ...start, ...viewOf(get()), selectedBedId, selectedArrayId, sidebarStep }
         // a light run and a layout search at work are for the example's garden. Its site goes ahead
         // of `lastSeen`, as when the example arrived
         endRuns()
@@ -1431,7 +1442,7 @@ export const useAppStore = create<AppState>()(
         // the example asset and rebuilds the plot would make the example bail as edited. The
         // starting design follows the lookup only when nothing else moved, so a real edit still
         // outranks the example
-        if (sameDesign(before, startingDesign)) startingDesign = snapshotDesign(get())
+        if (untouched(before)) startingDesign = snapshotDesign(get())
         if (!result.ok) {
           // coordinates typed while it was out aren't what failed, so nothing asks for them
           if (!samePlace(get().location, location)) return
@@ -2899,6 +2910,22 @@ export const useAppStore = create<AppState>()(
  */
 let startingDesign = snapshotDesign(useAppStore.getState())
 
+/** Whether a design is still the one the app started with, the view (`VIEW_KEYS`) aside */
+const untouched = (design: PersistedDesign): boolean =>
+  sameDesign({ ...design, ...viewOf(startingDesign) }, startingDesign)
+
+/**
+ * Whether the visitor has work under way that the garden doesn't show yet: a drag, a crop on its
+ * way to a bed, a shape being drawn, a precise check, a search for layouts
+ */
+const underWay = (s: AppState): boolean =>
+  s.dragging ||
+  s.carrying !== null ||
+  s.dropped !== null ||
+  s.draft.length > 0 ||
+  s.precise.status === 'running' ||
+  s.onboarding.designs.status !== 'idle'
+
 /**
  * The plot the SCENE draws: a previewed scenario while one is open in the layout comparison, the
  * committed plot otherwise. One definition, because a scene that reads `plot` in one place and the
@@ -3078,9 +3105,11 @@ const flushWrite = (): void => {
   const state = useAppStore.getState()
   const design = snapshotDesign(state)
   lastSeen = design
-  // the example isn't the visitor's until they change it, and a step pressed over it would save its
-  // whole garden as theirs. A copy they saved themselves is kept up to date
-  if (showingExample(state) && state.storage.outcome !== 'saved') return
+  // neither the example nor the garden a first visit opens with is the visitor's until they change
+  // it, and a press that only changes the view would save the whole garden as theirs. A copy they
+  // saved themselves is kept up to date
+  const notTheirs = showingExample(state) || (restored.design === null && untouched(design))
+  if (notTheirs && state.storage.outcome !== 'saved') return
   useAppStore.setState({
     storage: writeDesign(storage, design, epochMillis(Date.now())),
   } as Partial<AppState>)

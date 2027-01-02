@@ -311,7 +311,10 @@ Where the grid has coverage, `hardinessAt` still computes the Open-Meteo derivat
 the two land more than one half-zone apart it returns **both** ratings, with the sampled one first.
 The climate gate takes the coldest rating across the list, so a disagreement can only tighten the
 gate. `SitePanel` lists every rating, so the user sees both. Within one half-zone the two agree for
-practical purposes and only the sampled band is returned.
+practical purposes and only the sampled band is returned. On a page the lookup waits up to 3 s for
+the derivation, and past that it goes on with the sampled band alone. An answer that comes later,
+within the request's own 10 s, is kept in the browser for the next lookup of that place. A script
+has nowhere to keep one, so it waits for the answer, 10 s at most.
 
 Köppen has no equivalent: `koppenAt` returns a bare `string`, so a sampled/derived disagreement has
 nowhere to go. Reporting one would need either a return-type change or a provenance channel.

@@ -110,6 +110,26 @@ export type PersistedKey = (typeof PERSISTED_KEYS)[number]
 
 export type PersistedDesign = { readonly [K in PersistedKey]: AppState[K] }
 
+/**
+ * Where the grower is looking, how the picture is drawn and which unit it speaks. Saved with the
+ * design, and none of it is the garden
+ */
+export const VIEW_KEYS = [
+  'selectedBedId',
+  'selectedArrayId',
+  'overlay',
+  'imageryEnabled',
+  'lighting',
+  'effects',
+  'sidebarStep',
+  'lengthUnit',
+] as const satisfies readonly PersistedKey[]
+
+type View = Pick<PersistedDesign, (typeof VIEW_KEYS)[number]>
+
+export const viewOf = (design: PersistedDesign): View =>
+  Object.fromEntries(VIEW_KEYS.map((key) => [key, design[key]])) as unknown as View
+
 export const defaultDesign = (): PersistedDesign => ({
   location: DEFAULT_LOCATION,
   locationLabel: DEFAULT_LOCATION_LABEL,

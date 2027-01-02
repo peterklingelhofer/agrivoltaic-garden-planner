@@ -123,13 +123,16 @@ export const DEFAULT_FETCH_OPTIONS: FetchOptions = {
  */
 export const REMEMBERED_CACHE = 'upstream-archive-v1'
 
+/** Whether an answer can be kept for the next visit. A script and a plain http page have no store */
+export const keepsAnswers = (): boolean => typeof caches !== 'undefined'
+
 /**
  * Absent everywhere the platform has no Cache Storage: node, jsdom, and a page that is not a
  * secure context. Every read and write below treats that, and a store that refuses (private
  * mode, no room), as a miss, because the answer is then fetched as it always was
  */
 const rememberedStore = async (): Promise<Cache | null> => {
-  if (typeof caches === 'undefined') return null
+  if (!keepsAnswers()) return null
   try {
     return await caches.open(REMEMBERED_CACHE)
   } catch {
@@ -343,7 +346,7 @@ export class UpstreamTimeout extends UpstreamError {
 const lastRequestAt = new Map<UpstreamId, number>()
 const tail = new Map<UpstreamId, Promise<unknown>>()
 
-const delay = (ms: number): Promise<void> =>
+export const delay = (ms: number): Promise<void> =>
   new Promise((resolve) => {
     setTimeout(resolve, ms)
   })

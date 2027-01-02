@@ -6,7 +6,9 @@ import type { LatitudeBand } from '../data/timezone-bands'
 import { siteFixture, tmyFixture } from '../recommend/testkit'
 import type { LatLon } from '../types/geo'
 import type { SoilProfile } from '../types/site'
+import { arrayId, bedId, cropId } from '../types/ids'
 import { degrees, degreesLatitude, degreesLongitude, epochMillis } from '../types/units'
+import { vec2 } from './geom'
 
 const resolveSite = vi.fn()
 
@@ -52,8 +54,9 @@ const { DEFAULT_LOCATION, DEFAULT_LOCATION_LABEL, DEFAULT_ROW_GEOMETRY, makeArra
   './defaults'
 )
 const { lightGeometryKey } = await import('./light-freshness')
+const { undo } = await import('./history')
 const { ACID_SOIL, scenarioSetFixture } = await import('./testkit')
-const { STORAGE_KEY, WRITE_DELAY_MS } = await import('./persist')
+const { STORAGE_KEY, viewOf, WRITE_DELAY_MS } = await import('./persist')
 
 const state = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
@@ -511,7 +514,7 @@ describe('soil pH from the place', () => {
       expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
       expect(state().storage.outcome).toBe('idle')
 
-      state().setOverlay({ opacity: 0.5 })
+      state().setPlantYear(3)
       vi.advanceTimersByTime(WRITE_DELAY_MS)
       const written = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as {
         design?: { plot?: { beds?: readonly { soil: SoilProfile }[] } }
@@ -531,7 +534,10 @@ describe('the shipped example through its own lookup', () => {
    * copy-in rebuilds the default plot, the loader reads that as an edit of the visitor's and bails,
    * and a slow connection never sees the example at all
    */
-  it('still shows the example when the lookup lands before the asset does', async () => {
+  it.each([
+    ['with no step opened', 'place'],
+    ['with a step opened first', 'plants'],
+  ] as const)('still shows the example when the lookup lands first, %s', async (_, step) => {
     const realFetch = globalThis.fetch
     let release: () => void = () => {}
     const gate = new Promise<void>((resolve) => {
@@ -547,6 +553,7 @@ describe('the shipped example through its own lookup', () => {
     }) as never
     try {
       const pending = state().loadExample()
+      state().setSidebarStep(step)
       resolveSite.mockResolvedValue({
         site: siteFixture({ soil: { ...ACID_SOIL, phUnits: 7.2, sourceId: 'soilgrids' } }),
         weather: tmyFixture(),
@@ -558,6 +565,7 @@ describe('the shipped example through its own lookup', () => {
       await pending
       expect(state().example).toBe('showing')
       expect(showingExample(state())).toBe(true)
+      expect(state().sidebarStep).toBe(step)
     } finally {
       globalThis.fetch = realFetch
     }
@@ -672,6 +680,91 @@ describe('the shipped example through its own lookup', () => {
     },
   )
 
+  /**
+   * The app answers a press before the example's file is in, and what's only looked at is saved
+   * with the design. A first visit that saved it would never be shown the example again
+   */
+  it.each([
+    ['opened a step', () => state().setSidebarStep('plants')],
+    ['switched to feet', () => state().setLengthUnit('ft')],
+    ['selected a bed', () => state().selectBed(bedId('bed-2'))],
+    ['selected the panels', () => state().selectArray(arrayId('array-1'))],
+    ['changed the ground colors', () => state().setOverlay({ opacity: 0.5 })],
+    [
+      'changed how the scene is drawn',
+      () => {
+        state().setImagery(true)
+        state().setLighting('low')
+        state().setEffects({ ambientOcclusion: false })
+      },
+    ],
+  ])('shows the example to a visitor who %s first, and saves nothing', async (_, look) => {
+    const saved = (): string | null => {
+      vi.advanceTimersByTime(WRITE_DELAY_MS * 2)
+      return localStorage.getItem(STORAGE_KEY)
+    }
+    vi.useFakeTimers()
+    try {
+      await withExample('temperate', async () => {
+        const pending = state().loadExample()
+        look()
+        const view = viewOf(state())
+        expect(saved()).toBeNull()
+        await pending
+        expect(state().example).toBe('showing')
+        expect(viewOf(state())).toEqual(view)
+        state().setSidebarStep('light')
+        expect(saved()).toBeNull()
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  /** None of these has changed the garden yet, and each one is the visitor's */
+  it.each([
+    ['a layout search', () => void state().suggestDesigns()],
+    [
+      'a precise check',
+      () => useAppStore.setState({ precise: { status: 'running', progress: null } }),
+    ],
+    ['a shape being drawn', () => state().pushDraftVertex(vec2(0, 0))],
+    ['a drag', () => state().setDragging(true)],
+    ['a crop being carried', () => state().carry(cropId('tomato'))],
+    [
+      'a crop let go over a bed',
+      () => {
+        state().carry(cropId('tomato'))
+        state().dropOnBed(bedId('bed-2'))
+      },
+    ],
+    ['a saved design', () => state().saveDesign()],
+  ])('gives way to %s while it was on the way', async (_, act) => {
+    await withExample('temperate', async () => {
+      const pending = state().loadExample()
+      act()
+      await pending
+      expect(state().example).toBe('absent')
+    })
+  })
+
+  /** Saved and then undone, the starting garden has to replace the edit in storage */
+  it('keeps a saved copy up to date when the edit is undone', () => {
+    const savedPlantYear = (): unknown => {
+      vi.advanceTimersByTime(WRITE_DELAY_MS * 2)
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}').design?.plantYear
+    }
+    vi.useFakeTimers()
+    try {
+      state().setPlantYear(3)
+      expect(savedPlantYear()).toBe(3)
+      undo()
+      expect(savedPlantYear()).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   /** Left alone, the copy would open on the next visit as the visitor's own garden */
   it('saves the cleared garden over a copy the visitor saved of the example', async () => {
     vi.useFakeTimers()
@@ -717,13 +810,11 @@ describe('the shipped example through its own lookup', () => {
       const progress = { passesDone: 40, passesTotal: 100, elapsedMs: 9 }
       useAppStore.setState({
         progress,
-        precise: { status: 'running', progress },
-        onboarding: { ...state().onboarding, designs: { status: 'loading' } },
+        energy: { status: 'ready', value: {} as never },
       })
       await state().loadExample()
       expect(state().progress).toBeNull()
-      expect(state().precise.status).toBe('idle')
-      expect(state().onboarding.designs.status).toBe('idle')
+      expect(state().energy.status).toBe('idle')
     })
   })
 

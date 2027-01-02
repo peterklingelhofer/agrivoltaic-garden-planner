@@ -14,8 +14,7 @@ import type { AppState } from './slices'
  *   (see `onChange`), and an undo never crosses a town
  * - `simulation`. Seasons that were run happened, and each carries the seed it was drawn from, so
  *   a plot stepping back doesn't rewrite them
- * - `selectedBedId`, `selectedArrayId`, `sidebarStep`, `overlay`, `imageryEnabled`, `lighting`,
- *   `effects` and `lengthUnit`. Where the grower is looking, how the picture is drawn and which
+ * - `VIEW_KEYS` in `persist.ts`: where the grower is looking, how the picture is drawn and which
  *   unit it speaks. None of them is the garden, and an undo that also moved the sidebar or the
  *   overlay would read as skipping a step
  *

@@ -23,7 +23,14 @@ import {
 } from './example'
 import { polygonOf, rectangleRing, vec2 } from './geom'
 import { SCHEMA_VERSION } from '../types/persist'
-import { defaultDesign, PERSISTED_KEYS, snapshotDesign, STORAGE_KEY } from './persist'
+import {
+  defaultDesign,
+  PERSISTED_KEYS,
+  snapshotDesign,
+  STORAGE_KEY,
+  viewOf,
+  type PersistedDesign,
+} from './persist'
 import { loading } from './slices'
 import { degrees, meters } from '../types/units'
 import { lightIsStale } from './light-freshness'
@@ -373,6 +380,23 @@ describe('the store shows the example without adopting it', () => {
     expect(useAppStore.getState().example).toBe('cleared')
   })
 
+  it('keeps the unit and the colors when it gives way, and starts the rest over', async () => {
+    serve(goodAssets())
+    await useAppStore.getState().loadExample()
+    const { setLengthUnit, setOverlay, selectBed, setSidebarStep } = useAppStore.getState()
+    setLengthUnit('ft')
+    setOverlay({ opacity: 0.4 as never })
+    selectBed(makeBed(2).id)
+    setSidebarStep('ground')
+    const { overlay } = useAppStore.getState()
+    useAppStore.getState().clearExample()
+    expect(viewOf(useAppStore.getState())).toEqual({
+      ...viewOf(defaultDesign()),
+      lengthUnit: 'ft',
+      overlay,
+    })
+  })
+
   it('yields to an edit the visitor made while the asset was still in flight', async () => {
     serve(goodAssets())
     const pending = useAppStore.getState().loadExample()
@@ -411,6 +435,19 @@ describe('the baked example assets on disk', () => {
 
   it.each([...SHIPPED_BANDS])('ships a %s light field beside it', (band) => {
     expect(readFileSync(dataFile(`example-garden-${band}.raster`)).byteLength).toBeGreaterThan(0)
+  })
+
+  // the landing keeps the visitor's view over the file's, a selection included, so a file has to
+  // open with the starting view and hold every bed and array a first visit can select
+  it.each([...SHIPPED_BANDS])('ships a %s design that opens as the app does', (band) => {
+    const { design } = JSON.parse(
+      readFileSync(dataFile(`example-garden-${band}.json`), 'utf8'),
+    ) as { readonly design: PersistedDesign }
+    const starting = defaultDesign()
+    const ids = (plot: GardenPlot | null): readonly string[] =>
+      [...(plot?.beds ?? []), ...(plot?.arrays ?? [])].map((item) => item.id)
+    expect(viewOf(design)).toEqual(viewOf(starting))
+    expect(ids(design.plot)).toEqual(expect.arrayContaining([...ids(starting.plot)]))
   })
 
   // an empty bed in the garden a visitor sees first reads as a broken page. The bake writes whatever
