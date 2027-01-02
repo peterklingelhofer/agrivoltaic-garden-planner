@@ -66,7 +66,7 @@ const CROPS = {
   file: 'crops.html',
   title: 'Crop light figures',
   blurb:
-    "Every crop in the catalog with the least light it needs, its target band and the most shade it's allowed",
+    "Every crop in the catalog with its light floor, its target band and the most shade it's allowed",
   after: '00-DECISIONS.md',
 }
 const GENERATED = [CROPS]
@@ -397,7 +397,7 @@ const cropsBody = (table, csl, { headers, maturityText }) => {
     const cites = spec.maxDesignRsrCitations.map(link).join(', ')
     const ceiling = Math.round(spec.maxDesignRsr * 100)
     const floor = spec.minMolM2Day === null ? 'No class floor' : `Class floor ${spec.minMolM2Day}`
-    return `<tr class="group"><th colspan="12" id="class-${esc(dliClass)}"><span class="noted" title="A class groups crops by the light they need, so it spans families and growth habits, and its name says what it holds.">${esc(name)}</span>: ${cropCount(rows.length)}. ${floor}, ${classTarget(spec)}, ceiling ${ceiling}% (${cites})</th></tr>`
+    return `<tr class="group"><th colspan="12" id="class-${esc(dliClass)}"><span class="noted" title="A class groups crops by their light figures, so it spans families and growth habits, and its name says what it holds.">${esc(name)}</span>: ${cropCount(rows.length)}. ${floor}, ${classTarget(spec)}, ceiling ${ceiling}% (${cites})</th></tr>`
   }
 
   // a ceiling's sources show in the row only where they differ from the class's, which the

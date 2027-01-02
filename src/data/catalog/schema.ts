@@ -1,7 +1,7 @@
-import { interval, type Interval } from '../../types/band'
+import { interval } from '../../types/band'
 import type { DataTier } from '../../types/evidence'
 import { citedDerived, citedInferred, citedVerbatim, unsourcedClaim } from '../../types/cited'
-import type { DerivedCited, NonEmpty, SourcedCited } from '../../types/cited'
+import type { NonEmpty, SourcedCited } from '../../types/cited'
 import type { CitationId } from '../../types/citation-ids.generated'
 import type { PlantingRole } from '../../types/garden'
 import type { CropId } from '../../types/ids'
@@ -21,6 +21,7 @@ import type {
   DliClass,
   DtmReference,
   EcocropEnvelope,
+  FullSunYield,
   LaubCropGroup,
   LifeCycle,
   PerennialHarvest,
@@ -662,18 +663,17 @@ const FULL_SUN_YIELD_CAVEAT =
  * A crop's full-sun yield from its row in `yields.generated.ts`, which `scripts/generate-yields.mjs`
  * converts from `docs/crop-yields.json`. Null for a crop the record has no figure for
  */
-export const fullSunYieldOf = (
-  row: FullSunYieldRow | undefined,
-): DerivedCited<Interval<KgPerM2Season>> | null =>
-  row === undefined
-    ? null
-    : citedDerived(
-        interval(row.lowerKgPerM2 as KgPerM2Season, row.upperKgPerM2 as KgPerM2Season),
-        row.tier,
-        row.citations,
-        row.derivation,
-        FULL_SUN_YIELD_CAVEAT,
-      )
+export const fullSunYieldOf = (row: FullSunYieldRow | undefined): FullSunYield | null => {
+  if (row === undefined) return null
+  const record = citedDerived(
+    interval(row.lowerKgPerM2 as KgPerM2Season, row.upperKgPerM2 as KgPerM2Season),
+    row.tier,
+    row.citations,
+    row.derivation,
+    FULL_SUN_YIELD_CAVEAT,
+  )
+  return row.basis === undefined ? record : { ...record, basis: row.basis }
+}
 
 export const expandRow = (row: CropRow): Crop => {
   const [

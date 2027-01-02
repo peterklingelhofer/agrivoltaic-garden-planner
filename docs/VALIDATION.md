@@ -255,21 +255,21 @@ regression tests, and nowhere else:
 - **The DLI gate** that decides whether a crop can grow in a bed is a different mechanism from the
   shade-yield curve this file checks, and it rests on thinner evidence. 259 of the 264 per-crop DLI
   rows are Tier C. 253 of them cite nothing for light: the figure is the crop's garden sun label,
-  converted into a band by the app's own arithmetic, and the row says so. The
-  other six cite the documents their numbers come from: tomato, both peppers, cucumber and spinach
-  cite the Virginia Cooperative Extension (VCE), Purdue and Runkle greenhouse guidance, and
-  raspberry cites the Widmer et al. 2026 agrivoltaic trial. The three Tier A rows (leaf and head
-  lettuce, basil) are read from per-crop trials that don't locate the DLI below which the crop
-  fails, and the rows say so (Decision Record 23). Two more rows are Tier B: potato, citing an
-  agrivoltaic potato trial, and strawberry, citing a four-year, 21-site agrivoltaic trial that
-  states its figure in the app's own unit. The gate also has a floor and almost no ceiling, so a
-  shade-loving crop scores as well on light in a full-sun desert bed as a sun crop does. Lettuce is
-  the one crop with a sourced upper bound: Cornell's controlled-environment agriculture (CEA)
-  handbook puts the tipburn ceiling at 12 to 17 mol/m2/d, depending on cultivar and airflow. The
-  model carries 17 as `dliMaxBeforeDisorderMolM2Day`: a season mean above it lowers the light score,
-  and a whole month above it is flagged on a crop that still passes. The shade test doesn't touch
-  the DLI gate. A crop that clears it can still have its realized yield checked here, and whether it
-  clears the gate is a separate, thinner claim.
+  converted into a band by the app's own arithmetic, and the row says so. The other six cite the
+  documents their numbers come from: tomato, both peppers, cucumber and spinach cite the Virginia
+  Cooperative Extension (VCE), Purdue and Runkle greenhouse guidance, and raspberry cites the Widmer
+  et al. 2026 agrivoltaic trial. The three Tier A rows (leaf and head lettuce, basil) are read from
+  per-crop trials that don't locate the DLI below which the crop fails, and the rows say so
+  (Decision Record 23). Two more rows are Tier B: potato, citing an agrivoltaic potato trial, and
+  strawberry, citing a four-year, 21-site agrivoltaic trial that states its figure in the app's own
+  unit. The gate also has a floor and almost no ceiling, so a shade-loving crop scores as well on
+  light in a full-sun desert bed as a sun crop does. Western wild ginger is refused from 36.4
+  mol/m2/d, a survival figure from a field study. For lettuce, Cornell's controlled-environment
+  agriculture (CEA) handbook puts the tipburn ceiling at 12 to 17 mol/m2/d, depending on cultivar
+  and airflow. The model carries 17 as `dliMaxBeforeDisorderMolM2Day`: a whole month above it is
+  flagged on a crop that still passes, and the light score doesn't read it. The shade test doesn't
+  touch the DLI gate. A crop that clears it can still have its realized yield checked here, and
+  whether it clears the gate is a separate, thinner claim.
 
 ## 5. Unvalidated: measured in no garden
 

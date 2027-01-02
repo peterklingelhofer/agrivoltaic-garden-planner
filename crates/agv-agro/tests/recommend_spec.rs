@@ -44,10 +44,10 @@ use agv_agro::stages::{
 use agv_agro::types::ExceedancePercentile::{P20, P50};
 use agv_agro::types::{
     partition_companion_rules, Bed, BedLight, CompanionRule, Crop, CropRecommendation,
-    CropTaxonomy, EcocropParameter, GardenPlot, IrrigationMethod, LightHomogeneity, LimitingFactor,
-    LimitingFactorKind, Obstruction, PartitionedCompanionRules, PipelineStage, PlantingScale,
-    Polygon2D, RasterQuality, RecommendationSet, RecommendationVerdict, ResolvedCompanions,
-    ScorableCompanionRule, ScoreBreakdown, SeasonLight, Site, SkySubdivision,
+    CropTaxonomy, EcocropParameter, FullSunYield, GardenPlot, IrrigationMethod, LightHomogeneity,
+    LimitingFactor, LimitingFactorKind, Obstruction, PartitionedCompanionRules, PipelineStage,
+    PlantingScale, Polygon2D, RasterQuality, RecommendationSet, RecommendationVerdict,
+    ResolvedCompanions, ScorableCompanionRule, ScoreBreakdown, SeasonLight, Site, SkySubdivision,
 };
 use agv_agro::{interval, UncertaintySource};
 use serde::{Deserialize, Serialize};
@@ -1814,7 +1814,10 @@ mod the_pipeline {
         let crops: Vec<Crop> = catalog()
             .iter()
             .map(|crop| Crop {
-                full_sun_yield: (crop.id == chosen).then(|| full_sun.clone()),
+                full_sun_yield: (crop.id == chosen).then(|| FullSunYield {
+                    record: full_sun.clone(),
+                    basis: None,
+                }),
                 ..crop.clone()
             })
             .collect();
@@ -2068,37 +2071,58 @@ mod the_pipeline {
         (dry, bed)
     }
 
-    /// The order a passing crop's factors are read in: the light's advisory, the climate's limb,
-    /// the soil and water, the space, the companions. Lettuce in an open bed passes the light gate
-    /// over its disorder ceiling, and a spring of 27 C puts its climate fit under the line too, so
-    /// the light's advisory is the one given. A pepper in a dry, shallow bed carries a water factor
-    /// and a root-depth factor, and the water's comes first. A tomato there carries the root depth
-    /// alone, which is how a shallow bed holds a passing crop back
+    /// Lettuce in a bed reading 30 mol/m²/d every month, whole months over its tipburn figure of 17
+    fn lettuce_at_thirty(site: &Site) -> CropRecommendation {
+        let thirty = BedLight {
+            monthly_mean_dli_mol_m2_day: [30.0; 12],
+            monthly_baked_mean_dli_mol_m2_day: [30.0; 12],
+            monthly_min_dli_mol_m2_day: [27.0; 12],
+            monthly_open_sky_dli_mol_m2_day: [30.0; 12],
+            ..light("bed-a", 0.0)
+        };
+        let plot = plot_fixture(vec![bed_fixture("bed-a", vec![])]);
+        let sets = run(site, &plot, &[thirty]);
+        entry_for(only_set(&sets), "lettuce-leaf").clone()
+    }
+
+    /// The tipburn figure is a note on the yield, which holds nothing back
     #[test]
-    fn holds_a_passing_crop_back_on_the_first_factor_in_the_chain() {
+    fn recommends_lettuce_over_its_tipburn_figure_and_says_so_on_the_yield() {
+        let lettuce = lettuce_at_thirty(&site_fixture());
+        let RecommendationVerdict::Recommended { estimate, .. } = &lettuce.outcome else {
+            panic!("lettuce reads {}", verdict_of(&lettuce.outcome));
+        };
+        // leaf lettuce's floor is read from a trial, so no tier C caveat comes before the note
+        assert_eq!(estimate.caveats[0].code, YieldCaveatCode::TipburnNote);
+    }
+
+    /// A spring of 27 C puts the same lettuce's climate fit under the line, a real limit, so it's
+    /// marginal by its climate and the note stays on the yield
+    #[test]
+    fn holds_lettuce_back_by_a_real_limit_and_keeps_the_note() {
         let warm_spring = site_with(vec![json!({
             "normals": spread(
                 site_json()["normals"].clone(),
                 json!({ "monthlyMeanTempC": [-2, 0, 27, 27, 27, 27, 24, 23, 19, 12, 6, 0] }),
             ),
         })]);
-        let open = plot_fixture(vec![bed_fixture("bed-a", vec![])]);
-        let open_light = light("bed-a", 0.0);
-        let sets = run(&warm_spring, &open, std::slice::from_ref(&open_light));
-        let lettuce = entry_for(only_set(&sets), "lettuce-leaf");
+        let lettuce = lettuce_at_thirty(&warm_spring);
         let RecommendationVerdict::Marginal {
-            score, limiting, ..
+            limiting, estimate, ..
         } = &lettuce.outcome
         else {
             panic!("lettuce reads {}", verdict_of(&lettuce.outcome));
         };
-        assert!(score.climate_fit < MARGINAL_SCORE, "{}", score.climate_fit);
-        let advisory = light_gate(need("lettuce-leaf"), &open_light, &warm_spring, P20)
-            .limiting
-            .expect("an advisory over the disorder ceiling");
-        assert_eq!(kind(&advisory.cause), "dli-disorder-ceiling");
-        assert_eq!(*limiting, advisory);
+        assert_eq!(limiting.stage, PipelineStage::ClimateGate);
+        assert_eq!(estimate.caveats[0].code, YieldCaveatCode::TipburnNote);
+    }
 
+    /// The order a passing crop's factors are read in: the climate's limb, the soil and water, the
+    /// space, the companions. A pepper in a dry, shallow bed carries a water factor and a
+    /// root-depth factor, and the water's comes first. A tomato there carries the root depth alone,
+    /// which is how a shallow bed holds a passing crop back
+    #[test]
+    fn holds_a_passing_crop_back_on_the_first_factor_in_the_chain() {
         let (dry, bed) = dry_garden();
         let sets = run(
             &dry,

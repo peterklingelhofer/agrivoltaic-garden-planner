@@ -125,9 +125,9 @@ const versusTypical = (value: number, typical: number | null): string => {
  * At a temperate place even the thirstiest year on record can sit below the foot of this app's own
  * shade-benefit ramp, so the yield gain under panels that this mode exists to show never arrives
  * and a card promising the thirstiest year promises a thirst that never comes. Decision Record 6 is
- * why: the 2 to 3 times gains measured in Arizona come from relieved water stress, and a well
- * watered garden has none to relieve. Where the line falls is `shadeBenefitScale`'s to say and
- * never a comparison written here, and the line itself is `waterLimitedIndex`
+ * why: the published gains cluster at hot, dry sites, so this app counts a gain from shade only
+ * where water is short. Where the line falls is `shadeBenefitScale`'s to say and never a comparison
+ * written here, and the line itself is `waterLimitedIndex`
  */
 const thirstLine = (year: YearSummary, subject: string): string =>
   shadeBenefitScale({ index: year.waterIndex }) > 0

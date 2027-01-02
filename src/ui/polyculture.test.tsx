@@ -330,7 +330,6 @@ describe('refusals are the feature', () => {
       ({ stage: 'light-gate', cause: { kind }, membership: 0, explanation: 'x' }) as never
     expect(refusalCause(refusal({ limiting: limiting('max-design-rsr') }))).toBe('light')
     expect(refusalCause(refusal({ limiting: limiting('dli-minimum') }))).toBe('light')
-    expect(refusalCause(refusal({ limiting: limiting('dli-disorder-ceiling') }))).toBe('light')
     // and everything else a limiting factor names is still the harder no
     expect(refusalCause(refusal({ limiting: limiting('hardiness') }))).toBe('site')
     expect(refusalCause(refusal({ limiting: limiting('water') }))).toBe('site')

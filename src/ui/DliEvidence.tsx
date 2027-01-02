@@ -36,7 +36,7 @@ export const DliEvidenceNote = ({
     className="readout-note"
     data-testid={`readout-${prefix}-dli-evidence-${subjectId}`}
     data-provenance={evidence.provenance}
-    data-tier={evidence.tier ?? 'none'}
+    data-tier={evidence.tier}
     data-class-inference={String(evidence.classInference)}
   >
     <TierBadge tier={evidence.tier} testId={`badge-${prefix}-dli-tier-${subjectId}`} />{' '}

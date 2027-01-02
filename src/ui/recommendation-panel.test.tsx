@@ -112,9 +112,13 @@ describe('how much of the ranking a bed shows', () => {
     if (first === undefined || second === undefined) {
       throw new Error('the seeded bed recommends fewer than two crops')
     }
+    // and each given a soil fit under 1, so the head has a weak part to name
     const scored = (entry: Recommended, total: number): Recommended => ({
       ...entry,
-      outcome: { ...entry.outcome, score: { ...entry.outcome.score, total } },
+      outcome: {
+        ...entry.outcome,
+        score: { ...entry.outcome.score, soilFit: 0.9 as Fraction, total },
+      },
     })
     const rescored = new Map([
       [second.cropId, scored(second, first.outcome.score.total)],
@@ -140,6 +144,59 @@ describe('how much of the ranking a bed shows', () => {
       const why = harness.find(`readout-limiting-${item.cropId}`)
       expect(why === null, item.cropId as string).toBe(item.outcome.verdict === 'recommended')
     }
+    await harness.unmount()
+  })
+
+  it('says the tied head is suited on all three where none of them has a weak part', async () => {
+    await seedRankedStore()
+    const seeded = rankedSet()
+    const leaders = seeded.ranked.filter(
+      (entry): entry is Recommended => entry.outcome.verdict === 'recommended',
+    )
+    const [first, second] = leaders
+    if (first === undefined || second === undefined) {
+      throw new Error('the seeded bed recommends fewer than two crops')
+    }
+    // two leaders level at the top with every fit at 1, and the rest well below the tie margin
+    const scored = (entry: Recommended, total: number): Recommended => ({
+      ...entry,
+      outcome: {
+        ...entry.outcome,
+        score: {
+          ...entry.outcome.score,
+          lightFit: 1 as Fraction,
+          climateFit: 1 as Fraction,
+          soilFit: 1 as Fraction,
+          total,
+        },
+      },
+    })
+    const rescored = new Map(
+      leaders.map((entry, at) => [entry.cropId, scored(entry, at < 2 ? 1 : 0.5)] as const),
+    )
+    useAppStore.setState({
+      sets: ready([
+        { ...seeded, ranked: seeded.ranked.map((entry) => rescored.get(entry.cropId) ?? entry) },
+      ]),
+    })
+    const harness = await mount(<PlantsPanel />)
+    const set = rankedSet()
+    expect(harness.get(`readout-recommendation-head-${set.bedId}`).textContent).toBe(
+      'Nothing rules the top 2 out, and light, climate and soil all suit them',
+    )
+    await harness.unmount()
+  })
+})
+
+describe('the kilograms a row prints', () => {
+  it("says a dried herb's figure is dried leaf, and a fresh crop's says nothing more", async () => {
+    await seedRankedStore()
+    const harness = await mount(<PlantsPanel />)
+    await harness.click('control-recommendation-all')
+    expect(harness.get('readout-yield-absolute-catnip').textContent).toMatch(
+      / a season, dried leaf$/,
+    )
+    expect(harness.get('readout-yield-absolute-kale').textContent).toMatch(/ a season$/)
     await harness.unmount()
   })
 })

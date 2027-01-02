@@ -9,6 +9,9 @@
  * else, so the numbers `schema.ts` reads can't drift from the record that says where each one came
  * from.
  *
+ * A figure that isn't the crop as picked says what it weighs in `basis`, `dried leaf` or `seed`,
+ * and a crop's figures share one basis, which its row carries.
+ *
  * A crop with one figure has no spread of its own. Its band is that figure plus or minus the median
  * half-width over the midpoint of the crops with two or more, rounded to a whole percent, which is
  * this app's own allowance: a design figure no source sets, printed in the output's header and in
@@ -17,8 +20,8 @@
  *
  * It refuses a record it can't read whole: an unknown unit, a per-row figure without its spacing, a
  * per-plant figure without its density, a crop id `data/crop-catalog.json` doesn't have, a citekey
- * the record's sources or the ledger lack, and one-figure crops with no crop of two or more to
- * widen them by.
+ * the record's sources or the ledger lack, a basis it doesn't know, a crop with figures on two
+ * bases, and one-figure crops with no crop of two or more to widen them by.
  *
  * The output is formatted the way Biome formats it, so `bun run generate` leaves a clean tree
  * and `biome check` has nothing to say about a file it didn't write.
@@ -139,6 +142,9 @@ const sentence = (text) => oneLine(text).replace(/\.$/, '')
 /** The record's own entry, never one an object inherits, so "constructor" isn't a unit */
 const own = (object, key) => (Object.hasOwn(object ?? {}, key) ? object[key] : undefined)
 
+/** What a figure can weigh other than the crop as picked */
+const BASES = ['dried leaf', 'seed']
+
 const known = new Set(catalogIds)
 
 /** Each crop's figures in kg/m², checked, with the sentence that says where each came from */
@@ -158,6 +164,11 @@ const converted = new Map(
       if (!positive(figure.value)) refuse(`${where} has no positive value`)
       const missing = unit.needs(figure)
       if (missing !== null) refuse(`${where}: ${missing}`)
+      if (figure.basis !== undefined && !BASES.includes(figure.basis)) {
+        refuse(
+          `${where} has basis ${JSON.stringify(figure.basis)}, which isn't one of ${BASES.join(', ')}`,
+        )
+      }
       const source = own(record.sources, figure.citation)
       if (source === undefined) {
         refuse(`${where} cites ${JSON.stringify(figure.citation)}, which the sources don't list`)
@@ -176,6 +187,7 @@ const converted = new Map(
       const words = `${markerOf(entry)} prints ‘${oneLine(figure.printed)}’ ${unit.phrase(figure)}, ${said(kg)} kg/m²`
       return {
         kg,
+        basis: figure.basis,
         tier: source.tier,
         citation: figure.citation,
         sentences: figure.note === undefined ? [words] : [words, sentence(figure.note)],
@@ -228,8 +240,11 @@ const rows = catalogIds
       closing = `With one figure, the band is that figure plus or minus ${wideningSaid}, this app’s own allowance: the median half-width over the midpoint of the ${plural(spreads.length, 'crop', 'crops')} with two or more figures, ${said(lower)} to ${said(upper)} kg/m²`
     }
     const citations = [...new Set(crop.figures.map((figure) => figure.citation))]
+    const bases = [...new Set(crop.figures.map((figure) => figure.basis))]
+    if (bases.length > 1) refuse(`${id} has figures on more than one basis`)
     return {
       id,
+      basis: bases[0],
       lower: stored(lower),
       upper: stored(upper),
       tier: crop.figures.some((figure) => figure.tier === 'B') ? 'B' : 'A',
@@ -275,6 +290,7 @@ const entries = rows.map((row) =>
     `    lowerKgPerM2: ${String(row.lower)},`,
     `    upperKgPerM2: ${String(row.upper)},`,
     `    tier: '${row.tier}',`,
+    ...(row.basis === undefined ? [] : [`    basis: ${literal(row.basis)},`]),
     stringArray('citations', row.citations),
     property('derivation', literal(row.derivation)),
     '  },',
@@ -321,6 +337,8 @@ export interface FullSunYieldRow {
   readonly lowerKgPerM2: number
   readonly upperKgPerM2: number
   readonly tier: 'A' | 'B'
+  /** What the figures weigh where that isn't the crop as picked */
+  readonly basis?: 'dried leaf' | 'seed'
   readonly citations: readonly [CitationId, ...CitationId[]]
   readonly derivation: string
 }

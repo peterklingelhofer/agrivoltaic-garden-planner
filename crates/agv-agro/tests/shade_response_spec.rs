@@ -562,6 +562,50 @@ mod estimate_yield_caveat_codes {
     }
 }
 
+/// A gain a site can't claim is withheld with the authors' condition for a yield increase, indirect
+/// benefits of shading such as higher water use efficiency or lower transpiration (Laub et al.
+/// 2022, p. 7)
+#[test]
+fn a_withheld_gain_gives_the_authors_condition_for_one() {
+    let berries = laub_curve(LaubCropGroup::Berries, None);
+    let estimate = estimate_yield("raspberry", "bed-a", &berries, 0.4, 0.0, false, &[], None);
+    let gated = estimate
+        .caveats
+        .iter()
+        .find(|caveat| caveat.code == YieldCaveatCode::WaterLimitationGated)
+        .expect("a withheld gain");
+    assert_eq!(
+        gated.message,
+        "The curve predicts a yield gain at this shade level. Its authors say a gain needs indirect benefits of shade, such as lower water loss, and this site isn't water-limited, so the gain is withheld"
+    );
+}
+
+/// The three groups the meta-analysis mostly weighed fresh, and no other
+#[test]
+fn only_the_fresh_weighed_curves_warn_that_a_gain_can_be_water() {
+    for group in ALL_GROUPS {
+        let estimate = estimate_yield(
+            "test-crop",
+            "test-bed",
+            &laub_curve(group, None),
+            0.4,
+            0.0,
+            true,
+            &[],
+            None,
+        );
+        let warned = estimate
+            .caveats
+            .iter()
+            .any(|caveat| caveat.code == YieldCaveatCode::FreshWeightBasis);
+        let fresh = matches!(
+            group,
+            LaubCropGroup::Berries | LaubCropGroup::Fruits | LaubCropGroup::FruityVegetables
+        );
+        assert_eq!(warned, fresh, "{group:?}");
+    }
+}
+
 /// A species grown in several beds contributes one partial ratio for the plot
 #[test]
 fn a_crop_in_two_beds_yields_one_partial_that_is_the_sum_of_both() {
@@ -860,7 +904,9 @@ fn every_enum_writes_the_typescript_string() {
     }
     for (code, name) in [
         (YieldCaveatCode::TierCInference, "tier-c-inference"),
+        (YieldCaveatCode::TipburnNote, "tipburn-note"),
         (YieldCaveatCode::ProxyShadeCloth, "proxy-shade-cloth"),
+        (YieldCaveatCode::FreshWeightBasis, "fresh-weight-basis"),
         (YieldCaveatCode::GroupIsAProxy, "group-is-a-proxy"),
         (
             YieldCaveatCode::WaterLimitationGated,
@@ -933,6 +979,10 @@ fn the_composed_messages_read_as_the_typescript_writes_them() {
             (
                 YieldCaveatCode::ProxyShadeCloth,
                 "The meta-analysis found no significant difference between kinds of shade, though only two of its studies tested more than one at the same site. Shade-cloth trials are pooled with panel trials",
+            ),
+            (
+                YieldCaveatCode::FreshWeightBasis,
+                "The trials behind this curve mostly weighed fresh fruit. Shaded fruit can hold more water, so its dry weight can fall further than this shows",
             ),
             (YieldCaveatCode::GroupIsAProxy, group_note),
         ]

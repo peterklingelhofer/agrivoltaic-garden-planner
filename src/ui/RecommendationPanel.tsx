@@ -185,7 +185,7 @@ const Row = ({
         </p>
         <WildlifeNotes item={item} crop={crop} wildlife={wildlife} botanicalArea={botanicalArea} />
         {item.outcome.verdict !== 'excluded' ? (
-          <YieldBand estimate={item.outcome.estimate} />
+          <YieldBand estimate={item.outcome.estimate} basis={crop?.fullSunYield?.basis} />
         ) : null}
         {item.supportingRules.length > 0 ? (
           <ul className="list" data-testid={`list-companion-${item.cropId}`}>
@@ -234,10 +234,11 @@ const AUTO_RUN_STATE: Readonly<Record<string, string>> = {
  * shared for the whole run
  */
 const tiedHeadNote = (ranked: readonly CropRecommendation[], tiedCount: number): string => {
-  const weakest = [
-    ...new Set(ranked.slice(0, tiedCount).map((item) => weakestScoreTerm(item.outcome))),
-  ]
-  return `Nothing rules the top ${String(tiedCount)} out. Weakest part of the match: ${joinWords(weakest)}`
+  const head = ranked.slice(0, tiedCount).map((item) => weakestScoreTerm(item.outcome))
+  const weakest = [...new Set(head.filter((term) => term !== null))]
+  return weakest.length === 0
+    ? `Nothing rules the top ${String(tiedCount)} out, and light, climate and soil all suit them`
+    : `Nothing rules the top ${String(tiedCount)} out. Weakest part of the match: ${joinWords(weakest)}`
 }
 
 /**

@@ -124,8 +124,12 @@ Barron-Gafford, Greg A.; Pavao-Zuckerman, Mitchell A.; Minor, Rebecca L.; Sutter
 - Verification: Crossref-verified | Access: paywalled, evidence tier **B**
 - Backs:
   - chiltepin pepper total fruit production was three times greater under the PV panels of the agrivoltaic system
+    - "cumulative fruit production – number of fruits per individual plant" (accepted manuscript p. 11 (Fig. 3C))
+    - "total chiltepin fruit production was three times greater" (accepted manuscript p. 12 (Fig. 3C))
   - cherry tomato total fruit production was twice as great under the PV panels
+    - "fruit production was twice as great under the PV panels of the agrivoltaic system" (accepted manuscript p. 13)
   - jalapeno total fruit production was nearly EQUAL between treatments, attained with 65% less transpirational water loss, and jalapeno water use efficiency was 157% greater
+    - "total fruit production was nearly equal between treatments" (accepted manuscript p. 12 (Fig. 3C))
   - soil moisture +15% under panels at an arid site
   - daytime air-temperature cooling under panels in a hot arid climate
 - **Caveat:** The study is dryland-specific. This app gates every 'shade improves yield' pathway behind a water-limitation flag, because these gains don't transfer to temperate gardens. The temperate Heggelbach site (Weselek 2021) also measured cooler air under the panels, and drier soil where this study measured wetter. The full text (https://www.osti.gov/servlets/purl/1567040) puts the 3x on chiltepin and the 2x on cherry tomato. Jalapeno showed no yield gain at all: 'total fruit production was nearly equal between treatments... but this was attained with 65% less transpirational H2O loss'. Its cumulative CO2 uptake was 11% lower under the panels. A jalapeno yield gain has no support in this paper.
@@ -339,6 +343,11 @@ Laub, Moritz; Pataczek, Lisa; Feuerbacher, Arndt; Zikeli, Sabine; Högy, Petra. 
   - per-group shade-benefit optima
   - greenhouse experiments were explicitly excluded from the meta-analysis
     - "Experiments from greenhouses as the system difference to AV was considered too large." (p. 3)
+  - a gain needs indirect benefits of shade, such as lower water loss
+    - "For yield increases, however, indirect benefits of shading, such as higher water use efficiency and/or lower transpiration, are needed." (p. 7)
+  - the yields are commonly dry matter for legumes, corn and cereals and mostly fresh weight for berries, fruits and fruity vegetables
+    - "the yield of grain legumes, maize and other cereals is commonly reported on a dry matter base, whereas in case of fruits, berries and fruity vegetables it is predominantly reported as fresh biomass" (p. 8)
+    - "Dry matter-based yield should be preferred to assure that increased yields in fruits are not just the result of higher water contents." (p. 9)
 - **Caveat:** The per-group curve coefficients this app uses aren't published anywhere: they're absent from the article, from supplement MOESM1 (the Fig. S1 caption, Table S1 listing the 58 publications, and Table S2's predictions), from MOESM2 (the raw dataset) and from the Zenodo record 10.5281/zenodo.5716091 (two xlsx data files). The app recovered them algebraically from the 162 published Table S2 points and the paper's own model specification, and they reproduce those points to within 0.07 percentage points. They're this app's figures, never Laub's published coefficients. The 67.2 to 156.1% range for fruity vegetables at 40% RSR is a 95% confidence interval: Table S2's caption and the main text both say so, and the paper's prediction intervals are drawn as gray lines in Fig. 3 and never tabulated. Group sizes: berries n = 5, fruits n = 7, fruity vegetables n = 3, leafy vegetables n = 4, C3 cereals n = 10, corn n = 10, tubers and root crops n = 2, grain legumes n = 14, forages n = 11, from 428 data points (340 without controls), 58 studies and 38 crop species. The three groups a garden leans on most, root crops, fruity vegetables and leafy vegetables, are the thinnest in the paper. The authors write that 'uncertainties due to random plot scale effects are large, while at country or continental scales the mean response to shading, represented by the confidence intervals, is the more valid estimator', and a single garden is the plot scale they call the more uncertain one.
 
 #### `marrou2013-lettuce-rue`
@@ -354,6 +363,8 @@ Marrou, Hélène; Wery, Jacques; Dufour, Lydie; Dupraz, Christian. (2013). *Prod
     - "Thermal time was calculated from air temperature measurement above control plots (CPs): indeed no significant difference in cumulated thermal time was measured between FD, HD and the control plots, whatever reference temperature is used (crop or air temperature) (not shown)" (p. 57)
   - measured yields against the unshaded control: 58% in 2010 and 79% in 2011 under full density (RSR 50%), 81% in 2010 and 99% in 2011 under half density (RSR 30%)
   - one of the four studies inside Laub et al. 2022's leafy-vegetables curve, listed in Table S1 as 'Marrou et al., 2013b' with this paper's DOI, so a comparison against it is an in-sample check
+  - lettuce in full sun grew close to their potential while light was the main limit under the panels
+    - "plants were grown close to their potential in the full sun and that light was the main limiting factor in the FD and HD plots" (p. 59)
 - **Caveat:** This paper reports a null on cumulated thermal time and states no phenology delay. The '3-7 day phenology delay in shaded lettuce' belongs to elamri2018-water-budget. Laub's Table S1 labels this paper 2013b where this corpus labels it 2013a, so a reader checking the supplement meets a naming collision.
 
 #### `marrou2013-microclimate`

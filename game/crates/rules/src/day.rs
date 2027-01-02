@@ -912,7 +912,9 @@ pub(crate) fn harvest(garden: &Garden, index: usize, picked: Picked) -> Planting
         crowding_yield_penalty(space.crowding_index),
         year.site.water_limitation.limited,
         &[],
-        crop.full_sun_yield.as_ref(),
+        crop.full_sun_yield
+            .as_ref()
+            .map(|full_sun| &full_sun.record),
     );
     let band = estimate.relative_yield;
     let drawn = draw_in_band(
@@ -988,6 +990,7 @@ pub(crate) fn kilograms(garden: &Garden, index: usize, outcome: &PlantingOutcome
         .crop(&outcome.crop_id)?
         .full_sun_yield
         .as_ref()?
+        .record
         .value();
     let draw = unit(
         garden.seed as i32,

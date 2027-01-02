@@ -259,6 +259,9 @@ pub fn run_recommendation_pipeline(input: &PipelineInput) -> Vec<RecommendationS
                 &input.weights,
             );
 
+            // the light gate's note goes with the caller's caveats, and holds nothing back
+            let mut caveats = tier_c_caveats(crop);
+            caveats.extend(lit.note.clone());
             let estimate = estimate_yield(
                 &crop.id,
                 &light.bed_id,
@@ -266,8 +269,10 @@ pub fn run_recommendation_pipeline(input: &PipelineInput) -> Vec<RecommendationS
                 lit.light.cumulative_rsr,
                 crowding_yield_penalty(space.crowding_index),
                 input.site.water_limitation.limited,
-                &tier_c_caveats(crop),
-                crop.full_sun_yield.as_ref(),
+                &caveats,
+                crop.full_sun_yield
+                    .as_ref()
+                    .map(|full_sun| &full_sun.record),
             );
 
             // A climate fit under the marginal line holds a crop back on its own, whatever the
@@ -290,10 +295,7 @@ pub fn run_recommendation_pipeline(input: &PipelineInput) -> Vec<RecommendationS
             });
             // a shallow bed limits a crop (`ROOT_DEPTH_FLOOR_M`), so the space stage's factor joins
             // the chain of what holds a passing crop back
-            let limiting = lit
-                .limiting
-                .clone()
-                .or(climate_limit)
+            let limiting = climate_limit
                 .or(soil.limiting)
                 .or(space.limiting)
                 .or(interactions.limiting.clone());

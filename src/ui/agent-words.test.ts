@@ -118,7 +118,7 @@ describe('the words for a crop and its light', () => {
       },
       catalog,
     )
-    expect(lines[0]?.text).toMatch(/^In Bed 1 tomato has the light it needs: 18\.2 mol/)
+    expect(lines[0]?.text).toMatch(/^In Bed 1 tomato gets enough light: 18\.2 mol/)
     expect(lines[1]?.text).toMatch(
       /^In Bed 2 the light falls short for tomato: not enough light in May/,
     )

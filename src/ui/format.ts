@@ -19,6 +19,7 @@ import type {
   PollinatorForage,
 } from '../types/crop'
 import type { EvidenceGrade } from '../types/evidence'
+import type { YieldBasis } from '../types/crop'
 import type { Bed } from '../types/garden'
 import type { BedId } from '../types/ids'
 import type { PolycultureSuggestion } from '../types/polyculture'
@@ -127,11 +128,15 @@ export const formatBandRange = <T extends number>(value: Banded<T>, unit: string
 const twoFigures = (value: number): string =>
   Math.abs(value) >= 99.5 ? String(Math.round(value)) : value.toPrecision(2)
 
-/** A harvest in kilograms the way a grower reads one: "3.1-6.0 kg/m² a season" */
-export const formatKgBand = (value: Banded<KgPerM2Season>): string => {
+/**
+ * A harvest in kilograms the way a grower reads one: "3.1-6.0 kg/m² a season", with what it
+ * weighs after it where that isn't the crop as picked, ", dried leaf" or ", seed"
+ */
+export const formatKgBand = (value: Banded<KgPerM2Season>, basis?: YieldBasis): string => {
   const band = assertBanded(value)
+  const weighed = basis === undefined ? '' : `, ${basis}`
   // a hyphen between the ends, as the percent band prints, which the band invariant's e2e reads
-  return `${twoFigures(band.interval.lower)}-${twoFigures(band.interval.upper)} kg/m² a season`
+  return `${twoFigures(band.interval.lower)}-${twoFigures(band.interval.upper)} kg/m² a season${weighed}`
 }
 
 /** Read off the band: a confidence interval can't be labeled a prediction one */
@@ -379,27 +384,25 @@ export const explainLimitingFactor = (
                 ? 'the growing season here is too short for it to reach maturity'
                 : cause.kind === 'dli-minimum'
                   ? `not enough light in ${monthLabel(cause.month)}`
-                  : cause.kind === 'dli-disorder-ceiling'
-                    ? `too much light in ${monthLabel(cause.month)}`
-                    : cause.kind === 'max-design-rsr'
-                      ? 'more shade here than it can take'
-                      : cause.kind === 'dli-survival-ceiling'
-                        ? 'more light here than it can survive'
-                        : cause.kind === 'soil-ph'
-                          ? "the soil pH here doesn't suit it"
-                          : cause.kind === 'water'
-                            ? 'not enough water for it here'
-                            : cause.kind === 'footprint'
-                              ? "no room for it once it's fully grown"
-                              : cause.kind === 'root-depth'
-                                ? crop === undefined || bed === undefined
-                                  ? ROOT_DEPTH_LIMITED
-                                  : rootDepthDetail(rootDepthRemedy(crop, bed), unit)
-                                : cause.kind === 'rotation'
-                                  ? `grown here too recently to keep ${cause.pathogen} from building up`
-                                  : cause.kind === 'shared-pest-or-pathogen'
-                                    ? `shares a pest or disease with ${cropName(catalog, cause.withCropId)}`
-                                    : "nothing on its own rules it out, and altogether it's a weak match"
+                  : cause.kind === 'max-design-rsr'
+                    ? 'more shade here than it can take'
+                    : cause.kind === 'dli-survival-ceiling'
+                      ? 'more light here than it can survive'
+                      : cause.kind === 'soil-ph'
+                        ? "the soil pH here doesn't suit it"
+                        : cause.kind === 'water'
+                          ? 'not enough water for it here'
+                          : cause.kind === 'footprint'
+                            ? "no room for it once it's fully grown"
+                            : cause.kind === 'root-depth'
+                              ? crop === undefined || bed === undefined
+                                ? ROOT_DEPTH_LIMITED
+                                : rootDepthDetail(rootDepthRemedy(crop, bed), unit)
+                              : cause.kind === 'rotation'
+                                ? `grown here too recently to keep ${cause.pathogen} from building up`
+                                : cause.kind === 'shared-pest-or-pathogen'
+                                  ? `shares a pest or disease with ${cropName(catalog, cause.withCropId)}`
+                                  : "nothing on its own rules it out, and altogether it's a weak match"
   return showsFigures(experience)
     ? `${detail} (${factor.stage}, membership ${factor.membership.toFixed(2)})`
     : detail
@@ -408,7 +411,8 @@ export const explainLimitingFactor = (
 export const limitingFactorOf = (outcome: RecommendationVerdict): LimitingFactor | null =>
   outcome.verdict === 'recommended' ? null : outcome.limiting
 
-export const weakestScoreTerm = (outcome: RecommendationVerdict): string => {
+/** The part of the match that scored lowest, or null where light, climate and soil all score 1 */
+export const weakestScoreTerm = (outcome: RecommendationVerdict): string | null => {
   if (outcome.verdict === 'excluded') return 'excluded'
   const s = outcome.score
   // 'light fit' / 'climate fit' / 'soil fit' are the score breakdown's own field names, and each
@@ -418,10 +422,19 @@ export const weakestScoreTerm = (outcome: RecommendationVerdict): string => {
     ['how well the climate here suits it', s.climateFit],
     ['how well the soil here suits it', s.soilFit],
   ]
+  if (terms.every((term) => term[1] === 1)) return null
   return terms.reduce(
     (worst, term) => (term[1] < worst[1] ? term : worst),
     terms[0] ?? ['nothing measured', 1],
   )[0]
+}
+
+/** What the bed picker says of a crop nothing rules out */
+export const openMatchNote = (outcome: RecommendationVerdict): string => {
+  const weakest = weakestScoreTerm(outcome)
+  return weakest === null
+    ? 'Nothing rules it out, and light, climate and soil all suit it'
+    : `Nothing rules it out. Weakest part of the match: ${weakest}`
 }
 
 /**
@@ -499,7 +512,7 @@ export const rankedHiddenNote = (hidden: number): string =>
   `${String(hidden)} more ${hidden === 1 ? 'crop was' : 'crops were'} ranked below these. They scored lower for this bed, and the switch above shows them.`
 
 export const cropTieNote = (tiedCount: number): string =>
-  `The top ${String(tiedCount)} crops here score too close together to rank one above another. Any of them suits this bed about equally well, so pick whichever you would most like to grow. Among them, the crops whose light needs were measured are listed first`
+  `The top ${String(tiedCount)} crops here score too close together to rank one above another. Any of them suits this bed about equally well, so pick whichever you would most like to grow. Among them, the crops whose light figures were measured are listed first`
 
 /**
  * How many of the leading polyculture combinations are too close on score to tell apart.

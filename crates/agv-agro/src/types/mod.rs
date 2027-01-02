@@ -30,10 +30,10 @@ pub use companion::{
 };
 pub use crop::{
     CanopyShape, ChillRequirement, Crop, CropTaxonomy, CycleLength, DimensionRange, DliClass,
-    DtmReference, EcocropEnvelope, Licensed, LifeCycle, LightRequirement, MatureFootprint,
-    PerennialHarvest, PhotoperiodResponse, PhotoperiodTrigger, PlantHabit, PollinatorDependence,
-    PollinatorForage, RootProfile, RootStratum, SowWindow, Spacing, SupportRequirement,
-    ThermalRequirement, Trapezoid, WildlifeValue,
+    DtmReference, EcocropEnvelope, FullSunYield, Licensed, LifeCycle, LightRequirement,
+    MatureFootprint, PerennialHarvest, PhotoperiodResponse, PhotoperiodTrigger, PlantHabit,
+    PollinatorDependence, PollinatorForage, RootProfile, RootStratum, SowWindow, Spacing,
+    SupportRequirement, ThermalRequirement, Trapezoid, WildlifeValue, YieldBasis,
 };
 pub use economy::{
     EconomyInputs, PriceInUse, RetailPrice, TypedCost, TypedPayback, TypedPrice, UserSourceId,

@@ -18,6 +18,7 @@ use crate::clock::{
     forward_days, months_in_window, season_anchors, wrap_day_of_year, MONTH_LENGTH_DAYS,
     MONTH_NAMES, MONTH_START_DAY,
 };
+use crate::shade_response::{YieldCaveat, YieldCaveatCode};
 use crate::text::to_fixed;
 use crate::types::{
     BedLight, BedLightAtHeight, Crop, ExceedancePercentile, GrowingWindow, LifeCycle,
@@ -33,6 +34,8 @@ pub struct LightGateOutcome {
     pub fit: f64,
     pub shade_benefit_bonus: f64,
     pub limiting: Option<LimitingFactor>,
+    /// Said with the yield estimate of a crop that passed, and holds nothing back
+    pub note: Option<YieldCaveat>,
 }
 
 /// Heat days at or above this count make panel shade a meaningful mitigation
@@ -282,31 +285,20 @@ pub fn season_light_for(
     }
 }
 
-/// How well the season's mean light suits the crop, 0 to 1: rising from the floor to the target,
-/// then marked down past the disorder ceiling by the share it overshoots, at most by half. The
-/// floor test is the one the refusal makes, so a bed exactly at the floor is on the same side in
-/// both: admitted, at the bottom of its band, scoring 0 on light
-pub fn dli_fit(
-    season_light: &SeasonLight,
-    min_mol_m2_day: f64,
-    target_mol_m2_day: f64,
-    disorder_ceiling_mol_m2_day: Option<f64>,
-) -> f64 {
+/// How well the season's mean light suits the crop, 0 to 1: rising from the floor to the target
+/// and staying there. The floor test is the one the refusal makes, so a bed exactly at the floor
+/// is on the same side in both: admitted, at the bottom of its band, scoring 0 on light
+pub fn dli_fit(season_light: &SeasonLight, min_mol_m2_day: f64, target_mol_m2_day: f64) -> f64 {
     let mean = season_light.mean_dli_mol_m2_day;
     if mean < min_mol_m2_day {
         return 0.0;
     }
     let span = target_mol_m2_day - min_mol_m2_day;
-    let rising = if span <= 0.0 {
+    if span <= 0.0 {
         1.0
     } else {
         ((mean - min_mol_m2_day) / span).clamp(0.0, 1.0)
-    };
-    let Some(ceiling) = disorder_ceiling_mol_m2_day.filter(|&ceiling| mean > ceiling) else {
-        return rising;
-    };
-    let overshoot = (mean - ceiling) / ceiling.max(1.0);
-    (rising * (1.0 - overshoot.min(0.5))).clamp(0.0, 1.0)
+    }
 }
 
 /// The design ceiling reads the bake's own share of the shade, the panels and anything drawn,
@@ -317,9 +309,9 @@ pub fn rsr_within_design_ceiling(season_light: &SeasonLight, max_design_rsr: f64
 }
 
 /// The shade-benefit bonus scales with the graded water-limitation index, with heat days and with
-/// the shade the bed has. The mechanism is relieved heat and evaporative stress, so the bonus stays
-/// at 0 on a cool humid site and reaches its full size only where rainfall covers none of season
-/// demand (Decision Record 6).
+/// the shade the bed has. Laub et al. 2022 say a yield gain needs indirect benefits of shade, such
+/// as lower transpiration (p. 7), so the bonus stays at 0 on a cool humid site and reaches its full
+/// size only where rainfall covers none of season demand (Decision Record 6).
 ///
 /// The bonus claims that shade helps this crop here, so a bed with no shade has nothing to award.
 /// Paid on site heat and water alone, it handed the full bonus to every shade-tolerant crop in open
@@ -346,7 +338,7 @@ pub fn shade_benefit_bonus(crop: &Crop, site: &Site, season_light: &SeasonLight)
     heat * water.scale * shade * MAX_SHADE_BENEFIT_BONUS
 }
 
-/// A refusal or an advisory from the light gate
+/// A refusal from the light gate
 fn limit(
     cause: LimitingFactorKind,
     membership: f64,
@@ -363,7 +355,8 @@ fn limit(
 /// Stage 2 of Decision Record 10, for one crop in one bed. It refuses, in this order, a month of the
 /// season whose mean sits below the crop's floor, a bed the bake shades past the design ceiling and
 /// a season mean at or above the survival ceiling. A whole month above the disorder ceiling passes
-/// with an advisory, since the crop has already passed and the bed is no reason to move it
+/// with a note for the yield estimate, since the crop has already passed and the bed is no reason
+/// to move it
 pub fn light_gate(
     crop: &Crop,
     light: &BedLight,
@@ -379,10 +372,10 @@ pub fn light_gate(
         .dli_max_before_disorder_mol_m2_day
         .as_ref()
         .map(|ceiling| *ceiling.value());
-    let fit = dli_fit(&season_light, minimum, target, ceiling);
+    let fit = dli_fit(&season_light, minimum, target);
     let bonus = shade_benefit_bonus(crop, site, &season_light);
-    // the same months `season_light` was built from, so the floor check below and the ceiling
-    // search further down read what the fit was scored on
+    // the same months `season_light` was built from, so the floor check below reads what the fit
+    // was scored on
     let months = season_months_for(crop, site, season_light.window, percentile);
 
     for &month in &months {
@@ -397,12 +390,13 @@ pub fn light_gate(
                     LimitingFactorKind::DliMinimum { month },
                     (mean / minimum.max(1.0)).clamp(0.0, 1.0),
                     format!(
-                        "Only {} mol/m²/d reaches this crop's height in {}, and the crop needs at least {}",
+                        "Only {} mol/m²/d reaches this crop's height in {}, under the floor of {} the planner sets for it",
                         to_fixed(mean, 1),
                         month_name(month),
                         to_fixed(minimum, 1),
                     ),
                 ),
+                note: None,
             };
         }
     }
@@ -424,6 +418,7 @@ pub fn light_gate(
             fit,
             shade_benefit_bonus: bonus,
             limiting,
+            note: None,
         };
     }
 
@@ -449,32 +444,21 @@ pub fn light_gate(
             fit,
             shade_benefit_bonus: bonus,
             limiting,
+            note: None,
         };
     }
 
     // a whole month of the crop's window whose mean sits above the ceiling. The counter adds month
     // lengths, so it reads 0 or at least 28
-    if let Some(ceiling) = ceiling.filter(|_| season_light.days_above_disorder_ceiling > 0) {
-        let offender = months
-            .iter()
-            .copied()
-            .find(|&month| month_value(&light.monthly_mean_dli_mol_m2_day, month) > ceiling);
-        let month = offender.or_else(|| months.first().copied()).unwrap_or(1);
-        return LightGateOutcome {
-            passed: true,
-            light: season_light,
-            fit,
-            shade_benefit_bonus: bonus,
-            limiting: limit(
-                LimitingFactorKind::DliDisorderCeiling { month },
-                fit,
-                format!(
-                    "The light at this crop's height averages above {} mol/m²/d for a whole month, where greenhouse trials saw tipburn in lettuce. Outdoors the cultivar and the airflow matter more than the number, so treat it as a reason to pick a variety that resists tipburn or to sow earlier",
-                    to_fixed(ceiling, 0),
-                ),
+    let note = ceiling
+        .filter(|_| season_light.days_above_disorder_ceiling > 0)
+        .map(|ceiling| YieldCaveat {
+            code: YieldCaveatCode::TipburnNote,
+            message: format!(
+                "The light at this crop's height averages above {} mol/m²/d for a whole month. That's what one greenhouse guide gives lettuce heads, with fans to prevent tipburn (brown leaf edges). No source here tests it outdoors, so to be safe pick a variety that resists tipburn or sow earlier",
+                to_fixed(ceiling, 0),
             ),
-        };
-    }
+        });
 
     LightGateOutcome {
         passed: true,
@@ -482,5 +466,6 @@ pub fn light_gate(
         fit,
         shade_benefit_bonus: bonus,
         limiting: None,
+        note,
     }
 }

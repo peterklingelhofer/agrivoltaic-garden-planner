@@ -517,6 +517,52 @@
         }
       }
     ],
+    "barron-gafford2019-arizona": [
+      {
+        "quote": "432d7b996837b793e35e9427b87410ed138cb5a03744adc052f8b9fc25c985de",
+        "preview": "cumulative fruit production – number of fruits per individua",
+        "found": {
+          "kind": "pdf",
+          "bytes": 2606261,
+          "textSha256": "99737a1ecd3a63482a57f71ae900520a2f16a075e6b7424b9951d896e395c08c",
+          "via": "hand",
+          "date": "2027-01-02"
+        }
+      },
+      {
+        "quote": "bd3df8a0bc5d9e111863aae39a96000c905ffe0a3ca5341fac566b17e36877e7",
+        "preview": "fruit production was twice as great under the PV panels of t",
+        "found": {
+          "kind": "pdf",
+          "bytes": 2606261,
+          "textSha256": "99737a1ecd3a63482a57f71ae900520a2f16a075e6b7424b9951d896e395c08c",
+          "via": "hand",
+          "date": "2027-01-02"
+        }
+      },
+      {
+        "quote": "dac85a8a2ba49b281fab59112078940d14bfc928570b86ede26006cee8da6b6b",
+        "preview": "total chiltepin fruit production was three times greater",
+        "found": {
+          "kind": "pdf",
+          "bytes": 2606261,
+          "textSha256": "99737a1ecd3a63482a57f71ae900520a2f16a075e6b7424b9951d896e395c08c",
+          "via": "hand",
+          "date": "2027-01-02"
+        }
+      },
+      {
+        "quote": "ce2ef14fda6809edc70cf369fe68613c37cceffbe912d4d5ee391e50ccce2a02",
+        "preview": "total fruit production was nearly equal between treatments",
+        "found": {
+          "kind": "pdf",
+          "bytes": 2606261,
+          "textSha256": "99737a1ecd3a63482a57f71ae900520a2f16a075e6b7424b9951d896e395c08c",
+          "via": "hand",
+          "date": "2027-01-02"
+        }
+      }
+    ],
     "bassal-2020-winged-bean-underused": [
       {
         "quote": "8f8497468284b89c74e898338ceadfc057e9e52f405c150e72df50a6f79b7a62",
@@ -3380,6 +3426,17 @@
         }
       },
       {
+        "quote": "7b5fefaa1b302fec79bfb5201e8a75d96543eac5030b03e8469ce0b3868543ca",
+        "preview": "Dry matter-based yield should be preferred to assure that in",
+        "found": {
+          "kind": "pdf",
+          "bytes": 800203,
+          "textSha256": "3fded802470d3e2bc6bb2de83650174fd79498806e478c58e478f715ab638d6c",
+          "via": "manual",
+          "date": "2027-01-02"
+        }
+      },
+      {
         "quote": "5adf49123abf144da35d28dad1706336f9c8c8a32c05e6b8870b7dcd07af8f4f",
         "preview": "Estimated yields at 40% RSR are 50% (CI 41 to 61%).",
         "found": {
@@ -3424,6 +3481,17 @@
         }
       },
       {
+        "quote": "c9b109823c541995c8eeff8b81a46afd7b20c767eead29ddd91bf9b85befc3a4",
+        "preview": "For yield increases, however, indirect benefits of shading, ",
+        "found": {
+          "kind": "pdf",
+          "bytes": 800203,
+          "textSha256": "3fded802470d3e2bc6bb2de83650174fd79498806e478c58e478f715ab638d6c",
+          "via": "manual",
+          "date": "2027-01-02"
+        }
+      },
+      {
         "quote": "e509bdceef538334785e010c665aa3b4d0d7590ac21a8b0d9dfc49bfc34dd4dd",
         "preview": "Forages are also estimated to have little susceptibility to ",
         "found": {
@@ -3465,6 +3533,17 @@
           "textSha256": "3fded802470d3e2bc6bb2de83650174fd79498806e478c58e478f715ab638d6c",
           "via": "manual",
           "date": "2026-12-26"
+        }
+      },
+      {
+        "quote": "f98884c71842ffa6ceccd8fb24de7c49f9f36bc263f3782a653ef8209d619b45",
+        "preview": "the yield of grain legumes, maize and other cereals is commo",
+        "found": {
+          "kind": "pdf",
+          "bytes": 800203,
+          "textSha256": "3fded802470d3e2bc6bb2de83650174fd79498806e478c58e478f715ab638d6c",
+          "via": "manual",
+          "date": "2027-01-02"
         }
       },
       {
@@ -3598,6 +3677,17 @@
           "textSha256": "e3f0700c9c070c0462ac836e4c6c93b52b96676330fe1b5316b222dd1e7f012b",
           "via": "manual",
           "date": "2026-10-17"
+        }
+      },
+      {
+        "quote": "97fcee481f5602a99d5db7111b13f121b563644974af87bea4937a8dd7090e7b",
+        "preview": "plants were grown close to their potential in the full sun a",
+        "found": {
+          "kind": "pdf",
+          "bytes": 852325,
+          "textSha256": "e3f0700c9c070c0462ac836e4c6c93b52b96676330fe1b5316b222dd1e7f012b",
+          "via": "manual",
+          "date": "2027-01-02"
         }
       }
     ],

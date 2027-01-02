@@ -39,7 +39,6 @@ describe('the DLI threshold a crop was gated on names its own evidence', () => {
   it('maps every light-gate cause and refuses every other one', () => {
     const causes: readonly (readonly [LimitingFactorKind, string | null])[] = [
       [{ kind: 'dli-minimum', month: 6 }, 'minimum'],
-      [{ kind: 'dli-disorder-ceiling', month: 7 }, 'disorder-ceiling'],
       [{ kind: 'dli-survival-ceiling' }, 'survival-ceiling'],
       [{ kind: 'max-design-rsr' }, 'max-design-rsr'],
       [{ kind: 'hardiness' }, null],
@@ -50,7 +49,6 @@ describe('the DLI threshold a crop was gated on names its own evidence', () => {
       expect(dliThresholdKind(cause), cause.kind).toBe(expected)
     }
     expect(Object.keys(THRESHOLD_LABEL).sort()).toEqual([
-      'disorder-ceiling',
       'max-design-rsr',
       'minimum',
       'survival-ceiling',
@@ -121,13 +119,9 @@ describe('the DLI threshold a crop was gated on names its own evidence', () => {
     expect(measured?.tier).not.toBe(inferred?.tier)
   })
 
-  it('reports an unsourced ceiling as unsourced and a missing one as absent', async () => {
+  it('reports a missing threshold as absent', async () => {
     const catalog = await loadCropCatalog()
-    const ceiling = dliEvidence(cropBy(catalog, 'lettuce-leaf'), 'disorder-ceiling')
-    expect(ceiling?.tier).toBeNull()
-    expect(ceiling?.provenance).toBe('unsourced')
-    expect(ceiling?.summary).toContain('has no source among the works listed in Sources')
-    expect(dliEvidence(cropBy(catalog, 'apple'), 'disorder-ceiling')).toBeNull()
+    expect(dliEvidence(cropBy(catalog, 'apple'), 'survival-ceiling')).toBeNull()
   })
 
   it('renders every DLI class in the catalog, the ones no test names included', async () => {
@@ -272,7 +266,7 @@ describe('a crop held back by light says which threshold held it', () => {
     const harness = await mount(<RankingSection />)
     for (const item of gated) {
       const note = harness.get(`readout-recommendation-dli-evidence-${item.cropId}`)
-      expect(['A', 'B', 'C', 'none'], String(item.cropId)).toContain(note.getAttribute('data-tier'))
+      expect(['A', 'B', 'C'], String(item.cropId)).toContain(note.getAttribute('data-tier'))
       expect(note.textContent?.length ?? 0).toBeGreaterThan(20)
     }
     await harness.unmount()

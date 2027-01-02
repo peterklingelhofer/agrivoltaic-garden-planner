@@ -495,6 +495,11 @@ dim one alike is a limit of this model.
 - Yield at 40% RSR, from Table S2: berries 114.1%, fruits 113.3%, fruity vegetables 102.5%, forages
   93.2%, leafy vegetables 85.8%, C3 cereals 61.9%, tubers and roots 60.8%, grain legumes 50.4%, corn
   45.3%.
+- The yields are commonly dry matter for legumes, corn and cereals and mostly fresh weight for
+  berries, fruits and fruity vegetables (p. 8). For leafy vegetables and roots the paper doesn't
+  say, and for forages it gives dry matter in the two studies it describes. The authors would rather
+  have dry matter throughout, so that a gain in fruit isn't just more water (p. 9). A predicted gain
+  for berries, fruits and fruity vegetables can be partly water.
 
 ### Model form and coefficient provenance
 
@@ -565,7 +570,7 @@ and its tomato, pepper and eggplant rows carry them as a caveat on the yield fig
 
 ### DLI thresholds (mol/m2/d, min -> target, max design RSR)
 
-A class groups crops by the light they need, so it spans families and growth habits, and its name
+A class groups crops by their light figures, so it spans families and growth habits, and its name
 says what it holds.
 
 | Class | Min | Target | Max RSR |
@@ -642,12 +647,16 @@ or as instantaneous PPFD. Three consequences reach the UI.
 `src/ui/dli.ts` reads the evidence of the applied threshold off the crop's own `Cited` record, so each
 readout marks whether the number that excluded a crop was measured or inferred.
 
-The gate has a floor and almost no ceiling. Lettuce is the only crop with a published upper bound:
-Cornell's CEA handbook reports tipburn as light-limited at 12 to 17 mol/m2/d depending on cultivar
-and airflow (Brechner & Both 2013, Both et al. 1997). The model carries 17 as
-`dliMaxBeforeDisorderMolM2Day`. A season mean above it lowers the light score, and a whole month
-above it is flagged, since monthly light can't test a rule counted in days. No source bounds any
-other crop from above, and none flags a species as shade-requiring. `dliTargetHigh` is a range top:
+The gate has a floor and almost no ceiling. Lettuce is the only crop with a published tipburn
+figure: Cornell's CEA handbook reports tipburn as light-limited at 12 to 17 mol/m2/d depending on
+cultivar and airflow (Brechner & Both 2013, Both et al. 1997). The model carries 17 as
+`dliMaxBeforeDisorderMolM2Day`. A whole month above it is flagged, since monthly light can't test a
+rule counted in days. The light score doesn't read it: 17 is the level that worked best for one
+cultivar in a greenhouse with fans, and in the field trial of Marrou et al. 2013 lettuce in full sun
+grew "close to their potential" while light was the main limit under the panels (p. 59). One other
+crop has a bound from above, western wild ginger, whose survival ceiling is described under Decision
+Record 23. Some sources say certain crops, such as ginger, do best in part shade. Where they say how
+much, it's in hours of sun or a share of shade, never in mol/m²/d. `dliTargetHigh` is a range top:
 tomato's 15/20/30 renders Runkle's "15, preferably >20". A shade-tolerant crop scoring well on a
 bright bed is no error in the light term, and the climate envelope is what rules a woodland
 perennial out of a desert garden. Ramps are the case in point: the USDA National Agroforestry
@@ -1830,13 +1839,14 @@ meter where a published figure exists for it, and the estimate multiplies its re
 figure's interval, lower by lower and upper by upper, into a kilogram band. A surveyed statistic,
 USDA NASS's yield per acre or FAOSTAT's kilograms per hectare, is Tier A. A published guidance
 figure is Tier B: a state extension planting guide's approximate yield per 10 ft of row with the
-between-row spacing printed beside it, a crop profile's pounds per acre, a handbook entry's tons
-per hectare, a field trial's yield. Each figure is read from the source's own text, the row's words
-are a quote in the ledger with a receipt, and the conversion to kilograms per square meter happens
-in one generator and nowhere else: a per-row figure by the spacing the same table prints (or the
+between-row spacing printed beside it, a crop profile's pounds per acre, a handbook entry's tons per
+hectare, a field trial's yield. Each figure is read from the source's own text, the row's words are
+a quote in the ledger with a receipt, and the conversion to kilograms per square meter happens in
+one generator and nowhere else: a per-row figure by the spacing the same table prints (or the
 catalog's between-row spacing, recorded as such), a per-plant figure by the table's own density, a
-per-area figure by the area. A few figures are dry leaf or seed weights, all their sources print,
-and the figure's note says so.
+per-area figure by the area. A few figures are dry leaf or seed weights, all their sources print.
+Where the page should say so, every figure of the crop carries a `basis` field, `dried leaf` or
+`seed`, and the crop's kilograms on the page say it.
 
 **A crop's band runs from its lowest figure to its highest.** Sources disagree, and the spread
 between them is the band's width. A crop with one figure has no spread of its own, so its band is

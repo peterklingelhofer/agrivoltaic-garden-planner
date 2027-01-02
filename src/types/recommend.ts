@@ -29,7 +29,6 @@ export type LimitingFactorKind =
   | { readonly kind: 'cold-winter' }
   | { readonly kind: 'season-gdd' }
   | { readonly kind: 'dli-minimum'; readonly month: MonthIndex }
-  | { readonly kind: 'dli-disorder-ceiling'; readonly month: MonthIndex }
   | { readonly kind: 'dli-survival-ceiling' }
   | { readonly kind: 'max-design-rsr' }
   | { readonly kind: 'soil-ph' }
@@ -53,7 +52,11 @@ export interface YieldCaveat {
   // relative-yield curve. One shared code would collide whenever a crop is both, which would
   // duplicate a React list key
     | 'tier-c-inference'
+    // a whole month above the crop's tipburn figure, raised by the light gate and holding nothing
+    // back
+    | 'tipburn-note'
     | 'proxy-shade-cloth'
+    | 'fresh-weight-basis'
     // the crop's Laub group is an analogy: an excluded species, a different harvested organ, or
     // a family no group holds. Carried per crop from the catalog row
     | 'group-is-a-proxy'

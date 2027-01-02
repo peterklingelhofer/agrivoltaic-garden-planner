@@ -1,6 +1,6 @@
 {
   "format": "agv-crop-yields/1",
-  "readme": "The provenance record for each catalog crop's full-sun yield, read by scripts/generate-yields.mjs into src/data/catalog/yields.generated.ts, which expandRow carries onto Crop.fullSunYield and the Rust crates read through data/crops.resolved.json. Every figure is a number a cited source prints, with the row's words as the cached text has them (printed), so docs/CITATIONS.csl.json carries the same words as a quote and scripts/check-quotes.mjs gives it a receipt. The conversion to kg/m2 happens in the generator and nowhere else: a per-row unit (lb per 1 ft row, lb per 10 ft row, lb per 100 ft row) needs rowSpacingIn, the between-row spacing in inches, with rowSpacingBasis saying whether the table printed it (table) or the catalog's between-row spacing stood in (catalog); a per-plant unit (lb per plant) needs plantsPerM2, from the same table's plant spacing where it prints one; a per-area unit (lb per acre, tons per acre, cwt per acre, t per ha, kg per ha, kg per m2) needs nothing more. Tons per acre are short tons and t per ha metric tons. A crop's band is the lowest to the highest kg/m2 its figures give. A crop with one figure is widened by the median relative half-width of the crops with two or more, which the generator prints into the generated file's header and into each such crop's derivation. Tier: a surveyed yield (USDA NASS) is A, a published guidance figure (an extension planting guide, a crop profile, a handbook entry or a field trial) is B. Nothing is typed here from memory: each figure comes from the cached source under local-docs/papers/<citekey>/.",
+  "readme": "The provenance record for each catalog crop's full-sun yield, read by scripts/generate-yields.mjs into src/data/catalog/yields.generated.ts, which expandRow carries onto Crop.fullSunYield and the Rust crates read through data/crops.resolved.json. Every figure is a number a cited source prints, with the row's words as the cached text has them (printed), so docs/CITATIONS.csl.json carries the same words as a quote and scripts/check-quotes.mjs gives it a receipt. The conversion to kg/m2 happens in the generator and nowhere else: a per-row unit (lb per 1 ft row, lb per 10 ft row, lb per 100 ft row) needs rowSpacingIn, the between-row spacing in inches, with rowSpacingBasis saying whether the table printed it (table) or the catalog's between-row spacing stood in (catalog); a per-plant unit (lb per plant) needs plantsPerM2, from the same table's plant spacing where it prints one; a per-area unit (lb per acre, tons per acre, cwt per acre, t per ha, kg per ha, kg per m2) needs nothing more. Tons per acre are short tons and t per ha metric tons. Where the page should say that a crop's kilograms are dried leaf or seed, every figure of the crop says so in basis, \"dried leaf\" or \"seed\", which the generator carries to Crop.fullSunYield.basis. A crop's band is the lowest to the highest kg/m2 its figures give. A crop with one figure is widened by the median relative half-width of the crops with two or more, which the generator prints into the generated file's header and into each such crop's derivation. Tier: a surveyed yield (USDA NASS) is A, a published guidance figure (an extension planting guide, a crop profile, a handbook entry or a field trial) is B. Nothing is typed here from memory: each figure comes from the cached source under local-docs/papers/<citekey>/.",
   "units": [
     "lb per 1 ft row",
     "lb per 10 ft row",
@@ -1420,7 +1420,8 @@
           "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Lentils, dry, Yield, 2024",
           "printed": "\"231\",\"'840\",\"United States of America\",\"201\",\"'01704\",\"Lentils, dry\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"1123.200000\",\"A\",",
           "value": 1123.2,
-          "unit": "kg per ha"
+          "unit": "kg per ha",
+          "basis": "seed"
         }
       ]
     },
@@ -1431,7 +1432,8 @@
           "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Chick peas, dry, Yield, 2024",
           "printed": "\"231\",\"'840\",\"United States of America\",\"191\",\"'01703\",\"Chick peas, dry\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"1282.000000\",\"A\",",
           "value": 1282,
-          "unit": "kg per ha"
+          "unit": "kg per ha",
+          "basis": "seed"
         }
       ]
     },
@@ -1545,6 +1547,7 @@
           "printed": "The quinoa production in Colorado, southeastern Idaho, and California averaged yields of 1,500–1,800 lb/acre in 2018.",
           "value": 1500,
           "unit": "lb per acre",
+          "basis": "seed",
           "note": "Seed. The low end of the 2018 production averages, which the same section calls a reasonable yield for Washington growers"
         },
         {
@@ -1553,6 +1556,7 @@
           "printed": "The quinoa production in Colorado, southeastern Idaho, and California averaged yields of 1,500–1,800 lb/acre in 2018.",
           "value": 1800,
           "unit": "lb per acre",
+          "basis": "seed",
           "note": "The high end of the same range"
         }
       ]
@@ -3393,6 +3397,7 @@
           "printed": "An estimated 3-3.5t/ha dry green leaves are obtained from three-four cutting of every year.",
           "value": 3,
           "unit": "t per ha",
+          "basis": "dried leaf",
           "note": "Dry leaf, from a year of three or four cuttings in Tamil Nadu"
         },
         {
@@ -3401,6 +3406,7 @@
           "printed": "An estimated 3-3.5t/ha dry green leaves are obtained from three-four cutting of every year.",
           "value": 3.5,
           "unit": "t per ha",
+          "basis": "dried leaf",
           "note": "Dry leaf, the high end of the same range"
         }
       ]
@@ -3484,6 +3490,7 @@
           "printed": "Yields in the Netherlands are in the order of 1.0-1.8 t/ha.",
           "value": 1,
           "unit": "t per ha",
+          "basis": "seed",
           "note": "Seed, the dried fruit the crop is grown for, in the Netherlands"
         },
         {
@@ -3492,6 +3499,7 @@
           "printed": "Yields in the Netherlands are in the order of 1.0-1.8 t/ha.",
           "value": 1.8,
           "unit": "t per ha",
+          "basis": "seed",
           "note": "The high end of the same range"
         },
         {
@@ -3500,6 +3508,7 @@
           "printed": "Seed yields range from a 100 or so kilograms per acre the first year to over 500 kg (1,000 lb) per acre (1,120 kg/ha) for the next year or two over all the growing areas of Alberta.",
           "value": 1000,
           "unit": "lb per acre",
+          "basis": "seed",
           "note": "Seed in the second and third years of the biennial crop in Alberta. The sentence's 1,120 kg/ha is the same yield, and its 500 kg per acre matches neither. The record takes the seed years' figure, and the sentence gives about 100 kg per acre for the first year"
         }
       ]
@@ -3512,6 +3521,7 @@
           "printed": "In oregano, yield of dried leaves may range from 2.6-3.2 t/ha and 3.8-5.0 t/ha for the first and second year of cultivation, respectively.",
           "value": 3.8,
           "unit": "t per ha",
+          "basis": "dried leaf",
           "note": "Dried leaves in the second year, from the perennial once established. The first year gives 2.6-3.2 t/ha"
         },
         {
@@ -3520,6 +3530,7 @@
           "printed": "In oregano, yield of dried leaves may range from 2.6-3.2 t/ha and 3.8-5.0 t/ha for the first and second year of cultivation, respectively.",
           "value": 5,
           "unit": "t per ha",
+          "basis": "dried leaf",
           "note": "Dried leaves, the high end of the second year"
         }
       ]
@@ -3552,6 +3563,7 @@
           "printed": "In a 2-year cycle the yield of dried leaves of marjoram varies from 1.4-3.4 t/ha for the first year and 2.8-5.2 t/ha for the second year of cultivation.",
           "value": 1.4,
           "unit": "t per ha",
+          "basis": "dried leaf",
           "note": "Dried leaves in the first year. The second year of the cycle gives 2.8-5.2 t/ha"
         },
         {
@@ -3560,6 +3572,7 @@
           "printed": "In a 2-year cycle the yield of dried leaves of marjoram varies from 1.4-3.4 t/ha for the first year and 2.8-5.2 t/ha for the second year of cultivation.",
           "value": 3.4,
           "unit": "t per ha",
+          "basis": "dried leaf",
           "note": "Dried leaves, the high end of the first year"
         }
       ]
@@ -3630,6 +3643,7 @@
           "printed": "Yields of 4.4 to 6.7 tonnes/ha dry weight can be expected in years when growing conditions are good.",
           "value": 4.4,
           "unit": "t per ha",
+          "basis": "dried leaf",
           "note": "Dry weight, in North Carolina in years when growing conditions are good"
         },
         {
@@ -3638,6 +3652,7 @@
           "printed": "Yields of 4.4 to 6.7 tonnes/ha dry weight can be expected in years when growing conditions are good.",
           "value": 6.7,
           "unit": "t per ha",
+          "basis": "dried leaf",
           "note": "Dry weight, the high end of the same range"
         }
       ]
@@ -4245,7 +4260,8 @@
           "locator": "Production_Crops_Livestock_E_All_Data_(Normalized).csv, United States of America, Peas, dry, Yield, 2024",
           "printed": "\"231\",\"'840\",\"United States of America\",\"187\",\"'01705\",\"Peas, dry\",\"5412\",\"Yield\",\"2024\",\"2024\",\"kg/ha\",\"1989.000000\",\"A\",",
           "value": 1989,
-          "unit": "kg per ha"
+          "unit": "kg per ha",
+          "basis": "seed"
         }
       ]
     }

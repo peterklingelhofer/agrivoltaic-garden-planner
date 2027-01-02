@@ -62,9 +62,6 @@ pub enum LimitingFactorKind {
     DliMinimum {
         month: u32,
     },
-    DliDisorderCeiling {
-        month: u32,
-    },
     DliSurvivalCeiling,
     MaxDesignRsr,
     SoilPh,

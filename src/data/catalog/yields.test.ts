@@ -258,6 +258,22 @@ describe('the yield generator', () => {
     expect(tomato.derivation).toContain('The band runs from the lowest of the 2 figures')
   })
 
+  it("carries a figure's basis to its crop's row, and none where the crop is weighed as picked", async () => {
+    const table = await tableOf(
+      generate(
+        recordOf({
+          tomato: [tenFeet(B_TABLE, 20, 36), tenFeet(B_GUIDE, 25, 36)],
+          okra: [
+            figure(B_GUIDE, 1, 'kg per m2', { basis: 'seed' }),
+            figure(B_GUIDE, 2, 'kg per m2', { basis: 'seed' }),
+          ],
+        }),
+      ),
+    )
+    expect(rowOf(table, 'okra').basis).toBe('seed')
+    expect(rowOf(table, 'tomato').basis).toBeUndefined()
+  })
+
   it('writes an empty table for a record with no crops', async () => {
     const run = generate(recordOf({}))
     expect(await tableOf(run)).toEqual({})
@@ -289,6 +305,21 @@ describe('the yield generator', () => {
       'a citekey the sources lack',
       recordOf({ tomato: [figure('allen1998-fao56', 2, 'kg per m2')] }),
       /cites "allen1998-fao56", which the sources don't list/,
+    ],
+    [
+      'a basis it does not know',
+      recordOf({ tomato: [figure(B_TABLE, 2, 'kg per m2', { basis: 'cured' })] }),
+      /has basis "cured", which isn't one of dried leaf, seed/,
+    ],
+    [
+      'figures on two bases',
+      recordOf({
+        tomato: [
+          figure(B_TABLE, 2, 'kg per m2', { basis: 'seed' }),
+          figure(B_TABLE, 3, 'kg per m2'),
+        ],
+      }),
+      /tomato has figures on more than one basis/,
     ],
     [
       'one-figure crops with no crop of two or more',

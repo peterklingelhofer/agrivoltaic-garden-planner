@@ -645,6 +645,7 @@ export interface LightGateOutcome {
   readonly fit: Fraction
   readonly shadeBenefitBonus: Fraction
   readonly limiting: LimitingFactor | null
+  readonly note: YieldCaveat | null
 }
 
 /** The soil and water stage's verdict, `SoilWaterOutcome` in `stages/soil_water.rs` */

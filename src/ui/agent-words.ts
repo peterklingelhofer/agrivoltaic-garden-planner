@@ -471,7 +471,7 @@ export const wordsFor = (utterance: Utterance, catalog: readonly Crop[]): readon
         const light = formatDli(bed.dliMolM2Day as Parameters<typeof formatDli>[0])
         if (limiting === null) {
           return {
-            text: `In ${bed.label} ${crop} has the light it needs: ${light} over its season.`,
+            text: `In ${bed.label} ${crop} gets enough light: ${light} over its season.`,
             tone: 'say' as const,
           }
         }
@@ -485,11 +485,9 @@ export const wordsFor = (utterance: Utterance, catalog: readonly Crop[]): readon
               ? `In ${bed.label} the shade is more than ${crop} takes, with ${light} over its season.`
               : kind === 'dli-survival-ceiling'
                 ? `In ${bed.label} there is more light than ${crop} can survive, ${light} over its season.`
-                : kind === 'dli-disorder-ceiling'
-                  ? `In ${bed.label} there is more light than ${crop} takes: ${why}, ${light} over its season.`
-                  : kind === 'dli-minimum'
-                    ? `In ${bed.label} the light falls short for ${crop}: ${why}, ${light} over its season.`
-                    : `In ${bed.label} the light is not what limits ${crop}: ${why}.`,
+                : kind === 'dli-minimum'
+                  ? `In ${bed.label} the light falls short for ${crop}: ${why}, ${light} over its season.`
+                  : `In ${bed.label} the light is not what limits ${crop}: ${why}.`,
           tone: 'say' as const,
         }
       })

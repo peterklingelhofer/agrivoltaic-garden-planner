@@ -370,7 +370,11 @@ fn bed_word(garden: &Garden, index: usize) -> String {
         .and_then(|bed| bed.plantings.last())
         .and_then(|planting| {
             let outcome = planting.outcome.as_ref()?;
-            Some((outcome, planting.kg, basis(&planting.planting.crop_id)))
+            let weighed = garden
+                .library
+                .crop(&planting.planting.crop_id)
+                .map_or(Basis::Fresh, basis);
+            Some((outcome, planting.kg, weighed))
         })
         .filter(|(outcome, _, _)| outcome.kind == OutcomeKind::Harvested);
     match picked {
@@ -1226,12 +1230,14 @@ mod tests {
             "three stars, 92% of full yield, 38 kg"
         );
         // a stevia harvest weighs dry leaf and a caraway one seed, as their figures on record do
+        let library = crate::Library::shipped().expect("the shipped tables load");
+        let weighed = |id: &str| basis(library.crop(id).expect("the crop is in the catalog"));
         assert_eq!(
-            harvest_words(0.8, Some(0.94), basis("stevia")),
+            harvest_words(0.8, Some(0.94), weighed("stevia")),
             "two stars, 80% of full yield, 0.9 kg dry"
         );
         assert_eq!(
-            harvest_words(0.8, Some(0.16), basis("caraway")),
+            harvest_words(0.8, Some(0.16), weighed("caraway")),
             "two stars, 80% of full yield, 0.2 kg of seed"
         );
         // the browser draws the stars as glyphs and prints the rest of the words after them
@@ -1241,7 +1247,7 @@ mod tests {
             "84% of full yield, 4.2 kg"
         );
         assert_eq!(
-            yield_words(0.8, Some(0.94), basis("stevia")),
+            yield_words(0.8, Some(0.94), weighed("stevia")),
             "80% of full yield, 0.9 kg dry"
         );
     }

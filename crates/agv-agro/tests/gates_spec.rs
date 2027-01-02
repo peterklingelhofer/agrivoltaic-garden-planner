@@ -18,6 +18,7 @@ use std::sync::OnceLock;
 use agv_agro::cited::Cited;
 use agv_agro::clock::day_label;
 use agv_agro::recommend;
+use agv_agro::shade_response::{YieldCaveat, YieldCaveatCode};
 use agv_agro::stages::{
     chill_gate, climate_fit, climate_gate, cold_winter_gate, cycle_length_membership, dli_fit,
     drought_penalty_for, dryness_of, ecocrop_gate, ecocrop_membership, growing_season_mean_temp_c,
@@ -1687,7 +1688,7 @@ fn the_season_light_is_the_typescripts_to_the_last_bit() {
     );
 }
 
-/// The floor, the survival ceiling and the disorder advisory, each with its sentence
+/// The floor, the survival ceiling and the tipburn note, each with its sentence
 #[test]
 fn each_light_finding_says_what_the_typescript_says() {
     let light = PipelineStage::LightGate;
@@ -1700,7 +1701,7 @@ fn each_light_finding_says_what_the_typescript_says() {
         light,
         LimitingFactorKind::DliMinimum { month: 4 },
         0.5,
-        "Only 10.0 mol/m²/d reaches this crop's height in April, and the crop needs at least 20.0",
+        "Only 10.0 mol/m²/d reaches this crop's height in April, under the floor of 20.0 the planner sets for it",
     );
 
     // wild ginger's survival ceiling of 36.4 against a season mean of 40
@@ -1713,35 +1714,29 @@ fn each_light_finding_says_what_the_typescript_says() {
         "The light at this crop's height averages 40.0 mol/m²/d over the season, at or above the 36.4 at which a field study saw this plant's survival fall",
     );
 
-    // leaf lettuce, whose disorder ceiling is 17, in a bed reading 20 every month. Its season
-    // starts on day 111, so March drops out and April is the first month above the ceiling. It
-    // passes, and the advisory carries the fit
+    // leaf lettuce, whose tipburn figure is 17, in a bed reading 20 every month. Its season starts
+    // on day 111, so March drops out and April to June are above the figure. It passes with a full
+    // light score and a note for the yield, which holds nothing back
     let lettuce = need("lettuce-leaf");
     let twenty = bed_light_fixture("bed-a", 0.0, [20.0; 12]);
     let outcome = light_gate(lettuce, &twenty, &site_fixture(), PERCENTILE);
     assert!(outcome.passed);
-    let fit = dli_fit(
-        &outcome.light,
-        *lettuce.light.dli_min_mol_m2_day.value(),
-        *lettuce.light.dli_target_mol_m2_day.value(),
-        Some(17.0),
-    );
-    assert_eq!(outcome.fit, fit);
-    assert_close(fit, 1.0 - 3.0 / 17.0);
+    assert_eq!(outcome.fit, 1.0);
     assert_eq!(outcome.light.days_above_disorder_ceiling, 30 + 31 + 30);
-    assert_factor(
-        &outcome.limiting,
-        light,
-        LimitingFactorKind::DliDisorderCeiling { month: 4 },
-        fit,
-        "The light at this crop's height averages above 17 mol/m²/d for a whole month, where greenhouse trials saw tipburn in lettuce. Outdoors the cultivar and the airflow matter more than the number, so treat it as a reason to pick a variety that resists tipburn or to sow earlier",
+    assert_eq!(outcome.limiting, None);
+    assert_eq!(
+        outcome.note,
+        Some(YieldCaveat {
+            code: YieldCaveatCode::TipburnNote,
+            message: "The light at this crop's height averages above 17 mol/m²/d for a whole month. That's what one greenhouse guide gives lettuce heads, with fans to prevent tipburn (brown leaf edges). No source here tests it outdoors, so to be safe pick a variety that resists tipburn or sow earlier".to_owned(),
+        })
     );
 }
 
 /// Each line is drawn where the TypeScript draws it. A coldest month at exactly 7.2 C is cold
 /// enough, a month exactly at the disorder ceiling isn't above it, and a season mean exactly at the
-/// survival ceiling is refused. The advisory names the first month above the ceiling, which
-/// needn't be the window's first
+/// survival ceiling is refused. One whole month above the ceiling is enough for the note, whichever
+/// month of the window it is
 #[test]
 fn each_line_is_drawn_where_the_typescript_draws_it() {
     let mut edge = highland_tropics();
@@ -1753,19 +1748,23 @@ fn each_line_is_drawn_where_the_typescript_draws_it() {
     let at_ceiling = bed_light_fixture("bed-a", 0.0, [17.0; 12]);
     let outcome = light_gate(lettuce, &at_ceiling, &site_fixture(), PERCENTILE);
     assert_eq!(outcome.light.days_above_disorder_ceiling, 0);
-    assert_eq!((outcome.passed, outcome.limiting), (true, None));
-    let mut dim_april = [20.0; 12];
-    dim_april[3] = 16.0;
+    assert_eq!(
+        (outcome.passed, outcome.limiting, outcome.note),
+        (true, None, None)
+    );
+    let mut bright_may = [16.0; 12];
+    bright_may[4] = 20.0;
     let outcome = light_gate(
         lettuce,
-        &bed_light_fixture("bed-a", 0.0, dim_april),
+        &bed_light_fixture("bed-a", 0.0, bright_may),
         &site_fixture(),
         PERCENTILE,
     );
     assert!(outcome.passed);
+    assert_eq!(outcome.light.days_above_disorder_ceiling, 31);
     assert_eq!(
-        cause_of(&outcome.limiting),
-        Some(&LimitingFactorKind::DliDisorderCeiling { month: 5 })
+        outcome.note.map(|note| note.code),
+        Some(YieldCaveatCode::TipburnNote)
     );
 
     // wild ginger, its survival ceiling moved to the season mean its bed reads
@@ -1786,24 +1785,22 @@ fn each_line_is_drawn_where_the_typescript_draws_it() {
     );
 }
 
-/// The fit climbs from the floor to the target and, past the disorder ceiling, gives up the share
-/// it overshoots by, at most half
+/// The fit climbs from the floor to the target and stays there however bright the bed
 #[test]
-fn the_light_fit_climbs_to_its_target_and_gives_ground_past_the_disorder_ceiling() {
+fn the_light_fit_climbs_to_its_target_and_stays_there() {
     let written: SeasonLight = serde_json::from_str(SEASON_LIGHT).expect("season-light.json reads");
     let at = |mean_dli_mol_m2_day: f64| SeasonLight {
         mean_dli_mol_m2_day,
         ..written.clone()
     };
-    assert_eq!(dli_fit(&at(4.0), 5.0, 15.0, None), 0.0);
+    assert_eq!(dli_fit(&at(4.0), 5.0, 15.0), 0.0);
     // exactly at the floor: admitted, at the bottom of its band
-    assert_eq!(dli_fit(&at(5.0), 5.0, 15.0, None), 0.0);
-    assert_eq!(dli_fit(&at(10.0), 5.0, 15.0, None), 0.5);
-    assert_eq!(dli_fit(&at(20.0), 5.0, 15.0, None), 1.0);
-    assert_close(dli_fit(&at(22.0), 5.0, 15.0, Some(20.0)), 0.9);
-    assert_eq!(dli_fit(&at(40.0), 5.0, 15.0, Some(20.0)), 0.5);
+    assert_eq!(dli_fit(&at(5.0), 5.0, 15.0), 0.0);
+    assert_eq!(dli_fit(&at(10.0), 5.0, 15.0), 0.5);
+    assert_eq!(dli_fit(&at(20.0), 5.0, 15.0), 1.0);
+    assert_eq!(dli_fit(&at(40.0), 5.0, 15.0), 1.0);
     // a target at the floor leaves nothing to climb
-    assert_eq!(dli_fit(&at(5.0), 5.0, 5.0, None), 1.0);
+    assert_eq!(dli_fit(&at(5.0), 5.0, 5.0), 1.0);
 }
 
 /// The bonus needs a crop that benefits, a site past the water-limitation threshold, 30 heat days
@@ -2177,16 +2174,15 @@ fn variant_index(cause: &LimitingFactorKind) -> usize {
         LimitingFactorKind::ColdWinter => 4,
         LimitingFactorKind::SeasonGdd => 5,
         LimitingFactorKind::DliMinimum { .. } => 6,
-        LimitingFactorKind::DliDisorderCeiling { .. } => 7,
-        LimitingFactorKind::DliSurvivalCeiling => 8,
-        LimitingFactorKind::MaxDesignRsr => 9,
-        LimitingFactorKind::SoilPh => 10,
-        LimitingFactorKind::Water => 11,
-        LimitingFactorKind::Footprint => 12,
-        LimitingFactorKind::RootDepth => 13,
-        LimitingFactorKind::Rotation { .. } => 14,
-        LimitingFactorKind::SharedPestOrPathogen { .. } => 15,
-        LimitingFactorKind::LowCombinedScore => 16,
+        LimitingFactorKind::DliSurvivalCeiling => 7,
+        LimitingFactorKind::MaxDesignRsr => 8,
+        LimitingFactorKind::SoilPh => 9,
+        LimitingFactorKind::Water => 10,
+        LimitingFactorKind::Footprint => 11,
+        LimitingFactorKind::RootDepth => 12,
+        LimitingFactorKind::Rotation { .. } => 13,
+        LimitingFactorKind::SharedPestOrPathogen { .. } => 14,
+        LimitingFactorKind::LowCombinedScore => 15,
     }
 }
 
@@ -2227,10 +2223,6 @@ fn every_limiting_factor_kind_round_trips_through_json_with_its_tag_and_fields()
             json!({ "kind": "dli-minimum", "month": 4 }),
         ),
         (
-            LimitingFactorKind::DliDisorderCeiling { month: 7 },
-            json!({ "kind": "dli-disorder-ceiling", "month": 7 }),
-        ),
-        (
             LimitingFactorKind::DliSurvivalCeiling,
             json!({ "kind": "dli-survival-ceiling" }),
         ),
@@ -2269,7 +2261,7 @@ fn every_limiting_factor_kind_round_trips_through_json_with_its_tag_and_fields()
         .iter()
         .map(|(cause, _)| variant_index(cause))
         .collect();
-    assert_eq!(covered, (0..17).collect());
+    assert_eq!(covered, (0..16).collect());
     for (cause, written) in cases {
         assert_eq!(
             serde_json::to_value(&cause).expect("a cause writes"),
@@ -2349,7 +2341,14 @@ fn the_outcomes_write_the_keys_the_typescript_reads() {
     let written = serde_json::to_value(&light).expect("an outcome writes");
     assert_eq!(
         keys(&written),
-        ["fit", "light", "limiting", "passed", "shadeBenefitBonus"]
+        [
+            "fit",
+            "light",
+            "limiting",
+            "note",
+            "passed",
+            "shadeBenefitBonus"
+        ]
     );
     assert_eq!(
         serde_json::from_value::<LightGateOutcome>(written).expect("an outcome reads"),

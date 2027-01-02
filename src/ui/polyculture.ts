@@ -236,7 +236,6 @@ const CAUSE_BY_TERM: Partial<Record<CompatibilityTermKind, RefusalCause>> = {
  */
 const LIGHT_LIMITS: ReadonlySet<LimitingFactorKind['kind']> = new Set([
   'dli-minimum',
-  'dli-disorder-ceiling',
   'dli-survival-ceiling',
   'max-design-rsr',
 ])

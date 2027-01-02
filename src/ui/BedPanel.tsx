@@ -48,13 +48,13 @@ import {
   formatLength,
   formatRsr,
   limitingFactorOf,
+  openMatchNote,
   plural,
   rootDepthRemedy,
   tiedLeadingCropCount,
   MONTH_LABELS,
   ROOT_DEPTH_RAISE_CAP_M,
   verdictLabel,
-  weakestScoreTerm,
 } from './format'
 import { SurroundingsStep, WaterStep } from './AnswerPanels'
 import {
@@ -904,7 +904,7 @@ const PlantingSection = ({
                     {/* "nothing binding, weakest term is ..." is how the solver talks about
                         itself, and a beginner can't read it at all */}
                     {limiting === null
-                      ? `Nothing rules it out. Weakest part of the match: ${weakestScoreTerm(item.outcome)}`
+                      ? openMatchNote(item.outcome)
                       : `${item.outcome.verdict === 'excluded' ? 'Not suited: ' : 'Limited by: '}${explainLimitingFactor(limiting, experience, catalog, glyph, bed, unit)}`}
                   </span>
                 </button>

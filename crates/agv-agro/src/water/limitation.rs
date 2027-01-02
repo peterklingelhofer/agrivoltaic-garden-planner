@@ -145,7 +145,7 @@ pub fn shade_benefit_status_of(limitation: &WaterLimitation) -> ShadeBenefitStat
         reason: if scale > 0.0 {
             format!("{deficit}, above the {threshold} threshold where the shade benefit starts")
         } else {
-            format!("{deficit}, at or below the {threshold} threshold where the shade benefit starts. The 2 to 3 times gains Barron-Gafford et al. 2019 measured in Arizona come from relieved water stress and don't transfer to a garden this well watered, so panel shade earns no yield bonus here")
+            format!("{deficit}, at or below the {threshold} threshold where the shade benefit starts. In the Arizona desert Barron-Gafford et al. 2019 measured two to three times as many fruits on two of three crops. This garden isn't short of water, so panel shade earns no yield bonus here")
         },
     }
 }

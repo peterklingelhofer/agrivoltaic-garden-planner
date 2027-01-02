@@ -25,6 +25,7 @@ import {
   forageNote,
   nativeNote,
   nearestFivePercent,
+  openMatchNote,
   formatBandPercent,
   formatRsr,
   suggestionTieNote,
@@ -138,6 +139,9 @@ describe('band formatting', () => {
       [],
     )
     expect(formatKgBand(kilograms)).toBe('2.0-3.7 kg/m² a season')
+    // a figure recorded as dried leaf or as seed says so
+    expect(formatKgBand(kilograms, 'dried leaf')).toBe('2.0-3.7 kg/m² a season, dried leaf')
+    expect(formatKgBand(kilograms, 'seed')).toBe('2.0-3.7 kg/m² a season, seed')
     expect(attributionLabel('full-sun-yield')).toBe('published full-sun yields')
   })
 
@@ -261,6 +265,26 @@ describe('score readouts', () => {
         estimate,
       }),
     ).toBe('how much light it gets')
+  })
+
+  it('names no weak part where light, climate and soil all score 1', () => {
+    const fits = (lightFit: number, climateFit: number, soilFit: number) =>
+      ({
+        verdict: 'recommended',
+        score: { lightFit, climateFit, soilFit },
+        estimate,
+      }) as unknown as Parameters<typeof weakestScoreTerm>[0]
+    expect(weakestScoreTerm(fits(1, 1, 1))).toBeNull()
+    expect(openMatchNote(fits(1, 1, 1))).toBe(
+      'Nothing rules it out, and light, climate and soil all suit it',
+    )
+    // level below 1 is still a weak part to name, and so is one of the three under the others
+    expect(openMatchNote(fits(0.8, 0.8, 0.8))).toBe(
+      'Nothing rules it out. Weakest part of the match: how much light it gets',
+    )
+    expect(openMatchNote(fits(1, 1, 0.9))).toBe(
+      'Nothing rules it out. Weakest part of the match: how well the soil here suits it',
+    )
   })
 
   it('formats RSR as a shade percentage', () => {

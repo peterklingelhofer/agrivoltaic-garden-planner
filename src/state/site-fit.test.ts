@@ -248,11 +248,12 @@ describe('cropsForConditions', () => {
     // Re-measured when a warm crop's catalog day fell from 12 degree-days to 10: safflower,
     // soybean and chayote need no more than the site's 1600, so they moved from excluded. And when
     // the season gate began to carry a need to the base its supply is counted on: grain amaranth,
-    // grain sorghum, culantro and finger millet need 1730 to 1848 over 10 C and are excluded
+    // grain sorghum, culantro and finger millet need 1730 to 1848 over 10 C and are excluded. And
+    // when the lettuces' tipburn figure became a note on their yield: both moved from marginal
     const fit = fitOf()
     expect(fit.ranked).toHaveLength(264)
-    expect(countOf(fit, 'recommended')).toBe(174)
-    expect(countOf(fit, 'marginal')).toBe(15)
+    expect(countOf(fit, 'recommended')).toBe(176)
+    expect(countOf(fit, 'marginal')).toBe(13)
     expect(countOf(fit, 'excluded')).toBe(75)
   })
 })

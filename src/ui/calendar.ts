@@ -187,7 +187,7 @@ export const feasibilitySummary = (feasibility: CalendarFeasibility): Feasibilit
       kind: 'light-limited',
       tone: 'warn',
       badge: 'Light limited',
-      detail: `Light falls below what the crop needs in ${monthLabel(asMonth(feasibility.month))}, so the dates are optimistic`,
+      detail: `Light falls below the planner's floor for this crop in ${monthLabel(asMonth(feasibility.month))}, so the dates are optimistic`,
       plantable: true,
     }
   return {

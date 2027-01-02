@@ -2225,7 +2225,7 @@ fn says_what_the_typescripts_season_said_on_these_fixtures_word_for_word() {
                 ..Settings::default()
             },
         ),
-        "Only 5.6 mol/m²/d reaches this crop's height in May, and the crop needs at least 15.0"
+        "Only 5.6 mol/m²/d reaches this crop's height in May, under the floor of 15.0 the planner sets for it"
     );
     assert_eq!(
         said(

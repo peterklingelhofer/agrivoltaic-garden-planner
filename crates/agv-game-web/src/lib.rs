@@ -25,7 +25,7 @@ use rules::text::{
     bed_rows, bed_tip, grouped, guide_line, keys_line, liters_words, plan_lines, prompt,
     season_lines, stars, top_line, yield_words,
 };
-use rules::worth::{basis, Worth};
+use rules::worth::{basis, Basis, Worth};
 use rules::{
     apply, day_label, legal_verbs, BedPlan, Card, DayLine, DayReport, DayWeather, Event, Figure,
     Footprint, Garden, Library, Need, Offer, Outcome, OutcomeKind, PestLoss, Verb, Watercolor,
@@ -185,6 +185,14 @@ fn library() -> Result<&'static Library, String> {
     }
     let library = Library::shipped().map_err(|error| error.to_string())?;
     Ok(LIBRARY.get_or_init(|| library))
+}
+
+/// The basis of a crop's recorded full-sun yield, for the words on a harvest
+fn basis_of(crop_id: &str) -> Basis {
+    library()
+        .ok()
+        .and_then(|library| library.crop(crop_id))
+        .map_or(Basis::Fresh, basis)
 }
 
 fn new_garden(request: NewRequest) -> Result<String, String> {
@@ -1035,7 +1043,7 @@ impl<'a> From<&'a Event> for EventView<'a> {
                 stars: stars(outcome.realized),
                 kg: *kg,
                 words: (outcome.kind == OutcomeKind::Harvested)
-                    .then(|| yield_words(outcome.realized, *kg, basis(&outcome.crop_id))),
+                    .then(|| yield_words(outcome.realized, *kg, basis_of(&outcome.crop_id))),
                 explanation: &outcome.explanation,
             },
             Event::RowMoved { x_m } => EventView::RowMoved { x_m: *x_m },
@@ -1127,6 +1135,7 @@ impl<'a> From<&'a Watercolor> for WatercolorView<'a> {
 mod tests {
     use agv_agro::band::interval;
     use agv_agro::cited::{Cited, DataTier};
+    use agv_agro::types::{FullSunYield, PlantingOutcome};
     use serde_json::{json, Value};
 
     use super::*;
@@ -1736,6 +1745,37 @@ mod tests {
             .is_some_and(|line| line.ends_with(ending)));
     }
 
+    /// A harvest's words in the view say what its crop's figure weighs: dried leaf, seed or the
+    /// crop as picked
+    #[test]
+    fn a_harvest_of_dried_leaf_or_seed_says_so_in_the_view() {
+        let words = |crop_id: &str| {
+            let event = Event::Ended {
+                bed: 0,
+                outcome: Box::new(PlantingOutcome {
+                    bed_id: "bed-1".to_owned(),
+                    planting_id: "planting-1".to_owned(),
+                    crop_id: crop_id.to_owned(),
+                    kind: OutcomeKind::Harvested,
+                    band: None,
+                    realized: 0.8,
+                    pest_pressure: 0.0,
+                    drought_penalty: 0.0,
+                    companions: Vec::new(),
+                    tried: Vec::new(),
+                    explanation: String::new(),
+                    frost_cut_day: None,
+                }),
+                kg: Some(0.94),
+            };
+            serde_json::to_value(EventView::from(&event)).expect("an event is JSON")["words"]
+                .clone()
+        };
+        assert_eq!(words("stevia"), json!("80% of full yield, 0.9 kg dry"));
+        assert_eq!(words("lentil"), json!("80% of full yield, 0.9 kg of seed"));
+        assert_eq!(words("kale"), json!("80% of full yield, 0.9 kg"));
+    }
+
     /// A garden of its own, off the module's, whose every crop has a full-sun yield of 2 to 4
     /// kg/m² a season, the test's own figure, played by the Caretaker through a season: each
     /// harvest's end carries its weight and the rules' words on it and every other end neither, and
@@ -1751,7 +1791,10 @@ mod tests {
             caveat: None,
         };
         for crop in &mut garden.library.crops {
-            crop.full_sun_yield = Some(figure.clone());
+            crop.full_sun_yield = Some(FullSunYield {
+                record: figure.clone(),
+                basis: None,
+            });
         }
         let mut screen = Screen::new(&garden);
         let json_of = |outcome: &Outcome| {
@@ -1776,7 +1819,7 @@ mod tests {
                     let crop = event["crop_id"].as_str().unwrap_or_default();
                     assert_eq!(
                         event["words"],
-                        json!(yield_words(realized, kg, basis(crop))),
+                        json!(yield_words(realized, kg, basis_of(crop))),
                         "{event}"
                     );
                 } else {

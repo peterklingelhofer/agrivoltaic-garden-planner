@@ -224,6 +224,10 @@ describe('basis and feasibility', () => {
     )
     expect(feasibilitySummary({ kind: 'no-thermal-data' }).plantable).toBe(false)
     expect(feasibilitySummary({ kind: 'fits', slackDays: days(3) }).plantable).toBe(true)
+    // the floor is the planner's figure, so the sentence doesn't call it the crop's need
+    expect(feasibilitySummary({ kind: 'light-limited', month: 5 }).detail).toStartWith(
+      "Light falls below the planner's floor for this crop in ",
+    )
   })
 
   it('gives each feasibility kind its own tone and wording', () => {

@@ -403,8 +403,9 @@ export const CalendarTimeline = ({
         Fits the season: the crop ripens before the first fall frost, and the slack is the days to
         spare. Indoor start required: it fits only if started under cover first. Can't finish here:
         the season is too short for it, or its days shorten too late. Light limited: the light at
-        the crop's height falls below what it needs in some month, so its dates are optimistic. The
-        small ticks on a bar are succession sowings, repeats a few weeks apart for a steady harvest.
+        the crop's height falls below the planner's floor for it in some month, so its dates are
+        optimistic. The small ticks on a bar are succession sowings, repeats a few weeks apart for a
+        steady harvest.
       </InfoTip>
       {said.size > 0 ? (
         <details className="wizard-advanced" data-testid="details-calendar-method">

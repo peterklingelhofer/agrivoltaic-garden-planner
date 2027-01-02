@@ -178,6 +178,10 @@ const LAUB_2022: &str = "laub2022-shade-meta";
 /// one it states for every crop group: "all crop groups decline above ~50% RSR"
 const LAUB_HEADLINE_CLAIM: u32 = 6;
 
+/// The claim of the same entry on how the pooled yields were weighed. Its quotes name crop groups
+/// and say nothing of shade, so no card takes one as its group's sentence
+const LAUB_WEIGHT_BASIS_CLAIM: u32 = 11;
+
 impl Quote {
     /// The sentence as the card prints it: in quotation marks, with its locator after it
     pub fn line(&self) -> String {
@@ -484,7 +488,12 @@ impl Library {
                 .collect()
         };
         let floor_quotes = quotes_of(floor);
-        let ceiling_quotes = quotes_of(ceiling);
+        let ceiling_quotes: Vec<(&Source, &LedgerQuote)> = quotes_of(ceiling)
+            .into_iter()
+            .filter(|(source, quote)| {
+                source.id != LAUB_2022 || quote.claim != LAUB_WEIGHT_BASIS_CLAIM
+            })
+            .collect();
         let names_group = |text: &str| {
             laub_names(crop.laub_group)
                 .iter()
@@ -879,6 +888,28 @@ mod tests {
         assert!(!names("fruity vegetables benefit", "fruits"));
         assert!(!names("strawberries", "berries"));
         assert!(!names("popcorn", "corn"));
+    }
+
+    #[test]
+    fn a_legume_card_takes_no_sentence_on_how_yields_were_weighed() {
+        // the ledger's quote on weight basis names grain legumes and says nothing of shade
+        let library = library();
+        let basis = library
+            .source(LAUB_2022)
+            .expect("in the ledger")
+            .quotes
+            .iter()
+            .find(|quote| quote.claim == LAUB_WEIGHT_BASIS_CLAIM)
+            .expect("a quote on the weight basis");
+        assert!(names(&basis.text, "grain legumes"), "{}", basis.text);
+        let card = library.card_for("bean-bush").expect("in the catalog");
+        assert!(
+            card.sentence
+                .text
+                .starts_with("At around 50% of shading, all crops"),
+            "{}",
+            card.sentence.text
+        );
     }
 
     #[test]

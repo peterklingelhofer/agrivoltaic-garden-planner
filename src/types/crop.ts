@@ -220,6 +220,12 @@ export interface CropTaxonomy {
   readonly wikidataQid: string | null
 }
 
+/** What a full-sun yield weighs where that isn't the crop as picked */
+export type YieldBasis = 'dried leaf' | 'seed'
+
+/** A crop's full-sun yield on record, with its basis where it has one */
+export type FullSunYield = DerivedCited<Interval<KgPerM2Season>> & { readonly basis?: YieldBasis }
+
 export interface Crop {
   readonly id: CropId
   readonly taxonomy: CropTaxonomy
@@ -239,7 +245,7 @@ export interface Crop {
    * figures in `docs/crop-yields.json`. A Laub share of full yield times this is a harvest in
    * kilograms. Null for a crop the record has no figure for
    */
-  readonly fullSunYield: DerivedCited<Interval<KgPerM2Season>> | null
+  readonly fullSunYield: FullSunYield | null
   readonly dliClass: DliClass
   readonly envelope: EcocropEnvelope
   readonly light: LightRequirement

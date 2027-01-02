@@ -229,7 +229,28 @@
       "container": "Nature Sustainability",
       "doi": "10.1038/s41893-019-0364-5",
       "tier": "B",
-      "quotes": []
+      "quotes": [
+        {
+          "text": "cumulative fruit production – number of fruits per individual plant",
+          "locator": "accepted manuscript p. 11 (Fig. 3C)",
+          "claim": 0
+        },
+        {
+          "text": "total chiltepin fruit production was three times greater",
+          "locator": "accepted manuscript p. 12 (Fig. 3C)",
+          "claim": 0
+        },
+        {
+          "text": "fruit production was twice as great under the PV panels of the agrivoltaic system",
+          "locator": "accepted manuscript p. 13",
+          "claim": 1
+        },
+        {
+          "text": "total fruit production was nearly equal between treatments",
+          "locator": "accepted manuscript p. 12 (Fig. 3C)",
+          "claim": 2
+        }
+      ]
     },
     {
       "id": "beck2018-koppen",
@@ -1387,6 +1408,21 @@
           "text": "we chose to use the relative RSR compared to the control, as a standardized measure across the different studies",
           "locator": "p. 4",
           "claim": 0
+        },
+        {
+          "text": "For yield increases, however, indirect benefits of shading, such as higher water use efficiency and/or lower transpiration, are needed.",
+          "locator": "p. 7",
+          "claim": 10
+        },
+        {
+          "text": "the yield of grain legumes, maize and other cereals is commonly reported on a dry matter base, whereas in case of fruits, berries and fruity vegetables it is predominantly reported as fresh biomass",
+          "locator": "p. 8",
+          "claim": 11
+        },
+        {
+          "text": "Dry matter-based yield should be preferred to assure that increased yields in fruits are not just the result of higher water contents.",
+          "locator": "p. 9",
+          "claim": 11
         }
       ]
     },
@@ -1599,6 +1635,11 @@
           "text": "Thermal time was calculated from air temperature measurement above control plots (CPs): indeed no significant difference in cumulated thermal time was measured between FD, HD and the control plots, whatever reference temperature is used (crop or air temperature) (not shown)",
           "locator": "p. 57",
           "claim": 1
+        },
+        {
+          "text": "plants were grown close to their potential in the full sun and that light was the main limiting factor in the FD and HD plots",
+          "locator": "p. 59",
+          "claim": 4
         }
       ]
     },

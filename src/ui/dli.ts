@@ -3,22 +3,17 @@ import { dliClassLimits } from '../data/crops'
 import { EMPTY_LIST } from '../state/slices'
 import { useAppStore } from '../state/store'
 import type { CitationId } from '../types/citation-ids.generated'
-import { type Cited, citedReason, type Provenance } from '../types/cited'
+import { citedReason, type Provenance, type SourcedCited } from '../types/cited'
 import type { Crop } from '../types/crop'
 import type { DataTier } from '../types/evidence'
 import type { LimitingFactorKind } from '../types/recommend'
 import type { Fraction, MolPerM2Day } from '../types/units'
 import { formatDli, formatRsr } from './format'
 
-export type DliThresholdKind =
-  | 'minimum'
-  | 'disorder-ceiling'
-  | 'survival-ceiling'
-  | 'max-design-rsr'
+export type DliThresholdKind = 'minimum' | 'survival-ceiling' | 'max-design-rsr'
 
 const THRESHOLD_BY_CAUSE: Readonly<Record<string, DliThresholdKind>> = {
   'dli-minimum': 'minimum',
-  'dli-disorder-ceiling': 'disorder-ceiling',
   'dli-survival-ceiling': 'survival-ceiling',
   'max-design-rsr': 'max-design-rsr',
 }
@@ -29,7 +24,6 @@ export const dliThresholdKind = (cause: LimitingFactorKind): DliThresholdKind | 
 
 export const THRESHOLD_LABEL: Readonly<Record<DliThresholdKind, string>> = {
   minimum: 'Minimum light',
-  'disorder-ceiling': 'Disorder ceiling',
   'survival-ceiling': 'Survival ceiling',
   'max-design-rsr': 'Maximum design shade',
 }
@@ -37,7 +31,7 @@ export const THRESHOLD_LABEL: Readonly<Record<DliThresholdKind, string>> = {
 export interface DliEvidence {
   readonly kind: DliThresholdKind
   readonly label: string
-  readonly tier: DataTier | null
+  readonly tier: DataTier
   readonly provenance: Provenance
   /** True when the number is the crop class's figure, applied to this crop */
   readonly classInference: boolean
@@ -59,7 +53,7 @@ const summaryOf = (
   kind: DliThresholdKind,
   label: string,
   value: string,
-  cited: Cited<number>,
+  cited: SourcedCited<number>,
   crop: Crop,
 ): string =>
   cited.provenance === 'inferred'
@@ -68,12 +62,10 @@ const summaryOf = (
       : cited.citations.length === 0 || kind === 'max-design-rsr'
         ? `${label} ${value} is this app's own figure for the crop's class, and no cited work measured it for this crop`
         : `${label} ${value}`
-    : cited.provenance === 'unsourced'
-      ? `${label} ${value} has no source among the works listed in Sources`
-      : `${label} ${value} is read from a Tier ${cited.tier} source`
+    : `${label} ${value} is read from a Tier ${cited.tier} source`
 
 interface Reading {
-  readonly cited: Cited<number> | null
+  readonly cited: SourcedCited<number> | null
   readonly value: string
 }
 
@@ -82,12 +74,7 @@ const reading = (crop: Crop, kind: DliThresholdKind): Reading => {
   if (kind === 'max-design-rsr') {
     return { cited: light.maxDesignRsr, value: formatRsr(light.maxDesignRsr.value as Fraction) }
   }
-  const cited =
-    kind === 'minimum'
-      ? light.dliMinMolM2Day
-      : kind === 'survival-ceiling'
-        ? light.dliMaxBeforeSurvivalLossMolM2Day
-        : light.dliMaxBeforeDisorderMolM2Day
+  const cited = kind === 'minimum' ? light.dliMinMolM2Day : light.dliMaxBeforeSurvivalLossMolM2Day
   return {
     cited,
     value: cited === null ? '' : formatDli(cited.value as MolPerM2Day),
@@ -140,7 +127,7 @@ export const DLI_DISCLOSURE: readonly DisclosurePoint[] = [
   {
     id: 'ordinal-holds',
     heading: 'How far to trust the crop order and the per-crop numbers',
-    body: "Use the light figures to compare crops. They show, for example, that lettuce needs less light than a tomato. The mol/m²/d numbers for individual crops are less certain. Most are Tier C figures, this app's own estimates for the crop's class, and few were measured on the crop itself, so a threshold is a soft boundary.",
+    body: "Use the light figures to compare crops. They show, for example, that lettuce has lower light figures than a tomato. The mol/m²/d numbers for individual crops are less certain. Most are Tier C figures, this app's own estimates for the crop's class, and few were measured on the crop itself, so a threshold is a soft boundary.",
   },
   {
     id: 'no-source',
@@ -160,7 +147,7 @@ export const DLI_DISCLOSURE: readonly DisclosurePoint[] = [
   {
     id: 'no-upper-end',
     heading: 'The light filter has a floor and almost no ceiling',
-    body: "A crop's light score rises to its target and then stays at the maximum, so a bed that just meets a crop's stated need scores exactly as well as a bed many times brighter. Only lettuce carries a documented upper bound in this corpus, the tipburn threshold of 17 mol/m²/d, and it's applied: a season mean above 17 lowers lettuce's light score, and a whole month above it is flagged. A search for a per-crop maximum or an explicit shade requirement for any other crop found one lead, a greenhouse stress point of 30 mol/m²/d for strawberry, which this app doesn't apply yet. The top of a target range can't serve as a maximum either. Several ranges come from open-ended advice: the vine-crop row reads 15, 20, 30 from a source whose words were \"15, preferably above 20\", so treating 30 as a limit would reverse that advice.",
+    body: "A crop's light score rises to its target and then stays at the maximum, so a bed that just meets the target scores exactly as well as a bed many times brighter. Lettuce carries a tipburn figure, 17 mol/m²/d. A Cornell greenhouse guide found it best for one variety, with fans blowing down on the plants to prevent tipburn (brown leaf edges), and stopped at 12 without them. No source here tests it outdoors, so a whole month above 17 gets a note and the score stays the same. Two other crops have a figure from above. Western wild ginger is refused from 36.4 mol/m²/d, where few of its plants survived in a field study. A greenhouse stress point of 30 mol/m²/d for strawberry isn't applied yet. Some sources say certain crops, such as ginger, do best in part shade. Where they say how much, it's in hours of sun or a share of shade, never in mol/m²/d. The top of a target range can't serve as a maximum either. Several ranges come from open-ended advice: the vine-crop row reads 15, 20, 30 from a source whose words were \"15, preferably above 20\", so treating 30 as a limit would reverse that advice.",
   },
   {
     id: 'shade-plants-in-sun',

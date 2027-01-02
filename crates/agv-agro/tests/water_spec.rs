@@ -735,7 +735,7 @@ fn the_shade_benefit_reasons_read_as_the_typescript_writes_them() {
     assert_eq!(temperate.scale, 0.0);
     assert_eq!(
         temperate.reason,
-        "Rain leaves 20% of the season's water demand unmet, at or below the 35% threshold where the shade benefit starts. The 2 to 3 times gains Barron-Gafford et al. 2019 measured in Arizona come from relieved water stress and don't transfer to a garden this well watered, so panel shade earns no yield bonus here"
+        "Rain leaves 20% of the season's water demand unmet, at or below the 35% threshold where the shade benefit starts. In the Arizona desert Barron-Gafford et al. 2019 measured two to three times as many fruits on two of three crops. This garden isn't short of water, so panel shade earns no yield bonus here"
     );
     let arid = shade_benefit_status_of(&limitation_with(0.8, 200.0, 1000.0));
     assert!(arid.active);

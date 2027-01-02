@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import type { YieldBasis } from '../types/crop'
 import type { YieldEstimate } from '../types/recommend'
 import {
   assertBanded,
@@ -12,11 +13,13 @@ import {
 
 export interface YieldBandProps {
   readonly estimate: YieldEstimate
+  /** What the crop's full-sun yield weighs, for its kilograms */
+  readonly basis?: YieldBasis | undefined
 }
 
 // There's deliberately no midpoint marker: rendering one would reintroduce the point
 // estimate that Decision Record 7 forbids
-export const YieldBand = ({ estimate }: YieldBandProps): ReactElement => {
+export const YieldBand = ({ estimate, basis }: YieldBandProps): ReactElement => {
   const band = assertBanded(estimate.relativeYield)
   const lower = band.interval.lower
   const upper = band.interval.upper
@@ -47,7 +50,7 @@ export const YieldBand = ({ estimate }: YieldBandProps): ReactElement => {
       </p>
       {estimate.absoluteYieldKgPerM2Season ? (
         <p className="yield-absolute" data-testid={`readout-yield-absolute-${estimate.cropId}`}>
-          {formatKgBand(estimate.absoluteYieldKgPerM2Season)}
+          {formatKgBand(estimate.absoluteYieldKgPerM2Season, basis)}
         </p>
       ) : null}
       <ul className="yield-contributions">

@@ -9,7 +9,7 @@
 //! the close says so where a harvest went unweighed
 
 use agv_agro::laub::LaubCropGroup;
-use agv_agro::types::{Crop, OutcomeKind, SeasonReport};
+use agv_agro::types::{Crop, OutcomeKind, SeasonReport, YieldBasis};
 
 use crate::garden::Garden;
 use crate::labor;
@@ -50,7 +50,7 @@ pub fn grain_or_pulse(crop: &Crop) -> bool {
 }
 
 /// What a crop's full-sun yield on record weighs: the crop as picked for most, and the dried leaf
-/// or the seed its sources print for the few `DRY_OR_SEED` names
+/// or the seed where the record says so
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Basis {
     /// The crop as picked
@@ -61,33 +61,25 @@ pub enum Basis {
     Seed,
 }
 
-/// The crops whose recorded full-sun yield is dried leaf or seed, in their sources' own words:
-/// stevia's "dry green leaves", oregano's and marjoram's "dried leaves", catnip's "dry weight" and
-/// caraway's seed. The record, `docs/crop-yields.json`, says the basis in each figure's note, and a
-/// `basis` field on the figure is the right home for it later, so the list is the rules' until the
-/// record carries one
-pub const DRY_OR_SEED: [(&str, Basis); 5] = [
-    ("stevia", Basis::DryLeaf),
-    ("oregano", Basis::DryLeaf),
-    ("marjoram", Basis::DryLeaf),
-    ("catnip", Basis::DryLeaf),
-    ("caraway", Basis::Seed),
-];
-
-/// The basis of a crop's recorded full-sun yield, `Basis::Fresh` for every crop `DRY_OR_SEED`
-/// doesn't name
-pub fn basis(crop_id: &str) -> Basis {
-    DRY_OR_SEED
-        .iter()
-        .find(|(id, _)| *id == crop_id)
-        .map_or(Basis::Fresh, |&(_, basis)| basis)
+/// The basis of a crop's recorded full-sun yield, the `basis` of its figures in
+/// `docs/crop-yields.json`, and `Basis::Fresh` for a figure without one
+pub fn basis(crop: &Crop) -> Basis {
+    match crop
+        .full_sun_yield
+        .as_ref()
+        .and_then(|full_sun| full_sun.basis)
+    {
+        Some(YieldBasis::DriedLeaf) => Basis::DryLeaf,
+        Some(YieldBasis::Seed) => Basis::Seed,
+        None => Basis::Fresh,
+    }
 }
 
 /// Whether the close weighs a crop's harvest apart from the WHO's 400 g of fresh vegetables and
 /// fruit, as its own weight with no days: grain and pulses (`grain_or_pulse`), and the dried herbs
 /// and seed whose recorded figure isn't a fresh weight (`basis`)
 pub fn weighed_apart(crop: &Crop) -> bool {
-    grain_or_pulse(crop) || basis(&crop.id) != Basis::Fresh
+    grain_or_pulse(crop) || basis(crop) != Basis::Fresh
 }
 
 /// What a season's close says its harvest and its row were worth, and what an hour of its labor
@@ -195,7 +187,10 @@ pub(crate) fn full_sun_for_every_crop(garden: &mut Garden, range: Option<(f64, f
         caveat: None,
     });
     for crop in &mut garden.library.crops {
-        crop.full_sun_yield = figure.clone();
+        crop.full_sun_yield = figure.clone().map(|record| agv_agro::types::FullSunYield {
+            record,
+            basis: None,
+        });
     }
 }
 
@@ -304,32 +299,36 @@ mod tests {
     #[test]
     fn dried_herbs_and_seed_weigh_apart_from_the_vegetables_and_fruit() {
         let mut garden = Garden::amherst().expect("Amherst and the shipped tables load");
-        // each listed crop's figure on record says its basis, and each weighs apart
-        for (id, listed) in DRY_OR_SEED {
-            let crop = garden
-                .library
-                .crop(id)
-                .unwrap_or_else(|| panic!("{id} is in the catalog"));
-            let Some(agv_agro::cited::Cited::Derived { derivation, .. }) = &crop.full_sun_yield
-            else {
-                panic!("{id} has a full-sun yield from the record");
-            };
-            let words: &[&str] = if listed == Basis::Seed {
-                &["seed"]
-            } else {
-                &["dry", "dried"]
-            };
-            let derivation = derivation.to_lowercase();
-            assert!(
-                words.iter().any(|word| derivation.contains(word)),
-                "{id}: {derivation}"
-            );
-            assert_eq!(basis(id), listed);
+        // the record gives a basis to these nine and no other, and each weighs apart
+        let mut dried = garden
+            .library
+            .crops
+            .iter()
+            .filter(|crop| basis(crop) != Basis::Fresh)
+            .map(|crop| (crop.id.as_str(), basis(crop)))
+            .collect::<Vec<_>>();
+        dried.sort_unstable_by_key(|&(id, _)| id);
+        assert_eq!(
+            dried,
+            [
+                ("caraway", Basis::Seed),
+                ("catnip", Basis::DryLeaf),
+                ("chickpea", Basis::Seed),
+                ("field-pea", Basis::Seed),
+                ("lentil", Basis::Seed),
+                ("marjoram", Basis::DryLeaf),
+                ("oregano", Basis::DryLeaf),
+                ("quinoa", Basis::Seed),
+                ("stevia", Basis::DryLeaf),
+            ]
+        );
+        for (id, _) in dried {
+            let crop = garden.library.crop(id).expect("the crop is in the catalog");
             assert!(weighed_apart(crop), "{id} weighs apart");
         }
         for id in ["basil", "kale", "tomato", "shiso"] {
-            assert_eq!(basis(id), Basis::Fresh);
             let crop = garden.library.crop(id).expect("the crop is in the catalog");
+            assert_eq!(basis(crop), Basis::Fresh);
             assert!(!weighed_apart(crop), "{id} weighs as vegetables and fruit");
         }
         // a celery harvest and a stevia one: the stevia's dry leaf weighs apart, with no days

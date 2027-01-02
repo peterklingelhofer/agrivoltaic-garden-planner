@@ -303,6 +303,25 @@ pub struct Licensed {
     pub viral_license: bool,
 }
 
+/// What a full-sun yield weighs where that isn't the crop as picked
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum YieldBasis {
+    #[serde(rename = "dried leaf")]
+    DriedLeaf,
+    #[serde(rename = "seed")]
+    Seed,
+}
+
+/// A crop's full-sun yield on record: the cited band in kg/m² a season, and its basis where it has
+/// one
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FullSunYield {
+    #[serde(flatten)]
+    pub record: Cited<Interval>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub basis: Option<YieldBasis>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Crop {
@@ -321,7 +340,7 @@ pub struct Crop {
     /// figures in `docs/crop-yields.json`, which `estimate_yield` scales the relative band by.
     /// `None` for a crop the record has no figure for, and for a crop written before the field
     #[serde(default)]
-    pub full_sun_yield: Option<Cited<Interval>>,
+    pub full_sun_yield: Option<FullSunYield>,
     pub dli_class: DliClass,
     pub envelope: EcocropEnvelope,
     pub light: LightRequirement,
@@ -369,8 +388,7 @@ impl Crop {
 mod tests {
     use serde_json::{json, Value};
 
-    use super::Crop;
-    use crate::band::Interval;
+    use super::{Crop, FullSunYield, YieldBasis};
     use crate::cited::Cited;
 
     type Checked = Result<(), serde_json::Error>;
@@ -386,16 +404,24 @@ mod tests {
         keys
     }
 
-    /// One `fullSunYield` read as `Cited::Derived` and written back with the same keys and values
+    /// One `fullSunYield` read as a derived record and its basis, and written back with the same keys
+    /// and values
     fn reads_back(written: &Value) -> Checked {
-        let read: Cited<Interval> = serde_json::from_value(written.clone())?;
-        assert!(matches!(read, Cited::Derived { .. }), "{written}");
+        let read: FullSunYield = serde_json::from_value(written.clone())?;
+        assert!(matches!(read.record, Cited::Derived { .. }), "{written}");
         let back = serde_json::to_value(&read)?;
         assert_eq!(keys(&back), keys(written));
         for end in ["lower", "upper"] {
             assert_eq!(back["value"][end].as_f64(), written["value"][end].as_f64());
         }
-        for field in ["provenance", "tier", "citations", "derivation", "caveat"] {
+        for field in [
+            "provenance",
+            "tier",
+            "citations",
+            "derivation",
+            "caveat",
+            "basis",
+        ] {
             assert_eq!(back[field], written[field], "{field}");
         }
         Ok(())
@@ -423,12 +449,22 @@ mod tests {
             assert!(read.full_sun_yield.is_some(), "{}", read.id);
             reads_back(&crop["fullSunYield"])?;
         }
-        let Some(Cited::Derived { value, .. }) =
-            serde_json::from_value::<Crop>(first.clone())?.full_sun_yield
-        else {
+        let written = serde_json::from_value::<Crop>(first.clone())?
+            .full_sun_yield
+            .expect("the written full-sun yield reads");
+        let Cited::Derived { value, .. } = written.record else {
             panic!("the written full-sun yield reads as derived")
         };
         assert_eq!((value.lower, value.upper), (3.255, 6.0));
+        assert_eq!(written.basis, None);
+        first["fullSunYield"]["basis"] = json!("dried leaf");
+        reads_back(&first["fullSunYield"])?;
+        assert_eq!(
+            serde_json::from_value::<Crop>(first.clone())?
+                .full_sun_yield
+                .and_then(|full_sun| full_sun.basis),
+            Some(YieldBasis::DriedLeaf)
+        );
 
         // a null, and a crop written before the field, read as no full-sun yield
         first["fullSunYield"] = Value::Null;

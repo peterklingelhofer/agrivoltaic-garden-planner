@@ -175,7 +175,13 @@ pub enum YieldCaveatCode {
     /// curve. One shared code would collide whenever a crop is both, which would duplicate a React
     /// list key
     TierCInference,
+    /// A whole month of the crop's season above its tipburn figure, raised by the light gate and
+    /// holding nothing back
+    TipburnNote,
     ProxyShadeCloth,
+    /// The berry, fruit and fruity vegetable curves, whose trials mostly weighed fresh fruit (Laub
+    /// et al. 2022, p. 8)
+    FreshWeightBasis,
     /// The crop's Laub group is an analogy: an excluded species, a different harvested organ, or a
     /// family no group holds. Carried per crop from the catalog row
     GroupIsAProxy,
@@ -326,7 +332,7 @@ pub fn estimate_yield(
     if !water_limited && raw.value > 1.0 {
         all.push(YieldCaveat {
             code: YieldCaveatCode::WaterLimitationGated,
-            message: "The curve predicts a yield gain at this shade level. That gain comes from less heat and evaporative stress, and this site isn't water-limited, so it's withheld".to_owned(),
+            message: "The curve predicts a yield gain at this shade level. Its authors say a gain needs indirect benefits of shade, such as lower water loss, and this site isn't water-limited, so the gain is withheld".to_owned(),
         });
     }
     if curve.study_count <= WEAK_EVIDENCE_STUDY_COUNT {
@@ -348,6 +354,15 @@ pub fn estimate_yield(
         code: YieldCaveatCode::ProxyShadeCloth,
         message: "The meta-analysis found no significant difference between kinds of shade, though only two of its studies tested more than one at the same site. Shade-cloth trials are pooled with panel trials".to_owned(),
     });
+    if matches!(
+        curve.group,
+        LaubCropGroup::Berries | LaubCropGroup::Fruits | LaubCropGroup::FruityVegetables
+    ) {
+        all.push(YieldCaveat {
+            code: YieldCaveatCode::FreshWeightBasis,
+            message: "The trials behind this curve mostly weighed fresh fruit. Shaded fruit can hold more water, so its dry weight can fall further than this shows".to_owned(),
+        });
+    }
     if let Some(note) = &curve.group_note {
         all.push(YieldCaveat {
             code: YieldCaveatCode::GroupIsAProxy,

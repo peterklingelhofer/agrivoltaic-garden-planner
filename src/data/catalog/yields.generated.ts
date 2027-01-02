@@ -13,6 +13,8 @@ export interface FullSunYieldRow {
   readonly lowerKgPerM2: number
   readonly upperKgPerM2: number
   readonly tier: 'A' | 'B'
+  /** What the figures weigh where that isn't the crop as picked */
+  readonly basis?: 'dried leaf' | 'seed'
   readonly citations: readonly [CitationId, ...CitationId[]]
   readonly derivation: string
 }
@@ -292,6 +294,7 @@ export const FULL_SUN_YIELD: Readonly<Record<string, FullSunYieldRow>> = {
     lowerKgPerM2: 0.06627,
     upperKgPerM2: 0.1584,
     tier: 'A',
+    basis: 'seed',
     citations: ['faostat-2025-qcl-crop-production'],
     derivation:
       'FAO 2025 prints ‘"231","\'840","United States of America","201","\'01704","Lentils, dry","5412","Yield","2024","2024","kg/ha","1123.200000","A",’ in kilograms per hectare, 0.11 kg/m². With one figure, the band is that figure plus or minus 41%, this app’s own allowance: the median half-width over the midpoint of the 62 crops with two or more figures, 0.066 to 0.16 kg/m²',
@@ -300,6 +303,7 @@ export const FULL_SUN_YIELD: Readonly<Record<string, FullSunYieldRow>> = {
     lowerKgPerM2: 0.07564,
     upperKgPerM2: 0.1808,
     tier: 'A',
+    basis: 'seed',
     citations: ['faostat-2025-qcl-crop-production'],
     derivation:
       'FAO 2025 prints ‘"231","\'840","United States of America","191","\'01703","Chick peas, dry","5412","Yield","2024","2024","kg/ha","1282.000000","A",’ in kilograms per hectare, 0.13 kg/m². With one figure, the band is that figure plus or minus 41%, this app’s own allowance: the median half-width over the midpoint of the 62 crops with two or more figures, 0.076 to 0.18 kg/m²',
@@ -367,6 +371,7 @@ export const FULL_SUN_YIELD: Readonly<Record<string, FullSunYieldRow>> = {
     lowerKgPerM2: 0.1681,
     upperKgPerM2: 0.2018,
     tier: 'B',
+    basis: 'seed',
     citations: ['wieme2021-wsu-fs355e-quinoa'],
     derivation:
       'Wieme et al. 2021 prints ‘The quinoa production in Colorado, southeastern Idaho, and California averaged yields of 1,500–1,800 lb/acre in 2018.’ in pounds per acre, 0.17 kg/m². Seed. The low end of the 2018 production averages, which the same section calls a reasonable yield for Washington growers. Wieme et al. 2021 prints ‘The quinoa production in Colorado, southeastern Idaho, and California averaged yields of 1,500–1,800 lb/acre in 2018.’ in pounds per acre, 0.2 kg/m². The high end of the same range. The band runs from the lowest of the 2 figures to the highest, 0.17 to 0.2 kg/m²',
@@ -832,6 +837,7 @@ export const FULL_SUN_YIELD: Readonly<Record<string, FullSunYieldRow>> = {
     lowerKgPerM2: 0.3,
     upperKgPerM2: 0.35,
     tier: 'B',
+    basis: 'dried leaf',
     citations: ['tnau-stevia-medicinal-crops'],
     derivation:
       'Tamil Nadu Agricultural University n.d. prints ‘An estimated 3-3.5t/ha dry green leaves are obtained from three-four cutting of every year.’ in metric tons per hectare, 0.3 kg/m². Dry leaf, from a year of three or four cuttings in Tamil Nadu. Tamil Nadu Agricultural University n.d. prints ‘An estimated 3-3.5t/ha dry green leaves are obtained from three-four cutting of every year.’ in metric tons per hectare, 0.35 kg/m². Dry leaf, the high end of the same range. The band runs from the lowest of the 2 figures to the highest, 0.3 to 0.35 kg/m²',
@@ -868,6 +874,7 @@ export const FULL_SUN_YIELD: Readonly<Record<string, FullSunYieldRow>> = {
     lowerKgPerM2: 0.1,
     upperKgPerM2: 0.18,
     tier: 'B',
+    basis: 'seed',
     citations: ['prosea-carum-carvi', 'alberta2016-agdex-147-20-4-caraway'],
     derivation:
       "Toxopeus et al. n.d. prints ‘Yields in the Netherlands are in the order of 1.0-1.8 t/ha.’ in metric tons per hectare, 0.1 kg/m². Seed, the dried fruit the crop is grown for, in the Netherlands. Toxopeus et al. n.d. prints ‘Yields in the Netherlands are in the order of 1.0-1.8 t/ha.’ in metric tons per hectare, 0.18 kg/m². The high end of the same range. Laflamme et al. 2016 prints ‘Seed yields range from a 100 or so kilograms per acre the first year to over 500 kg (1,000 lb) per acre (1,120 kg/ha) for the next year or two over all the growing areas of Alberta.’ in pounds per acre, 0.11 kg/m². Seed in the second and third years of the biennial crop in Alberta. The sentence's 1,120 kg/ha is the same yield, and its 500 kg per acre matches neither. The record takes the seed years' figure, and the sentence gives about 100 kg per acre for the first year. The band runs from the lowest of the 3 figures to the highest, 0.1 to 0.18 kg/m²",
@@ -876,6 +883,7 @@ export const FULL_SUN_YIELD: Readonly<Record<string, FullSunYieldRow>> = {
     lowerKgPerM2: 0.38,
     upperKgPerM2: 0.5,
     tier: 'B',
+    basis: 'dried leaf',
     citations: ['prosea-origanum'],
     derivation:
       'de Guzman et al. n.d. prints ‘In oregano, yield of dried leaves may range from 2.6-3.2 t/ha and 3.8-5.0 t/ha for the first and second year of cultivation, respectively.’ in metric tons per hectare, 0.38 kg/m². Dried leaves in the second year, from the perennial once established. The first year gives 2.6-3.2 t/ha. de Guzman et al. n.d. prints ‘In oregano, yield of dried leaves may range from 2.6-3.2 t/ha and 3.8-5.0 t/ha for the first and second year of cultivation, respectively.’ in metric tons per hectare, 0.5 kg/m². Dried leaves, the high end of the second year. The band runs from the lowest of the 2 figures to the highest, 0.38 to 0.5 kg/m²',
@@ -892,6 +900,7 @@ export const FULL_SUN_YIELD: Readonly<Record<string, FullSunYieldRow>> = {
     lowerKgPerM2: 0.14,
     upperKgPerM2: 0.34,
     tier: 'B',
+    basis: 'dried leaf',
     citations: ['prosea-origanum'],
     derivation:
       'de Guzman et al. n.d. prints ‘In a 2-year cycle the yield of dried leaves of marjoram varies from 1.4-3.4 t/ha for the first year and 2.8-5.2 t/ha for the second year of cultivation.’ in metric tons per hectare, 0.14 kg/m². Dried leaves in the first year. The second year of the cycle gives 2.8-5.2 t/ha. de Guzman et al. n.d. prints ‘In a 2-year cycle the yield of dried leaves of marjoram varies from 1.4-3.4 t/ha for the first year and 2.8-5.2 t/ha for the second year of cultivation.’ in metric tons per hectare, 0.34 kg/m². Dried leaves, the high end of the first year. The band runs from the lowest of the 2 figures to the highest, 0.14 to 0.34 kg/m²',
@@ -932,6 +941,7 @@ export const FULL_SUN_YIELD: Readonly<Record<string, FullSunYieldRow>> = {
     lowerKgPerM2: 0.44,
     upperKgPerM2: 0.67,
     tier: 'B',
+    basis: 'dried leaf',
     citations: ['ferguson-1990-catnip-north-carolina'],
     derivation:
       'Ferguson et al. 1990 prints ‘Yields of 4.4 to 6.7 tonnes/ha dry weight can be expected in years when growing conditions are good.’ in metric tons per hectare, 0.44 kg/m². Dry weight, in North Carolina in years when growing conditions are good. Ferguson et al. 1990 prints ‘Yields of 4.4 to 6.7 tonnes/ha dry weight can be expected in years when growing conditions are good.’ in metric tons per hectare, 0.67 kg/m². Dry weight, the high end of the same range. The band runs from the lowest of the 2 figures to the highest, 0.44 to 0.67 kg/m²',
@@ -1288,6 +1298,7 @@ export const FULL_SUN_YIELD: Readonly<Record<string, FullSunYieldRow>> = {
     lowerKgPerM2: 0.1174,
     upperKgPerM2: 0.2804,
     tier: 'A',
+    basis: 'seed',
     citations: ['faostat-2025-qcl-crop-production'],
     derivation:
       'FAO 2025 prints ‘"231","\'840","United States of America","187","\'01705","Peas, dry","5412","Yield","2024","2024","kg/ha","1989.000000","A",’ in kilograms per hectare, 0.2 kg/m². With one figure, the band is that figure plus or minus 41%, this app’s own allowance: the median half-width over the midpoint of the 62 crops with two or more figures, 0.12 to 0.28 kg/m²',
