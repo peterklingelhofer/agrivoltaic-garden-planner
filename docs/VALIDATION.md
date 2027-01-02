@@ -51,6 +51,37 @@ Two qualifications on that table:
   run to 360 W/m2. The cases are chosen so every one of the eight coefficient rows is exercised,
   and `bins_are_all_covered` fails if a later edit thins them out.
 
+**A year of light between rows, against another model.** The National Laboratory of the Rockies,
+formerly NREL, publishes hourly light at ten points between panel rows across the United States,
+worked out with its System Advisor Model
+([U.S. Agrivoltaics Irradiance Database](https://doi.org/10.25984/3363762), CC BY 4.0). No
+measurement stands behind it, so it's a second opinion, and no test in the suite reruns the
+comparison. The table gives the app's light over the year against the database's, on the database's
+own weather and sun, at Amherst MA, Phoenix AZ and Bridgeton NJ.
+
+| Layout | Average across the row spacing | Single points |
+|---|---|---|
+| Single-axis tracker, axis 1.5 m up, rows 5 m apart | -0.6 to +0.3% | -1.3 to +2.7% |
+| Fixed tilt, low edge 2.4 m up, rows 3.8 to 5.3 m apart | 0.0 to +0.4% | -2.2 to +6.0% |
+| Vertical, facing east, rows 8.7 m apart | +0.4 to +1.1% | -0.9 to +4.5% |
+
+The differences come from what each model takes in. The app spreads the glow around the sun over the
+sky, where the database's model keeps it at the sun, so the darkest strip under fixed rows reads 3
+to 6 percent brighter here. Under clear skies the app's sky is also brighter toward the horizon,
+which the rows hide, and that takes 0.5 to 0.9 points of open light off the average. The app counts
+the light the panels' glass mirrors, 3.3 to 3.5 points beside a vertical row. The database's panels
+let 1.3 percent of the direct sun through, worth 0.2 to 0.5 points, and the app's let none through.
+That model also looks at the sky through three gaps between the rows and takes one sun an hour, and
+the app counts light bounced between the ground and the panels, each worth 0.3 points or less on the
+average.
+
+With all of these set aside, the app's shadow casting stays within 0.2 points of the closed formulas
+for rows that never end, at every point over the year. In a single month it's up to 3 points off at
+a shadow's edge, where the light check's 2-degree grouping of the sun shows. The database pairs
+weather that stands for half past each hour with the sun on the hour, and the table gives the app
+that same sun. With both at the weather's own moment the row averages differ by -0.5 to +1.2
+percent.
+
 **The two air-mass conventions in the chain are not interchangeable.** Perez 1990 is fitted against
 the sea-level air mass, DISC and DIRINT want the pressure-corrected one. Kasten-Young is the formula
 behind both, so one air-mass field feeding the whole chain looks harmless. Measured against pvlib
